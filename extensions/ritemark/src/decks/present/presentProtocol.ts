@@ -12,7 +12,7 @@ import type { SlideData, SlideItem } from '../deckFormat';
 import { publicSlide } from '../page/publicDeck';
 import { slidePicturePaths } from '../blocks/slideRenderer';
 import { partComments, type PartComment } from './partComments';
-import type { DeckTheme } from '../deckTheme';
+import { themeLook, type DeckTheme } from '../deckTheme';
 import { frontMatterValue, lengthMinutesOf, presentTitleOf, type PresentSlide, type PresentView } from './presentSession';
 import { transitionOf, type DeckTransition } from './deckTransition';
 import { slideArrivalOf, type SlideArrival } from './slideArrival';
@@ -340,7 +340,7 @@ export function wallStateOf(
     skipped: view.current.skip,
     slides: view.shown.map(wallSlideOf),
     borderless: look.borderless,
-    theme: look.theme,
+    theme: themeLook(look.theme),
     assets,
     presenter: { available: presenter.available, on: presenter.on },
     blank: shownBlank(blank, address),
@@ -397,7 +397,7 @@ export function presenterStateOf(
     skipped: view.current.skip,
     slides: view.shown.map(wallSlideOf),
     borderless: look.borderless,
-    theme: look.theme,
+    theme: themeLook(look.theme),
     assets,
     wallDisplay: session.wallDisplay,
     canSwap: session.canSwap,

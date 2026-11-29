@@ -19,10 +19,11 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { deckName } from './DeckLibrary';
 import { isDeckPath } from './deckFileName';
+import { serializeThemeWrite } from './yourThemes';
 import { frontMatterField, frontMatterLook } from './deckFormat';
 import { projectRelative, projectRoot } from './deckDocuments';
-import { projectThemeFiles, readProjectTheme, readThemeOrEvening, resolveAssetsIn, type DeckPages } from './deckPages';
-import { BUILT_IN_THEME, BUILT_IN_THEME_PATH, BUILT_IN_THEME_TEXT, parseTheme, pathKey, themeEntries, themeKeyOf, themeOfEntry, THEMES_FOLDER } from './deckTheme';
+import { lookupTheme, projectThemeFiles, projectThemeReferences, readProjectTheme, readThemeOrEvening, resolveAssetsIn, type DeckPages } from './deckPages';
+import { BUILT_IN_THEME, BUILT_IN_THEME_PATH, BUILT_IN_THEME_TEXT, isThemeId, parseTheme, pathKey, themeEntries, themeKeyOf, themeOfEntry, THEMES_FOLDER } from './deckTheme';
 import { presentSlidesOf } from './present/presentSession';
 import { wallSlideOf } from './present/presentProtocol';
 import { agendaOf, slidePicturePaths } from './blocks/slideRenderer';
@@ -153,7 +154,7 @@ export class ThemeAi implements vscode.Disposable {
     if (!parsed.ok) return { text: parsed.problem, isError: true };
     // The theme by this name, whatever its case: its file's name or the name it holds. A theme the project has is changed
     // in place; a new one follows the tab's naming rule (one name is one look in a project, Evening included).
-    const files = await projectThemeFiles(root);
+    const files = await projectThemeFiles(root, Infinity);
     const lower = name.toLowerCase();
     const existing = files.find(file => pathKey(file.path) === pathKey(themePathFor(name)))
       ?? files.find(file => parseTheme(file.text).name.trim().toLowerCase() === lower)
@@ -177,7 +178,10 @@ export class ThemeAi implements vscode.Disposable {
       if (missing.length) return { text: `A new theme needs all four colours. Missing: ${missing.join(', ')}.`, isError: true };
     }
     const themeBefore = existing?.text ?? null;
-    const themeAfter = aiThemeText(themeBefore, name, parsed.changes);
+    const takenIds = files.flatMap(file => parseTheme(file.text).id ?? []);
+    if (pathKey(themePath) !== pathKey(BUILT_IN_THEME_PATH)) takenIds.push('evening');
+    const themeAfter = aiThemeText(themeBefore, name, parsed.changes, takenIds);
+    const themeId = parseTheme(themeAfter).id!;
 
     // The decks: each a `.rtms` (or older `.deck.md`) in the project, by its path as the project writes it (the case the AI typed may
     // differ); its line before and after.
@@ -192,10 +196,10 @@ export class ThemeAi implements vscode.Disposable {
       const text = await deckText(absolute);
       if (text === null) return { text: `There is no deck at ${relative}. Use list_decks to find one.`, isError: true };
       const before = themeLineOf(text);
-      const after = themeLineFor(themePath);
+      const after = themeLineFor(themeId);
       if (before === after || deckChanges.some(deck => deck.path === relative)) continue;
       const named = frontMatterField(text.replace(/^﻿/, ''), 'theme');
-      const drew = pathKey(named ?? '') === pathKey(themePath) ? themeBefore : await readThemeOrEvening(root, named);
+      const drew = await readThemeOrEvening(root, named);
       deckChanges.push({ path: relative, before, after, themeBefore: drew ?? BUILT_IN_THEME_TEXT, ...(hasFrontMatter(text) ? {} : { madeFrontMatter: true }) });
       deckTexts.set(relative, { absolute, text });
     }
@@ -231,14 +235,25 @@ export class ThemeAi implements vscode.Disposable {
     // The theme file first: a deck never names a file that isn't there.
     if (themeBefore !== themeAfter) {
       try {
-        if (existing) {
-          await writeWhole(themeAbsolute, themeAfter);
-        } else {
-          const folder = await ensureProjectSubfolder(root, THEMES_FOLDER);
-          const [realRoot, realFolder] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(folder)]);
-          if (!projectRelative(realRoot, realFolder)) return { text: 'The Themes folder is outside the project, so the theme was not written.', isError: true };
-          await fs.promises.writeFile(themeAbsolute, themeAfter, { encoding: 'utf8', flag: 'wx' });
-        }
+        const problem = await serializeThemeWrite(async () => {
+          // The approval card can outlive another theme creation. Claim only the id the card showed.
+          const current = await projectThemeFiles(root, Infinity);
+          if (current.some(file => pathKey(file.path) !== pathKey(themePath) && parseTheme(file.text).id === themeId)) {
+            return `Another theme now uses ${themeId}. Try the change again.`;
+          }
+          if (existing) {
+            if (await readProjectTheme(root, themePath) !== themeBefore || openDocument(themeAbsolute)?.isDirty) {
+              return `${name} changed while preparing the theme. Read it again and retry.`;
+            }
+            await writeWhole(themeAbsolute, themeAfter);
+          } else {
+            const folder = await ensureProjectSubfolder(root, THEMES_FOLDER);
+            const [realRoot, realFolder] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(folder)]);
+            if (!projectRelative(realRoot, realFolder)) return 'The Themes folder is outside the project, so the theme was not written.';
+            await fs.promises.writeFile(themeAbsolute, themeAfter, { encoding: 'utf8', flag: 'wx' });
+          }
+        });
+        if (problem) return { text: problem, isError: true };
       } catch (error) {
         const code = (error as NodeJS.ErrnoException | null)?.code;
         return { text: code === 'EEXIST' ? `There's a file called ${path.basename(themeAbsolute)} already.` : `The theme file could not be written: ${String(error)}`, isError: true };
@@ -275,7 +290,7 @@ export class ThemeAi implements vscode.Disposable {
       }
       record = joined;
     } else {
-      const shown = changedDecks[0]?.path ?? (await this.firstDeckUsing(root, themePath));
+      const shown = changedDecks[0]?.path ?? (await this.decksUsing(root, themePath)).sort()[0];
       record = this.ledger.add({
         conversationId, kind: 'theme', themePath, themeName: name, themeBefore, themeAfter,
         decks: changedDecks.length ? changedDecks : shown ? [{ path: shown, before: null, after: '', themeBefore: themeBefore ?? BUILT_IN_THEME_TEXT, shownOnly: true }] : [],
@@ -306,14 +321,18 @@ export class ThemeAi implements vscode.Disposable {
     };
   }
 
-  /** The first deck (by name) that draws this theme, for See what changed when no deck's line changed. */
-  private async firstDeckUsing(root: string, themePath: string): Promise<string | null> {
+  /** The project's decks that actually draw this file, for change previews and safe removal on Undo. */
+  private async decksUsing(root: string, themePath: string): Promise<string[]> {
     const library = this.library();
-    if (!library) return null;
-    const entries = themeEntries(await projectThemeFiles(root), []);
-    const list = await library.deckThemeList().catch(() => []);
-    const using = list.filter(deck => themeKeyOf(deck.theme, entries) === themeKeyOf(themePath, entries)).map(deck => deck.path).sort();
-    return using[0] ?? null;
+    if (!library) return [];
+    const [files, decks] = await Promise.all([projectThemeFiles(root, Infinity), library.deckThemeList().catch(() => [])]);
+    const entries = themeEntries(files, []);
+    const ids = await projectThemeReferences(root, decks.map(deck => deck.theme), files);
+    const target = pathKey(themePath);
+    return decks.filter(deck => {
+      const file = isThemeId(deck.theme) ? ids.get(deck.theme) : themeKeyOf(deck.theme, entries);
+      return file && pathKey(file) === target;
+    }).map(deck => deck.path);
   }
 
   private async otherDecks(changed: ReadonlySet<string>): Promise<string[]> {
@@ -326,16 +345,19 @@ export class ThemeAi implements vscode.Disposable {
 
   /** The theme's text as the person sees it: its open tab's draft, else its file, else the built-in theme. */
   private async themeTextNow(root: string, themePath: string): Promise<{ text: string; draft: vscode.TextDocument | null }> {
-    const absolute = path.join(root, ...themePath.split('/'));
-    const open = openDocument(absolute);
-    if (open) return { text: open.getText(), draft: this.themes.hasView(open) ? open : null };
-    // Only Evening's own path falls back to the built-in theme: a theme that isn't there is said so (Codex on #783)
-    const text = await readProjectTheme(root, themePath);
-    if (text === null && pathKey(themePath) !== pathKey(BUILT_IN_THEME_PATH)) throw new Error(`There is no theme at ${themePath}. Use list_decks to see each deck's theme.`);
-    return { text: text ?? BUILT_IN_THEME_TEXT, draft: null };
+    const { file, missing } = await lookupTheme(root, themePath);
+    const projectPath = isThemeId(themePath) ? (file?.source === 'project' ? file.path : null) : themePath;
+    const open = projectPath ? openDocument(path.join(root, projectPath)) : undefined;
+    if (open && !missing) return { text: open.getText(), draft: this.themes.hasView(open) ? open : null };
+    // A deck draws Evening as a fallback. An explicit request to check an absent file must report its absence.
+    if (missing || (!isThemeId(themePath) && pathKey(themePath) !== pathKey(file?.path ?? BUILT_IN_THEME_PATH))) {
+      throw new Error(`There is no theme at ${themePath}. Use list_decks to see each deck's theme.`);
+    }
+    return { text: file?.text ?? BUILT_IN_THEME_TEXT, draft: null };
   }
 
   private themePathOf(root: string, value: string): string {
+    if (isThemeId(value)) return value;
     const { relative } = projectPath(root, value);
     if (!/\.theme\.md$/i.test(relative)) throw new Error(`${value} is not a theme file (Slide library/Themes/<Name>.theme.md).`);
     return relative;
@@ -360,8 +382,9 @@ export class ThemeAi implements vscode.Disposable {
 
   async setDraftColours(conversationId: string | null, themeValue: string, colours: Partial<Record<'text' | 'headings' | 'accent', string>>): Promise<{ text: string; isError?: boolean }> {
     const root = this.rootOrThrow();
-    const themePath = this.themePathOf(root, themeValue);
-    const { text: before, draft } = await this.themeTextNow(root, themePath);
+    const reference = this.themePathOf(root, themeValue);
+    const { text: before, draft } = await this.themeTextNow(root, reference);
+    const themePath = draft ? projectRelative(root, draft.uri.fsPath) ?? reference : reference;
     if (!draft) return { text: `${themePath} isn't open in its tab, so there is no draft to change. Ask the user to open the theme (Edit in the deck's Theme menu) and run the check again.`, isError: true };
     const fields: AiThemeFields = { ...(colours.text ? { text: colours.text } : {}), ...(colours.headings ? { headings: colours.headings } : {}), ...(colours.accent ? { accent: colours.accent } : {}) };
     const parsed = themeChangesOf(fields);
@@ -455,14 +478,11 @@ export class ThemeAi implements vscode.Disposable {
     const openTheme = openDocument(themeAbsolute);
     // A theme with a draft in its tab is the person's now: its file is kept whatever it holds.
     const themeText = openTheme?.isDirty ? DRAFTED : await readProjectTheme(root, record.themePath);
-    const library = this.library();
-    const list = library ? await library.deckThemeList().catch(() => []) : [];
-    const entries = themeEntries(await projectThemeFiles(root), []);
-    const key = themeKeyOf(record.themePath, entries);
+    const using = await this.decksUsing(root, record.themePath);
     const plan = undoPlan({ ...record, decks: changed }, {
       deckLines,
       themeText,
-      decksUsingAfter: reverted => list.filter(deck => !reverted.has(deck.path) && themeKeyOf(deck.theme, entries) === key).length,
+      decksUsingAfter: reverted => using.filter(deck => !reverted.has(deck)).length,
     });
     const stuck: string[] = [];
     for (const deck of plan.decks) {

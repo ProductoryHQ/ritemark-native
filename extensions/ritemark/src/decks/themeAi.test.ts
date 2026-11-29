@@ -204,7 +204,8 @@ async function main() {
     const theme = parseTheme(read('Slide library/Themes/Fernhollow Bank.theme.md'));
     assert.deepEqual([theme.name, theme.bg, theme.head, theme.text, theme.accent, theme.fh, theme.fb, theme.round], ['Fernhollow Bank', '#F4F7F2', '#14301F', '#2B3A30', '#2E7D4F', 'Source Serif 4', 'Inter', 'square']);
     assert.ok(!read('Slide library/Themes/Fernhollow Bank.theme.md').includes('card:'), 'Evening\'s hand-picked shades go with its colours');
-    assert.equal(change.themeLineOf(read('Fernhollow/Talk.deck.md')), 'theme: Slide library/Themes/Fernhollow Bank.theme.md');
+    assert.equal(change.themeLineOf(read('Fernhollow/Talk.deck.md')), 'theme: fernhollow-bank');
+    assert.equal(theme.id, 'fernhollow-bank');
     assert.equal(read('Fernhollow/Other.deck.md').includes('theme:'), false, 'the other deck is left alone');
     assert.equal(added.length, 1);
     assert.deepEqual(added[0].conversationId, 'chat-1');
@@ -355,7 +356,7 @@ async function main() {
     assert.equal(declined.text, 'The user declined the theme change, so nothing was written. Ask what they would like instead.');
     assert.equal(asked[0].filePath, 'Slide library/Themes/Asked.theme.md and 1 deck');
     assert.match(asked[0].diff!, /^Slide library\/Themes\/Asked\.theme\.md \(new\):\n---\nname: Asked/);
-    assert.match(asked[0].diff!, /Fernhollow\/Talk\.deck\.md:\n- theme: 'Slide library\/Themes\/Evening\.theme\.md' # the default\n\+ theme: Slide library\/Themes\/Asked\.theme\.md$/);
+    assert.match(asked[0].diff!, /Fernhollow\/Talk\.deck\.md:\n- theme: 'Slide library\/Themes\/Evening\.theme\.md' # the default\n\+ theme: asked$/);
     assert.equal(exists('Slide library/Themes/Asked.theme.md'), false);
     assert.equal(read('Fernhollow/Talk.deck.md'), DECK);
     const approved = await ai.setDeckTheme('chat-10', { name: 'Asked', fields: FERN, decks: ['Fernhollow/Talk.deck.md'] }, async () => true);
@@ -383,7 +384,7 @@ async function main() {
   await test('review round 2: Undo gives a deck without front matter back byte for byte', async () => {
     write('Fernhollow/Bare.deck.md', '```slide\n# Bare\n```\n');
     await ai.setDeckTheme('chat-11', { name: 'Bare look', fields: FERN, decks: ['Fernhollow/Bare.deck.md'] });
-    assert.ok(read('Fernhollow/Bare.deck.md').startsWith('---\ntheme: Slide library/Themes/Bare look.theme.md\n---\n'));
+    assert.ok(read('Fernhollow/Bare.deck.md').startsWith('---\ntheme: bare-look\n---\n'));
     assert.equal(await ai.undo(added.at(-1)!.chip.id), 'Bare has its old theme again. Removed Bare look.');
     assert.equal(read('Fernhollow/Bare.deck.md'), '```slide\n# Bare\n```\n');
     fs.unlinkSync(path.join(root, 'Fernhollow/Bare.deck.md'));
@@ -397,7 +398,7 @@ async function main() {
     });
     assert.match(typed.text, /^Made /);
     assert.ok(read('Fernhollow/Talk.deck.md').endsWith('A line typed meanwhile.\r\n'));
-    assert.equal(change.themeLineOf(read('Fernhollow/Talk.deck.md')), 'theme: Slide library/Themes/Waited.theme.md');
+    assert.equal(change.themeLineOf(read('Fernhollow/Talk.deck.md')), 'theme: waited');
     await ai.undo(added.at(-1)!.chip.id);
     assert.equal(read('Fernhollow/Talk.deck.md'), DECK + 'A line typed meanwhile.\r\n');
     write('Fernhollow/Talk.deck.md', DECK);
@@ -482,6 +483,25 @@ async function main() {
     // The sheet's Undo puts the draft back
     assert.equal(await ai.undo(sheet.id), "Put Muted's colours back as they were. The draft is as it was before the check.");
     assert.equal(parseTheme(document.text).text, '#5A5F8C');
+  });
+
+  await test('an Evening change shows a deck drawing Evening, even when a personal theme sorts first', async () => {
+    const { yourThemes } = require('./yourThemes') as typeof import('./yourThemes');
+    const { mock } = await import('node:test');
+    const id = 'personal-brand';
+    const personal = { id, name: 'Personal Brand', root, path: 'brand.theme.md', text: '---\nname: Personal Brand\nid: personal-brand\n---\n', stamp: '' };
+    const saved = mock.method(yourThemes, 'read', async (key: string) => key === id ? personal : null);
+    write('A-personal.deck.md', change.withThemeLine(DECK, change.themeLineFor(id)));
+    write('B-evening.deck.md', DECK);
+    write('Slide library/Themes/Evening.theme.md', BUILT_IN_THEME_TEXT);
+    try {
+      const result = await ai.setDeckTheme('evening-change', { name: 'Evening', fields: { corners: 'square' }, decks: [] });
+      assert.ok(!result.isError, result.text);
+      const record = ai.ledger.get(added.at(-1)!.chip.id);
+      assert.equal(record?.decks[0].path, 'B-evening.deck.md');
+    } finally {
+      saved.mock.restore();
+    }
   });
 
   fs.rmSync(root, { recursive: true, force: true });

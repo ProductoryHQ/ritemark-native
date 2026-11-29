@@ -8,7 +8,7 @@
 import { isOpenInAddress } from './blocks/codeTools';
 import { BLOCK_MAX_STEP } from './blocks/slideRenderer';
 import { MAX_DRAFT_WORDS, type StartCardState } from './startCard';
-import { isThemePath, type ThemeEntry } from './deckTheme';
+import { isThemeId, isThemePath, THEMES_FOLDER, type ThemeEntry } from './deckTheme';
 import type { DeckLiveState } from './deckLive';
 import type { ThemeChangeView } from './themeChange';
 import { clockMinutes, type SessionTimeField } from './timetable';
@@ -25,7 +25,18 @@ export const MAX_DECK_TEXT = 8 * 1024 * 1024;
 /** At most this many slides' fit steps in one Publish. */
 export const MAX_DECK_SLIDES = 10_000;
 
+export type YourThemeRequest =
+  | { type: 'deck/your-theme-add'; path: string; replace?: string }
+  | { type: 'deck/your-theme-remove' | 'deck/your-theme-use-newer' | 'deck/your-theme-pick'; id: string };
+
+export interface DeckThemeMenu {
+  /** The saved id lets the Edit row remove its copy after a name or id collision. */
+  themes: Array<ThemeEntry & { yourId?: string }>;
+  yours: Array<{ id: string; name: string; text: string }>;
+}
+
 export type DeckRequest =
+  | YourThemeRequest
   | { type: 'deck/session-time'; field: SessionTimeField; value: string }
   /** Sprint 163 PR 1: a slide's ↗ Open in Claude or ChatGPT, in the person's own browser (only `openInAddresses`' own). */
   | { type: 'deck/open-in'; url: string }
@@ -137,9 +148,12 @@ export type DeckHostMessage =
    * The theme file's text, or null when the deck names none the project has (the view draws the built-in theme); and
    * (Sprint 162 PR 4) its logo's address in this webview, or null for none or a missing file.
    */
-  | { type: 'deck/theme'; path: string; text: string | null; logo: string | null; /** Its width to its height. */ logoAspect: number | null; /** The logo's second version (18 November), the same way. */ secondLogo: string | null; secondLogoAspect: number | null }
+  | { type: 'deck/theme'; path: string; text: string | null; logo: string | null; /** Its width to its height. */ logoAspect: number | null; /** The logo's second version (18 November), the same way. */ secondLogo: string | null; secondLogoAspect: number | null; missing?: { name: string }; newer?: { name: string } }
   /** Sprint 162: the project's themes (`themeEntries`), for the Theme menu. */
-  | { type: 'deck/themes'; themes: ThemeEntry[] }
+  | ({ type: 'deck/themes' } & DeckThemeMenu)
+  | { type: YourThemeRequest['type']; ok: true; id: string; name?: string }
+  | { type: 'deck/your-theme-add'; ok: false; replace: { id: string; name: string } }
+  | { type: YourThemeRequest['type']; ok: false; problem: string }
   /** Sprint 162 PR 2: New theme…'s answer: the theme is made, or why not (the sheet stays open and says so). */
   | { type: 'deck/new-theme'; ok: true; path: string; name: string }
   | { type: 'deck/new-theme'; ok: false; problem: string }
@@ -312,6 +326,23 @@ export function decodeDeckRequest(value: unknown): DeckRequest {
       exactKeys(input, ['type']);
       return { type: 'deck/themes' };
     }
+    case 'deck/your-theme-add': {
+      exactKeys(input, ['type', 'path', 'replace']);
+      const path = stringOf(input.path, MAX_PATH_LENGTH);
+      const parts = path.split('/');
+      if (parts.length !== 3 || parts.slice(0, -1).join('/') !== THEMES_FOLDER || /[\\\x00-\x1f]/.test(path) || !isThemePath(path)) {
+        throw new DeckProtocolError('path must be a file in the project Themes folder');
+      }
+      if (input.replace === undefined) return { type: input.type, path };
+      if (!isThemeId(input.replace)) throw new DeckProtocolError('replace must be a theme id');
+      return { type: input.type, path, replace: input.replace };
+    }
+    case 'deck/your-theme-remove':
+    case 'deck/your-theme-pick':
+    case 'deck/your-theme-use-newer':
+      exactKeys(input, ['type', 'id']);
+      if (!isThemeId(input.id)) throw new DeckProtocolError('id must be a theme id');
+      return { type: input.type, id: input.id };
     case 'deck/edit-theme': {
       exactKeys(input, ['type', 'path']);
       const path = stringOf(input.path, MAX_PATH_LENGTH);

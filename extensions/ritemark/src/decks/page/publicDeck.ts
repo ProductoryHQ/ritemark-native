@@ -35,7 +35,7 @@ import { BLOCK_MAX_STEP, isCoverSlide, sidePictureOf } from '../blocks/slideRend
 import { legacyDataToBlocks } from '../blocks/legacyToBlocks';
 import { scanFencedDiv } from '../blocks/fencedDiv';
 import { tabsetOf, tabsetStart } from '../blocks/tabset';
-import type { DeckTheme } from '../deckTheme';
+import { themeLook, type DeckTheme } from '../deckTheme';
 import { transitionOf, type DeckTransition } from '../present/deckTransition';
 import { MAX_STEP } from '../../../webview/src/components/decks/slide/layoutSlide';
 
@@ -452,13 +452,15 @@ export function publicDeck(input: string, options: PublicDeckOptions): PublicDec
   // The title slide's title; in a deck of block slides, a first slide that is only a title (the cover look).
   const titleSlide = slides.find((slide, index) => (slide.kind === 'title' || writtenKinds[index] === 'title') && (slide.data.title ?? '').trim())
     ?? (slides[0] && isBlockSlide(writtenKinds[0] ?? slides[0].kind) && isCoverSlide(slides[0].data.markdown ?? '') && (slides[0].data.title ?? '').trim() ? slides[0] : undefined);
+  // A theme's local file identity and its personal collection version are outside the published look and its digest.
+  const theme = themeLook(options.theme);
   const transition = transitionOf(frontMatterField(text.replace(/^\uFEFF/, ''), 'transition'));
   return {
     title: sessionTitleOf(text, titleSlide),
     client: options.folderName.trim(),
     // Card or Borderless as the deck view draws it; the rest of the front matter is private.
     look: frontMatterLook(text),
-    theme: options.theme,
+    theme,
     preamble,
     slides,
     ...(isTextHandout(text) ? { textHandout: true as const } : {}),

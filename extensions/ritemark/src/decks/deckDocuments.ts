@@ -36,7 +36,7 @@ export function projectRelative(root: string, absolute: string): string | null {
  * The file, or the nearest folder of it that exists, is inside the project once links are followed: a linked folder
  * in a project from someone else never takes a write outside it.
  */
-async function insideOnDisk(root: string, target: string): Promise<boolean> {
+export async function insideOnDisk(root: string, target: string): Promise<boolean> {
   let probe = target;
   for (;;) {
     try {

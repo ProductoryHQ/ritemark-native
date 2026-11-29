@@ -149,7 +149,7 @@ export function changedFields(theme: DeckTheme, changes: ThemeChanges): ThemeCha
   return out;
 }
 
-const FRONT = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+const FRONT = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 const TOP = /^([A-Za-z0-9_-]+):(\s*)(.*)$/;
 
 /** A value written in the quotes its line had (`"#1C1F4A"`, `'Evening'`, bare). */
@@ -309,9 +309,45 @@ export function startTheme(start: ThemeStart, deckTheme: DeckTheme): DeckTheme {
  * A new theme's file text: a copy of the deck's theme file (`copyText`, or the built-in theme's text when the deck draws
  * the built-in theme), Paper or Ember, with the new name.
  */
-export function newThemeText(name: string, start: ThemeStart, copyText: string): string {
+export function newThemeText(name: string, start: ThemeStart, copyText: string, taken: Iterable<string> = []): string {
   const source = start === 'paper' ? PAPER_THEME_TEXT : start === 'ember' ? EMBER_THEME_TEXT : copyText;
-  return themeTextWith(source, { name: name.trim() });
+  const named = themeTextWith(source, { name: name.trim() });
+  return withThemeMetadata(named, { id: availableThemeId(name, taken), stamp: null, 'from-stamp': null, 'from-id': null });
+}
+
+/** A new id from a name, retaining letters in the person's own language. */
+export function availableThemeId(name: string, taken: Iterable<string>): string {
+  // The name rule admits non-Latin letters. A hand-written name or an existing id can be longer than a new name.
+  const words = name.toLowerCase().normalize('NFC').match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu);
+  const slug = words?.join('-') || 'theme';
+  const fit = (suffix: string) => slug.slice(0, 80 - suffix.length).replace(/[-\uD800-\uDBFF]+$/, '') + suffix;
+  const used = new Set(taken);
+  let candidate = fit('');
+  for (let number = 2; used.has(candidate); number++) candidate = fit(`-${number}`);
+  return candidate;
+}
+
+/** Set only the collection's top-level scalar fields, preserving the theme body, comments and line endings. */
+export function withThemeMetadata(text: string, updates: { id?: string; stamp?: string | null; 'from-stamp'?: string | null; 'from-id'?: string | null }): string {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const match = FRONT.exec(text);
+  const lines = match ? match[1].split(/\r?\n/) : [];
+  for (const [key, value] of Object.entries(updates)) {
+    let found = false;
+    for (let index = lines.length - 1; index >= 0; index--) {
+      const top = TOP.exec(lines[index]);
+      if (top?.[1] !== key) continue;
+      if (value === null || found) lines.splice(index, 1);
+      else {
+        lines[index] = `${key}: ${writeScalar(value)}${valueParts(top[3]).rest}`;
+        found = true;
+      }
+    }
+    if (value != null && !found) lines.push(`${key}: ${writeScalar(value)}`);
+  }
+  if (!match) return lines.length ? `---${eol}${lines.join(eol)}${eol}---${eol}${text}` : text;
+  const start = match[0].indexOf('\n') + 1;
+  return text.slice(0, start) + lines.join(eol) + text.slice(start + match[1].length);
 }
 
 /** A theme's name: at most this many characters. It is also its file's name. */

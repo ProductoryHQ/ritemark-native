@@ -29,7 +29,8 @@ assert.deepEqual(deck.slides.map(slide => slide.kind), ['', '', '', '', '']);
 assert.equal(deck.title, 'Harbour title', 'the title slide\'s title is the page\'s title');
 assert.equal(deck.client, 'Harbour Logistics', 'the deck\'s folder is the client line');
 assert.equal(deck.look, 'borderless', 'the look holds, from the front matter (whose lines never go)');
-assert.equal(deck.theme, BUILT_IN_THEME);
+const { id: _localId, ...eveningLook } = BUILT_IN_THEME;
+assert.deepEqual(deck.theme, eveningLook, 'all of Evening’s public appearance');
 
 // Only what each layout draws, as blocks: no id, from or kept line, no items a Title slide keeps for other layouts, no
 // third column, no Exercise step's line, no icon under a Line look (those are the conversion's comment, never public).
@@ -143,6 +144,8 @@ assert.equal(publicMarkdown('```notes\nsecret\n> ```\nmore secret\n```\n\nafter'
   const digest = (text: string, extra: Partial<typeof options> & { steps?: number[] } = {}) => deckDigest(publicDeck(text, { ...options, ...extra }));
   const same = digest(base);
   assert.equal(digest(base), same, 'the same deck, the same digest');
+  const linked = { ...options.theme, id: 'local-id', fromId: 'personal-id', fromStamp: '1000-hash', stamp: '1001-hash' };
+  assert.equal(digest(base, { theme: linked }), same, 'collection identity and stamps do not change a published look');
   assert.equal(digest(base.replace('Notes', 'Other notes')), same, 'notes');
   assert.equal(digest(base.replace('Skipped handout.', 'Changed skipped handout.')), same, "a skipped slide's handout");
   assert.equal(digest(base.replace('title: Skipped', 'title: Changed while skipped')), same, "a skipped slide's words");

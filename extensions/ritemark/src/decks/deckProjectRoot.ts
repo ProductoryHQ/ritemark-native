@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 import { isRelativeImagePath } from '../utils/imagePaths';
 import { isInside, samePath } from '../utils/pathIdentity';
 import { LIBRARY_FOLDER } from './DeckLibrary';
+import { isThemeId } from './deckTheme';
 
 /** The containing workspace wins. Only a folderless window looks for the nearest project on disk. */
 export function themeRootOf(deckPath: string, named: string | null = null, home = homedir()): string {
@@ -12,7 +13,7 @@ export function themeRootOf(deckPath: string, named: string | null = null, home 
   if (workspace) return workspace.uri.fsPath;
   const folder = path.dirname(deckPath);
   if (vscode.workspace.workspaceFolders?.length) return folder;
-  const theme = named?.trim();
+  const theme = isThemeId(named?.trim()) ? null : named?.trim();
   if (theme && (!isRelativeImagePath(theme) || theme.split(/[\\/]/).includes('..'))) return folder;
   try {
     // Walk real parents so aliases for home or a linked deck folder cannot cross the stop.

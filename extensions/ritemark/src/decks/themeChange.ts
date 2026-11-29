@@ -14,8 +14,8 @@
  */
 import { contrast, mix, themeVars } from '../../webview/src/components/decks/theme/themeVars';
 import { frontMatterField, writeScalar } from './deckFormat';
-import { BUILT_IN_THEME_TEXT, DECK_FONT_LIST, deckFont, isThemePath, pathKey, THEMES_FOLDER, type DeckTheme } from './deckTheme';
-import { normalColour, themeTextWith, type ThemeChanges } from './themeFile';
+import { BUILT_IN_THEME_TEXT, parseTheme, DECK_FONT_LIST, deckFont, isThemeId, isThemePath, pathKey, THEMES_FOLDER, type DeckTheme } from './deckTheme';
+import { availableThemeId, normalColour, themeTextWith, withThemeMetadata, type ThemeChanges } from './themeFile';
 import type { WallSlide } from './present/presentProtocol';
 import type { AgendaEntry } from './blocks/agenda';
 
@@ -37,7 +37,7 @@ export function themeLineOf(text: string): string | null {
 
 /** The line that names a theme file. */
 export function themeLineFor(themePath: string): string {
-  return `theme: ${writeScalar(themePath)}`;
+  return `theme: ${isThemeId(themePath) ? themePath : writeScalar(themePath)}`;
 }
 
 /** Does the text open with a front matter (an empty one too)? */
@@ -132,9 +132,11 @@ export function themeChangesOf(fields: AiThemeFields): { ok: true; changes: Them
  * this name, from Ritemark's format (Evening's settings for any field the AI leaves out, without Evening's hand-picked
  * shades unless its colours stay Evening's).
  */
-export function aiThemeText(existing: string | null, name: string, changes: ThemeChanges): string {
+export function aiThemeText(existing: string | null, name: string, changes: ThemeChanges, taken: Iterable<string> = []): string {
   const base = existing ?? themeTextWith(BUILT_IN_THEME_TEXT, { name: name.trim() });
-  return themeTextWith(base, changes);
+  const text = themeTextWith(base, changes);
+  if (existing && parseTheme(existing).id) return text;
+  return withThemeMetadata(text, { id: availableThemeId(name, taken) });
 }
 
 // ── The colour check ────────────────────────────────────────────────────────

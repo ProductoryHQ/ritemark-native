@@ -17,6 +17,23 @@ assert.throws(() => decodeDeckRequest({ type: 'deck/theme', path: 'a.theme.md', 
 // Sprint 162: the Theme menu asks for the project's themes, and nothing else.
 assert.deepEqual(decodeDeckRequest({ type: 'deck/themes' }), { type: 'deck/themes' });
 assert.throws(() => decodeDeckRequest({ type: 'deck/themes', path: 'Slide library/Themes' }), DeckProtocolError);
+// Your themes receives only a project theme path or a stable id. A replacement confirms the named store entry.
+const addTheme = { type: 'deck/your-theme-add', path: 'Slide library/Themes/Fern.theme.md' };
+for (const request of [addTheme, { ...addTheme, replace: 'fern' }]) {
+  assert.deepEqual(decodeDeckRequest(request), request);
+}
+for (const path of ['Elsewhere/Fern.theme.md', '../Fern.theme.md', '/Fern.theme.md', 'Slide library/Themes/sub/Fern.theme.md']) {
+  assert.throws(() => decodeDeckRequest({ ...addTheme, path }), DeckProtocolError);
+}
+assert.throws(() => decodeDeckRequest({ ...addTheme, replace: true }), DeckProtocolError);
+assert.throws(() => decodeDeckRequest({ ...addTheme, root: '/other' }), DeckProtocolError);
+for (const type of ['deck/your-theme-pick', 'deck/your-theme-remove', 'deck/your-theme-use-newer']) {
+  assert.deepEqual(decodeDeckRequest({ type, id: 'fern-hollow-2' }), { type, id: 'fern-hollow-2' });
+  for (const id of ['', null, '../escape', '/absolute', 'two lines\n', 'x'.repeat(1025)]) {
+    assert.throws(() => decodeDeckRequest({ type, id }), DeckProtocolError);
+  }
+  assert.throws(() => decodeDeckRequest({ type, id: 'fern', path: 'elsewhere' }), DeckProtocolError);
+}
 // Sprint 162 PR 2: Edit <Name> names a theme file; New theme… a name, a start and "Use it in this deck".
 assert.deepEqual(decodeDeckRequest({ type: 'deck/edit-theme', path: 'Slide library/Themes/Evening.theme.md' }), { type: 'deck/edit-theme', path: 'Slide library/Themes/Evening.theme.md' });
 for (const path of ['../outside.theme.md', '/etc/x.theme.md', 'Slide library/Themes/Evening.md', 'file:///x.theme.md', '']) {

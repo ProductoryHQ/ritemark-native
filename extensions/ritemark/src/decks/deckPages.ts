@@ -19,15 +19,17 @@ import * as vscode from 'vscode';
 import { readTimetable } from './timetable';
 import { timetableStatus } from './timetableDisplay';
 import { isEnabled } from '../features';
+import { samePath } from '../utils/pathIdentity';
 import { isRelativeImagePath } from '../utils/imagePaths';
 import { parseImageDataUrl, writeImageRelativeTo } from '../utils/imageWriter';
 import { DeckPictureFolderTaken, ensureDeckPictureFolder } from './deckPictureFolder';
 import { themeRootOf } from './deckProjectRoot';
 export { themeRootOf } from './deckProjectRoot';
 import { deckModeOf } from './deckMode';
-import { BUILT_IN_THEME_PATH, isThemePath, MAX_THEMES, parseTheme, pathKey, themeEntries, themePathOf, THEMES_FOLDER, type DeckTheme, type ThemeEntry } from './deckTheme';
+import { isNewerThemeStamp, MAX_THEME_BYTES, yourThemes, type YourThemes } from './yourThemes';
+import { BUILT_IN_THEME_PATH, isThemeId, isThemePath, MAX_THEMES, parseTheme, pathKey, themeEntries, themePathOf, THEMES_FOLDER, type DeckTheme } from './deckTheme';
 import { LOGO_TOO_LARGE, logoAspectOf, logoKindOfName, logoProblem, MAX_LOGO_BYTES, type LogoKind } from './themeLogo';
-import { decodeDeckRequest, DeckProtocolError, type DeckCurrentSlide, type DeckHostMessage, type DeckRequest, type DeckNoticeReporter } from './deckProtocol';
+import { decodeDeckRequest, DeckProtocolError, type DeckCurrentSlide, type DeckHostMessage, type DeckRequest, type DeckThemeMenu, type YourThemeRequest, type DeckNoticeReporter } from './deckProtocol';
 import { slideTitleLine, type CurrentSlide } from './currentSlide';
 import { decodeDeckPresentMenuRequest, decodeDeckPresentRequest, sessionTimeEdit, type DeckPresentOptions, type DeckPresentRequest } from './present/presentProtocol';
 import { frontMatterField, parseFrom } from './deckFormat';
@@ -119,7 +121,11 @@ export class DeckPages implements vscode.Disposable {
    * `library` gives the project's library, or null when the window has no project folder on disk. `publisher` is the
    * bar's Publish (Sprint 159 PR 4).
    */
-  constructor(private readonly library: () => DeckLibrary | null = () => null, private readonly publisher: DeckPublisher | null = null) {}
+  constructor(
+    private readonly library: () => DeckLibrary | null = () => null,
+    private readonly publisher: DeckPublisher | null = null,
+    private readonly store: YourThemes = yourThemes,
+  ) {}
 
   /** Does this document open as a deck? `flagOn` is the flag now unless given (a connected view's, as it opened). */
   deckModeFor(document: vscode.TextDocument, flagOn = isEnabled('decks')): boolean {
@@ -301,34 +307,22 @@ export class DeckPages implements vscode.Disposable {
     return true;
   }
 
-  /**
-   * Sprint 162 PR 2: the theme file at this project path was written, made or removed (the theme's Save, an AI, another
-   * program): each open deck that reads it draws its theme again, read from the file as it is now, so the decks that use
-   * it follow at once. A deck reads the file its `theme:` line names, and Evening's file when that one isn't there, so
-   * a change of Evening's file reaches every deck; any other only the decks naming it.
-   */
-  async themeFilesChanged(changed: string): Promise<void> {
-    const key = pathKey;
-    const evening = key(changed) === key(BUILT_IN_THEME_PATH);
+  /** A removed or renamed file can change which theme an id resolves to. A store or logo change can affect every view. */
+  async themeFilesChanged(changed?: string): Promise<void> {
+    const changedPath = changed && pathKey(changed);
+    const refreshAll = !changedPath || changedPath === pathKey(BUILT_IN_THEME_PATH);
     await Promise.all([...this.views].map(async view => {
       const named = deckThemeName(view.document);
-      if (!evening && key(themePathOf(named)) !== key(changed)) return;
-      await this.post(view.panel.webview, { type: 'deck/theme', path: themePathOf(named), ...(await deckThemeFor(view.document.uri.fsPath, named, view.panel.webview)) });
-      // Sprint 162 PR 6: its page keeps the theme it was published with; the chip says whether that is still this one.
+      const reference = themePathOf(named);
+      if (!refreshAll && !isThemeId(reference) && pathKey(reference) !== changedPath) return;
+      const theme = await deckThemeFor(view.document.uri.fsPath, named, view.panel.webview, named, this.store);
+      await this.post(view.panel.webview, { type: 'deck/theme', path: reference, ...theme });
       this.publisher?.lookChanged(view.document);
     }));
   }
 
-  /**
-   * Sprint 162 PR 4: a picture in a Themes folder was written, made or removed (a logo put back, replaced in place): each
-   * open deck draws its theme again, so its logo (or its missing logo) follows at once.
-   */
-  async logoFilesChanged(): Promise<void> {
-    await Promise.all([...this.views].map(async view => {
-      const named = deckThemeName(view.document);
-      await this.post(view.panel.webview, { type: 'deck/theme', path: themePathOf(named), ...(await deckThemeFor(view.document.uri.fsPath, named, view.panel.webview)) });
-      this.publisher?.lookChanged(view.document);
-    }));
+  logoFilesChanged(): Promise<void> {
+    return this.themeFilesChanged();
   }
 
   /** The active deck's text and the ids it holds (for new copies' ids). */
@@ -468,10 +462,16 @@ export class DeckPages implements vscode.Disposable {
         return;
       }
       case 'deck/theme':
-        await this.post(webview, { type: 'deck/theme', path: request.path, ...(await deckThemeFor(document.uri.fsPath, request.path, webview, deckThemeName(document))) });
+        await this.post(webview, { type: 'deck/theme', path: request.path, ...(await deckThemeFor(document.uri.fsPath, request.path, webview, deckThemeName(document), this.store)) });
         return;
       case 'deck/themes':
-        await this.post(webview, { type: 'deck/themes', themes: await this.themesFor(document) });
+        await this.post(webview, { type: 'deck/themes', ...(await this.themesFor(document)) });
+        return;
+      case 'deck/your-theme-add':
+      case 'deck/your-theme-remove':
+      case 'deck/your-theme-use-newer':
+      case 'deck/your-theme-pick':
+        await this.handleYourTheme(document, webview, request);
         return;
       // Sprint 162 PR 2: Edit <Name> and New theme… open the theme's tab; only with the flag on, as the tab opens then.
       case 'deck/edit-theme':
@@ -589,10 +589,16 @@ export class DeckPages implements vscode.Disposable {
    * deck reads its theme from (`deckThemeFor`'s rule), and the built-in theme, each with the number of the project's
    * decks that draw it. A deck outside the open project counts only itself.
    */
-  private async themesFor(document: vscode.TextDocument): Promise<ThemeEntry[]> {
+  private async themesFor(document: vscode.TextDocument): Promise<DeckThemeMenu> {
     const named = deckThemeName(document);
     const root = themeRootOf(document.uri.fsPath, named);
-    const files = await projectThemeFiles(root);
+    const [files, stored] = await Promise.all([
+      projectThemeFiles(root, Infinity),
+      this.store.list().catch(error => {
+        console.warn('[Decks] Could not list your themes:', error);
+        return [];
+      }),
+    ]);
     const own = [named];
     const library = this.library();
     const project = projectRoot();
@@ -604,7 +610,77 @@ export class DeckPages implements vscode.Disposable {
         console.warn('[Decks] Could not count the decks for the Theme menu:', error);
       }
     }
-    return themeEntries(files, deckThemes);
+    const byId = new Map(stored.map(theme => [theme.id, theme]));
+    const projectIds = new Set<string>(['evening']);
+    const savedIds = new Map<string, string>();
+    for (const file of files) {
+      const { id, fromId } = parseTheme(file.text);
+      if (!id) continue;
+      projectIds.add(id);
+      const savedId = fromId ?? id;
+      projectIds.add(savedId);
+      if (byId.has(savedId)) savedIds.set(file.path, savedId);
+    }
+    const yours = stored.filter(theme => !projectIds.has(theme.id)).map(({ id, name, text }) => ({ id, name, text }));
+    const references = await projectThemeReferences(root, deckThemes, files, { read: async id => byId.get(id) ?? null });
+    const projectDecks = deckThemes.flatMap(named => {
+      if (!named || !references.has(named)) return [named];
+      const file = references.get(named);
+      return file ? [file] : [];
+    });
+    const themes = themeEntries(files.slice(0, MAX_THEMES), projectDecks).map(entry => {
+      const yourId = savedIds.get(entry.path);
+      return yourId ? { ...entry, yourId } : entry;
+    });
+    return { themes, yours };
+  }
+
+  private async handleYourTheme(document: vscode.TextDocument, webview: vscode.Webview, request: YourThemeRequest): Promise<void> {
+    const type = request.type;
+    try {
+      if (!isEnabled('decks')) throw new Error('Themes are off while Decks are turned off in Settings.');
+      const root = themeRootOf(document.uri.fsPath, deckThemeName(document));
+      switch (request.type) {
+        case 'deck/your-theme-add': {
+          requireSavedTheme(path.join(root, request.path));
+          const result = request.replace
+            ? await this.store.replace(root, request.path, request.replace, requireSavedTheme)
+            : await this.store.add(root, request.path, requireSavedTheme);
+          if (!result.ok) {
+            await this.post(webview, { type: request.type, ok: false, replace: result.replace });
+            return;
+          }
+          await this.post(webview, { type, ok: true, id: result.id, name: result.name });
+          break;
+        }
+        case 'deck/your-theme-remove':
+          await this.store.remove(request.id);
+          await this.post(webview, { type, ok: true, id: request.id });
+          break;
+        case 'deck/your-theme-pick':
+        case 'deck/your-theme-use-newer': {
+          if (request.type === 'deck/your-theme-use-newer') {
+            const { file, newer } = await lookupTheme(root, request.id, this.store);
+            if (!newer || file?.source !== 'project') throw new Error('There is no newer version of this theme.');
+            requireSavedTheme(path.join(root, file.path));
+          }
+          const copy = request.type === 'deck/your-theme-pick'
+            ? await this.store.pick(root, request.id)
+            : await this.store.useNewer(root, request.id, requireSavedTheme);
+          if (request.type === 'deck/your-theme-pick') {
+            await this.post(webview, { type: 'deck/use-theme', path: copy.id, name: copy.name });
+          }
+          await this.post(webview, { type, ok: true, id: copy.id, name: copy.name });
+          break;
+        }
+      }
+    } catch (error) {
+      const problem = error instanceof Error && !('code' in error) ? error.message : 'The theme could not be changed.';
+      await this.post(webview, { type, ok: false, problem });
+      return;
+    }
+    // A store change can affect open decks in several projects, even when no project file changed.
+    await this.themeFilesChanged();
   }
 
   /** The copies' and the library's requests, through the project's library. */
@@ -720,6 +796,13 @@ export class DeckPages implements vscode.Disposable {
   }
 }
 
+/** Add and Use newer both update the project file. Let its open draft be saved first. */
+function requireSavedTheme(file: string): void {
+  if (vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.scheme === 'file' && samePath(doc.uri.fsPath, file))) {
+    throw new Error('Save the changes in the theme tab first.');
+  }
+}
+
 /** The view id of the Slide library place. */
 export const SLIDE_LIBRARY_VIEW = 'ritemark.slideLibraryView';
 
@@ -774,24 +857,94 @@ export function resolveAssetsIn(folder: string, webview: vscode.Webview, paths: 
   return assets;
 }
 
-/** A theme file is front matter only: anything larger than this is not one. */
-const MAX_THEME_BYTES = 64 * 1024;
-
-/**
- * Sprint 162 (step-3-themes.md, "A project's own file takes a built-in's place"): the theme file named, or, when the
- * project has no such file (or none is named), the project's own `Evening.theme.md`; null when it has neither, and the
- * reader draws the built-in theme.
- */
-export async function readThemeOrEvening(root: string, themePath: string | null | undefined): Promise<string | null> {
-  return (await readThemeFileOrEvening(root, themePath))?.text ?? null;
+interface ResolvedThemeFile {
+  root: string;
+  path: string;
+  text: string;
+  bytes: Buffer;
+  source: 'project' | 'yours';
 }
 
-/** `readThemeOrEvening`, with the project path of the file it read (its logo is beside it, Sprint 162 PR 4). */
-export async function readThemeFileOrEvening(root: string, themePath: string | null | undefined): Promise<{ path: string; text: string; bytes: Buffer } | null> {
-  const named = themePath && isThemePath(themePath) ? await readProjectThemeBytes(root, themePath) : null;
-  if (named !== null) return { path: themePath!.trim(), text: named.toString('utf8'), bytes: named };
+interface ThemeStatus {
+  missing?: { name: string };
+  newer?: { name: string };
+}
+
+interface ThemeLookup extends ThemeStatus {
+  file: ResolvedThemeFile | null;
+}
+
+/** Resolve the file and its logo root together, without modifying either copy or the deck. */
+export async function lookupTheme(
+  root: string, named: string | null | undefined, store: Pick<YourThemes, 'read'> = yourThemes,
+  projectById?: ReadonlyMap<string, { path: string; text: string }>,
+): Promise<ThemeLookup> {
+  const key = themePathOf(named);
+  const readYours = (id: string) => store.read(id).catch(() => null);
+  const projectFile = async (file: ResolvedThemeFile): Promise<ThemeLookup> => {
+    const theme = parseTheme(file.text);
+    if (theme.id && theme.fromStamp) {
+      const saved = await readYours(theme.fromId ?? theme.id);
+      if (saved && isNewerThemeStamp(saved.stamp, theme.fromStamp)) return { file, newer: { name: saved.name } };
+    }
+    return { file };
+  };
+
+  if (isThemePath(key)) {
+    const bytes = await readProjectThemeBytes(root, key);
+    if (bytes) return projectFile({ root, path: key, bytes, text: bytes.toString('utf8'), source: 'project' });
+  } else {
+    // The menu already read the project files for its rows and counts.
+    if (projectById) {
+      const file = projectById.get(key);
+      if (file) return projectFile({ ...file, root, bytes: Buffer.from(file.text), source: 'project' });
+    } else {
+      for await (const file of projectThemeFileReads(root)) {
+        if (parseTheme(file.text).id === key) return projectFile(file);
+      }
+    }
+    const saved = key === 'evening' ? null : await readYours(key);
+    if (saved) {
+      return { file: { root: saved.root, path: saved.path, text: saved.text, bytes: Buffer.from(saved.text), source: 'yours' } };
+    }
+  }
+
   const evening = await readProjectThemeBytes(root, BUILT_IN_THEME_PATH);
-  return evening === null ? null : { path: BUILT_IN_THEME_PATH, text: evening.toString('utf8'), bytes: evening };
+  return {
+    file: evening && { root, path: BUILT_IN_THEME_PATH, bytes: evening, text: evening.toString('utf8'), source: 'project' },
+    ...(isThemeId(key) && key !== 'evening' ? { missing: { name: key } } : {}),
+    // A deck naming its theme by path (every deck before 2.4) says so too, by the file's name (R5, #1152).
+    ...(isThemePath(key) && pathKey(key) !== pathKey(BUILT_IN_THEME_PATH)
+      ? { missing: { name: path.posix.basename(key).replace(/\.theme\.md$/i, '') } } : {}),
+  };
+}
+
+/** Resolve distinct id references once for project usage counts. A personal-only theme has no project row. */
+export async function projectThemeReferences(
+  root: string, references: ReadonlyArray<string | null>, files: ReadonlyArray<{ path: string; text: string }>,
+  store: Pick<YourThemes, 'read'> = yourThemes,
+): Promise<Map<string, string | null>> {
+  const ids = new Set(references.filter(isThemeId));
+  const paths = new Map<string, string | null>();
+  if (!ids.size) return paths;
+  const filesById = new Map<string, { path: string; text: string }>();
+  for (const file of files) {
+    const id = parseTheme(file.text).id;
+    if (id && !filesById.has(id)) filesById.set(id, file);
+  }
+  await Promise.all([...ids].map(async id => {
+    const { file } = await lookupTheme(root, id, store, filesById);
+    paths.set(id, file?.source === 'yours' ? null : file?.path ?? BUILT_IN_THEME_PATH);
+  }));
+  return paths;
+}
+
+export async function readThemeOrEvening(root: string, named: string | null | undefined): Promise<string | null> {
+  return (await lookupTheme(root, named)).file?.text ?? null;
+}
+
+export async function readThemeFileOrEvening(root: string, named: string | null | undefined) {
+  return (await lookupTheme(root, named)).file;
 }
 
 /**
@@ -846,9 +999,9 @@ export async function themeLogoFile(root: string, themePath: string, theme: Pick
 }
 
 /** A found logo's address in a webview, with its modified time, so a changed picture is drawn again. */
-export function logoWebviewUri(webview: vscode.Webview, found: Extract<ThemeLogoFile, { state: 'found' }>): string {
+export function logoWebviewUri(webview: vscode.Webview, found: Extract<ThemeLogoFile, { state: 'found' }>, embed = false): string {
   // A standalone editor only serves files beside the deck. Its sibling theme logo is already checked and read.
-  if (!vscode.workspace.workspaceFolders?.length) {
+  if (embed || !vscode.workspace.workspaceFolders?.length) {
     const mime = found.kind === 'png' ? 'image/png' : 'image/svg+xml';
     return `data:${mime};base64,${found.bytes.toString('base64')}`;
   }
@@ -861,22 +1014,24 @@ export function logoWebviewUri(webview: vscode.Webview, found: Extract<ThemeLogo
  * its second version's (18 November), each with its width to its height. Which one a slide draws is the drawer's
  * (`themeSlideLogo`), which knows the deck's look.
  */
-export async function deckThemeFor(deckPath: string, themePath: string | null, webview: vscode.Webview, named = themePath): Promise<DeckThemeAddresses> {
+export async function deckThemeFor(deckPath: string, themePath: string | null, webview: vscode.Webview, named = themePath, store: Pick<YourThemes, 'read'> = yourThemes): Promise<DeckThemeAddresses> {
   const root = themeRootOf(deckPath, named);
-  const read = await readThemeFileOrEvening(root, themePath);
-  if (!read) return { text: null, logo: null, logoAspect: null, secondLogo: null, secondLogoAspect: null };
-  const theme = parseTheme(read.text);
-  const [found, second] = await Promise.all([themeLogoFile(root, read.path, theme), themeLogoFile(root, read.path, theme, true)]);
+  const { file, ...status } = await lookupTheme(root, themePath, store);
+  if (!file) return { text: null, logo: null, logoAspect: null, secondLogo: null, secondLogoAspect: null, ...status };
+  const theme = parseTheme(file.text);
+  const [found, second] = await Promise.all([themeLogoFile(file.root, file.path, theme), themeLogoFile(file.root, file.path, theme, true)]);
+  const embed = file.source === 'yours';
   return {
-    text: read.text,
-    logo: found.state === 'found' ? logoWebviewUri(webview, found) : null,
+    ...status,
+    text: file.text,
+    logo: found.state === 'found' ? logoWebviewUri(webview, found, embed) : null,
     logoAspect: found.state === 'found' ? found.aspect : null,
-    secondLogo: second.state === 'found' ? logoWebviewUri(webview, second) : null,
+    secondLogo: second.state === 'found' ? logoWebviewUri(webview, second, embed) : null,
     secondLogoAspect: second.state === 'found' ? second.aspect : null,
   };
 }
 
-export interface DeckThemeAddresses {
+export interface DeckThemeAddresses extends ThemeStatus {
   text: string | null;
   logo: string | null;
   logoAspect: number | null;
@@ -885,21 +1040,22 @@ export interface DeckThemeAddresses {
 }
 
 /** The theme a deck at `deckPath` draws, and its logo file and its second version's (Sprint 162 PR 4: the page carries one). */
-export async function deckThemeAndLogo(deckPath: string, themePath: string | null, fresh = false) {
+export async function deckThemeAndLogo(deckPath: string, themePath: string | null, fresh = false, store: Pick<YourThemes, 'read'> = yourThemes) {
   const root = themeRootOf(deckPath, themePath);
-  const files = [themePath, BUILT_IN_THEME_PATH].filter(isThemePath).map(file => path.resolve(root, file.trim()));
-  const read = await readThemeFileOrEvening(root, themePath);
-  if (!read) {
-    return { text: null, bytes: null, files, logo: { state: 'none' } as const, secondLogo: { state: 'none' } as const };
+  const files = new Set([themePath, BUILT_IN_THEME_PATH].filter(isThemePath).map(file => path.resolve(root, file.trim())));
+  const { file, ...status } = await lookupTheme(root, themePath, store);
+  if (!file) {
+    return { ...status, text: null, bytes: null, files: [...files], logo: { state: 'none' } as const, secondLogo: { state: 'none' } as const };
   }
-  const theme = parseTheme(read.text);
-  for (const file of [theme.logo?.file, theme.logo?.second?.file]) {
-    if (!file) continue;
-    const absolute = path.resolve(root, path.dirname(read.path), ...file.split(/[\\/]/));
-    if (projectRelative(root, absolute)) files.push(absolute);
+  files.add(path.resolve(file.root, file.path));
+  const theme = parseTheme(file.text);
+  for (const logo of [theme.logo?.file, theme.logo?.second?.file]) {
+    if (!logo) continue;
+    const absolute = path.resolve(file.root, path.dirname(file.path), ...logo.split(/[\\/]/));
+    if (projectRelative(file.root, absolute)) files.add(absolute);
   }
-  const [logo, secondLogo] = await Promise.all([themeLogoFile(root, read.path, theme, false, fresh), themeLogoFile(root, read.path, theme, true, fresh)]);
-  return { text: read.text, bytes: read.bytes, files, logo, secondLogo };
+  const [logo, secondLogo] = await Promise.all([themeLogoFile(file.root, file.path, theme, false, fresh), themeLogoFile(file.root, file.path, theme, true, fresh)]);
+  return { ...status, text: file.text, bytes: file.bytes, files: [...files], logo, secondLogo };
 }
 
 export function deckThemeName(document: Pick<vscode.TextDocument, 'getText'>): string | null {
@@ -910,19 +1066,30 @@ export function deckThemeName(document: Pick<vscode.TextDocument, 'getText'>): s
  * Sprint 162: the theme files in `Slide library/Themes` of the project at `root`, each read by `readProjectTheme`'s
  * rule (inside the project once links are followed, small enough to be a theme). None when the folder isn't there.
  */
-export async function projectThemeFiles(root: string): Promise<Array<{ path: string; text: string }>> {
+export async function projectThemeFiles(root: string, limit = MAX_THEMES): Promise<Array<{ path: string; text: string }>> {
+  const files: Array<{ path: string; text: string }> = [];
+  for await (const file of projectThemeFileReads(root, limit)) files.push({ path: file.path, text: file.text });
+  return files;
+}
+
+/** A bare id can belong to any file, including one beyond the menu size limit. Bound concurrent reads. */
+async function* projectThemeFileReads(root: string, limit = Infinity): AsyncGenerator<ResolvedThemeFile> {
   let names: string[];
   try {
-    names = (await fs.promises.readdir(path.join(root, THEMES_FOLDER))).filter(name => /\.theme\.md$/i.test(name)).sort();
+    const [realRoot, folder] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(path.join(root, THEMES_FOLDER))]);
+    if (!projectRelative(realRoot, folder)) return;
+    names = (await fs.promises.readdir(folder)).filter(name => /\.theme\.md$/i.test(name)).sort().slice(0, limit);
   } catch {
-    return [];
+    return;
   }
-  // Read side by side: the Theme menu waits on them each time it opens.
-  const read = await Promise.all(names.slice(0, MAX_THEMES).map(async name => {
-    const relative = `${THEMES_FOLDER}/${name}`;
-    return { path: relative, text: await readProjectTheme(root, relative) };
-  }));
-  return read.filter((file): file is { path: string; text: string } => file.text !== null);
+  for (let start = 0; start < names.length; start += 32) {
+    const files = await Promise.all(names.slice(start, start + 32).map(async name => {
+      const relative = `${THEMES_FOLDER}/${name}`;
+      const bytes = await readProjectThemeBytes(root, relative);
+      return bytes && { root, path: relative, text: bytes.toString('utf8'), bytes, source: 'project' as const };
+    }));
+    for (const file of files) if (file) yield file;
+  }
 }
 
 /** The text of a theme file in the project at `root`, or null (the same limits as a deck's own theme). */
