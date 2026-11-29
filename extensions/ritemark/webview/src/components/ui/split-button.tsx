@@ -44,6 +44,7 @@ const VARIANT: Record<SplitTone, 'default' | 'outline' | 'ghost'> = { primary: '
 export function SplitButton({
   tone = 'primary',
   size = 'sm',
+  iconWhenNarrow = true,
   disabled,
   busy,
   className,
@@ -54,6 +55,7 @@ export function SplitButton({
   tone?: SplitTone
   /** Both parts' height: `sm` (32 px), or `bar` (30 px) beside a bar's segmented control (the deck's bar). */
   size?: 'sm' | 'bar'
+  iconWhenNarrow?: true | 'managed'
   disabled?: boolean
   busy?: boolean
   className?: string
@@ -87,7 +89,7 @@ export function SplitButton({
           disabled={state.mainDisabled}
           aria-label={main.ariaLabel}
           onClick={main.onClick}
-          iconWhenNarrow={narrow}
+          iconWhenNarrow={narrow && iconWhenNarrow}
         >
           {main.icon}
           {narrow ? main.label : <span className="truncate">{main.label}</span>}

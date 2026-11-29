@@ -21,7 +21,7 @@ import { lengthMinutesOf } from '../../../../src/decks/present/presentSession'
 import { createPortal } from 'react-dom'
 import type { Editor as TipTapEditor } from '@tiptap/react'
 import { Editor, TEXT_COLUMN_WIDTH } from '../Editor'
-import { Button, roomChanged } from '../ui/button'
+import { Button } from '../ui/button'
 import { Icon } from '../ui/Icon'
 import { SlideIconGlyph } from './slide/SlideIconGlyph'
 import { Tooltip } from '../ui/tooltip'
@@ -32,7 +32,7 @@ import type { DocumentSyncState } from '../../../../src/editorSync/protocol'
 import type { EditorSelection } from '../../types/editor'
 import type { DocumentProperties } from '../properties'
 import { DeckOpenInContext } from './slide/codeToolsClick'
-import { cutName, fitNotice, hideClippedNotice } from './noticeCut'
+import { cutName, fitDeckBarControls, fitNotice, hideClippedNotice } from './noticeCut'
 import { AgendaContext, useAgendaDrawing } from './slide/agendaContext'
 import { DeckIconsContext } from './slide/IconGrid'
 import { deckIconsInUse } from './slide/iconSearch'
@@ -254,19 +254,8 @@ function noticeMeasure(words: HTMLElement, measure: CanvasRenderingContext2D) {
 /** Check the bar with full controls and room reserved for its warning icons and actions. */
 function fitDeckBar(bar: HTMLElement, notice: HTMLSpanElement, measure: CanvasRenderingContext2D | null) {
   notice.setAttribute('data-measure-words', '')
-  bar.removeAttribute('data-theme-compact')
-  notice.setAttribute('data-measure-min', '')
-  const minimum = notice.getBoundingClientRect().width
-  notice.removeAttribute('data-measure-min')
-  notice.style.setProperty('--deck-notice-min', `${minimum}px`)
-
-  roomChanged() // Ask Publish and Present to measure again with the bar's controls at full width.
-  const last = bar.lastElementChild
   const right = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight)
-  if (last && last.getBoundingClientRect().right > right + 0.01) {
-    bar.setAttribute('data-theme-compact', '')
-    roomChanged()
-  }
+  fitDeckBarControls(bar, notice, right)
 
   const feedback = notice.querySelector<HTMLElement>('.deck-publish-feedback')
   if (feedback) {
@@ -279,6 +268,11 @@ function fitDeckBar(bar: HTMLElement, notice: HTMLSpanElement, measure: CanvasRe
   // Measure with all words in flow so a collapsed note can return when there is room.
   if (measure) {
     for (const words of notice.querySelectorAll<HTMLElement>(':scope > .deck-notice-words > .deck-notice-text')) {
+      // The theme prompt reserves readable words or folds both actions with them.
+      if (notice.hasAttribute('data-theme-question') && !words.parentElement?.classList.contains('deck-failure-words')) {
+        delete words.dataset.noteHidden
+        continue
+      }
       const text = words.textContent ?? ''
       const room = words.getBoundingClientRect().width
       const hidden = hideClippedNotice(text, room, words.dataset.noteHidden, noticeMeasure(words, measure))
@@ -2332,10 +2326,10 @@ export function DeckView({
               onCommit={time => commitMinutes(shown, time)} />
           ) : slideCountWithMinutes(countLabel, shownTiming)}
         </span>
-        <span className="deck-notice" ref={barNoticeRef}>
-          <span className="sr-only" role="status" aria-live="polite">
-            {[...failures.values(), notice?.text, slideFull && slideShown && (!notice || notice.withFull) ? SLIDE_FULL : null].filter(Boolean).join(' ')}
-          </span>
+        <span className="sr-only" role="status" aria-live="polite">
+          {[...failures.values(), notice?.text, slideFull && slideShown && (!notice || notice.withFull) ? SLIDE_FULL : null].filter(Boolean).join(' ')}
+        </span>
+        <span className="deck-notice" ref={barNoticeRef} data-theme-question={notice?.themeQuestion || undefined}>
           {Array.from(failures).map(([operation, text]) => (
             <ReactFragment key={operation}>
               <Tooltip label={text} className="deck-notice-warning">

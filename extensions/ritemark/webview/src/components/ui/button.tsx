@@ -202,13 +202,14 @@ const Button = React.forwardRef<
       /**
        * #566: an icon and words that can be cut. Below the room for the first word the button shows its icon alone
        * (see `firstWordCut`). The children are the icon, then the words as text.
+       * With "managed", the toolbar sets data-icon-only when the whole label cannot fit.
        */
-      iconWhenNarrow?: boolean
+      iconWhenNarrow?: boolean | "managed"
     }
 >(({ className, variant, size, asChild = false, iconWhenNarrow = false, children, ...props }, forwardedRef) => {
   const Comp = asChild ? Slot : "button"
   const parts = iconWhenNarrow && !asChild ? iconAndWords(children) : null
-  const narrowRef = useIconWhenNarrow(parts !== null, parts?.words ?? "")
+  const narrowRef = useIconWhenNarrow(iconWhenNarrow === true && parts !== null, parts?.words ?? "")
   const ref = React.useCallback(
     (node: HTMLButtonElement | null) => {
       narrowRef.current = node
@@ -218,7 +219,14 @@ const Button = React.forwardRef<
     [forwardedRef, narrowRef]
   )
   let content = children
-  if (parts) {
+  if (parts && iconWhenNarrow === "managed") {
+    content = (
+      <>
+        {parts.icons}
+        <span data-slot="button-label" className="shrink-0 whitespace-nowrap">{parts.words}</span>
+      </>
+    )
+  } else if (parts) {
     const [first, rest] = splitFirstWord(parts.words)
     content = (
       <>
@@ -236,7 +244,7 @@ const Button = React.forwardRef<
       ref={ref}
       data-slot="button"
       // The words may be cut, so the button may shrink to its room
-      className={cn(buttonVariants({ variant, size, className }), parts && "min-w-0 max-w-full shrink")}
+      className={cn(buttonVariants({ variant, size, className }), parts && iconWhenNarrow === true && "min-w-0 max-w-full shrink")}
       {...props}
     >
       {content}

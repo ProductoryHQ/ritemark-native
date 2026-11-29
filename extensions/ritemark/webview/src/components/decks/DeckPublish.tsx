@@ -254,7 +254,7 @@ export function DeckPublishControl({ state, view = 'both', onPublish: publish, o
     if (!pdfKind) return null
     return (
       <Tooltip label={pdfItemLabel(pdfKind).replace(/…$/, '')} className="deck-publish-slot">
-        <Button variant="outline" size="bar" className="deck-save-pdf" iconWhenNarrow onClick={() => onSavePdf?.(pdfKind)}>
+        <Button variant="outline" size="bar" className="deck-save-pdf" iconWhenNarrow="managed" onClick={() => onSavePdf?.(pdfKind)}>
           <Icon name="file-pdf" size={14} tone="inherit" />
           Save as PDF
         </Button>
@@ -274,6 +274,7 @@ export function DeckPublishControl({ state, view = 'both', onPublish: publish, o
       <SplitButton
         tone="outline"
         size="bar"
+        iconWhenNarrow="managed"
         className="deck-publish-slot deck-publish-split"
         main={{ label: 'Publish', icon: <Icon name="globe" size={14} tone="inherit" />, tooltip: 'Publish the slides and their handout as a web page', onClick: publish, className: 'deck-publish' }}
         menu={{
@@ -297,7 +298,7 @@ export function DeckPublishControl({ state, view = 'both', onPublish: publish, o
     return (
       // When the bar is short of room, Publish folds to its icon after the Theme button's name (decks.css).
       <Tooltip label="Publish the slides and their handout as a web page" className="deck-publish-slot">
-        <Button variant="outline" size="bar" className="deck-publish" iconWhenNarrow onClick={publish}>
+        <Button variant="outline" size="bar" className="deck-publish" iconWhenNarrow="managed" onClick={publish}>
           <Icon name="globe" size={14} tone="inherit" />
           Publish
         </Button>
@@ -312,6 +313,7 @@ export function DeckPublishControl({ state, view = 'both', onPublish: publish, o
       <SplitButton
         tone="outline"
         size="bar"
+        iconWhenNarrow="managed"
         className="deck-publish-slot deck-publish-split"
         busy={publishingChanges}
         main={{
