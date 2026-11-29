@@ -13,6 +13,7 @@
  * Both take the page as a `vscode.Uri` or a `file:` URL string (the bar passes the tab's URL).
  */
 
+import { themeRootOf } from '../decks/deckProjectRoot';
 import * as vscode from 'vscode';
 import { isEnabled } from '../features';
 import type { HostedDeckPage } from '../publish/gather';
@@ -97,6 +98,13 @@ export async function publishPageToEnd(arg?: unknown, hostedDeck?: HostedDeckPag
   return publishHandler ? publishHandler({ realPath: location.realPath, projectFolder: location.projectFolder }, hostedDeck) : 'not-ready';
 }
 
+export async function offerOpenFolderToPublish(folder: string): Promise<void> {
+  const open = 'Open Folder';
+  if (await vscode.window.showInformationMessage("Open the deck's folder to publish it.", open) === open) {
+    await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(folder), { forceReuseWindow: true });
+  }
+}
+
 async function projectPageOf(arg: unknown): Promise<Extract<PageLocation, { kind: 'project' }> | undefined> {
   // The kill switch: with `web-page-publishing` off, a direct executeCommand does nothing.
   if (!isEnabled('web-page-publishing')) return undefined;
@@ -108,7 +116,8 @@ async function projectPageOf(arg: unknown): Promise<Extract<PageLocation, { kind
   const location = await locatePage(fsPath, projectFolders());
   switch (location.kind) {
     case 'outside':
-      void vscode.window.showInformationMessage(OUTSIDE_PROJECT_MESSAGE);
+      if (!vscode.workspace.workspaceFolders?.length) await offerOpenFolderToPublish(themeRootOf(location.realPath));
+      else void vscode.window.showInformationMessage(OUTSIDE_PROJECT_MESSAGE);
       return undefined;
     case 'missing':
       void vscode.window.showInformationMessage(MISSING_PAGE_MESSAGE);
