@@ -23,11 +23,11 @@ import * as vscode from 'vscode';
 import { isEnabled } from '../features';
 import { BUILT_IN_THEME, BUILT_IN_THEME_PATH, BUILT_IN_THEME_TEXT, isThemePath, offersSecondLogo, parseTheme, secondLogoGround, themeEntries, themeKeyOf, themeOfEntry, THEMES_FOLDER, type LogoGround, type ThemeEntry } from './deckTheme';
 import { frontMatterField } from './deckFormat';
-import { themeModeOf } from './deckMode';
+import { isLibraryThemePath, themeModeOf } from './deckMode';
 import { deckName, type DeckLibrary } from './DeckLibrary';
 import { isDeckPath } from './deckFileName';
 import { projectRelative, projectRoot } from './deckDocuments';
-import { logoWebviewUri, projectThemeFiles, readThemeOrEvening, resolveAssetsIn, themeLogoFile, type DeckPages, type ThemeLogoFile } from './deckPages';
+import { deckThemeName, themeRootOf, logoWebviewUri, projectThemeFiles, readProjectTheme, readThemeOrEvening, resolveAssetsIn, themeLogoFile, type DeckPages, type ThemeLogoFile } from './deckPages';
 import { logoNames, logoProblem, logoKindOfName, MAX_LOGO_BYTES, LOGO_TOO_LARGE } from './themeLogo';
 import { newThemeNameProblem, newThemeText, SECOND_LOGO_FIELDS, themePathFor, themeTextWith, type ThemeStart } from './themeFile';
 import { decodeThemeRequest, ThemeProtocolError, type ThemeDeck, type ThemeHostMessage, type ThemeLogoState, type ThemePreview, type ThemeRequest } from './themeProtocol';
@@ -65,9 +65,13 @@ const SAVE_MARK_MS = 5000;
 const MAX_UNDO = 100;
 
 /** The folder a theme or a deck at `fsPath` belongs to: its project folder, or null outside one. */
-function rootOf(fsPath: string): string | null {
+function rootOf(fsPath: string, named?: string | null): string | null {
   const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(fsPath));
-  return folder && folder.uri.scheme === 'file' ? folder.uri.fsPath : null;
+  if (folder || vscode.workspace.workspaceFolders?.length) return folder?.uri.scheme === 'file' ? folder.uri.fsPath : null;
+  if (named !== undefined) return themeRootOf(fsPath, named);
+  // A theme tab knows its own project-relative name, even when opened from a standalone deck.
+  const relative = fsPath.split(path.sep).slice(-3).join('/');
+  return isLibraryThemePath(relative) ? themeRootOf(fsPath, relative) : null;
 }
 
 /** A path as a key that finds the same file whatever its case or separators (macOS and Windows find it so). */
@@ -662,10 +666,11 @@ export class ThemePages implements vscode.Disposable {
    * Only a file the project has: the built-in Evening has none until one is made.
    */
   async open(deck: vscode.TextDocument, themePath: string): Promise<void> {
-    const root = rootOf(deck.uri.fsPath);
+    const root = rootOf(deck.uri.fsPath, deckThemeName(deck));
     if (!root || !isThemePath(themePath)) return;
     const absolute = path.resolve(root, themePath);
     if (!projectRelative(root, absolute) || !fs.existsSync(absolute)) return;
+    if (!vscode.workspace.workspaceFolders?.length && await readProjectTheme(root, themePath) === null) return;
     this.origins.set(keyOf(absolute), deck.uri.fsPath);
     // Its tab, when it is open already, previews this deck now.
     for (const view of this.views) if (keyOf(view.document.uri.fsPath) === keyOf(absolute)) await this.postDecks(view);

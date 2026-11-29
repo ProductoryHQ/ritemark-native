@@ -585,11 +585,11 @@ export class DeckPresenter implements vscode.Disposable {
   /** The deck's look as its front matter has it now. */
   private async look(running: Running): Promise<{ borderless: boolean; theme: DeckTheme; transition: DeckTransition; openIn: boolean; line: { client: string; session: string } }> {
     const text = running.origin.document.getText();
-    const themePath = parseDeck(text).theme;
+    const themePath = parseDeck(text.replace(/^\uFEFF/, '')).theme;
     if (running.theme.path !== themePath) {
       // The deck view's own reading of the theme file, from the same project folder, with its logo's address in the
       // wall's window (Sprint 162 PR 4; the presenter view draws the wall's state, and the same address).
-      const read = await deckThemeFor(running.origin.document.uri.fsPath, themePathOf(themePath), running.wall.panel.webview);
+      const read = await deckThemeFor(running.origin.document.uri.fsPath, themePathOf(themePath), running.wall.panel.webview, themePath);
       const theme = read.text === null ? BUILT_IN_THEME : parseTheme(read.text);
       running.theme = { path: themePath, value: themeWithLogoAddresses(theme, read.logo, read.logoAspect, read.secondLogo, read.secondLogoAspect) };
     }

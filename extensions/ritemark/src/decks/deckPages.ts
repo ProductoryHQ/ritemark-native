@@ -22,6 +22,8 @@ import { isEnabled } from '../features';
 import { isRelativeImagePath } from '../utils/imagePaths';
 import { parseImageDataUrl, writeImageRelativeTo } from '../utils/imageWriter';
 import { DeckPictureFolderTaken, ensureDeckPictureFolder } from './deckPictureFolder';
+import { themeRootOf } from './deckProjectRoot';
+export { themeRootOf } from './deckProjectRoot';
 import { deckModeOf } from './deckMode';
 import { BUILT_IN_THEME_PATH, isThemePath, MAX_THEMES, parseTheme, pathKey, themeEntries, themePathOf, THEMES_FOLDER, type DeckTheme, type ThemeEntry } from './deckTheme';
 import { LOGO_TOO_LARGE, logoAspectOf, logoKindOfName, logoProblem, MAX_LOGO_BYTES, type LogoKind } from './themeLogo';
@@ -309,9 +311,9 @@ export class DeckPages implements vscode.Disposable {
     const key = pathKey;
     const evening = key(changed) === key(BUILT_IN_THEME_PATH);
     await Promise.all([...this.views].map(async view => {
-      const named = themePathOf(frontMatterField(view.document.getText().replace(/^﻿/, ''), 'theme'));
-      if (!evening && key(named) !== key(changed)) return;
-      await this.post(view.panel.webview, { type: 'deck/theme', path: named, ...(await deckThemeFor(view.document.uri.fsPath, named, view.panel.webview)) });
+      const named = deckThemeName(view.document);
+      if (!evening && key(themePathOf(named)) !== key(changed)) return;
+      await this.post(view.panel.webview, { type: 'deck/theme', path: themePathOf(named), ...(await deckThemeFor(view.document.uri.fsPath, named, view.panel.webview)) });
       // Sprint 162 PR 6: its page keeps the theme it was published with; the chip says whether that is still this one.
       this.publisher?.lookChanged(view.document);
     }));
@@ -323,8 +325,8 @@ export class DeckPages implements vscode.Disposable {
    */
   async logoFilesChanged(): Promise<void> {
     await Promise.all([...this.views].map(async view => {
-      const named = themePathOf(frontMatterField(view.document.getText().replace(/^\uFEFF/, ''), 'theme'));
-      await this.post(view.panel.webview, { type: 'deck/theme', path: named, ...(await deckThemeFor(view.document.uri.fsPath, named, view.panel.webview)) });
+      const named = deckThemeName(view.document);
+      await this.post(view.panel.webview, { type: 'deck/theme', path: themePathOf(named), ...(await deckThemeFor(view.document.uri.fsPath, named, view.panel.webview)) });
       this.publisher?.lookChanged(view.document);
     }));
   }
@@ -466,7 +468,7 @@ export class DeckPages implements vscode.Disposable {
         return;
       }
       case 'deck/theme':
-        await this.post(webview, { type: 'deck/theme', path: request.path, ...(await deckThemeFor(document.uri.fsPath, request.path, webview)) });
+        await this.post(webview, { type: 'deck/theme', path: request.path, ...(await deckThemeFor(document.uri.fsPath, request.path, webview, deckThemeName(document))) });
         return;
       case 'deck/themes':
         await this.post(webview, { type: 'deck/themes', themes: await this.themesFor(document) });
@@ -588,9 +590,10 @@ export class DeckPages implements vscode.Disposable {
    * decks that draw it. A deck outside the open project counts only itself.
    */
   private async themesFor(document: vscode.TextDocument): Promise<ThemeEntry[]> {
-    const root = themeRootOf(document.uri.fsPath);
+    const named = deckThemeName(document);
+    const root = themeRootOf(document.uri.fsPath, named);
     const files = await projectThemeFiles(root);
-    const own = [frontMatterField(document.getText().replace(/^﻿/, ''), 'theme')];
+    const own = [named];
     const library = this.library();
     const project = projectRoot();
     let deckThemes = own;
@@ -844,6 +847,11 @@ export async function themeLogoFile(root: string, themePath: string, theme: Pick
 
 /** A found logo's address in a webview, with its modified time, so a changed picture is drawn again. */
 export function logoWebviewUri(webview: vscode.Webview, found: Extract<ThemeLogoFile, { state: 'found' }>): string {
+  // A standalone editor only serves files beside the deck. Its sibling theme logo is already checked and read.
+  if (!vscode.workspace.workspaceFolders?.length) {
+    const mime = found.kind === 'png' ? 'image/png' : 'image/svg+xml';
+    return `data:${mime};base64,${found.bytes.toString('base64')}`;
+  }
   return `${webview.asWebviewUri(vscode.Uri.file(found.absolute)).toString()}?v=${found.modified}`;
 }
 
@@ -853,8 +861,8 @@ export function logoWebviewUri(webview: vscode.Webview, found: Extract<ThemeLogo
  * its second version's (18 November), each with its width to its height. Which one a slide draws is the drawer's
  * (`themeSlideLogo`), which knows the deck's look.
  */
-export async function deckThemeFor(deckPath: string, themePath: string, webview: vscode.Webview): Promise<DeckThemeAddresses> {
-  const root = themeRootOf(deckPath);
+export async function deckThemeFor(deckPath: string, themePath: string | null, webview: vscode.Webview, named = themePath): Promise<DeckThemeAddresses> {
+  const root = themeRootOf(deckPath, named);
   const read = await readThemeFileOrEvening(root, themePath);
   if (!read) return { text: null, logo: null, logoAspect: null, secondLogo: null, secondLogoAspect: null };
   const theme = parseTheme(read.text);
@@ -877,8 +885,8 @@ export interface DeckThemeAddresses {
 }
 
 /** The theme a deck at `deckPath` draws, and its logo file and its second version's (Sprint 162 PR 4: the page carries one). */
-export async function deckThemeAndLogo(deckPath: string, themePath: string, fresh = false) {
-  const root = themeRootOf(deckPath);
+export async function deckThemeAndLogo(deckPath: string, themePath: string | null, fresh = false) {
+  const root = themeRootOf(deckPath, themePath);
   const files = [themePath, BUILT_IN_THEME_PATH].filter(isThemePath).map(file => path.resolve(root, file.trim()));
   const read = await readThemeFileOrEvening(root, themePath);
   if (!read) {
@@ -894,9 +902,8 @@ export async function deckThemeAndLogo(deckPath: string, themePath: string, fres
   return { text: read.text, bytes: read.bytes, files, logo, secondLogo };
 }
 
-/** The folder a deck at `deckPath` reads its theme from: its project folder, or its own folder when it has none. */
-export function themeRootOf(deckPath: string): string {
-  return vscode.workspace.getWorkspaceFolder(vscode.Uri.file(deckPath))?.uri.fsPath ?? path.dirname(deckPath);
+export function deckThemeName(document: Pick<vscode.TextDocument, 'getText'>): string | null {
+  return frontMatterField(document.getText().replace(/^\uFEFF/, ''), 'theme');
 }
 
 /**

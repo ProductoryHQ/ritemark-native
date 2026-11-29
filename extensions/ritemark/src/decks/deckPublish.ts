@@ -27,7 +27,7 @@
 import * as fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { locatePage, isInside, isPagePath } from '../browser/localPage';
-import { OUTSIDE_PROJECT_MESSAGE } from '../browser/pageCommands';
+import { offerOpenFolderToPublish, OUTSIDE_PROJECT_MESSAGE } from '../browser/pageCommands';
 import { trackEvent } from '../analytics/posthog';
 import { DeckLive, type LiveSaveReceipt } from './deckLive';
 import { locateLiveIssues } from './deckLiveIssues';
@@ -46,7 +46,7 @@ import { normalizeLogicalText } from '../editorSync/state';
 import { normalizeForCompare, samePath } from '../utils/pathIdentity';
 import { frontMatterLook, parseDeck, publishText, slideDataOf } from './deckFormat';
 import { BUILT_IN_THEME, parseTheme, themePathOf, type DeckTheme } from './deckTheme';
-import { deckThemeAndLogo } from './deckPages';
+import { deckThemeAndLogo, deckThemeName, themeRootOf } from './deckPages';
 import type { DeckHostMessage, DeckPageState, DeckPdfKind, DeckNoticeReporter } from './deckProtocol';
 import { loadPageAssets } from './page/pageAssets';
 import { buildDeckPage, LOGO_PLACE, nodeFontFs, nodePageFs, pageLogoOf, pagePathFor, pageReadsChanged, readPageMeta, removeDeckPage, removePageFonts, themeFontFiles, writeDeckPage, writePageFonts, type DeckPageNow, type PageFile, type PageFontFile } from './page/pageFile';
@@ -450,6 +450,9 @@ export class DeckPublisher implements vscode.Disposable {
   async publish(document: vscode.TextDocument, body: string, look: 'card' | 'borderless', steps: readonly number[], notice: DeckNoticeReporter): Promise<void> {
     this.rememberLiveInput(document, undefined, { text: body, look, steps });
     if (!this.ready()) return this.refreshDocument(document);
+    if (!vscode.workspace.workspaceFolders?.length) {
+      return offerOpenFolderToPublish(themeRootOf(document.uri.fsPath, deckThemeName(document)));
+    }
     await this.publishDeck(document, body, look, steps, notice);
   }
 
