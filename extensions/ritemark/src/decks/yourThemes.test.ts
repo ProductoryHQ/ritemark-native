@@ -1,5 +1,8 @@
 import { strict as assert } from 'assert';
 import * as fs from 'fs/promises';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
 import * as os from 'os';
 import Module from 'node:module';
 import * as path from 'path';
@@ -24,6 +27,207 @@ async function fixture(t: TestContext) {
   const write = (lines: string) => fs.writeFile(absolute, '---\n' + lines + '\n---\n');
   return { base, project, folder, root, trashed, store, file, absolute, write };
 }
+
+const provenance = { id: 'fern', stamp: '12-' + 'a'.repeat(64) };
+const changedProvenance = { ...provenance, stamp: '14-' + 'b'.repeat(64) };
+
+test('copy provenance survives a new store, resolves project aliases and compares the expected state', async t => {
+  const f = await fixture(t);
+  await f.write('name: Fern');
+  assert.equal(await f.store.copyProvenance(f.absolute), null);
+  await assert.rejects(fs.access(f.root));
+  await f.store.setCopyProvenance(f.absolute, provenance, null);
+  const alias = path.join(f.base, 'alias');
+  await fs.symlink(f.project, alias, 'junction');
+  const aliasFile = path.join(alias, f.file);
+  const reopened = new YourThemes(f.root);
+  assert.deepEqual(await reopened.copyProvenance(aliasFile), provenance);
+  await assert.rejects(reopened.setCopyProvenance(aliasFile, changedProvenance, null));
+  await reopened.setCopyProvenance(aliasFile, changedProvenance, provenance);
+  await fs.unlink(f.absolute);
+  await assert.rejects(reopened.setCopyProvenance(f.absolute, null, provenance));
+  await reopened.setCopyProvenance(f.absolute, null, changedProvenance);
+  assert.equal(await reopened.copyProvenance(aliasFile), null);
+});
+
+test('a refreshed copy survives the 2000-entry cap and the oldest other entry is evicted', async t => {
+  const f = await fixture(t);
+  const folder = await fs.realpath(f.folder);
+  const file = (i: number) => path.join(folder, i + '.theme.md');
+  await fs.writeFile(file(0), 'first');
+  await fs.writeFile(file(2000), 'last');
+  await f.store.setCopyProvenance(file(0), provenance);
+  const ledger = path.join(f.root, 'copies.json');
+  const keyFolder = path.dirname(JSON.parse(await fs.readFile(ledger, 'utf8'))[0].path);
+  const key = (i: number) => path.join(keyFolder, i + '.theme.md').split(path.sep).join('/');
+  const entries = Array.from({ length: 2000 }, (_, i) => ({ path: key(i), ...provenance }));
+  await fs.writeFile(ledger, JSON.stringify(entries));
+  await f.store.setCopyProvenance(file(0), changedProvenance, provenance);
+  await f.store.setCopyProvenance(file(2000), provenance);
+  const kept = JSON.parse(await fs.readFile(ledger, 'utf8'));
+  assert.equal(kept.length, 2000);
+  assert.equal(kept[0].path, key(2));
+  assert.deepEqual(kept.slice(-2), [{ path: key(0), ...changedProvenance }, { path: key(2000), ...provenance }]);
+});
+
+test('a linked ledger, linked store or linked writer lock cannot modify a file outside the store', async t => {
+  const f = await fixture(t);
+  await f.write('name: Fern');
+  await fs.mkdir(f.root, { recursive: true });
+  const ledger = path.join(f.root, 'copies.json');
+  const outside = path.join(f.base, 'outside.json');
+  await fs.writeFile(outside, '[]');
+  await fs.symlink(outside, ledger);
+  await assert.rejects(f.store.copyProvenance(f.absolute));
+  await assert.rejects(f.store.setCopyProvenance(f.absolute, provenance));
+  assert.equal(await fs.readFile(outside, 'utf8'), '[]');
+  assert.ok((await fs.lstat(ledger)).isSymbolicLink());
+  await fs.unlink(ledger);
+  const lock = path.join(f.root, 'copies.json.lock');
+  await fs.symlink(f.base, lock, 'junction');
+  await assert.rejects(f.store.setCopyProvenance(f.absolute, provenance));
+  assert.ok((await fs.lstat(lock)).isSymbolicLink());
+  await fs.unlink(lock);
+  await fs.rmdir(f.root);
+  await fs.symlink(f.base, f.root, 'junction');
+  await assert.rejects(f.store.setCopyProvenance(f.absolute, provenance));
+  await assert.rejects(fs.access(path.join(f.base, 'copies.json')));
+});
+
+test('copy provenance accepts real case aliases and refuses changed managed folders or file links', async t => {
+  const f = await fixture(t);
+  await f.write('name: Fern');
+  const outside = path.join(f.base, 'outside.theme.md');
+  await fs.writeFile(outside, 'other');
+  await fs.unlink(f.absolute);
+  await fs.symlink(outside, f.absolute);
+  await assert.rejects(f.store.copyProvenance(f.absolute));
+  await assert.rejects(f.store.setCopyProvenance(f.absolute, provenance));
+  await fs.unlink(f.absolute);
+  await f.write('name: Fern');
+  await f.store.setCopyProvenance(f.absolute, provenance);
+  const alternate = path.join(f.project, f.file.toLowerCase());
+  if (await fs.stat(alternate).then(() => true, () => false)) {
+    assert.deepEqual(await f.store.copyProvenance(alternate), provenance);
+    const [entry] = JSON.parse(await fs.readFile(path.join(f.root, 'copies.json'), 'utf8'));
+    assert.equal(entry.path, entry.path.toLowerCase());
+  } else {
+    const lower = path.join(f.folder, path.basename(f.absolute).toLowerCase());
+    await fs.writeFile(lower, 'distinct file');
+    assert.equal(await f.store.copyProvenance(lower), null);
+  }
+  const moved = path.join(f.base, 'elsewhere');
+  await fs.rename(f.folder, moved);
+  await fs.symlink(moved, f.folder, 'junction');
+  await assert.rejects(f.store.copyProvenance(f.absolute));
+  await assert.rejects(f.store.setCopyProvenance(f.absolute, changedProvenance));
+});
+
+for (const damage of ['invalid JSON', 'invalid structure', 'invalid stamp', 'over entry cap', 'over byte cap', 'unreadable permissions']) {
+  test(`a record with ${damage} is set aside and a fresh write proves only its own copy`, async t => {
+    if (damage === 'unreadable permissions' && (process.platform === 'win32' || process.getuid?.() === 0)) {
+      return t.skip('POSIX read permissions required');
+    }
+    const f = await fixture(t);
+    await f.write('name: Fern');
+    await f.store.add(f.project, f.file);
+    const personal = (await f.store.read('fern'))!;
+    const forged = path.join(f.folder, 'Forged.theme.md');
+    const before = await fs.readFile(f.absolute, 'utf8');
+    await fs.writeFile(forged, before);
+    const ledger = path.join(f.root, 'copies.json');
+    const [entry] = JSON.parse(await fs.readFile(ledger, 'utf8'));
+    let content = JSON.stringify([entry]);
+    switch (damage) {
+      case 'invalid JSON': content = '[{'; break;
+      case 'invalid structure': content = '{}'; break;
+      case 'invalid stamp': content = JSON.stringify([{ ...entry, stamp: 'bad' }]); break;
+      case 'over entry cap': content = JSON.stringify(Array.from({ length: 2001 }, (_, i) => ({ ...entry, path: entry.path + i }))); break;
+      case 'over byte cap': content = ' '.repeat(16 * 1024 * 1024 + 1); break;
+    }
+    await fs.writeFile(ledger, content);
+    if (damage === 'unreadable permissions') await fs.chmod(ledger, 0);
+    const fresh = path.join(f.folder, 'Fresh.theme.md');
+    await fs.writeFile(fresh, '---\nname: Fresh\n---\n');
+    if (damage === 'invalid JSON') {
+      // Add reads provenance before it writes. A damaged record must not block the normal entry point.
+      assert.ok((await f.store.add(f.project, THEMES_FOLDER + '/Fresh.theme.md')).ok);
+    } else {
+      await f.store.setCopyProvenance(fresh, provenance, null);
+    }
+    const backups = (await fs.readdir(f.root)).filter(name => /^copies-unreadable-\d+\.json$/.test(name));
+    assert.equal(backups.length, 1);
+    const backup = path.join(f.root, backups[0]);
+    if (damage === 'unreadable permissions') await fs.chmod(backup, 0o600);
+    assert.equal(await fs.readFile(backup, 'utf8'), content);
+    assert.equal(JSON.parse(await fs.readFile(ledger, 'utf8')).length, 1);
+    assert.ok(await f.store.copyProvenance(fresh));
+    assert.equal(await f.store.copyProvenance(f.absolute), null);
+    assert.equal(await f.store.copyProvenance(forged), null);
+    assert.equal(await f.store.replaceForSave(f.project, THEMES_FOLDER + '/Forged.theme.md', before, before, () => {}), null);
+    assert.deepEqual(await f.store.read('fern'), personal);
+  });
+}
+
+for (const [stale, pid] of [['an aged marker with a live PID', process.ppid], ['a leftover marker with this process’s PID', process.pid]] as const) {
+  test(`a lock with ${stale} is recovered`, async t => {
+    const f = await fixture(t);
+    await f.write('name: Fern');
+    const lock = path.join(f.root, 'copies.json.lock');
+    process.kill(pid, 0);
+    const owner = pid + '-' + randomUUID();
+    const marker = path.join(lock, owner);
+    const partial = path.join(f.root, '.copies-' + owner + '.tmp');
+    await fs.mkdir(lock, { recursive: true });
+    await fs.writeFile(marker, '');
+    await fs.writeFile(partial, '[');
+    if (pid !== process.pid) {
+      const aged = new Date(Date.now() - 61_000);
+      await fs.utimes(marker, aged, aged);
+    }
+    await f.store.setCopyProvenance(f.absolute, provenance);
+    assert.deepEqual(await f.store.copyProvenance(f.absolute), provenance);
+    await assert.rejects(fs.access(lock), { code: 'ENOENT' });
+    await assert.rejects(fs.access(partial), { code: 'ENOENT' });
+  });
+}
+
+test('a new writer recovers a dead host’s lock and incomplete temporary file', async t => {
+  const f = await fixture(t);
+  await f.write('name: Fern');
+  const { stdout } = await promisify(execFile)(process.execPath, ['-p', 'process.pid']);
+  const owner = stdout.trim() + '-' + randomUUID();
+  const lock = path.join(f.root, 'copies.json.lock');
+  const partial = path.join(f.root, '.copies-' + owner + '.tmp');
+  await fs.mkdir(lock, { recursive: true });
+  await fs.writeFile(path.join(lock, owner), '');
+  await fs.writeFile(partial, '[{');
+  await f.store.setCopyProvenance(f.absolute, provenance);
+  assert.deepEqual(await f.store.copyProvenance(f.absolute), provenance);
+  await assert.rejects(fs.access(lock));
+  await assert.rejects(fs.access(partial));
+});
+
+test('independent hosts updating one ledger preserve both sets of entries', async t => {
+  const f = await fixture(t);
+  const update = `
+    const { YourThemes } = require(process.argv[1]);
+    const store = new YourThemes(process.argv[2]);
+    const provenance = JSON.parse(process.argv[4]);
+    (async () => {
+      for (let i = 0; i < 8; i++) {
+        const file = process.argv[3] + i + '.theme.md';
+        await require('node:fs/promises').writeFile(file, 'copy');
+        await store.setCopyProvenance(file, provenance);
+      }
+    })().catch(e => { console.error(e); process.exitCode = 1; });
+  `;
+  await Promise.all(['one', 'two'].map(name => promisify(execFile)(process.execPath, [
+    '--import', 'tsx', '-e', update, require.resolve('./yourThemes'), f.root, path.join(f.folder, name), JSON.stringify(provenance),
+  ])));
+  const entries = JSON.parse(await fs.readFile(path.join(f.root, 'copies.json'), 'utf8'));
+  assert.equal(new Set(entries.map((entry: { path: string }) => entry.path)).size, 16);
+});
 
 test('read and list leave the folder unmade; Add copies both logos and tracks the originating project', async t => {
   const f = await fixture(t);
@@ -205,4 +409,29 @@ test('a project theme edited while Add or Use newer was running keeps its conten
   await f.store.replace(f.project, f.file, 'fern');
   await assert.rejects(f.store.useNewer(other, 'fern', guard), /Unsaved theme/);
   assert.equal(await fs.readFile(pickedFile, 'utf8'), before);
+});
+
+test('copy history restores only the provenance that existed before each change', async t => {
+  const f = await fixture(t);
+  await f.write('name: Fern');
+  await f.store.add(f.project, f.file);
+  const project = path.join(f.base, 'picked');
+  await fs.mkdir(project);
+  const copy = await f.store.pick(project, 'fern');
+  const target = path.join(project, copy.path);
+  const initial = { id: 'fern', stamp: (await f.store.read('fern'))!.stamp };
+  assert.deepEqual(await f.store.copyProvenance(target), initial);
+  await copy.undo!(async () => false, () => {});
+  assert.equal(await f.store.copyProvenance(target), null);
+  await copy.redo!();
+  assert.deepEqual(await f.store.copyProvenance(target), initial);
+
+  await f.write('name: Fern\naccent: "#123456"');
+  await f.store.replace(f.project, f.file, 'fern');
+  const newer = await f.store.useNewer(project, 'fern');
+  const latest = { id: 'fern', stamp: (await f.store.read('fern'))!.stamp };
+  assert.notEqual(latest.stamp, initial.stamp);
+  assert.deepEqual(await f.store.copyProvenance(target), latest);
+  await newer.undo!(async () => true, () => {});
+  assert.deepEqual(await f.store.copyProvenance(target), initial);
 });

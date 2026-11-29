@@ -14,6 +14,7 @@ import { FEEDBACK_OPEN_COMMAND } from '../feedback/feedbackSheet';
 import { DECK_FAILURE_FEEDBACK_MESSAGE, decodeFailureFeedbackOpen, PUBLISH_FAILURE_TITLE } from '../feedback/feedbackQuoteSafety';
 import { openInBrowser } from './openInLink';
 import * as fs from 'fs';
+import { randomUUID } from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { readTimetable } from './timetable';
@@ -29,13 +30,13 @@ import { deckModeOf } from './deckMode';
 import { isNewerThemeStamp, MAX_THEME_BYTES, yourThemes, type YourThemes } from './yourThemes';
 import { BUILT_IN_THEME_PATH, isThemeId, isThemePath, MAX_THEMES, parseTheme, pathKey, themeEntries, themePathOf, THEMES_FOLDER, type DeckTheme } from './deckTheme';
 import { LOGO_TOO_LARGE, logoAspectOf, logoKindOfName, logoProblem, MAX_LOGO_BYTES, type LogoKind } from './themeLogo';
-import { decodeDeckRequest, DeckProtocolError, type DeckCurrentSlide, type DeckHostMessage, type DeckRequest, type DeckThemeMenu, type YourThemeRequest, type DeckNoticeReporter } from './deckProtocol';
+import { decodeDeckRequest, DeckProtocolError, type DeckCurrentSlide, type DeckHostMessage, type DeckRequest, type DeckThemeMenu, type YourThemeRequest, type DeckNoticeReporter, type NewerDeckTheme } from './deckProtocol';
 import { slideTitleLine, type CurrentSlide } from './currentSlide';
 import { decodeDeckPresentMenuRequest, decodeDeckPresentRequest, sessionTimeEdit, type DeckPresentOptions, type DeckPresentRequest } from './present/presentProtocol';
 import { frontMatterField, parseFrom } from './deckFormat';
 import { slidesOfText } from './deckLibraryFormat';
-import { deckName, type DeckLibrary, type LibraryWrite } from './DeckLibrary';
-import { projectRelative, projectRoot } from './deckDocuments';
+import { deckName, DeckLibrary, type LibraryWrite } from './DeckLibrary';
+import { projectRelative, projectRoot, workspaceDeckFiles } from './deckDocuments';
 import type { DeckPublisher } from './deckPublish';
 import type { DeckPdfSaver } from './deckPdf';
 import type { StartCardState } from './startCard';
@@ -70,7 +71,15 @@ const KEPT_WRITES = 20;
 /** How long the host waits for an open deck view to answer an insert or a from: line. */
 const VIEW_ANSWER_MS = 5000;
 
+interface BarThemeChange {
+  undo: () => Promise<void>;
+  redo?: () => Promise<void>;
+  pending: Promise<void>;
+  applied: boolean;
+}
+
 export class DeckPages implements vscode.Disposable {
+  private readonly themeUndos = new WeakMap<vscode.Webview, Map<string, BarThemeChange>>();
   private readonly publishFailures = new WeakMap<vscode.Webview, string>();
   private readonly views = new Set<DeckView>();
   private active: DeckView | null = null;
@@ -125,6 +134,7 @@ export class DeckPages implements vscode.Disposable {
     private readonly library: () => DeckLibrary | null = () => null,
     private readonly publisher: DeckPublisher | null = null,
     private readonly store: YourThemes = yourThemes,
+    private readonly workspaceState?: Pick<vscode.Memento, 'get' | 'update'>,
   ) {}
 
   /** Does this document open as a deck? `flagOn` is the flag now unless given (a connected view's, as it opened). */
@@ -315,10 +325,25 @@ export class DeckPages implements vscode.Disposable {
       const named = deckThemeName(view.document);
       const reference = themePathOf(named);
       if (!refreshAll && !isThemeId(reference) && pathKey(reference) !== changedPath) return;
-      const theme = await deckThemeFor(view.document.uri.fsPath, named, view.panel.webview, named, this.store);
-      await this.post(view.panel.webview, { type: 'deck/theme', path: reference, ...theme });
+      await this.postDeckTheme(view.document, view.panel.webview, reference);
       this.publisher?.lookChanged(view.document);
     }));
+  }
+
+  private dismissalKey(root: string, id: string): string {
+    return 'ritemark.decks.keptTheme.' + JSON.stringify([root, id]);
+  }
+
+  private async postDeckTheme(document: vscode.TextDocument, webview: vscode.Webview, reference: string): Promise<void> {
+    const named = deckThemeName(document);
+    const theme = await deckThemeFor(document.uri.fsPath, reference, webview, named, this.store);
+    if (theme.newer) {
+      const root = themeRootOf(document.uri.fsPath, named);
+      if (this.workspaceState?.get(this.dismissalKey(root, theme.newer.id)) === theme.newer.stamp) {
+        theme.newer.dismissed = true;
+      }
+    }
+    await this.post(webview, { type: 'deck/theme', path: reference, ...theme });
   }
 
   logoFilesChanged(): Promise<void> {
@@ -462,11 +487,14 @@ export class DeckPages implements vscode.Disposable {
         return;
       }
       case 'deck/theme':
-        await this.post(webview, { type: 'deck/theme', path: request.path, ...(await deckThemeFor(document.uri.fsPath, request.path, webview, deckThemeName(document), this.store)) });
+        await this.postDeckTheme(document, webview, request.path);
         return;
       case 'deck/themes':
         await this.post(webview, { type: 'deck/themes', ...(await this.themesFor(document)) });
         return;
+      case 'deck/your-theme-redo':
+      case 'deck/your-theme-undo':
+      case 'deck/your-theme-keep':
       case 'deck/your-theme-add':
       case 'deck/your-theme-remove':
       case 'deck/your-theme-use-newer':
@@ -614,12 +642,12 @@ export class DeckPages implements vscode.Disposable {
     const projectIds = new Set<string>(['evening']);
     const savedIds = new Map<string, string>();
     for (const file of files) {
-      const { id, fromId } = parseTheme(file.text);
+      const { id, fromId, fromStamp } = parseTheme(file.text);
       if (!id) continue;
       projectIds.add(id);
       const savedId = fromId ?? id;
       projectIds.add(savedId);
-      if (byId.has(savedId)) savedIds.set(file.path, savedId);
+      if (fromStamp && byId.has(savedId)) savedIds.set(file.path, savedId);
     }
     const yours = stored.filter(theme => !projectIds.has(theme.id)).map(({ id, name, text }) => ({ id, name, text }));
     const references = await projectThemeReferences(root, deckThemes, files, { read: async id => byId.get(id) ?? null });
@@ -628,11 +656,44 @@ export class DeckPages implements vscode.Disposable {
       const file = references.get(named);
       return file ? [file] : [];
     });
-    const themes = themeEntries(files.slice(0, MAX_THEMES), projectDecks).map(entry => {
+    const themes = themeEntries(files, projectDecks, MAX_THEMES).map(entry => {
       const yourId = savedIds.get(entry.path);
       return yourId ? { ...entry, yourId } : entry;
     });
     return { themes, yours };
+  }
+
+  private rememberThemeUndo(webview: vscode.Webview, undo: () => Promise<void>, redo?: () => Promise<void>): string {
+    const changes = this.themeUndos.get(webview) ?? new Map<string, BarThemeChange>();
+    // Only picks live in the editor's history. The preceding single-use notice has been replaced.
+    for (const [key, change] of changes) if (!change.redo) changes.delete(key);
+    const token = randomUUID();
+    changes.set(token, { undo, redo, applied: true, pending: Promise.resolve() });
+    while (changes.size > KEPT_WRITES) changes.delete(changes.keys().next().value!);
+    this.themeUndos.set(webview, changes);
+    return token;
+  }
+
+  private async applyThemeHistory(webview: vscode.Webview, token: string, forward: boolean): Promise<void> {
+    const changes = this.themeUndos.get(webview);
+    const change = changes?.get(token);
+    if (!change) throw new Error('This theme change is no longer available.');
+    // A quick Undo then Redo must finish in the order the editor applied its property steps.
+    const next = change.pending.then(async () => {
+      if (change.applied === forward) return;
+      const run = forward ? change.redo : change.undo;
+      if (!run) throw new Error('This theme change is no longer available.');
+      await run();
+      change.applied = forward;
+      if (!change.redo) changes?.delete(token);
+    });
+    change.pending = next.catch(() => undefined);
+    await next;
+  }
+
+  async themeUsers(root: string, id: string, themePath: string, except?: string): Promise<number> {
+    const library = (root === projectRoot() && this.library()) || new DeckLibrary(workspaceDeckFiles(root));
+    return library.themeUsers(id, themePath, except);
   }
 
   private async handleYourTheme(document: vscode.TextDocument, webview: vscode.Webview, request: YourThemeRequest): Promise<void> {
@@ -641,6 +702,19 @@ export class DeckPages implements vscode.Disposable {
       if (!isEnabled('decks')) throw new Error('Themes are off while Decks are turned off in Settings.');
       const root = themeRootOf(document.uri.fsPath, deckThemeName(document));
       switch (request.type) {
+        case 'deck/your-theme-keep': {
+          const { newer } = await lookupTheme(root, deckThemeName(document), this.store);
+          if (newer?.id === request.id && newer.stamp === request.stamp) {
+            await this.workspaceState?.update(this.dismissalKey(root, newer.id), newer.stamp);
+          }
+          break;
+        }
+        case 'deck/your-theme-redo':
+        case 'deck/your-theme-undo': {
+          await this.applyThemeHistory(webview, request.token, request.type === 'deck/your-theme-redo');
+          await this.post(webview, { type: request.type, ok: true });
+          break;
+        }
         case 'deck/your-theme-add': {
           requireSavedTheme(path.join(root, request.path));
           const result = request.replace
@@ -650,32 +724,42 @@ export class DeckPages implements vscode.Disposable {
             await this.post(webview, { type: request.type, ok: false, replace: result.replace });
             return;
           }
-          await this.post(webview, { type, ok: true, id: result.id, name: result.name });
+          await this.post(webview, { type: request.type, ok: true, id: result.id, name: result.name });
           break;
         }
-        case 'deck/your-theme-remove':
-          await this.store.remove(request.id);
-          await this.post(webview, { type, ok: true, id: request.id });
+        case 'deck/your-theme-remove': {
+          const removed = await this.store.removeForUndo(request.id);
+          const undo = removed.undo && this.rememberThemeUndo(webview, removed.undo);
+          await this.post(webview, { type: request.type, ok: true, id: request.id, name: removed.name, ...(undo && { undo }) });
           break;
+        }
         case 'deck/your-theme-pick':
         case 'deck/your-theme-use-newer': {
+          let decks: number | undefined;
           if (request.type === 'deck/your-theme-use-newer') {
             const { file, newer } = await lookupTheme(root, request.id, this.store);
             if (!newer || file?.source !== 'project') throw new Error('There is no newer version of this theme.');
             requireSavedTheme(path.join(root, file.path));
+            decks = await this.themeUsers(root, request.id, file.path);
           }
           const copy = request.type === 'deck/your-theme-pick'
-            ? await this.store.pick(root, request.id)
+            ? await this.store.pick(root, request.id, requireSavedTheme)
             : await this.store.useNewer(root, request.id, requireSavedTheme);
+          const undoCopy = copy.undo;
+          const relative = projectRelative(root, document.uri.fsPath) ?? undefined;
+          const inUse = async () => (await this.themeUsers(root, copy.id, copy.path, relative)) > 0;
+          const undo = undoCopy && this.rememberThemeUndo(webview, () => undoCopy(inUse, requireSavedTheme), copy.redo);
           if (request.type === 'deck/your-theme-pick') {
-            await this.post(webview, { type: 'deck/use-theme', path: copy.id, name: copy.name });
+            await this.post(webview, { type: 'deck/use-theme', path: copy.id, name: copy.name, ...(undo && { undo }) });
           }
-          await this.post(webview, { type, ok: true, id: copy.id, name: copy.name });
+          await this.post(webview, { type: request.type, ok: true, id: copy.id, name: copy.name,
+            ...(decks !== undefined && { decks, undo }) });
           break;
         }
       }
     } catch (error) {
-      const problem = error instanceof Error && !('code' in error) ? error.message : 'The theme could not be changed.';
+      const problem = error instanceof Error && !('code' in error) && !/[\\/]/.test(error.message)
+        ? error.message : 'The theme could not be changed.';
       await this.post(webview, { type, ok: false, problem });
       return;
     }
@@ -867,7 +951,7 @@ interface ResolvedThemeFile {
 
 interface ThemeStatus {
   missing?: { name: string };
-  newer?: { name: string };
+  newer?: NewerDeckTheme;
 }
 
 interface ThemeLookup extends ThemeStatus {
@@ -885,7 +969,7 @@ export async function lookupTheme(
     const theme = parseTheme(file.text);
     if (theme.id && theme.fromStamp) {
       const saved = await readYours(theme.fromId ?? theme.id);
-      if (saved && isNewerThemeStamp(saved.stamp, theme.fromStamp)) return { file, newer: { name: saved.name } };
+      if (saved && isNewerThemeStamp(saved.stamp, theme.fromStamp)) return { file, newer: { name: saved.name, id: theme.id, stamp: saved.stamp } };
     }
     return { file };
   };

@@ -124,6 +124,7 @@ for (const banned of ['HTML', 'deploy', 'Worker', 'host', 'upload']) assert.ok(!
 // The sheet's source: shared Button and Tooltip, no native title or <button>, no value shown
 const HERE = dirname(fileURLToPath(import.meta.url))
 const source = readFileSync(join(HERE, 'PublishSheet.tsx'), 'utf8')
+assert.match(source, /model\.deck\?\.themeNotice && [\s\S]*?\{model\.deck\.themeNotice\}/, 'the sheet draws the missing-theme line when the deck supplies it')
 assert.ok(!/<button\b/.test(source), 'no hand-rolled <button>')
 assert.ok(!/\stitle=/.test(source), 'no native title')
 assert.equal((source.match(/<Tooltip\b[^>]*>\s*<Button\b/g) ?? []).length, (source.match(/<Button\b/g) ?? []).length, 'every Button sits in a Tooltip')

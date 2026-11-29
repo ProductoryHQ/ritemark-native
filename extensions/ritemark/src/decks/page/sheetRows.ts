@@ -25,6 +25,7 @@ export interface DeckSheetRows {
   /** What goes, without "Nothing else from the project." (the sheet's own quiet line). */
   goes: string;
   stays: string;
+  themeNotice?: string;
 }
 
 export interface DeckCounts {
@@ -93,7 +94,7 @@ export function deckCounts(text: string, theme: DeckTheme, fontFiles?: ReadonlyA
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The two rows' words, from the counts. */
-export function deckSheetRows(counts: DeckCounts): DeckSheetRows {
+export function deckSheetRows(counts: DeckCounts, missing?: { name: string }): DeckSheetRows {
   const goes = [
     counts.slides > 0 ? (counts.slides === 1 ? '1 slide and its handout' : `${counts.slides} slides and their handout`) : null,
     counts.prompts > 0 ? `${count(counts.prompts, 'prompt', 'prompts')} with Copy` : null,
@@ -110,5 +111,9 @@ export function deckSheetRows(counts: DeckCounts): DeckSheetRows {
     counts.skipped > 0 ? count(counts.skipped, 'skipped slide', 'skipped slides') : null,
   ].filter((part): part is string => part !== null);
   const staysLine = stays.length ? `On your computer: ${stays.join(', and ')}.` : 'Nothing: this deck has no comments or skipped slides.';
-  return { goes: goesLine, stays: staysLine };
+  return {
+    goes: goesLine,
+    stays: staysLine,
+    ...(missing && { themeNotice: `Shown in Evening: ${missing.name} isn't on this computer.` }),
+  };
 }

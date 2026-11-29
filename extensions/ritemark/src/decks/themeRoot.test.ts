@@ -121,7 +121,7 @@ test('lookup keeps paths literal and resolves ids through project, your themes, 
     const selected = await lookupTheme(root, key, store);
     assert.equal(selected.file?.text, own);
     assert.equal(selected.file?.path, ownPath);
-    assert.deepEqual(selected.newer, { name: 'Fernhollow Bank' });
+    assert.deepEqual(selected.newer, { name: 'Fernhollow Bank', id, stamp });
     assert.equal(selected.missing, undefined);
   }
   fs.writeFileSync(path.join(root, ownPath), own.replace(fromStamp, stamp));

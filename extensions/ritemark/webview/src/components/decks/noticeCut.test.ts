@@ -121,7 +121,7 @@ assert.match(css, /\.deck-bar\[data-theme-compact\] > \.deck-notice \{ max-width
 assert.match(css, /\.deck-notice > \.deck-notice-act \{ flex: none; \}/)
 assert.match(css, /\.deck-notice-after \{ display: inline-flex; flex: none; \}/)
 assert.match(view, /className="deck-notice-icon"[\s\S]*?onClick=\{\(\) => \{\s*notice\.action\?\.run\(\)/)
-assert.match(view, /className="deck-line-action"\s+onClick=\{\(\) => \{\s*notice\.action\?\.run\(\)/)
+assert.match(view, /className="deck-line-action"\s+aria-label=\{action\.ariaLabel\}\s+onClick=\{\(\) => \{\s*action\.run\(\)/)
 assert.match(view, /onClick=\{\(\) => setSplitRequest\(value => value \+ 1\)\}>\s*Split at the cursor/)
 assert.match(css, /\.deck-notice-warning \{ flex: none; color: var\(--r-deck-warning\); \}/)
 

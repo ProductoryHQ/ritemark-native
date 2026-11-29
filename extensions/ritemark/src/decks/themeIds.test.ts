@@ -68,6 +68,7 @@ test('the theme tab assigns an id on first save, and simultaneous makes use dist
   let onSave!: (event: vscode.TextDocumentWillSaveEvent) => void;
   const mock = {
     Uri: { file: uri },
+    TextDocumentSaveReason: { Manual: 1 },
     Range: class {},
     TextEdit: { replace: (_range: unknown, newText: string) => ({ newText }) },
     commands: { executeCommand: async () => {} },
@@ -101,7 +102,7 @@ test('the theme tab assigns an id on first save, and simultaneous makes use dist
     assert.equal(await fs.readFile(old, 'utf8'), legacy);
     doc.isDirty = true;
     let edit: Promise<vscode.TextEdit[]> | undefined;
-    onSave({ document: doc, waitUntil: (p: Promise<vscode.TextEdit[]>) => { edit = p; } } as unknown as vscode.TextDocumentWillSaveEvent);
+    onSave({ document: doc, reason: mock.TextDocumentSaveReason.Manual, waitUntil: (p: Promise<vscode.TextEdit[]>) => { edit = p; } } as unknown as vscode.TextDocumentWillSaveEvent);
     assert.equal(parseTheme((await edit)![0].newText).id, 'fernhollow-bank');
   } finally {
     pages.dispose();

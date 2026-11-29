@@ -71,7 +71,7 @@ export function registerDecks(context: vscode.ExtensionContext, options: DecksHo
     return root ? new DeckLibrary(workspaceDeckFiles(root)) : null;
   };
   const publisher = new DeckPublisher(context.extensionPath);
-  const pages = new DeckPages(library, publisher);
+  const pages = new DeckPages(library, publisher, undefined, context.workspaceState);
   // Sprint 170 (#881): Save as PDF from Publish's menu, printed by the app's own print (patch 021)
   const pdf = new DeckPdfSaver(publisher, {
     // Unfiltered: the print is an internal command (its name starts with `_`), which `getCommands(true)` leaves out.

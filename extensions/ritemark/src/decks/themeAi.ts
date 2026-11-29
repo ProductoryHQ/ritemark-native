@@ -20,6 +20,7 @@ import * as vscode from 'vscode';
 import { deckName } from './DeckLibrary';
 import { isDeckPath } from './deckFileName';
 import { serializeThemeWrite } from './yourThemes';
+import { duringAiDocumentWrite } from './themeWriteOrigin';
 import { frontMatterField, frontMatterLook } from './deckFormat';
 import { projectRelative, projectRoot } from './deckDocuments';
 import { lookupTheme, projectThemeFiles, projectThemeReferences, readProjectTheme, readThemeOrEvening, resolveAssetsIn, type DeckPages } from './deckPages';
@@ -65,12 +66,14 @@ function projectPath(root: string, value: string): { relative: string; absolute:
 }
 
 /** The document's text becomes `text` (the theme tab's own minimal edit), saved when it was clean before. */
-async function writeOpen(document: vscode.TextDocument, text: string): Promise<boolean> {
+export async function writeOpen(document: vscode.TextDocument, text: string): Promise<boolean> {
   if (document.getText() === text) return true;
   const wasDirty = document.isDirty;
-  if (!(await replaceText(document, text))) return false;
-  if (!wasDirty) await document.save();
-  return true;
+  return duringAiDocumentWrite(document, text, async () => {
+    if (!(await replaceText(document, text))) return false;
+    if (!wasDirty) await document.save();
+    return true;
+  });
 }
 
 /** A file written whole: beside it, then moved over it. */
@@ -392,7 +395,7 @@ export class ThemeAi implements vscode.Disposable {
     const theme = parseTheme(before);
     const after = themeTextWith(before, parsed.changes);
     if (after === before) return { text: 'Those are the colours the draft has already. Nothing changed.' };
-    if (!(await this.themes.draftChange(draft, after))) return { text: 'The draft could not be changed.', isError: true };
+    if (!(await this.themes.draftChange(draft, after, 'ai'))) return { text: 'The draft could not be changed.', isError: true };
     const now = parseTheme(after);
     const moved = (['text', 'head', 'accent'] as PairField[])
       .filter(field => theme[field] !== now[field])
