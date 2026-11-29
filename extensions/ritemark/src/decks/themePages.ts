@@ -28,7 +28,7 @@ import { deckName, type DeckLibrary } from './DeckLibrary';
 import { isDeckPath } from './deckFileName';
 import { insideOnDisk, projectRelative, projectRoot } from './deckDocuments';
 import { deckThemeName, themeRootOf, logoWebviewUri, projectThemeFiles, projectThemeReferences, readProjectTheme, readThemeOrEvening, resolveAssetsIn, themeLogoFile, type DeckPages, type ThemeLogoFile } from './deckPages';
-import { serializeThemeWrite } from './yourThemes';
+import { serializeThemeWrite, yourThemes, type ReplacedTheme } from './yourThemes';
 import { logoNames, logoProblem, logoKindOfName, MAX_LOGO_BYTES, LOGO_TOO_LARGE } from './themeLogo';
 import { availableThemeId, newThemeNameProblem, newThemeText, withThemeMetadata, SECOND_LOGO_FIELDS, themePathFor, themeTextWith, type ThemeStart } from './themeFile';
 import { decodeThemeRequest, ThemeProtocolError, type ThemeDeck, type ThemeHostMessage, type ThemeLogoState, type ThemePreview, type ThemeRequest } from './themeProtocol';
@@ -58,6 +58,7 @@ interface SavedTheme {
   token: string;
   before: string;
   after: string;
+  shared?: ReplacedTheme;
 }
 
 const RITEMARK_EDITOR = 'ritemark.editor';
@@ -65,6 +66,10 @@ const RITEMARK_EDITOR = 'ritemark.editor';
 const SAVE_MARK_MS = 5000;
 /** At most this many steps of a draft's own Undo. */
 const MAX_UNDO = 100;
+
+function decksWithNewLook(count: number): string {
+  return `${count === 1 ? '1 deck has' : `${count} decks have`} the new look.`;
+}
 
 /** The folder a theme or a deck at `fsPath` belongs to: its project folder, or null outside one. */
 function rootOf(fsPath: string, named?: string | null): string | null {
@@ -105,7 +110,7 @@ export class ThemePages implements vscode.Disposable {
   private readonly subscriptions: vscode.Disposable[] = [];
   private decksTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly library: () => DeckLibrary | null, private readonly decks: DeckPages) {
+  constructor(private readonly library: () => DeckLibrary | null, private readonly decks: DeckPages, private readonly store = yourThemes) {
     this.subscriptions.push(
       vscode.workspace.onDidChangeTextDocument(event => {
         for (const view of this.views) {
@@ -121,6 +126,11 @@ export class ThemePages implements vscode.Disposable {
         if (!this.hasView(document)) return;
         const key = document.uri.toString();
         this.saving.set(key, { started: Date.now() });
+        // Add and Save both also stamp the file. Capture that version even if the watcher hasn't delivered it yet.
+        event.waitUntil(this.readDisk(document).then(before => {
+          if (before !== null) this.diskTexts.set(key, before);
+          return [];
+        }));
         if (document.isDirty && !this.undoing.has(key) && !parseTheme(document.getText()).id) {
           event.waitUntil(serializeThemeWrite(() => this.idForSave(document)));
         }
@@ -196,8 +206,10 @@ export class ThemePages implements vscode.Disposable {
     const key = uri.toString();
     const document = [...this.views].find(view => view.document.uri.toString() === key)?.document;
     if (document && !this.isSaving(key)) {
+      const previous = this.diskTexts.get(key);
       const text = await this.readDisk(document);
-      if (text !== null && !this.isSaving(key)) this.diskTexts.set(key, text);
+      // A Save (including publication of its new personal stamp) may have finished during that read.
+      if (text !== null && !this.isSaving(key) && this.diskTexts.get(key) === previous) this.diskTexts.set(key, text);
     }
     const root = rootOf(uri.fsPath);
     const relative = root ? projectRelative(root, uri.fsPath) : null;
@@ -562,14 +574,50 @@ export class ThemePages implements vscode.Disposable {
       return;
     }
     const token = `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-    this.saves.set(uri, { token, before, after });
+    const save: SavedTheme = { token, before, after };
+    this.saves.set(uri, save);
     const root = rootOf(document.uri.fsPath);
-    const decks = root ? this.decksUsing(document, await this.snapshot(root)) : [];
-    const name = parseTheme(after).name;
-    const reach = decks.length === 0 ? 'No deck uses it yet.' : `${decks.length === 1 ? '1 deck has' : `${decks.length} decks have`} the new look. A published page keeps its look until you update it.`;
+    const relative = root && projectRelative(root, document.uri.fsPath);
+    const theme = parseTheme(after);
+    const previousTheme = parseTheme(before);
+    const knownId = previousTheme.fromStamp && (previousTheme.fromId ?? previousTheme.id);
+    let sharedFailed = false;
+    if (root && relative && knownId && theme.id !== 'evening') {
+      try {
+        if (await this.store.read(knownId)) {
+          const check = () => {
+            if (document.isDirty || document.getText() !== after) throw new Error('The theme was edited again.');
+          };
+          const result = await this.store.replace(root, relative, knownId, check, after);
+          if (!result.ok || !result.replaced) throw new Error('Could not update your themes.');
+          save.shared = result.replaced;
+          if (this.saves.get(uri) === save && this.diskTexts.get(uri) === after) this.diskTexts.set(uri, result.replaced.projectText);
+        }
+      } catch (error) {
+        console.warn('[Themes] Could not save to your themes:', error);
+        sharedFailed = true;
+      }
+    }
+    let text: string;
+    if (sharedFailed) {
+      text = 'Saved here. Your themes could not be updated.';
+    } else if (save.shared && root && relative && theme.id) {
+      text = 'Saved here and in your themes.';
+      try {
+        const count = await this.decks.themeUsers(root, theme.id, relative);
+        text += ' ' + decksWithNewLook(count);
+      } catch (error) {
+        console.warn('[Themes] Could not count decks after the save:', error);
+      }
+    } else {
+      const decks = root ? this.decksUsing(document, await this.snapshot(root)) : [];
+      const reach = decks.length ? decksWithNewLook(decks.length) + ' A published page keeps its look until you update it.' : 'No deck uses it yet.';
+      text = `${theme.name} is saved. ${reach}`;
+    }
+    if (this.saves.get(uri) !== save) return;
     for (const view of views) {
       this.postState(view);
-      await this.post(view.panel.webview, { type: 'theme/notice', text: `${name} is saved. ${reach}`, token });
+      await this.post(view.panel.webview, { type: 'theme/notice', text, token });
     }
   }
 
@@ -584,23 +632,31 @@ export class ThemePages implements vscode.Disposable {
     const save = this.saves.get(uri);
     if (!save || save.token !== token) return;
     this.saves.delete(uri);
-    let onDisk: string | null = null;
+    const restoreProject = async () => {
+      const expected = (save.shared?.projectText ?? save.after).replace(/^\uFEFF/, '');
+      const disk = (await this.readDisk(document))?.replace(/^\uFEFF/, '');
+      // The editor may still hold what Save wrote, or have already reloaded the newly stamped file.
+      if (document.isDirty || disk !== expected || (document.getText() !== expected && document.getText() !== save.after)) {
+        throw new Error('The project theme changed since the save.');
+      }
+      this.undoing.add(uri);
+      try {
+        const before = save.before.replace(/^\uFEFF/, '');
+        if (!await replaceText(document, before)) throw new Error('Could not restore the project theme.');
+        if (!await document.save()) {
+          if (document.getText() === before) await replaceText(document, save.after);
+          throw new Error('Could not save the restored theme.');
+        }
+      } finally {
+        this.undoing.delete(uri);
+      }
+    };
     try {
-      onDisk = await fs.promises.readFile(document.uri.fsPath, 'utf8');
+      if (save.shared) await save.shared.undo(restoreProject);
+      else await restoreProject();
     } catch {
-      // Gone: nothing to put back.
-    }
-    if (document.isDirty || onDisk !== save.after || document.getText() !== save.after) {
       await this.post(view.panel.webview, { type: 'theme/notice', text: 'The theme was changed since, so it is left as it is.' });
       return;
-    }
-    // The Save this makes is the Undo's, not the person's: it says nothing of its own.
-    this.undoing.add(uri);
-    try {
-      await replaceText(document, save.before);
-      await document.save();
-    } finally {
-      this.undoing.delete(uri);
     }
     await replaceText(document, save.after);
     await this.post(view.panel.webview, { type: 'theme/notice', text: 'The decks are back as they were. Your changes are still here, not saved.' });

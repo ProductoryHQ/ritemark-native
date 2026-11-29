@@ -333,6 +333,23 @@ async function main(): Promise<void> {
     assert.doesNotMatch(page(), /#C2410C/i);
     assert.notDeepEqual(pageFiles().get('Intro.html'), live.get('Intro.html'));
     assert.equal(await state(), 'Published', 'and the chip says Published again');
+
+    // The sheet describes the actual look used for the page, including after reopening the project.
+    assert.equal((await publisher.pageRows(pagePath))?.themeNotice, undefined);
+    text = deckText('Productory');
+    fs.writeFileSync(deckPath, text);
+    await publish();
+    const expected = "Shown in Evening: Productory isn't on this computer.";
+    assert.equal((await publisher.pageRows(pagePath))?.themeNotice, expected);
+    const reopened = new DeckPublisher(extension);
+    try {
+      assert.equal((await reopened.pageRows(pagePath))?.themeNotice, expected);
+      const pdf = await reopened.pageInput(document as never, splitFrontMatter(text).content, 'card', []);
+      assert.equal(pdf.theme.name, 'Evening');
+      assert.equal(fs.readFileSync(deckPath, 'utf8'), deckText('Productory'));
+    } finally {
+      reopened.dispose();
+    }
   } finally {
     publisher.dispose();
   }

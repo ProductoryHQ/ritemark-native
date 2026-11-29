@@ -8,6 +8,7 @@ import { ensureProjectSubfolder, isInsideProject } from '../projects/projectFold
 import { readScalar } from './deckFormat';
 import { isLogoPath, isThemeId, isThemePath, parseTheme, SECOND_LOGO_KEYS, THEMES_FOLDER } from './deckTheme';
 import { availableThemeId, newThemeNameProblem, themeNameProblem, themePathFor, withThemeMetadata } from './themeFile';
+import { undoPlan } from './themeChange';
 import { MAX_LOGO_BYTES, logoProblem } from './themeLogo';
 
 export const MAX_THEME_BYTES = 64 * 1024;
@@ -23,10 +24,18 @@ export interface StoredTheme {
   path: string;
 }
 
-type Added = { ok: true; id: string; name: string; stamp: string } | { ok: false; replace: { id: string; name: string } };
+export interface ReplacedTheme {
+  projectText: string;
+  undo: (restoreProject: () => Promise<void>) => Promise<void>;
+}
+type Added = { ok: true; id: string; name: string; stamp: string; replaced?: ReplacedTheme } | { ok: false; replace: { id: string; name: string } };
 type ProjectTheme = { id?: string; fromId?: string; fromStamp?: string; name: string; path: string; text: string };
 type CheckProjectFile = (absolute: string) => void;
-type Copy = { id: string; name: string; path: string };
+type Copy = {
+  id: string; name: string; path: string;
+  undo?: (inUse: () => Promise<boolean>, check: CheckProjectFile) => Promise<void>;
+  redo?: () => Promise<void>;
+};
 
 export function isNewerThemeStamp(stamp: string, fromStamp: string | undefined): boolean {
   const newer = STAMP.exec(stamp);
@@ -186,6 +195,19 @@ async function writePictures(folder: string, pictures: Map<string, Buffer>, crea
   }
 }
 
+/** Only take back an imported picture if every remaining project theme can be checked, including unsaved edits. */
+async function pictureIsUnused(folder: string, name: string, check: CheckProjectFile): Promise<boolean> {
+  for (const entry of await fs.readdir(folder)) {
+    if (!isThemePath(entry)) continue;
+    const file = path.join(folder, entry);
+    check(file);
+    const text = (await bytesInside(folder, file, MAX_THEME_BYTES)).toString('utf8');
+    // Also keep a reference in a hand-written or currently inactive logo field.
+    if (text.toLowerCase().includes(name.toLowerCase())) return false;
+  }
+  return true;
+}
+
 async function projectThemes(root: string): Promise<ProjectTheme[]> {
   const found: ProjectTheme[] = [];
   const folder = await folderBelow(root, path.normalize(THEMES_FOLDER), false);
@@ -256,23 +278,27 @@ export class YourThemes {
     return serializeThemeWrite(() => this.save(projectRoot, themePath, undefined, check));
   }
 
-  replace(projectRoot: string, themePath: string, confirmedId: string, check?: CheckProjectFile): Promise<Added> {
-    return serializeThemeWrite(() => this.save(projectRoot, themePath, confirmedId, check));
+  replace(projectRoot: string, themePath: string, confirmedId: string, check?: CheckProjectFile, savedText?: string): Promise<Added> {
+    return serializeThemeWrite(() => this.save(projectRoot, themePath, confirmedId, check, savedText));
   }
 
-  private async save(projectRoot: string, themePath: string, confirmedId?: string, check?: CheckProjectFile): Promise<Added> {
+  private async save(projectRoot: string, themePath: string, confirmedId?: string, check?: CheckProjectFile, savedText?: string): Promise<Added> {
     if (!isThemePath(themePath) || path.posix.dirname(themePath) !== THEMES_FOLDER) throw new Error('Choose a project theme.');
     const folder = await folderBelow(projectRoot, path.normalize(THEMES_FOLDER), false);
     const files = await projectThemes(projectRoot);
     const source = files.find(file => file.path === themePath);
     if (!source) throw new Error('The project theme is missing.');
+    if (savedText !== undefined && source.text.replace(/^\uFEFF/, '') !== savedText.replace(/^\uFEFF/, '')) {
+      throw new Error('The project theme changed since the save.');
+    }
     if (!(await fs.lstat(path.join(folder, path.basename(themePath)))).isFile()) throw new Error('Choose a project theme file on this disk.');
     const problem = themeNameProblem(source.name);
     if (problem) throw new Error(problem);
     if (source.name.toLowerCase() === 'evening' || source.id === 'evening') throw new Error('Evening is already built in.');
     const assets = await picturesOf(folder, source.text);
     const stored = await this.list();
-    const linked = source.fromStamp ? stored.find(other => other.id === (source.fromId ?? source.id)) : undefined;
+    const linkedId = savedText !== undefined ? confirmedId : source.fromStamp && (source.fromId ?? source.id);
+    const linked = linkedId ? stored.find(other => other.id === linkedId) : undefined;
     const named = stored.find(other => other.name.toLowerCase() === source.name.toLowerCase());
     if (linked && named && linked.id !== named.id) throw new Error('Another saved theme already has this name.');
     const same = named ?? linked;
@@ -313,7 +339,25 @@ export class YourThemes {
       if (!same) await fs.rmdir(packageFolder);
       throw error;
     }
-    return { ok: true, id, name: source.name, stamp };
+    const result = { ok: true as const, id, name: source.name, stamp };
+    if (!same || savedText === undefined) return result;
+    // Old logos keep their content-addressed names in the package. Restoring the exact previous text restores them too.
+    const previousBytes = themeBytes(same.text);
+    const undo = (restoreProject: () => Promise<void>) => serializeThemeWrite(async () => {
+      if (same.name.toLowerCase() !== source.name.toLowerCase() &&
+          (await this.list()).some(other => other.id !== id && other.name.toLowerCase() === same.name.toLowerCase())) {
+        throw new Error('Another theme now has the old name.');
+      }
+      const folder = await folderBelow(await this.folder(false), 'theme-' + id, false);
+      await writeFile(folder, THEME_FILE, previousBytes, storedBytes);
+      try {
+        await restoreProject();
+      } catch (error) {
+        await writeFile(folder, THEME_FILE, storedBytes, previousBytes);
+        throw error;
+      }
+    });
+    return { ...result, replaced: { projectText: projectBytes.toString('utf8'), undo } };
   }
 
   async remove(id: string): Promise<void> {
@@ -325,12 +369,63 @@ export class YourThemes {
     });
   }
 
-  pick(projectRoot: string, id: string): Promise<Copy> {
-    return serializeThemeWrite(() => this.copy(projectRoot, id, false));
+  /** Keep the removed version, including its two possible logos, for the deck bar's Undo. */
+  removeForUndo(id: string) {
+    return serializeThemeWrite(async () => {
+      const theme = await this.read(id);
+      if (!theme) throw new Error('That theme is no longer in your themes.');
+      const { pictures } = await picturesOf(theme.root, theme.text);
+      await checkFolder(theme.root);
+      await this.trash(theme.root);
+      const undo = () => serializeThemeWrite(async () => {
+        const existing = await this.list();
+        if (existing.some(item => item.id === id || item.name.toLowerCase() === theme.name.toLowerCase())) {
+          throw new Error('Another theme has taken its place in your themes.');
+        }
+        const root = await this.folder(true);
+        const folder = path.join(root, 'theme-' + id);
+        await checkFolder(root);
+        await fs.mkdir(folder, { mode: 0o700 });
+        const created: string[] = [];
+        try {
+          await writePictures(folder, pictures, created);
+          await writeFile(folder, THEME_FILE, themeBytes(theme.text), null);
+        } catch (error) {
+          await checkFolder(folder);
+          for (const file of created) await fs.unlink(file);
+          await fs.rmdir(folder);
+          throw error;
+        }
+      });
+      return { name: theme.name, undo };
+    });
+  }
+
+  pick(projectRoot: string, id: string, check?: CheckProjectFile): Promise<Copy> {
+    return serializeThemeWrite(() => this.copy(projectRoot, id, false, check));
   }
 
   useNewer(projectRoot: string, id: string, check?: CheckProjectFile): Promise<Copy> {
     return serializeThemeWrite(() => this.copy(projectRoot, id, true, check));
+  }
+
+  private async takeUnusedPictures(folder: string, created: string[], removed: Map<string, Buffer>, check: CheckProjectFile) {
+    for (const picture of created) {
+      const name = path.basename(picture);
+      try {
+        if (!await pictureIsUnused(folder, name, check)) continue;
+        if (!(await fs.lstat(picture)).isFile()) continue;
+        const data = await bytesInside(folder, picture, MAX_LOGO_BYTES);
+        const hash = createHash('sha256').update(data).digest('hex');
+        if (name !== 'logo-' + hash + path.extname(name)) continue;
+        await checkFolder(folder);
+        check(picture);
+        await this.trash(picture);
+        removed.set(name, data);
+      } catch {
+        // An unreadable or unsaved theme may still use this file. Keep the picture.
+      }
+    }
   }
 
   private async copy(root: string, id: string, update: boolean, check?: CheckProjectFile): Promise<Copy> {
@@ -374,7 +469,62 @@ export class YourThemes {
       for (const file of created) await fs.unlink(file);
       throw error;
     }
-    return { id: localId, name: saved.name, path: target };
+    const copy = { id: localId, name: saved.name, path: target };
+    return { ...copy, ...this.copyHistory(root, copy, current?.text ?? null, text, created, check) };
+  }
+
+  private copyHistory(root: string, copy: Copy, before: string | null, text: string, created: string[], check?: CheckProjectFile) {
+    const bytes = themeBytes(text);
+    const name = path.basename(copy.path);
+    let removed = false;
+    // Only retain bytes that Undo actually took away. Shared pictures stay where the other themes read them.
+    const removedPictures = new Map<string, Buffer>();
+    const undo = (inUse: () => Promise<boolean>, check: CheckProjectFile) => serializeThemeWrite(async () => {
+      const folder = await folderBelow(root, path.normalize(THEMES_FOLDER), false);
+      const file = path.join(folder, name);
+      check(file);
+      if (!(await fs.lstat(file)).isFile()) throw new Error('The project theme changed since then.');
+      const now = await bytesInside(folder, file, MAX_THEME_BYTES);
+      const used = before === null && await inUse();
+      const { theme } = undoPlan({ decks: [], themeBefore: before, themeAfter: text }, {
+        deckLines: {}, themeText: now.toString('utf8'), decksUsingAfter: () => Number(used),
+      });
+      if (theme.action === 'restore') await writeFile(folder, name, themeBytes(theme.text), bytes, check);
+      if (theme.action === 'remove') {
+        await checkFolder(folder);
+        if (!(await bytesInside(folder, file, MAX_THEME_BYTES)).equals(bytes)) throw new Error('The project theme changed since then.');
+        check(file);
+        await this.trash(file);
+        removed = true;
+        await this.takeUnusedPictures(folder, created, removedPictures, check);
+      }
+      if (theme.action === 'keep' && theme.reason === 'changed') throw new Error('The project theme changed since then.');
+    });
+    if (before !== null) return { undo };
+    const redo = () => serializeThemeWrite(async () => {
+      if (!removed) return; // another deck kept this copy
+      const folder = await folderBelow(root, path.normalize(THEMES_FOLDER), false);
+      const other = await projectThemes(root);
+      const occupied = other.find(item => item.id === copy.id || item.name.toLowerCase() === copy.name.toLowerCase());
+      if (occupied) {
+        if (occupied.path !== copy.path || occupied.text !== text) throw new Error('Another theme has taken its place in this project.');
+        removed = false;
+        return;
+      }
+      const restored: string[] = [];
+      try {
+        await writePictures(folder, removedPictures, restored);
+        await picturesOf(folder, text);
+        await writeFile(folder, name, bytes, null, check);
+      } catch (error) {
+        await checkFolder(folder);
+        for (const file of restored) await fs.unlink(file);
+        throw error;
+      }
+      removedPictures.clear();
+      removed = false;
+    });
+    return { undo, redo };
   }
 }
 

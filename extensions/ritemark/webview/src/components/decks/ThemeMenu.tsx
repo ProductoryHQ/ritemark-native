@@ -17,8 +17,10 @@
  * A popover (shadcn's, on Radix), not a dropdown menu: the look's segmented control is a radio group, which a menu's
  * own arrow keys would take over. It closes on a press outside and on Esc and gives the focus back to the button.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { deckCountLabel, themeKeyOf, themeOfEntry, type DeckTheme, type ThemeEntry } from '../../../../src/decks/deckTheme'
+import type { DeckThemeMenu, YourThemeRequest } from '../../../../src/decks/deckProtocol'
+import type { ThemeStatus } from './theme/yourThemeNotices'
 import { onMessage, sendToExtension } from '../../bridge'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/Icon'
@@ -34,7 +36,8 @@ export const DECK_LOOKS = [{ value: 'card', label: 'Card' }, { value: 'borderles
 export const DECK_LOOK_TIP = 'How the slides look: as a card, or the whole column as the stage'
 
 /** A theme's colours, small: its background, with a bar in its accent and one in its headings' colour (frame 12). */
-export function ThemeSwatch({ theme }: { theme: DeckTheme }) {
+export function ThemeSwatch({ theme, missing }: { theme: DeckTheme; missing?: boolean }) {
+  if (missing) return <span className="deck-theme-swatch is-missing" aria-hidden="true" />
   return (
     <span className="deck-theme-swatch" style={{ background: theme.bg }} aria-hidden="true">
       <i style={{ background: theme.accent }} />
@@ -44,9 +47,12 @@ export function ThemeSwatch({ theme }: { theme: DeckTheme }) {
 }
 
 /** The host's list of the project's themes, from a `deck/themes` message; anything malformed is left out. */
-export function themeEntriesFrom(value: unknown): ThemeEntry[] {
+type ProjectTheme = DeckThemeMenu['themes'][number]
+type ReplaceQuestion = { id: string; name: string; path: string }
+
+export function themeEntriesFrom(value: unknown): ProjectTheme[] {
   if (!Array.isArray(value)) return []
-  return value.filter((entry): entry is ThemeEntry => !!entry && typeof entry === 'object'
+  return value.filter((entry): entry is ProjectTheme => !!entry && typeof entry === 'object'
     && typeof (entry as ThemeEntry).path === 'string'
     && ((entry as ThemeEntry).text === null || typeof (entry as ThemeEntry).text === 'string')
     && typeof (entry as ThemeEntry).decks === 'number')
@@ -57,7 +63,30 @@ export function themePickedNotice(name: string): string {
   return `This deck uses ${name} now.`
 }
 
-interface ThemeMenuProps {
+function personalEntriesFrom(value: unknown): DeckThemeMenu['yours'] {
+  if (!Array.isArray(value)) return []
+  return value.filter(entry => entry && typeof entry.id === 'string' && typeof entry.name === 'string' && typeof entry.text === 'string')
+}
+
+export function themeEditAction(entry: ProjectTheme, name: string, newer?: ThemeStatus['newer']): { label: string; tip: string; request: YourThemeRequest } | null {
+  if (entry.text === null || entry.id === 'evening' || name.toLowerCase() === 'evening') return null
+  if (newer) return {
+    label: 'Use the newer version', tip: `Use the newer ${newer.name} in this project`,
+    request: { type: 'deck/your-theme-use-newer', id: newer.id },
+  }
+  if (entry.yourId) return {
+    label: 'Remove from your themes', tip: `Remove ${name} from your themes`,
+    request: { type: 'deck/your-theme-remove', id: entry.yourId },
+  }
+  return {
+    label: 'Add to your themes', tip: `Keep ${name} in your themes, for every project`,
+    request: { type: 'deck/your-theme-add', path: entry.path },
+  }
+}
+
+interface ThemeMenuProps extends ThemeStatus {
+  open: boolean
+  setOpen: (open: boolean) => void
   /** The theme the deck draws now. */
   theme: DeckTheme
   /** The deck's `theme:` value as its front matter holds it (anything, or nothing). */
@@ -84,47 +113,88 @@ export function takenThemeNames(entries: readonly ThemeEntry[]): { names: string
   }
 }
 
-export function ThemeMenu({ theme, named, look, onLook, transition, onTransition, onPick, newTheme }: ThemeMenuProps) {
-  const [open, setOpen] = useState(false)
-  const [entries, setEntries] = useState<ThemeEntry[] | null>(null)
+export function ThemeMenu({ theme, named, missing, newer, open, setOpen, look, onLook, transition, onTransition, onPick, newTheme }: ThemeMenuProps) {
+  const [entries, setEntries] = useState<ProjectTheme[] | null>(null)
+  const [yours, setYours] = useState<DeckThemeMenu['yours']>([])
+  const pending = useRef<{ request: YourThemeRequest; showAnswer: boolean } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [replace, setReplace] = useState<ReplaceQuestion | null>(null)
   const [making, setMaking] = useState(false)
 
-  useEffect(() => onMessage(message => {
-    if (message.type === 'deck/themes') setEntries(themeEntriesFrom(message.themes))
-  }), [])
+  useLayoutEffect(() => onMessage(message => {
+    if (message.type === 'deck/themes' && open && !pending.current) {
+      setEntries(themeEntriesFrom(message.themes))
+      setYours(personalEntriesFrom(message.yours))
+    }
+    const waiting = pending.current
+    if (!waiting || message.type !== waiting.request.type) return
+    pending.current = null
+    setBusy(false)
+    if (waiting.request.type !== 'deck/your-theme-add' || !waiting.showAnswer) return
+    const question = message.replace as { id?: unknown; name?: unknown } | undefined
+    if (message.ok === false && typeof question?.name === 'string' && typeof question.id === 'string') {
+      setReplace({ name: question.name, id: question.id, path: waiting.request.path })
+    } else {
+      setReplace(null)
+      setOpen(false)
+    }
+  }), [open, setOpen])
+
+  const close = () => {
+    if (pending.current) pending.current.showAnswer = false
+    setReplace(null)
+    setOpen(false)
+  }
+
+  const ask = (request: YourThemeRequest) => {
+    if (pending.current) return
+    pending.current = { request, showAnswer: true }
+    setBusy(true)
+    if (request.type !== 'deck/your-theme-add') close()
+    sendToExtension(request.type, request)
+  }
+  const name = missing?.name ?? theme.name
+  const tip = missing ? `${name} isn't on this computer. Shown in Evening until it is.` : `${name}: the deck's look and theme`
 
   // Asked each time the menu opens: what was there the last time may have changed since.
-  useEffect(() => {
-    if (open) sendToExtension('deck/themes')
-  }, [open])
+  useLayoutEffect(() => {
+    if (!open || busy) return
+    setEntries(null)
+    sendToExtension('deck/themes')
+  }, [open, busy])
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={next => next ? setOpen(true) : close()}>
       {/* When the notice has given up its room, the bar can show just the swatch. The tooltip always names the theme. */}
-      <Tooltip label={`${theme.name}: the deck's look and theme`} className="deck-theme-slot">
+      <Tooltip label={tip} className="deck-theme-slot">
         <PopoverTrigger asChild>
-          <Button variant="toolbar" size="bar" className="deck-theme-button" aria-label={`Theme: ${theme.name}`}>
-            <ThemeSwatch theme={theme} />
-            <span className="deck-theme-name">{theme.name}</span>
+          <Button variant="toolbar" size="bar" className="deck-theme-button" aria-label={`Theme: ${name}`}>
+            <ThemeSwatch theme={theme} missing={!!missing} />
+            <span className="deck-theme-name">{name}</span>
             <Icon name="caret-down" size={12} tone="inherit" />
           </Button>
         </PopoverTrigger>
       </Tooltip>
       <PopoverContent align="end" className="deck-theme-menu w-[232px] p-2" aria-label="The deck's look and theme">
         <ThemeMenuBody
-          entries={entries}
+          replace={busy ? null : replace}
+          yours={yours}
+          missing={missing}
+          newer={newer}
+          onYourTheme={ask}
+          entries={busy ? null : entries}
           named={named}
           look={look}
           onLook={onLook}
           transition={transition}
           onTransition={onTransition}
           onPick={(path, name) => {
-            setOpen(false)
+            close()
             onPick(path, name)
           }}
-          onCurrent={() => setOpen(false)}
-          onEdit={newTheme ? path => { setOpen(false); sendToExtension('deck/edit-theme', { path }) } : undefined}
-          onNew={newTheme ? () => { setOpen(false); setMaking(true) } : undefined}
+          onCurrent={close}
+          onEdit={newTheme ? path => { close(); sendToExtension('deck/edit-theme', { path }) } : undefined}
+          onNew={newTheme ? () => { close(); setMaking(true) } : undefined}
         />
       </PopoverContent>
       {making && newTheme ? (
@@ -142,9 +212,12 @@ export function ThemeMenu({ theme, named, look, onLook, transition, onTransition
   )
 }
 
-interface ThemeMenuBodyProps {
+interface ThemeMenuBodyProps extends ThemeStatus {
+  replace?: ReplaceQuestion | null
+  yours?: DeckThemeMenu['yours']
+  onYourTheme?: (request: YourThemeRequest) => void
   /** The project's themes, or null while the host reads them. */
-  entries: ThemeEntry[] | null
+  entries: ProjectTheme[] | null
   named: unknown
   look: 'card' | 'borderless'
   onLook: (look: string) => void
@@ -165,12 +238,34 @@ interface ThemeMenuBodyProps {
  * frame 12) Edit <Name> for the theme the deck draws, and New theme…. Edit shows only for a theme the project has a file
  * for: the built-in Evening has none to open until the project makes one (a copy, from New theme…).
  */
-export function ThemeMenuBody({ entries, named, look, onLook, transition, onTransition, onPick, onCurrent, onEdit, onNew }: ThemeMenuBodyProps) {
-  const current = entries ? themeKeyOf(named, entries) : null
+export function ThemeMenuBody({ entries, replace, yours = [], named, missing, newer, look, onLook, transition, onTransition, onPick, onCurrent, onEdit, onNew, onYourTheme }: ThemeMenuBodyProps) {
+  const current = entries && !missing && !yours.some(entry => entry.id === named) ? themeKeyOf(named, entries) : null
   // Each theme file read once per list, not at every render of the open menu.
   const themes = useMemo(() => new Map((entries ?? []).map(entry => [entry.path, themeOfEntry(entry)])), [entries])
   const currentEntry = entries?.find(entry => entry.path === current) ?? null
   const editable = currentEntry && currentEntry.text !== null ? currentEntry : null
+  const editAction = editable && onYourTheme ? themeEditAction(editable, themes.get(editable.path)!.name, newer) : null
+  if (replace && onYourTheme) return (
+    <>
+      <div className="deck-theme-wait" role="status">Replace {replace.name} in your themes?</div>
+      <Tooltip label={`Replace the saved ${replace.name} with this project's copy`} className="flex w-full">
+        <Button variant="ghost" className="deck-theme-row" onClick={() => onYourTheme({ type: 'deck/your-theme-add', path: replace.path, replace: replace.id })}>Replace</Button>
+      </Tooltip>
+      <Tooltip label={`Keep the saved ${replace.name}`} className="flex w-full">
+        <Button variant="ghost" className="deck-theme-row" onClick={onCurrent}>Cancel</Button>
+      </Tooltip>
+    </>
+  )
+  const themeRow = (key: string, theme: DeckTheme, name: string, chosen: boolean, pick: () => void, decks?: number) => (
+    <Tooltip key={key} label={chosen ? `This deck uses ${name}` : `Use ${name} in this deck`} className="flex w-full">
+      <Button variant="ghost" className="deck-theme-row" aria-pressed={chosen} onClick={chosen ? onCurrent : pick}>
+        <ThemeSwatch theme={theme} />
+        <span className="deck-theme-row-name">{name}</span>
+        {decks !== undefined ? <span className="deck-theme-row-count">{deckCountLabel(decks)}</span> : null}
+        <span className="deck-theme-row-check">{chosen ? <Icon name="check" size={14} tone="inherit" /> : null}</span>
+      </Button>
+    </Tooltip>
+  )
   return (
     <>
       <div role="group" aria-labelledby="deck-theme-look">
@@ -192,27 +287,14 @@ export function ThemeMenuBody({ entries, named, look, onLook, transition, onTran
           <div className="deck-theme-wait">Reading the project's themes…</div>
         ) : entries.map(entry => {
           const entryTheme = themes.get(entry.path) ?? themeOfEntry(entry)
-          const chosen = entry.path === current
-          return (
-            <Tooltip
-              key={entry.path}
-              label={chosen ? `This deck uses ${entryTheme.name}` : `Use ${entryTheme.name} in this deck`}
-              className="flex w-full"
-            >
-              <Button
-                variant="ghost"
-                className="deck-theme-row"
-                aria-pressed={chosen}
-                onClick={() => (chosen ? onCurrent() : onPick(entry.path, entryTheme.name))}
-              >
-                <ThemeSwatch theme={entryTheme} />
-                <span className="deck-theme-row-name">{entryTheme.name}</span>
-                <span className="deck-theme-row-count">{deckCountLabel(entry.decks)}</span>
-                <span className="deck-theme-row-check">{chosen ? <Icon name="check" size={14} tone="inherit" /> : null}</span>
-              </Button>
-            </Tooltip>
-          )
+          return themeRow(entry.path, entryTheme, entryTheme.name, entry.path === current, () => onPick(entry.id ?? entry.path, entryTheme.name), entry.decks)
         })}
+        {entries && yours.length > 0 && onYourTheme ? (
+          <div role="group" aria-labelledby="deck-theme-yours">
+            <div id="deck-theme-yours" className="deck-settings-k">Your themes</div>
+            {yours.map(entry => themeRow(entry.id, themeOfEntry(entry), entry.name, false, () => onYourTheme({ type: 'deck/your-theme-pick', id: entry.id })))}
+          </div>
+        ) : null}
       </div>
       {onTransition ? (
         <>
@@ -241,6 +323,14 @@ export function ThemeMenuBody({ entries, named, look, onLook, transition, onTran
               <Button variant="ghost" className="deck-theme-row" onClick={() => onEdit(editable.path)}>
                 <Icon name="palette" size={14} tone="inherit" />
                 <span className="deck-theme-row-name">Edit {themes.get(editable.path)?.name}</span>
+              </Button>
+            </Tooltip>
+          ) : null}
+          {editAction && onYourTheme ? (
+            <Tooltip label={editAction.tip} className="flex w-full">
+              <Button variant="ghost" className="deck-theme-row" onClick={() => onYourTheme(editAction.request)}>
+                <Icon name="bookmark-simple" size={14} tone="inherit" />
+                <span className="deck-theme-row-name">{editAction.label}</span>
               </Button>
             </Tooltip>
           ) : null}

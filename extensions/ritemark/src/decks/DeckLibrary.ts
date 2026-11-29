@@ -14,7 +14,7 @@ import {
   slidesOfText, type DeckSlideText,
 } from './deckLibraryFormat';
 import { transferSlide, type DeckPictureFiles } from './deckPictureCopy';
-import { BUILT_IN_THEME_PATH, BUILT_IN_THEME_TEXT } from './deckTheme';
+import { BUILT_IN_THEME_PATH, BUILT_IN_THEME_TEXT, pathKey } from './deckTheme';
 import { convertedPart, saysBlockDeck, withDeckVersion } from './blocks/convertDeck';
 import { agendaOf } from './blocks/slideRenderer';
 import type { AgendaEntry } from './blocks/agenda';
@@ -26,7 +26,7 @@ export const LIBRARY_FOLDER = 'Slide library';
 export interface DeckFiles {
   pictures?: DeckPictureFiles;
   /** Every deck in the project (`.rtms`, and older `.deck.md`). */
-  list(): Promise<Array<{ path: string; modified: number }>>;
+  list(options?: { complete?: boolean }): Promise<Array<{ path: string; modified: number }>>;
   /** A file's text (an open document's, unsaved changes included), or null. */
   read(path: string): Promise<string | null>;
   /** Write a file's text; `create` only when it doesn't exist yet. */
@@ -275,6 +275,21 @@ export class DeckLibrary {
       const text = texts[index];
       return text === null ? [] : [{ path: file.path, theme: frontMatterField(text.replace(/^\uFEFF/, ''), 'theme'), text, modified: file.modified }];
     });
+  }
+
+  /** Count both id and path references, including closed decks. A partial count must never authorize deleting a copy. */
+  async themeUsers(id: string, themePath: string, except?: string): Promise<number> {
+    const files = await this.files.list({ complete: true });
+    const key = pathKey(themePath);
+    let count = 0;
+    for (const file of files) {
+      if (file.path === except) continue;
+      const text = await this.files.read(file.path);
+      if (text === null) throw new Error('The decks using this theme could not all be checked.');
+      const named = frontMatterField(text.replace(/^\uFEFF/, ''), 'theme');
+      if (named === id || (named && pathKey(named) === key)) count++;
+    }
+    return count;
   }
 
   /** Sprint 162 PR 2: a deck's text (an open deck's unsaved text), or null. */

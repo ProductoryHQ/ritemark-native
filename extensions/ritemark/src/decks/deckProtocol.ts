@@ -25,9 +25,20 @@ export const MAX_DECK_TEXT = 8 * 1024 * 1024;
 /** At most this many slides' fit steps in one Publish. */
 export const MAX_DECK_SLIDES = 10_000;
 
-export type YourThemeRequest =
+export interface NewerDeckTheme {
+  name: string;
+  id: string;
+  stamp: string;
+  dismissed?: boolean;
+}
+
+type YourThemeWrite =
   | { type: 'deck/your-theme-add'; path: string; replace?: string }
   | { type: 'deck/your-theme-remove' | 'deck/your-theme-use-newer' | 'deck/your-theme-pick'; id: string };
+
+export type YourThemeRequest = YourThemeWrite
+  | { type: 'deck/your-theme-keep'; id: string; stamp: string }
+  | { type: 'deck/your-theme-undo' | 'deck/your-theme-redo'; token: string };
 
 export interface DeckThemeMenu {
   /** The saved id lets the Edit row remove its copy after a name or id collision. */
@@ -148,10 +159,11 @@ export type DeckHostMessage =
    * The theme file's text, or null when the deck names none the project has (the view draws the built-in theme); and
    * (Sprint 162 PR 4) its logo's address in this webview, or null for none or a missing file.
    */
-  | { type: 'deck/theme'; path: string; text: string | null; logo: string | null; /** Its width to its height. */ logoAspect: number | null; /** The logo's second version (18 November), the same way. */ secondLogo: string | null; secondLogoAspect: number | null; missing?: { name: string }; newer?: { name: string } }
+  | { type: 'deck/theme'; path: string; text: string | null; logo: string | null; /** Its width to its height. */ logoAspect: number | null; /** The logo's second version (18 November), the same way. */ secondLogo: string | null; secondLogoAspect: number | null; missing?: { name: string }; newer?: NewerDeckTheme }
   /** Sprint 162: the project's themes (`themeEntries`), for the Theme menu. */
   | ({ type: 'deck/themes' } & DeckThemeMenu)
-  | { type: YourThemeRequest['type']; ok: true; id: string; name?: string }
+  | { type: YourThemeWrite['type']; ok: true; id: string; name?: string; decks?: number; undo?: string }
+  | { type: 'deck/your-theme-undo' | 'deck/your-theme-redo'; ok: true }
   | { type: 'deck/your-theme-add'; ok: false; replace: { id: string; name: string } }
   | { type: YourThemeRequest['type']; ok: false; problem: string }
   /** Sprint 162 PR 2: New theme…'s answer: the theme is made, or why not (the sheet stays open and says so). */
@@ -161,7 +173,7 @@ export type DeckHostMessage =
    * Sprint 162 PR 2: this deck uses the theme at `path` now (New theme… or Save as a new theme… with "Use it in this
    * deck"): the view writes its `theme:` line as a pick, one step of its Undo, and says so on its bar.
    */
-  | { type: 'deck/use-theme'; path: string; name: string }
+  | { type: 'deck/use-theme'; path: string; name: string; undo?: string }
   /**
    * Sprint 162 PR 5 (17 November): See what changed for an AI's theme change, a sheet over the deck's stage: two slides,
    * each before and after, drawn by the strip's renderer with the old theme and the new.
@@ -325,6 +337,18 @@ export function decodeDeckRequest(value: unknown): DeckRequest {
     case 'deck/themes': {
       exactKeys(input, ['type']);
       return { type: 'deck/themes' };
+    }
+    case 'deck/your-theme-keep': {
+      exactKeys(input, ['type', 'id', 'stamp']);
+      if (!isThemeId(input.id) || typeof input.stamp !== 'string' || !/^\d{1,15}-[a-f0-9]{64}$/.test(input.stamp)) {
+        throw new DeckProtocolError('invalid theme version');
+      }
+      return { type: input.type, id: input.id, stamp: input.stamp };
+    }
+    case 'deck/your-theme-redo':
+    case 'deck/your-theme-undo': {
+      exactKeys(input, ['type', 'token']);
+      return { type: input.type, token: stringOf(input.token, 64) };
     }
     case 'deck/your-theme-add': {
       exactKeys(input, ['type', 'path', 'replace']);

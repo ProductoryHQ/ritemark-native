@@ -422,7 +422,7 @@ export interface UndoPlan {
  * A theme file the change rewrote goes back to its old text while it still holds the change's.
  */
 export function undoPlan(
-  record: ThemeChangeRecord,
+  record: Pick<ThemeChangeRecord, 'decks' | 'themeBefore' | 'themeAfter'>,
   now: { deckLines: Record<string, string | null | undefined>; themeText: string | null; decksUsingAfter: (paths: ReadonlySet<string>) => number },
 ): UndoPlan {
   const decks: UndoPlan['decks'] = [];
