@@ -123,18 +123,74 @@ test('copy provenance accepts real case aliases and refuses changed managed fold
   await assert.rejects(f.store.setCopyProvenance(f.absolute, changedProvenance));
 });
 
-test('a damaged ledger never authorizes a copy or overwrites the remaining evidence', async t => {
-  const f = await fixture(t);
-  await f.write('name: Fern');
-  await fs.mkdir(f.root, { recursive: true });
-  const file = path.join(f.root, 'copies.json');
-  for (const content of ['oops', '{}', JSON.stringify([{ path: f.absolute, id: 'fern', stamp: 'bad' }])]) {
-    await fs.writeFile(file, content);
-    await assert.rejects(f.store.copyProvenance(f.absolute));
-    await assert.rejects(f.store.setCopyProvenance(f.absolute, changedProvenance));
-    assert.equal(await fs.readFile(file, 'utf8'), content);
-  }
-});
+for (const damage of ['invalid JSON', 'invalid structure', 'invalid stamp', 'over entry cap', 'over byte cap', 'unreadable permissions']) {
+  test(`a record with ${damage} is set aside and a fresh write proves only its own copy`, async t => {
+    if (damage === 'unreadable permissions' && (process.platform === 'win32' || process.getuid?.() === 0)) {
+      return t.skip('POSIX read permissions required');
+    }
+    const f = await fixture(t);
+    await f.write('name: Fern');
+    await f.store.add(f.project, f.file);
+    const personal = (await f.store.read('fern'))!;
+    const forged = path.join(f.folder, 'Forged.theme.md');
+    const before = await fs.readFile(f.absolute, 'utf8');
+    await fs.writeFile(forged, before);
+    const ledger = path.join(f.root, 'copies.json');
+    const [entry] = JSON.parse(await fs.readFile(ledger, 'utf8'));
+    let content = JSON.stringify([entry]);
+    switch (damage) {
+      case 'invalid JSON': content = '[{'; break;
+      case 'invalid structure': content = '{}'; break;
+      case 'invalid stamp': content = JSON.stringify([{ ...entry, stamp: 'bad' }]); break;
+      case 'over entry cap': content = JSON.stringify(Array.from({ length: 2001 }, (_, i) => ({ ...entry, path: entry.path + i }))); break;
+      case 'over byte cap': content = ' '.repeat(16 * 1024 * 1024 + 1); break;
+    }
+    await fs.writeFile(ledger, content);
+    if (damage === 'unreadable permissions') await fs.chmod(ledger, 0);
+    const fresh = path.join(f.folder, 'Fresh.theme.md');
+    await fs.writeFile(fresh, '---\nname: Fresh\n---\n');
+    if (damage === 'invalid JSON') {
+      // Add reads provenance before it writes. A damaged record must not block the normal entry point.
+      assert.ok((await f.store.add(f.project, THEMES_FOLDER + '/Fresh.theme.md')).ok);
+    } else {
+      await f.store.setCopyProvenance(fresh, provenance, null);
+    }
+    const backups = (await fs.readdir(f.root)).filter(name => /^copies-unreadable-\d+\.json$/.test(name));
+    assert.equal(backups.length, 1);
+    const backup = path.join(f.root, backups[0]);
+    if (damage === 'unreadable permissions') await fs.chmod(backup, 0o600);
+    assert.equal(await fs.readFile(backup, 'utf8'), content);
+    assert.equal(JSON.parse(await fs.readFile(ledger, 'utf8')).length, 1);
+    assert.ok(await f.store.copyProvenance(fresh));
+    assert.equal(await f.store.copyProvenance(f.absolute), null);
+    assert.equal(await f.store.copyProvenance(forged), null);
+    assert.equal(await f.store.replaceForSave(f.project, THEMES_FOLDER + '/Forged.theme.md', before, before, () => {}), null);
+    assert.deepEqual(await f.store.read('fern'), personal);
+  });
+}
+
+for (const [stale, pid] of [['an aged marker with a live PID', process.ppid], ['a leftover marker with this process’s PID', process.pid]] as const) {
+  test(`a lock with ${stale} is recovered`, async t => {
+    const f = await fixture(t);
+    await f.write('name: Fern');
+    const lock = path.join(f.root, 'copies.json.lock');
+    process.kill(pid, 0);
+    const owner = pid + '-' + randomUUID();
+    const marker = path.join(lock, owner);
+    const partial = path.join(f.root, '.copies-' + owner + '.tmp');
+    await fs.mkdir(lock, { recursive: true });
+    await fs.writeFile(marker, '');
+    await fs.writeFile(partial, '[');
+    if (pid !== process.pid) {
+      const aged = new Date(Date.now() - 61_000);
+      await fs.utimes(marker, aged, aged);
+    }
+    await f.store.setCopyProvenance(f.absolute, provenance);
+    assert.deepEqual(await f.store.copyProvenance(f.absolute), provenance);
+    await assert.rejects(fs.access(lock), { code: 'ENOENT' });
+    await assert.rejects(fs.access(partial), { code: 'ENOENT' });
+  });
+}
 
 test('a new writer recovers a dead host’s lock and incomplete temporary file', async t => {
   const f = await fixture(t);

@@ -12,6 +12,14 @@ interface Entry extends ThemeCopyProvenance { path: string }
 export const MAX_RECORDED_THEME_COPIES = 2000;
 const MAX_LEDGER_BYTES = 16 * 1024 * 1024;
 const LEDGER = 'copies.json';
+const STALE_LOCK_MS = 60_000;
+const activeOwners = new Set<string>();
+
+class UnreadableLedger extends Error {}
+
+function isUnreadableLedger(error: unknown): boolean {
+  return error instanceof UnreadableLedger || hasCode(error, 'EACCES', 'EPERM', 'EIO');
+}
 
 export function hasCode(error: unknown, ...codes: string[]): boolean {
   return codes.includes((error as NodeJS.ErrnoException)?.code ?? '');
@@ -45,7 +53,8 @@ async function readEntries(folder: string, attempts = 3): Promise<Entry[]> {
   let json: string;
   try {
     const stat = await handle.stat();
-    if (!stat.isFile() || stat.size > MAX_LEDGER_BYTES) throw new Error('The record of theme copies could not be read safely.');
+    if (!stat.isFile()) throw new Error('The record of theme copies is not a regular file.');
+    if (stat.size > MAX_LEDGER_BYTES) throw new UnreadableLedger('The record of theme copies is too large.');
     if (seen.dev !== stat.dev || seen.ino !== stat.ino) {
       // A writer may have published between lstat and open. Never read an unchecked descriptor.
       if (attempts > 1) return readEntries(folder, attempts - 1);
@@ -67,18 +76,45 @@ async function readEntries(folder: string, attempts = 3): Promise<Entry[]> {
   try {
     entries = JSON.parse(json);
   } catch {
-    throw new Error('The record of theme copies is unreadable.');
+    throw new UnreadableLedger('The record of theme copies is unreadable.');
   }
   if (!Array.isArray(entries) || entries.length > MAX_RECORDED_THEME_COPIES ||
       !entries.every(item => valid(item) && Object.keys(item).length === 3 && 'path' in item && typeof item.path === 'string' && path.isAbsolute(item.path)) ||
       new Set(entries.map(item => item.path)).size !== entries.length) {
-    throw new Error('The record of theme copies is unreadable.');
+    throw new UnreadableLedger('The record of theme copies is unreadable.');
   }
   return entries;
 }
 
+/** Caller holds the writer lock. Preserve the entire damaged file and discard all its claims. */
+async function recoverEntries(folder: string): Promise<Entry[]> {
+  try {
+    return await readEntries(folder);
+  } catch (error) {
+    if (!isUnreadableLedger(error)) throw error;
+    await checkFolder(folder);
+    const file = path.join(folder, LEDGER);
+    if (!(await fs.lstat(file)).isFile()) throw error;
+    for (let time = Date.now(); ; time++) {
+      const backup = path.join(folder, 'copies-unreadable-' + time + '.json');
+      try {
+        await fs.lstat(backup);
+      } catch (missing) {
+        if (!hasCode(missing, 'ENOENT')) throw missing;
+        await fs.rename(file, backup);
+        return [];
+      }
+    }
+  }
+}
+
 export async function readCopyProvenance(folder: string, key: string): Promise<ThemeCopyProvenance | null> {
-  const entry = (await readEntries(folder)).find(entry => entry.path === key);
+  const entries = await readEntries(folder).catch(error => {
+    if (!isUnreadableLedger(error)) throw error;
+    // Re-read under the lock: another host may already have repaired or replaced the record.
+    return locked(folder, () => recoverEntries(folder));
+  });
+  const entry = entries.find(entry => entry.path === key);
   return entry ? { id: entry.id, stamp: entry.stamp } : null;
 }
 
@@ -100,18 +136,24 @@ async function recoverLock(lock: string): Promise<void> {
     const owner = markers[0];
     const match = /^(\d+)-[a-f0-9-]{36}$/.exec(owner);
     if (markers.length !== 1 || !match) throw new Error('The record of theme copies is busy.');
-    try {
-      process.kill(Number(match[1]), 0);
-    } catch (error) {
-      // EPERM also identifies a running process.
-      if (hasCode(error, 'ESRCH')) {
-        await checkFolder(path.dirname(lock));
-        await fs.unlink(path.join(path.dirname(lock), '.copies-' + owner + '.tmp')).catch(error => {
-          if (!hasCode(error, 'ENOENT')) throw error;
-        });
-        await releaseOwner(lock, owner);
+    if (activeOwners.has(owner)) return;
+    const pid = Number(match[1]);
+    const marker = await fs.lstat(path.join(lock, owner));
+    if (!marker.isFile()) throw new Error('The theme-copy lock marker is not a regular file.');
+    if (pid !== process.pid && Date.now() - marker.mtimeMs <= STALE_LOCK_MS) {
+      try {
+        process.kill(pid, 0);
+        return;
+      } catch (error) {
+        // EPERM also identifies a running process.
+        if (!hasCode(error, 'ESRCH')) return;
       }
     }
+    await checkFolder(path.dirname(lock));
+    await fs.unlink(path.join(path.dirname(lock), '.copies-' + owner + '.tmp')).catch(error => {
+      if (!hasCode(error, 'ENOENT')) throw error;
+    });
+    await releaseOwner(lock, owner);
   } catch (error) {
     if (!hasCode(error, 'ENOENT')) throw error;
   }
@@ -125,6 +167,7 @@ async function locked<T>(folder: string, work: (owner: string) => Promise<T>): P
   await fs.mkdir(prepared, { mode: 0o700 });
   let held = false;
   let finished = false;
+  activeOwners.add(owner);
   try {
     await checkFolder(prepared);
     await fs.writeFile(path.join(prepared, owner), '', { flag: 'wx', mode: 0o600 });
@@ -152,7 +195,7 @@ async function locked<T>(folder: string, work: (owner: string) => Promise<T>): P
       if (!finished) throw error;
       // The ledger was published. A cleanup error must not roll back the corresponding project write.
       console.warn('[Decks] Could not release the theme-copy record lock.', error);
-    });
+    }).finally(() => activeOwners.delete(owner));
   }
 }
 
@@ -162,7 +205,7 @@ export async function updateCopyProvenance(
 ): Promise<void> {
   if (value && !valid(value)) throw new Error('The saved theme version is invalid.');
   await locked(folder, async owner => {
-    const entries = await readEntries(folder);
+    const entries = await recoverEntries(folder);
     const index = entries.findIndex(entry => entry.path === key);
     const before = entries[index];
     if (expected !== undefined && (before?.id !== expected?.id || before?.stamp !== expected?.stamp)) {
