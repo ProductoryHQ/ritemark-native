@@ -4,7 +4,8 @@ import { register } from 'node:module'
 import { test } from 'node:test'
 import { createWindow } from '@mixmark-io/domino'
 import * as React from 'react'
-import { BUILT_IN_THEME, themeEntries } from '../../../../src/decks/deckTheme'
+import { BUILT_IN_THEME, themeEntries, themeKeyOf, themeOfEntry } from '../../../../src/decks/deckTheme'
+import { joinFrontMatter, splitFrontMatter } from '../../../../src/editorSync/frontMatter'
 
 register(`data:text/javascript,${encodeURIComponent("export async function load(url, context, next) { return url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context) }")}`)
 const window = createWindow('<div id="root"></div>')
@@ -63,6 +64,42 @@ test('the single Edit action uses membership and the newer stamp; Evening has no
   assert.doesNotMatch(container.textContent!, /Add to your themes|Remove from your themes|Use the newer version/)
 })
 
+test('picking a duplicate writes its path, draws its look and ticks only that file', () => {
+  const copied = { path: 'Slide library/Themes/Z-copy.theme.md', text: '---\nid: fern\nname: Alpine\nbackground: "#FFEEDD"\n---' }
+  const rows = themeEntries([fern, copied], ['fern'])
+  let deck = '---\ndeck: 1\ntheme: fern\n---\n'
+  function menu() {
+    draw({ entries: rows, named: splitFrontMatter(deck).properties.theme, onPick(value) {
+      const { properties, content } = splitFrontMatter(deck)
+      deck = joinFrontMatter({ ...properties, theme: value }, content, deck)
+    } })
+  }
+  menu()
+  click('Fernhollow1 deck')
+  assert.equal(splitFrontMatter(deck).properties.theme, fern.path)
+  menu()
+  click('AlpineNo decks')
+  const named = splitFrontMatter(deck).properties.theme
+  assert.equal(named, copied.path)
+  assert.equal(themeOfEntry(rows.find(entry => entry.path === themeKeyOf(named, rows))!).bg, '#FFEEDD')
+  menu()
+  const tick = container.querySelectorAll('.deck-theme-row[aria-pressed=true]')
+  assert.equal(tick.length, 1)
+  assert.equal(tick[0].querySelector('.deck-theme-row-name')!.textContent, 'Alpine')
+  click('Fernhollow1 deck')
+  assert.equal(splitFrontMatter(deck).properties.theme, fern.path)
+})
+
+test('a visible row uses a path even if its duplicate is outside the menu limit', () => {
+  const alsoFern = { ...fern, path: 'Slide library/Themes/Z.theme.md' }
+  const references: string[] = []
+  for (const files of [[fern, alsoFern], [fern]]) {
+    draw({ entries: themeEntries(files, [], 1), named: 'evening', onPick: value => references.push(value) })
+    click('FernhollowNo decks')
+  }
+  assert.deepEqual(references, [fern.path, 'fern'])
+})
+
 test('the existing menu asks before replacing; Cancel closes and Replace confirms the named copy', () => {
   let closed = false
   const count = requests.length
@@ -112,12 +149,17 @@ test('the bar offers each missing reference or newer stamp once and sends the ch
 
 test('removal and adopting the newer look offer the host Undo for this change', async () => {
   const { yourThemeChangeNotice } = await import('./theme/yourThemeNotices')
+  const withoutUndo = yourThemeChangeNotice({ type: 'deck/your-theme-remove', ok: true, name: 'Productory' })
+  assert.equal(withoutUndo?.text, 'Productory is out of your themes. Projects that use it keep their copy.')
+  assert.equal(withoutUndo?.action, undefined)
   const remove = yourThemeChangeNotice({ type: 'deck/your-theme-remove', ok: true, name: 'Productory', undo: 'undo-1' })!
   assert.equal(remove.text, 'Productory is out of your themes. Projects that use it keep their copy.')
+  assert.ok(remove.action)
   remove.action.run()
   assert.deepEqual(messages[messages.length - 1], { type: 'deck/your-theme-undo', token: 'undo-1' })
   const use = yourThemeChangeNotice({ type: 'deck/your-theme-use-newer', ok: true, name: 'Productory', decks: 4, undo: 'undo-2' })!
   assert.equal(use.text, '4 decks use the newer Productory.')
+  assert.ok(use.action)
   use.action.run()
   assert.deepEqual(messages[messages.length - 1], { type: 'deck/your-theme-undo', token: 'undo-2' })
 })

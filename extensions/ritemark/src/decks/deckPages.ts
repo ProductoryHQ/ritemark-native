@@ -656,7 +656,7 @@ export class DeckPages implements vscode.Disposable {
       const file = references.get(named);
       return file ? [file] : [];
     });
-    const themes = themeEntries(files.slice(0, MAX_THEMES), projectDecks).map(entry => {
+    const themes = themeEntries(files, projectDecks, MAX_THEMES).map(entry => {
       const yourId = savedIds.get(entry.path);
       return yourId ? { ...entry, yourId } : entry;
     });
@@ -729,8 +729,8 @@ export class DeckPages implements vscode.Disposable {
         }
         case 'deck/your-theme-remove': {
           const removed = await this.store.removeForUndo(request.id);
-          const undo = this.rememberThemeUndo(webview, removed.undo);
-          await this.post(webview, { type: request.type, ok: true, id: request.id, name: removed.name, undo });
+          const undo = removed.undo && this.rememberThemeUndo(webview, removed.undo);
+          await this.post(webview, { type: request.type, ok: true, id: request.id, name: removed.name, ...(undo && { undo }) });
           break;
         }
         case 'deck/your-theme-pick':

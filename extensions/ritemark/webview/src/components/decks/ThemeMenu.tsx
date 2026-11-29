@@ -258,7 +258,7 @@ export function ThemeMenuBody({ entries, replace, yours = [], named, missing, ne
   )
   const themeRow = (key: string, theme: DeckTheme, name: string, chosen: boolean, pick: () => void, decks?: number) => (
     <Tooltip key={key} label={chosen ? `This deck uses ${name}` : `Use ${name} in this deck`} className="flex w-full">
-      <Button variant="ghost" className="deck-theme-row" aria-pressed={chosen} onClick={chosen ? onCurrent : pick}>
+      <Button variant="ghost" className="deck-theme-row" aria-pressed={chosen} onClick={pick}>
         <ThemeSwatch theme={theme} />
         <span className="deck-theme-row-name">{name}</span>
         {decks !== undefined ? <span className="deck-theme-row-count">{deckCountLabel(decks)}</span> : null}
@@ -287,7 +287,10 @@ export function ThemeMenuBody({ entries, replace, yours = [], named, missing, ne
           <div className="deck-theme-wait">Reading the project's themes…</div>
         ) : entries.map(entry => {
           const entryTheme = themes.get(entry.path) ?? themeOfEntry(entry)
-          return themeRow(entry.path, entryTheme, entryTheme.name, entry.path === current, () => onPick(entry.id ?? entry.path, entryTheme.name), entry.decks)
+          const reference = entry.sharedIdPath ? entry.path : entry.id ?? entry.path
+          const chosen = entry.path === current
+          const pick = chosen && !(entry.sharedIdPath && named === entry.id) ? onCurrent : () => onPick(reference, entryTheme.name)
+          return themeRow(entry.path, entryTheme, entryTheme.name, chosen, pick, entry.decks)
         })}
         {entries && yours.length > 0 && onYourTheme ? (
           <div role="group" aria-labelledby="deck-theme-yours">

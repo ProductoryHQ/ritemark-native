@@ -173,6 +173,30 @@ test('a connected deck adds, confirms replacement, picks, updates and removes a 
     });
     const gone = await request({ type: 'deck/your-theme-pick', id: 'gone' });
     assert.ok(gone && 'problem' in gone && gone.problem);
+    await t.test('the deck draws the selected project file when two themes have the same id', async () => {
+      const copyPath = 'Slide library/Themes/Z-copy.theme.md';
+      const original = fs.readFileSync(path.join(root, relative), 'utf8');
+      const copy = '---\nid: fern\nname: Alpine\nbackground: "#FFEEDD"\n---\n';
+      fs.writeFileSync(path.join(root, copyPath), copy);
+      const menu = await request({ type: 'deck/themes' });
+      assert.ok(menu?.type === 'deck/themes');
+      const rows = menu.themes.filter(row => row.id === 'fern');
+      assert.deepEqual(rows.map(row => row.sharedIdPath), [relative, relative]);
+      const drawn = await request({ type: 'deck/theme', path: copyPath });
+      assert.ok(drawn?.type === 'deck/theme' && drawn.text === copy);
+      assert.equal(fs.readFileSync(path.join(root, relative), 'utf8'), original);
+      assert.equal(fs.readFileSync(path.join(root, copyPath), 'utf8'), copy);
+    });
+    await t.test('a missing saved logo still allows Trash and gives the deck no Undo token', async () => {
+      const saved = (await store.read('fern'))!;
+      const logo = /^logo: (.+)$/m.exec(saved.text)![1];
+      fs.unlinkSync(path.join(saved.root, logo));
+      const remove = { type: 'deck/your-theme-remove', id: 'fern' };
+      assert.deepEqual(await request(remove), { ...remove, ok: true, name: 'Fern' });
+      assert.equal(await store.read('fern'), null);
+      assert.ok(fs.existsSync(path.join(home, 'trashed-' + trashNumber + '-' + path.basename(saved.root))));
+      assert.ok(fs.existsSync(path.join(root, relative)));
+    });
   } finally {
     connected.dispose();
     pages.dispose();

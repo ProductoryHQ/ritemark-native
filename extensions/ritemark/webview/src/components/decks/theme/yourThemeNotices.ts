@@ -27,13 +27,15 @@ export function themePrompt(reference: unknown, { missing, newer }: ThemeStatus,
 }
 
 export function yourThemeChangeNotice(message: Message) {
-  if (message.ok !== true || typeof message.name !== 'string' || typeof message.undo !== 'string') return null
+  if (message.ok !== true || typeof message.name !== 'string') return null
   const { name, undo: token, decks } = message
-  const action = { label: 'Undo', tip: `Undo this change to ${name}`, run: () => sendToExtension('deck/your-theme-undo', { token }) }
+  const action = typeof token === 'string'
+    ? { label: 'Undo', tip: `Undo this change to ${name}`, run: () => sendToExtension('deck/your-theme-undo', { token }) }
+    : undefined
   if (message.type === 'deck/your-theme-remove') {
     return { text: `${name} is out of your themes. Projects that use it keep their copy.`, action }
   }
-  if (message.type === 'deck/your-theme-use-newer' && typeof decks === 'number') {
+  if (message.type === 'deck/your-theme-use-newer' && typeof decks === 'number' && action) {
     return { text: `${decks} ${decks === 1 ? 'deck uses' : 'decks use'} the newer ${name}.`, action }
   }
   return null

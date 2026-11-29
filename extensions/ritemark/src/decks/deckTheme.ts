@@ -418,6 +418,8 @@ export function isThemePath(value: string | null | undefined): value is string {
  */
 export interface ThemeEntry {
   id?: string;
+  /** For a repeated id, the first file the host resolves before menu rows are sorted by display name. */
+  sharedIdPath?: string;
   path: string;
   text: string | null;
   decks: number;
@@ -440,11 +442,11 @@ export function pathKey(path: string): string {
  * it has one (step-3-themes.md: "A project's own file takes a built-in's place"), else the built-in theme. Null only for
  * a list with no Evening at all, which `themeEntries` never makes.
  */
-export function themeKeyOf(named: unknown, entries: ReadonlyArray<Pick<ThemeEntry, 'id' | 'path' | 'text'>>): string | null {
+export function themeKeyOf(named: unknown, entries: ReadonlyArray<Pick<ThemeEntry, 'id' | 'path' | 'text' | 'sharedIdPath'>>): string | null {
   const path = typeof named === 'string' ? named.trim() : '';
   if (isThemeId(path)) {
     const entry = entries.find(entry => entry.id === path);
-    if (entry) return entry.path;
+    if (entry) return entry.sharedIdPath ?? entry.path;
   }
   if (isThemePath(path)) {
     const key = pathKey(path);
@@ -467,12 +469,27 @@ export function themePathOf(named: unknown): string {
  * project has no file at its path; each with the number of decks that draw it (`deckThemes`: each deck's `theme:`
  * value, or null), sorted by name.
  */
-export function themeEntries(files: ReadonlyArray<{ path: string; text: string }>, deckThemes: ReadonlyArray<string | null>): ThemeEntry[] {
-  const entries: ThemeEntry[] = files.filter(file => isThemePath(file.path)).map(file => {
+export function themeEntries(files: ReadonlyArray<{ path: string; text: string }>, deckThemes: ReadonlyArray<string | null>, limit = Infinity): ThemeEntry[] {
+  const all: ThemeEntry[] = files.filter(file => isThemePath(file.path)).map(file => {
     const id = parseTheme(file.text).id ?? (pathKey(file.path) === pathKey(BUILT_IN_THEME_PATH) ? 'evening' : undefined);
     return { ...file, ...(id ? { id } : {}), decks: 0 };
   });
-  if (!entries.some(entry => pathKey(entry.path) === pathKey(BUILT_IN_THEME_PATH))) entries.push({ id: 'evening', path: BUILT_IN_THEME_PATH, text: null, decks: 0 });
+  const evening = all.find(entry => pathKey(entry.path) === pathKey(BUILT_IN_THEME_PATH))
+    ?? { id: 'evening', path: BUILT_IN_THEME_PATH, text: null, decks: 0 };
+  if (evening.text === null) all.push(evening);
+  const firstById = new Map<string, ThemeEntry>();
+  for (const entry of all) {
+    if (!entry.id) continue;
+    const first = firstById.get(entry.id);
+    if (first) {
+      first.sharedIdPath = first.path;
+      entry.sharedIdPath = first.path;
+    } else {
+      firstById.set(entry.id, entry);
+    }
+  }
+  const entries = all.slice(0, limit);
+  if (!entries.includes(evening)) entries.push(evening);
   const byPath = new Map(entries.map(entry => [entry.path, entry]));
   for (const named of deckThemes) {
     const key = themeKeyOf(named, entries);

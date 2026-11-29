@@ -485,9 +485,11 @@ export class YourThemes {
     return serializeThemeWrite(async () => {
       const theme = await this.read(id);
       if (!theme) throw new Error('That theme is no longer in your themes.');
-      const { pictures } = await picturesOf(theme.root, theme.text);
+      // A missing or damaged logo prevents Undo, but the package can still go to Trash.
+      const pictures = await picturesOf(theme.root, theme.text).then(snapshot => snapshot.pictures, () => null);
       await checkFolder(theme.root);
       await this.trash(theme.root);
+      if (!pictures) return { name: theme.name };
       const undo = () => serializeThemeWrite(async () => {
         const existing = await this.list();
         if (existing.some(item => item.id === id || item.name.toLowerCase() === theme.name.toLowerCase())) {
