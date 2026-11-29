@@ -913,6 +913,9 @@ export async function lookupTheme(
   return {
     file: evening && { root, path: BUILT_IN_THEME_PATH, bytes: evening, text: evening.toString('utf8'), source: 'project' },
     ...(isThemeId(key) && key !== 'evening' ? { missing: { name: key } } : {}),
+    // A deck naming its theme by path (every deck before 2.4) says so too, by the file's name (R5, #1152).
+    ...(isThemePath(key) && pathKey(key) !== pathKey(BUILT_IN_THEME_PATH)
+      ? { missing: { name: path.posix.basename(key).replace(/\.theme\.md$/i, '') } } : {}),
   };
 }
 

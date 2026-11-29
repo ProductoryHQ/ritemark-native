@@ -155,7 +155,8 @@ async function writeFile(folder: string, name: string, bytes: Buffer, before: Bu
     await checkFolder(folder);
     if (before === null) {
       check?.(file);
-      await fs.link(temp, file);
+      // An exclusive copy, not a hard link: exFAT/FAT drives, SMB shares and some cloud folders have no hard links.
+      await fs.copyFile(temp, file, constants.COPYFILE_EXCL);
     } else {
       if (!(await fs.lstat(file)).isFile() || !(await bytesInside(folder, file, MAX_THEME_BYTES)).equals(before)) {
         throw new Error('The theme changed. Open the menu and try again.');

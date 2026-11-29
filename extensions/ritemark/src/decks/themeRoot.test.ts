@@ -102,7 +102,13 @@ test('lookup keeps paths literal and resolves ids through project, your themes, 
   fs.writeFileSync(eveningPath, evening);
   fs.writeFileSync(path.join(root, direct), '---\nname: Path only\n---\n');
   assert.equal((await lookupTheme(root, direct, store)).file?.text, fs.readFileSync(path.join(root, direct), 'utf8'));
-  assert.equal((await lookupTheme(root, 'absent.theme.md', store)).file?.text, evening);
+  const absent = await lookupTheme(root, 'absent.theme.md', store);
+  assert.equal(absent.file?.text, evening);
+  // A deck naming its theme by path (every deck before 2.4) is told too, by the file's name (R5, #1152).
+  assert.deepEqual(absent.missing, { name: 'absent' });
+  assert.deepEqual((await lookupTheme(root, `${lib}/Productory.theme.md`, store)).missing, { name: 'Productory' });
+  assert.equal((await lookupTheme(root, `${lib}/Evening.theme.md`, store)).missing, undefined);
+  assert.equal((await lookupTheme(root, null, store)).missing, undefined);
   const miss = await lookupTheme(root, 'gone', store);
   assert.deepEqual(miss.missing, { name: 'gone' });
   assert.equal(miss.file?.text, evening);
