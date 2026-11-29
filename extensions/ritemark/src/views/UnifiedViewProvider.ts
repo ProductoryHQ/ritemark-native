@@ -13,6 +13,7 @@ import { startingPlaceFrom, type StartingPlace, type StartingPlacesByAgent } fro
 import * as fs from 'fs';
 import { basename } from 'node:path';
 import { pickerFolder } from '../utils/dialogDefaults';
+import { openWebUrlInBrowser } from '../utils/openExternal';
 import { CHAT_ATTACHMENT_EXTENSIONS, splitPickedFiles, type ChatFilesPickedMessage, type PickedChatFile } from './chatAttachmentProtocol';
 import * as os from 'os';
 import { randomBytes, randomUUID } from 'crypto';
@@ -3930,14 +3931,17 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     this._view?.webview.postMessage({ type: 'settings:chatFontSize', fontSize });
   }
 
-  /** Web URLs only (http/https) — no other scheme reaches `openExternal` from the sidebar. */
+  /**
+   * Web URLs only (http/https). A chat web link, clicked or opened from the link menu, goes straight to the
+   * browser with no "open the external website?" question (#1091); VS Code's opener only when that fails.
+   */
   private async _openWebLink(rawUrl: string): Promise<void> {
     const trimmed = rawUrl.trim();
     if (!trimmed) return;
     try {
       const target = vscode.Uri.parse(trimmed, true);
       if (target.scheme === 'http' || target.scheme === 'https') {
-        const opened = await vscode.env.openExternal(target);
+        const opened = await openWebUrlInBrowser(trimmed);
         if (!opened) {
           void vscode.window.showWarningMessage(`Could not open ${target.authority} in your browser.`);
         }

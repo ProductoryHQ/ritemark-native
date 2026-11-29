@@ -10,6 +10,7 @@
  */
 
 import * as assert from 'node:assert/strict';
+import { test } from 'node:test';
 
 // openExternal imports vscode for the Windows opener; give it a stub.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -21,9 +22,14 @@ let openExternalAnswer = true;
 const vscodeStub = {
   Uri: {
     file: (fsPath: string) => ({ scheme: 'file', fsPath }),
+    parse: (href: string) => new URL(href),
   },
   env: {
-    openExternal: async (uri: { scheme: string; fsPath: string }) => {
+    openExternal: async (uri: { scheme: string; fsPath: string } | URL) => {
+      if (uri instanceof URL) {
+        openedWebUrls.push(uri.href);
+        return openExternalAnswer;
+      }
       openedUris.push(uri);
       return openExternalAnswer;
     },
@@ -45,13 +51,75 @@ Module._resolveFilename = function (request, parent, isMain) {
 };
 
 type Platform = 'darwin' | 'win32' | 'linux';
+const openedWebUrls: string[] = [];
+
+const raw = 'https://Example.com/a%20b?q="quoted"&value=$(value);end';
+const href = new URL(raw).href;
+
+for (const platform of ['darwin', 'win32'] as const) {
+  test(`chat opens a web URL as one argument on ${platform}`, async () => {
+    const { openWebUrlInBrowser } = await import('./openExternal');
+    const calls: unknown[] = [];
+    openedWebUrls.length = 0;
+    assert.equal(await openWebUrlInBrowser(raw, {
+      platform,
+      execFile: async (file, args) => { calls.push([file, args]); },
+    }), true);
+    assert.deepEqual(calls, platform === 'darwin'
+      ? [['open', [href]]]
+      : [['rundll32.exe', ['url.dll,FileProtocolHandler', href]]]);
+    assert.deepEqual(openedWebUrls, []);
+  });
+}
+
+for (const invalid of ['javascript:alert(1)', 'file:///tmp/a', 'data:text/plain,x', 'vscode:settings', '', 'https://[']) {
+  test(`chat refuses ${JSON.stringify(invalid)} before either opener`, async () => {
+    const { openWebUrlInBrowser } = await import('./openExternal');
+    let runs = 0;
+    openedWebUrls.length = 0;
+    await assert.rejects(() => openWebUrlInBrowser(invalid, {
+      platform: 'darwin',
+      execFile: async () => { runs++; },
+    }), /Invalid URL|Unsupported protocol/);
+    assert.equal(runs, 0);
+    assert.deepEqual(openedWebUrls, []);
+  });
+}
+
+for (const platform of ['win32', 'linux'] as const) {
+  test(`chat uses VS Code after native failure or on an unsupported platform (${platform})`, async () => {
+    const { openWebUrlInBrowser } = await import('./openExternal');
+    let runs = 0;
+    openedWebUrls.length = 0;
+    const url = 'http://example.com/';
+    assert.equal(await openWebUrlInBrowser(url, {
+      platform,
+      execFile: async () => { runs++; throw new Error('Browser unavailable'); },
+    }), true);
+    assert.equal(runs, platform === 'win32' ? 1 : 0);
+    assert.deepEqual(openedWebUrls, [url]);
+  });
+}
+
+test('chat reports failure when the fallback refuses or throws', async (t) => {
+  const { openWebUrlInBrowser } = await import('./openExternal');
+  const deps = {
+    platform: 'darwin' as const,
+    execFile: async () => { throw new Error('Browser unavailable'); },
+  };
+  const fallback = t.mock.method(vscodeStub.env, 'openExternal', async () => false);
+  assert.equal(await openWebUrlInBrowser(raw, deps), false);
+  fallback.mock.mockImplementation(async () => { throw new Error('Opener unavailable'); });
+  assert.equal(await openWebUrlInBrowser(raw, deps), false);
+  assert.equal(fallback.mock.callCount(), 2);
+});
 
 interface Recorder {
   execFileCalls: Array<{ file: string; args: string[] }>;
   systemCalls: string[];
 }
 
-async function main() {
+test('external file handling', async () => {
   const { openInExternalApp, openWithDefaultApp, openFileWithSystem } = await import('./openExternal');
 
   function fakeDeps(platform: Platform, fail?: Error) {
@@ -158,11 +226,4 @@ async function main() {
   assert.ok(openingCode.length > 0, 'found the opening functions');
   assert.doesNotMatch(openingCode, /execAsync\(/, 'openInExternalApp and openWithDefaultApp never run a command string');
   assert.doesNotMatch(openingCode, /start ""/, 'no cmd start');
-
-  console.log('openExternal tests passed');
-}
-
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
 });

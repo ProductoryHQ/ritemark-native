@@ -47,6 +47,34 @@ function systemDeps(): ExternalOpenDeps {
   };
 }
 
+/** Open a chat link in the default browser. Only validated web URLs reach either opener. */
+export async function openWebUrlInBrowser(
+  raw: string,
+  deps: Pick<ExternalOpenDeps, 'platform' | 'execFile'> = systemDeps(),
+): Promise<boolean> {
+  const url = new URL(raw);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('Unsupported protocol');
+  }
+  try {
+    if (deps.platform === 'darwin') {
+      await deps.execFile('open', [url.href]);
+      return true;
+    }
+    if (deps.platform === 'win32') {
+      await deps.execFile('rundll32.exe', ['url.dll,FileProtocolHandler', url.href]);
+      return true;
+    }
+  } catch {
+    // If the native launcher fails, give the workbench a chance to open the link.
+  }
+  try {
+    return await vscode.env.openExternal(vscode.Uri.parse(url.href, true));
+  } catch {
+    return false;
+  }
+}
+
 /** Only an absolute path is passed on, so a file name can never be read as an option. */
 function assertAbsolute(filePath: string, platform: Platform): void {
   const isAbsolute = platform === 'win32' ? path.win32.isAbsolute(filePath) : path.posix.isAbsolute(filePath);
