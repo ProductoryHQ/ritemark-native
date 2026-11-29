@@ -14,6 +14,8 @@ If you run training or share slides with clients, you can update the page they a
 - **See what happens after an AI edit.** When the AI saves your live deck, chat tells you whether the page updated or why it paused.
 - **Keep a deck's files together.** A deck's pictures and its published page go into one folder beside it, such as `Kickoff.rtms.files`. Rename, move, copy or delete the deck in Ritemark, and its folder follows. If you add your own files to that folder, Ritemark leaves the folder as it is. A slide you add from another deck brings its pictures along.
 - **See if your slides fit the session.** In **Timed slide list**, set each slide’s minutes and compare the total with your session length. Your timings stay private when you publish.
+- **Use your own themes in every project.** In a deck's Theme menu, choose **Add to your themes**. The theme then shows under **Your themes** in every project. Picking it puts a copy in that project, so a colleague who opens the folder sees the same look.
+- **Choose whether to take a newer look.** When you change a theme that's in your themes, other projects keep their look until you choose **Use it** on the deck's bar.
 
 ## See Excel charts and cell colours
 
@@ -50,6 +52,8 @@ If you run training or share slides with clients, you can update the page they a
 
 ## Fixes
 
+- **Open a deck straight from Finder with its own look.** With no folder open in Ritemark, a deck now shows its project's theme, and **Publish** offers to open the deck's folder.
+- **See when a deck's theme is missing.** A deck whose theme isn't on this computer says so, instead of quietly showing another look.
 - **Copy cells from an Excel workbook.** Copying cells in Ritemark's Excel view now puts their text on the clipboard.
 - **Attach Office files from chat.** The paperclip now accepts Word, Excel and PowerPoint files.
 - **Open a chat link once.** A web link in an AI answer opens your browser, with no extra question afterwards.
