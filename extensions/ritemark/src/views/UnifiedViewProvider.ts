@@ -1251,22 +1251,17 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           // else the browser page in front now (none with a document in front). Found by id from here on, so a tab or
           // desk brought to the front during the turn never moves the AI's actions.
           const browserPage = browserTurnPageFor(conversationId);
-          // Sprint 162 PR 5: in Ask mode a Ritemark tool's file write (a theme and its decks) asks first, on the same
-          // unified approval card as the runtime's own file writes; in Auto mode it goes ahead, as theirs do.
-          // A plan-first turn asks too, so nothing is written before its plan is approved.
-          browserPage.fileWriteApproval = approvalMode === 'ask' || planFirst
-            ? async ({ filePath, diff }) => {
-              this._runConversationCheckpoint(conversationId, () => this._conversationController.attentionRuntimeTurn({
-                conversationId,
-                bindingGeneration,
-                runtimeId: agentId as AgentId,
-                attentionKind: 'approval',
-                prompt: filePath,
-              }), hostConversationEnabled);
-              const answer = await this._approvalGate.request({ requestId: `ritemark-tool-${randomUUID()}`, agentId: agentId as AgentId, kind: 'file-write', filePath, diff, conversationId });
-              return answer.approved;
-            }
-            : undefined;
+          browserPage.setFileWriteApproval(approvalMode === 'ask' || planFirst, async ({ filePath, diff }) => {
+            this._runConversationCheckpoint(conversationId, () => this._conversationController.attentionRuntimeTurn({
+              conversationId,
+              bindingGeneration,
+              runtimeId: agentId as AgentId,
+              attentionKind: 'approval',
+              prompt: filePath,
+            }), hostConversationEnabled);
+            const answer = await this._approvalGate.request({ requestId: `ritemark-tool-${randomUUID()}`, agentId: agentId as AgentId, kind: 'file-write', filePath, diff, conversationId });
+            return answer.approved;
+          });
           if (browserEnabled) {
             browserPage.startTurn(await chooseTurnPage({
               contextPageId,

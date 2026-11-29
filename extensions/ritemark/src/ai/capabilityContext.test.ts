@@ -274,9 +274,11 @@ test('deck guidance says how to describe an edit in a reply (#967)', () => {
 // ── Sprint 162 PR 5: themes, taught the same way to every AI with the deck tools ──
 test('deck guidance teaches themes: the folder, the fields, the six fonts and the contrast rule', () => {
   const renders = (['claude-code', 'codex', 'opencode'] as const).map((runtime) => renderCapabilityContext(capabilityDescriptorFor(runtime, { browser: false, board: false, deck: true })));
-  const themeLines = (text: string) => text.split('\n').filter((line) => line.startsWith('- ') && /set_deck_theme|`theme:` line|brand|this deck or all/.test(line));
+  const themeLines = (text: string) => text.split('\n').filter((line) => line.startsWith('- ') && /set_deck_theme|`theme:` line|brand|your themes|this deck or all/.test(line));
   for (const text of renders) {
     for (const needle of [
+      'by id', 'theme: productory', 'by path', 'your themes', '~/.ritemark/themes/', 'only when the person asks',
+      "stays in the client's project", 'list_your_themes', 'add_to_your_themes', 'remove_from_your_themes',
       '`<Name>.theme.md` file in `Slide library/Themes/`', '`theme:` line',
       '`background`', '`headings`', '`text`', '`accent`', '`soft-light`', '`heading-font`', '`text-font`', '`corners` (square, soft or round)', '`boxes` (filled or outline)',
       'Sofia Sans, Inter, IBM Plex Sans, Space Grotesk, Source Serif 4, Fraunces',
@@ -287,11 +289,11 @@ test('deck guidance teaches themes: the folder, the fields, the six fonts and th
       assert.ok(text.includes(needle), needle);
     }
   }
-  // The same words for every runtime, and short: four lines, under 1,700 characters
+  // The same words for every runtime, and short: five lines, under 2,000 characters
   const lines = themeLines(renders[0]);
   assert.ok(renders.every((text) => themeLines(text).join('\n') === lines.join('\n')), 'the same theme lines for every runtime');
-  assert.strictEqual(lines.length, 4, 'four theme lines');
-  assert.ok(lines.join('\n').length < 1700, `theme lines are short (${lines.join('\n').length} characters)`);
+  assert.strictEqual(lines.length, 5, 'five theme lines');
+  assert.ok(lines.join('\n').length < 2000, `theme lines are short (${lines.join('\n').length} characters)`);
   if (process.env.PRINT) console.log(lines.join('\n'));
   // Every field named is one the parser reads
   const parser = fs.readFileSync(path.join(__dirname, '../decks/deckTheme.ts'), 'utf8');

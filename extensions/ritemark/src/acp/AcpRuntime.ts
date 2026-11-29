@@ -20,7 +20,7 @@ import { findBundledAgentRuntime, findBundledOpenCodePathEntries, readBundledRun
 import { RitemarkIpcServer } from '../runtime/RitemarkIpcServer';
 import type { RitemarkIpcRequest, RitemarkIpcResult } from '../runtime/RitemarkIpcServer';
 import { RitemarkToolsInjector } from '../runtime/RitemarkToolsInjector';
-import { BOARD_TOOL_GROUP, toolGroupsFor } from '../runtime/ritemarkTools';
+import { BOARD_TOOL_GROUP, toolGroupById, toolGroupsFor } from '../runtime/ritemarkTools';
 import { isEnabled } from '../features';
 import type { AgentId } from '../agent/types';
 import type { BrowserTurnPage } from '../browser/BrowserActionTools';
@@ -696,7 +696,8 @@ export class AcpRuntime implements AgentRuntime {
     }
     // Sprint 162 PR 5: a theme write is recorded under its chat and, in Ask mode, asks there first; with two OpenCode
     // chats mid-turn, which one asked can't be told, so the writing theme tools are refused as the browser's are
-    if (req.op === 'call' && req.group === 'deck' && (req.tool === 'set_deck_theme' || req.tool === 'set_theme_draft_colours') && this.chatsContested()) {
+    if (req.op === 'call' && (this.chatsContested() || this._endedTurns.size > 0)
+      && toolGroupById(req.group)?.tools.some(tool => tool.name === req.tool && tool.requiresConversation)) {
       return { text: 'Another OpenCode conversation is working right now, so Ritemark cannot tell which chat this theme change belongs to. Nothing was written: try again when it has finished.', isError: true };
     }
     return _toolsInjector.handleIpc(req, 'opencode', this._browserPage);

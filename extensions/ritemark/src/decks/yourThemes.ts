@@ -34,8 +34,8 @@ export interface ReplacedTheme {
 type Added = { ok: true; id: string; name: string; stamp: string; replaced?: ReplacedTheme } | { ok: false; replace: { id: string; name: string } };
 type ProjectTheme = { id?: string; fromId?: string; fromStamp?: string; name: string; path: string; text: string };
 type CheckProjectFile = (absolute: string) => void;
-type Copy = {
-  id: string; name: string; path: string;
+export type ProjectThemeCopy = {
+  id: string; name: string; path: string; text: string;
   undo?: (inUse: () => Promise<boolean>, check: CheckProjectFile) => Promise<void>;
   redo?: () => Promise<void>;
 };
@@ -331,13 +331,13 @@ export class YourThemes {
     }
   }
 
-  add(projectRoot: string, themePath: string, check?: CheckProjectFile): Promise<Added> {
-    return serializeThemeWrite(() => this.save(projectRoot, themePath, undefined, check));
+  add(projectRoot: string, themePath: string, check?: CheckProjectFile, expectedText?: string): Promise<Added> {
+    return serializeThemeWrite(() => this.save(projectRoot, themePath, { check, expectedText }));
   }
 
   /** Replace from the Theme menu, after the person confirmed the named theme. */
   replace(projectRoot: string, themePath: string, confirmedId: string, check?: CheckProjectFile): Promise<Added> {
-    return serializeThemeWrite(() => this.save(projectRoot, themePath, confirmedId, check));
+    return serializeThemeWrite(() => this.save(projectRoot, themePath, { check, confirmedId }));
   }
 
   /** A theme-tab save may replace only the copy this store stamped at this path. */
@@ -355,19 +355,25 @@ export class YourThemes {
         return null;
       }
       if (previous?.stamp !== fromStamp || previous.id !== personalId || !await this.read(personalId)) return null;
-      const result = await this.save(projectRoot, themePath, personalId, check, { text: after, previous });
+      const result = await this.save(projectRoot, themePath, { check, confirmedId: personalId, tabSave: { text: after, previous } });
       if (!result.ok || !result.replaced) throw new Error('Could not update your themes.');
       return result.replaced;
     });
   }
 
-  private async save(projectRoot: string, themePath: string, confirmedId?: string, check?: CheckProjectFile,
-    tabSave?: { text: string; previous: ThemeCopyProvenance }): Promise<Added> {
+  private async save(projectRoot: string, themePath: string, options: {
+    check?: CheckProjectFile;
+    confirmedId?: string;
+    expectedText?: string;
+    tabSave?: { text: string; previous: ThemeCopyProvenance };
+  }): Promise<Added> {
+    const { check, confirmedId, expectedText, tabSave } = options;
     if (!isThemePath(themePath) || path.posix.dirname(themePath) !== THEMES_FOLDER) throw new Error('Choose a project theme.');
     const folder = await folderBelow(projectRoot, path.normalize(THEMES_FOLDER), false);
     const files = await projectThemes(projectRoot);
     const source = files.find(file => file.path === themePath);
     if (!source) throw new Error('The project theme is missing.');
+    if (expectedText !== undefined && source.text !== expectedText) throw new Error('The project theme changed. Ask again to add it.');
     if (tabSave && source.text.replace(/^\uFEFF/, '') !== tabSave.text.replace(/^\uFEFF/, '')) {
       throw new Error('The project theme changed since the save.');
     }
@@ -471,10 +477,11 @@ export class YourThemes {
     }
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string, expectedStamp?: string): Promise<void> {
     return serializeThemeWrite(async () => {
       const theme = await this.read(id);
       if (!theme) throw new Error('That theme is no longer in your themes.');
+      if (expectedStamp !== undefined && theme.stamp !== expectedStamp) throw new Error('The saved theme changed. Ask again to remove it.');
       await checkFolder(theme.root);
       await this.trash(theme.root);
     });
@@ -514,11 +521,11 @@ export class YourThemes {
     });
   }
 
-  pick(projectRoot: string, id: string, check?: CheckProjectFile): Promise<Copy> {
-    return serializeThemeWrite(() => this.copy(projectRoot, id, false, check));
+  pick(projectRoot: string, id: string, check?: CheckProjectFile, expectedStamp?: string): Promise<ProjectThemeCopy> {
+    return serializeThemeWrite(() => this.copy(projectRoot, id, false, check, expectedStamp));
   }
 
-  useNewer(projectRoot: string, id: string, check?: CheckProjectFile): Promise<Copy> {
+  useNewer(projectRoot: string, id: string, check?: CheckProjectFile): Promise<ProjectThemeCopy> {
     return serializeThemeWrite(() => this.copy(projectRoot, id, true, check));
   }
 
@@ -541,7 +548,7 @@ export class YourThemes {
     }
   }
 
-  private async copy(root: string, id: string, update: boolean, check?: CheckProjectFile): Promise<Copy> {
+  private async copy(root: string, id: string, update: boolean, check?: CheckProjectFile, expectedStamp?: string): Promise<ProjectThemeCopy> {
     if (!isThemeId(id)) throw new Error('Choose a theme.');
     let files: ProjectTheme[];
     try {
@@ -554,10 +561,11 @@ export class YourThemes {
     const current = update ? files.find(file => file.id === id) ?? linked : linked;
     const saved = await this.read(update ? current?.fromId ?? current?.id ?? id : id);
     if (!saved) throw new Error('That theme is no longer in your themes.');
+    if (expectedStamp !== undefined && saved.stamp !== expectedStamp) throw new Error('The saved theme changed. Choose it again.');
     if (update && (!current || !isNewerThemeStamp(saved.stamp, current.fromStamp))) {
       throw new Error('There is no newer version of this theme.');
     }
-    if (!update && current?.id) return { id: current.id, name: current.name, path: current.path };
+    if (!update && current?.id) return { id: current.id, name: current.name, path: current.path, text: current.text };
     const assets = await picturesOf(saved.root, saved.text);
     // Check each missing parent before creation, including Slide library itself.
     const folder = await ensureProjectSubfolder(root, THEMES_FOLDER, {
@@ -585,11 +593,11 @@ export class YourThemes {
       for (const file of created) await fs.unlink(file);
       throw error;
     }
-    const copy = { id: localId, name: saved.name, path: target };
+    const copy = { id: localId, name: saved.name, path: target, text };
     return { ...copy, ...this.copyHistory(root, copy, current?.text ?? null, text, created, proof, previousProof, check) };
   }
 
-  private copyHistory(root: string, copy: Copy, before: string | null, text: string, created: string[],
+  private copyHistory(root: string, copy: ProjectThemeCopy, before: string | null, text: string, created: string[],
     proof: ThemeCopyProvenance, previousProof: ThemeCopyProvenance | null, check?: CheckProjectFile) {
     const bytes = themeBytes(text);
     const name = path.basename(copy.path);

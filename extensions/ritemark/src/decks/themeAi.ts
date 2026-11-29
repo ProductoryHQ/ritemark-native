@@ -19,11 +19,12 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { deckName } from './DeckLibrary';
 import { isDeckPath } from './deckFileName';
-import { serializeThemeWrite } from './yourThemes';
+import type { FileWriteApproval } from '../browser/BrowserActionTools';
+import { serializeThemeWrite, yourThemes, type ProjectThemeCopy } from './yourThemes';
 import { duringAiDocumentWrite } from './themeWriteOrigin';
 import { frontMatterField, frontMatterLook } from './deckFormat';
-import { projectRelative, projectRoot } from './deckDocuments';
-import { lookupTheme, projectThemeFiles, projectThemeReferences, readProjectTheme, readThemeOrEvening, resolveAssetsIn, type DeckPages } from './deckPages';
+import { insideOnDisk, projectRelative, projectRoot } from './deckDocuments';
+import { lookupTheme, projectThemeFiles, projectThemeReferences, readProjectTheme, requireSavedTheme, resolveAssetsIn, type DeckPages } from './deckPages';
 import { BUILT_IN_THEME, BUILT_IN_THEME_PATH, BUILT_IN_THEME_TEXT, isThemeId, parseTheme, pathKey, themeEntries, themeKeyOf, themeOfEntry, THEMES_FOLDER } from './deckTheme';
 import { presentSlidesOf } from './present/presentSession';
 import { wallSlideOf } from './present/presentProtocol';
@@ -31,7 +32,7 @@ import { agendaOf, slidePicturePaths } from './blocks/slideRenderer';
 import { readPptxTheme } from './pptxTheme';
 import {
   aiThemeText, changeSlideIndexes, checkWords, colourFixes, colourPairs, PAIR_FIELD_NAMES, pairsReport, suggestedFixes, ThemeChangeLedger, themeChangesOf, themeLineFor,
-  hasFrontMatter, themeLineOf, undoPlan, undoWords, withThemeLine, type AiThemeFields, type PairField, type ThemeChangeRecord, type ThemeChangeView,
+  hasFrontMatter, isLibraryThemeFile, themeLineOf, undoPlan, undoWords, withThemeLine, type AiThemeFields, type PairField, type ThemeChangeRecord, type ThemeChangeView,
 } from './themeChange';
 import { newThemeNameProblem, themeNameProblem, themePathFor, themeTextWith } from './themeFile';
 import { ensureProjectSubfolder } from '../projects/projectFolderGuard';
@@ -94,7 +95,8 @@ async function deckText(absolute: string): Promise<string | null> {
   }
 }
 
-async function writeDeck(absolute: string, text: string): Promise<void> {
+async function writeDeck(root: string, absolute: string, text: string): Promise<void> {
+  if (!await insideOnDisk(root, absolute)) throw new Error('The deck moved outside this project.');
   const open = openDocument(absolute);
   if (open) {
     if (!(await writeOpen(open, text))) throw new Error(`${path.basename(absolute)} could not be changed.`);
@@ -112,7 +114,7 @@ export class ThemeAi implements vscode.Disposable {
   /** A change was undone (from the chat or a sheet): the chat says what Undo did. */
   readonly onDidUndo = this.undone.event;
 
-  constructor(private readonly library: () => DeckLibrary | null, private readonly decks: DeckPages, private readonly themes: ThemePages) {}
+  constructor(private readonly library: () => DeckLibrary | null, private readonly decks: DeckPages, private readonly themes: ThemePages, private readonly store = yourThemes) {}
 
   private rootOrThrow(): string {
     const root = projectRoot();
@@ -142,27 +144,85 @@ export class ThemeAi implements vscode.Disposable {
     return { text: JSON.stringify(result.theme) };
   }
 
+  async listYourThemes() {
+    const root = this.rootOrThrow();
+    const [saved, files] = await Promise.all([this.store.list(), projectThemeFiles(root, Infinity)]);
+    const projectIds = new Set(files.map(file => {
+      const { fromId, id } = parseTheme(file.text);
+      return fromId ?? id;
+    }));
+    return { text: JSON.stringify(saved.map(({ name, id }) => ({ name, id, projectHasCopy: projectIds.has(id) }))) };
+  }
+
+  async addToYourThemes(theme: string, approve?: FileWriteApproval) {
+    const root = this.rootOrThrow();
+    const source = isLibraryThemeFile(theme) && await readProjectTheme(root, theme);
+    if (!source) return { text: 'Choose a theme from this project.', isError: true };
+    const { name, fromId, id, fromStamp } = parseTheme(source.replace(/^\uFEFF/, ''));
+    const problem = themeNameProblem(name);
+    if (problem) return { text: problem, isError: true };
+    const duplicate = (savedName: string) => ({ text: `${savedName} is already in your themes. You can replace it from the Theme menu.` });
+    const saved = (await this.store.list()).find(other =>
+      other.name.toLowerCase() === name.toLowerCase() || (fromStamp && other.id === (fromId ?? id)));
+    if (saved) return duplicate(saved.name);
+    requireSavedTheme(path.join(root, theme));
+    if (!await approve?.({ filePath: `Add ${name} to your themes?`, outsideProject: true })) {
+      return { text: `${name} was not added to your themes.`, isError: true };
+    }
+    const result = await this.store.add(root, theme, requireSavedTheme, source);
+    if (!result.ok) return duplicate(result.replace.name);
+    await this.decks.themeFilesChanged();
+    return { text: `Added ${result.name} to your themes.` };
+  }
+
+  async removeFromYourThemes(name: string, approve?: FileWriteApproval) {
+    this.rootOrThrow();
+    const saved = (await this.store.list()).find(other => other.name.toLowerCase() === name.trim().toLowerCase());
+    if (!saved) return { text: 'There is no theme by that name in your themes.', isError: true };
+    if (!await approve?.({ filePath: `Remove ${saved.name} from your themes?`, diff: 'Move it to the Trash. Projects keep their copies.', outsideProject: true })) {
+      return { text: `${saved.name} was not removed from your themes.`, isError: true };
+    }
+    await this.store.remove(saved.id, saved.stamp);
+    await this.decks.themeFilesChanged();
+    return { text: `Moved ${saved.name} from your themes to the Trash. Projects keep their copies.` };
+  }
+
+  // The store owns Undo for a pick, including the copy record and its pictures.
+  private readonly pickedCopies = new WeakMap<ThemeChangeRecord, ProjectThemeCopy>();
+
   // ── set_deck_theme ───────────────────────────────────────────────────────
 
   async setDeckTheme(
     conversationId: string | null,
     input: { name: string; fields: AiThemeFields; decks: string[] },
-    approve?: (request: { filePath: string; diff?: string }) => Promise<boolean>,
+    approve?: FileWriteApproval,
   ): Promise<{ text: string; isError?: boolean }> {
     const root = this.rootOrThrow();
-    const name = input.name.trim();
-    const problem = themeNameProblem(name);
+    const requestedName = input.name.trim();
+    const problem = themeNameProblem(requestedName);
     if (problem) return { text: problem, isError: true };
     const parsed = themeChangesOf(input.fields);
     if (!parsed.ok) return { text: parsed.problem, isError: true };
     // The theme by this name, whatever its case: its file's name or the name it holds. A theme the project has is changed
     // in place; a new one follows the tab's naming rule (one name is one look in a project, Evening included).
     const files = await projectThemeFiles(root, Infinity);
-    const lower = name.toLowerCase();
-    const existing = files.find(file => pathKey(file.path) === pathKey(themePathFor(name)))
+    const lower = requestedName.toLowerCase();
+    const pointing = input.decks.length > 0 && !Object.keys(parsed.changes).length;
+    let existing = files.find(file => pathKey(file.path) === pathKey(themePathFor(requestedName)))
       ?? files.find(file => parseTheme(file.text).name.trim().toLowerCase() === lower)
       ?? null;
-    if (!existing) {
+    const saved = !existing && pointing
+      ? (await this.store.list()).find(theme => theme.name.toLowerCase() === lower || theme.id === requestedName)
+      : undefined;
+    if (saved) {
+      existing = files.find(file => {
+        const theme = parseTheme(file.text);
+        return (theme.fromId ?? theme.id) === saved.id;
+      }) ?? null;
+    }
+    const pick = existing ? undefined : saved;
+    const name = existing ? parseTheme(existing.text).name : pick?.name ?? requestedName;
+    if (!existing && !pick) {
       if (lower === BUILT_IN_THEME.name.toLowerCase()) {
         return { text: `${BUILT_IN_THEME.name} is Ritemark's built-in theme, which every deck without a theme draws. Make a new theme with a name of its own.`, isError: true };
       }
@@ -170,20 +230,20 @@ export class ThemeAi implements vscode.Disposable {
       const taken = newThemeNameProblem(name, { names: themeEntries(files, []).map(entry => themeOfEntry(entry).name), files: folderFiles });
       if (taken) return { text: taken, isError: true };
     }
-    const themePath = existing?.path ?? themePathFor(name);
+    let themePath = existing?.path ?? themePathFor(name);
     const themeAbsolute = path.join(root, ...themePath.split('/'));
     const openTheme = openDocument(themeAbsolute);
     if (openTheme?.isDirty) {
       return { text: `${name}'s tab has changes that aren't saved. Ask the user to save or discard them first, then try again.`, isError: true };
     }
-    if (!existing) {
+    if (!existing && !pick) {
       const missing = (['background', 'headings', 'text', 'accent'] as const).filter(key => input.fields[key] === undefined);
       if (missing.length) return { text: `A new theme needs all four colours. Missing: ${missing.join(', ')}.`, isError: true };
     }
-    const themeBefore = existing?.text ?? null;
+    let themeBefore = existing?.text ?? null;
     const takenIds = files.flatMap(file => parseTheme(file.text).id ?? []);
     if (pathKey(themePath) !== pathKey(BUILT_IN_THEME_PATH)) takenIds.push('evening');
-    const themeAfter = aiThemeText(themeBefore, name, parsed.changes, takenIds);
+    let themeAfter = pick?.text ?? aiThemeText(themeBefore, name, parsed.changes, takenIds);
     const themeId = parseTheme(themeAfter).id!;
 
     // The decks: each a `.rtms` (or older `.deck.md`) in the project, by its path as the project writes it (the case the AI typed may
@@ -196,13 +256,14 @@ export class ThemeAi implements vscode.Disposable {
       const relative = known.find(entry => entry.toLowerCase() === given.relative.toLowerCase()) ?? given.relative;
       const absolute = path.join(root, ...relative.split('/'));
       if (!isDeckPath(relative)) return { text: `${value} is not a deck. Use list_decks to find one.`, isError: true };
+      if (!await insideOnDisk(root, absolute)) return { text: 'Choose a deck inside this project.', isError: true };
       const text = await deckText(absolute);
       if (text === null) return { text: `There is no deck at ${relative}. Use list_decks to find one.`, isError: true };
       const before = themeLineOf(text);
       const after = themeLineFor(themeId);
-      if (before === after || deckChanges.some(deck => deck.path === relative)) continue;
+      if ((!pick && before === after) || deckChanges.some(deck => deck.path === relative)) continue;
       const named = frontMatterField(text.replace(/^﻿/, ''), 'theme');
-      const drew = await readThemeOrEvening(root, named);
+      const drew = (await lookupTheme(root, named, this.store)).file?.text;
       deckChanges.push({ path: relative, before, after, themeBefore: drew ?? BUILT_IN_THEME_TEXT, ...(hasFrontMatter(text) ? {} : { madeFrontMatter: true }) });
       deckTexts.set(relative, { absolute, text });
     }
@@ -212,13 +273,18 @@ export class ThemeAi implements vscode.Disposable {
 
     // Ask mode: the person approves the whole change first, on the unified approval card (what the theme file will hold,
     // and each deck's line before and after); a no writes nothing.
+    if (pick && !approve) return { text: 'Picking from your themes needs your approval.', isError: true };
     if (approve) {
       const diff = [
         themeBefore === themeAfter ? `${themePath}: unchanged` : `${themePath}${existing ? '' : ' (new)'}:\n${themeAfter.trimEnd()}`,
         ...deckChanges.map(deck => `${deck.path}:\n- ${deck.before ?? '(no theme line)'}\n+ ${deck.after}`),
       ].join('\n\n');
       const files = [themePath, ...deckChanges.map(deck => deck.path)];
-      const approved = await approve({ filePath: files.length > 1 ? `${themePath} and ${deckChanges.length} deck${deckChanges.length === 1 ? '' : 's'}` : themePath, diff });
+      const approved = await approve(pick ? {
+        filePath: `Use ${pick.name} from your themes?`,
+        diff: `Copy the theme into this project for ${deckChanges.map(deck => deckName(deck.path)).join(', ')} and record the copy.`,
+        outsideProject: true,
+      } : { filePath: files.length > 1 ? `${themePath} and ${deckChanges.length} deck${deckChanges.length === 1 ? '' : 's'}` : themePath, diff });
       if (!approved) return { text: 'The user declined the theme change, so nothing was written. Ask what they would like instead.' };
       // The card may have waited a while: the theme as approved, and each deck as it is now (its own words since kept)
       const themeNow = existing ? await readProjectTheme(root, themePath) : (fs.existsSync(themeAbsolute) ? '' : null);
@@ -227,6 +293,7 @@ export class ThemeAi implements vscode.Disposable {
       }
       for (const deck of deckChanges) {
         const entry = deckTexts.get(deck.path)!;
+        if (!await insideOnDisk(root, entry.absolute)) return { text: 'The deck moved outside this project.', isError: true };
         const fresh = await deckText(entry.absolute);
         if (fresh === null) return { text: `${deck.path} is gone, so nothing was written.`, isError: true };
         entry.text = fresh;
@@ -236,7 +303,14 @@ export class ThemeAi implements vscode.Disposable {
     }
 
     // The theme file first: a deck never names a file that isn't there.
-    if (themeBefore !== themeAfter) {
+    let copy: ProjectThemeCopy | undefined;
+    if (pick) {
+      copy = await this.store.pick(root, pick.id, requireSavedTheme, pick.stamp);
+      themePath = copy.path;
+      themeAfter = copy.text;
+      themeBefore = copy.undo ? null : copy.text;
+      for (const deck of deckChanges) deck.after = themeLineFor(copy.id);
+    } else if (themeBefore !== themeAfter) {
       try {
         const problem = await serializeThemeWrite(async () => {
           // The approval card can outlive another theme creation. Claim only the id the card showed.
@@ -265,9 +339,10 @@ export class ThemeAi implements vscode.Disposable {
     const written: string[] = [];
     let failed: string | null = null;
     for (const deck of deckChanges) {
+      if (deck.before === deck.after) continue;
       const entry = deckTexts.get(deck.path)!;
       try {
-        await writeDeck(entry.absolute, withThemeLine(entry.text, deck.after));
+        await writeDeck(root, entry.absolute, withThemeLine(entry.text, deck.after));
         written.push(deck.path);
       } catch (error) {
         // What was written stays recorded below, so its Undo is there; the decks after this one are left alone.
@@ -281,7 +356,7 @@ export class ThemeAi implements vscode.Disposable {
     // The record: joined to this chat's last one for the same theme, so one Undo takes the whole change back.
     const joined = this.ledger.joinable(conversationId, 'theme', themePath, themeBefore);
     let record: ThemeChangeRecord;
-    if (joined) {
+    if (joined && !this.pickedCopies.has(joined) && !copy?.undo) {
       joined.themeAfter = themeAfter;
       joined.themeName = name;
       for (const deck of changedDecks) {
@@ -299,21 +374,23 @@ export class ThemeAi implements vscode.Disposable {
         decks: changedDecks.length ? changedDecks : shown ? [{ path: shown, before: null, after: '', themeBefore: themeBefore ?? BUILT_IN_THEME_TEXT, shownOnly: true }] : [],
         moved: [],
       });
+      if (copy?.undo) this.pickedCopies.set(record, copy);
       if (conversationId) this.added.fire({ conversationId, chip: { id: record.id, kind: 'theme', themeName: name } });
     }
 
     const pairs = colourPairs(parseTheme(themeAfter));
     const failing = pairs.filter(pair => !pair.ok);
     const others = await this.otherDecks(new Set(written));
+    const action = copy ? `Picked ${copy.name} from your themes` : `${existing ? 'Changed' : 'Made'} ${themePath}`;
     if (failed) {
       return {
-        text: `${existing ? 'Changed' : 'Made'} ${themePath}${written.length ? ` and pointed ${written.map(deckName).join(', ')} at it` : ''}, but ${failed}. Tell the user; Undo under your reply takes back what was written.`,
+        text: `${action}${written.length ? ` and pointed ${written.map(deckName).join(', ')} at it` : ''}, but ${failed}. Tell the user; Undo under your reply takes back what was written.`,
         isError: true,
       };
     }
     return {
       text: [
-        `${existing ? 'Changed' : 'Made'} ${themePath}.`,
+        `${action}.`,
         written.length ? `${written.map(deckName).join(', ')} ${written.length === 1 ? 'uses' : 'use'} it now.` : 'No deck was pointed at it.',
         others.length ? `Other decks in the project keep their themes: ${others.slice(0, 8).map(deckName).join(', ')}${others.length > 8 ? '…' : ''}.` : '',
         'The colours, measured:',
@@ -330,7 +407,7 @@ export class ThemeAi implements vscode.Disposable {
     if (!library) return [];
     const [files, decks] = await Promise.all([projectThemeFiles(root, Infinity), library.deckThemeList().catch(() => [])]);
     const entries = themeEntries(files, []);
-    const ids = await projectThemeReferences(root, decks.map(deck => deck.theme), files);
+    const ids = await projectThemeReferences(root, decks.map(deck => deck.theme), files, this.store);
     const target = pathKey(themePath);
     return decks.filter(deck => {
       const file = isThemeId(deck.theme) ? ids.get(deck.theme) : themeKeyOf(deck.theme, entries);
@@ -348,7 +425,7 @@ export class ThemeAi implements vscode.Disposable {
 
   /** The theme's text as the person sees it: its open tab's draft, else its file, else the built-in theme. */
   private async themeTextNow(root: string, themePath: string): Promise<{ text: string; draft: vscode.TextDocument | null }> {
-    const { file, missing } = await lookupTheme(root, themePath);
+    const { file, missing } = await lookupTheme(root, themePath, this.store);
     const projectPath = isThemeId(themePath) ? (file?.source === 'project' ? file.path : null) : themePath;
     const open = projectPath ? openDocument(path.join(root, projectPath)) : undefined;
     if (open && !missing) return { text: open.getText(), draft: this.themes.hasView(open) ? open : null };
@@ -492,7 +569,7 @@ export class ThemeAi implements vscode.Disposable {
       const text = texts.get(deck.path);
       if (text === undefined) continue;
       try {
-        await writeDeck(path.join(root, ...deck.path.split('/')), withThemeLine(text, deck.line, { dropEmpty: deck.dropEmpty }));
+        await writeDeck(root, path.join(root, ...deck.path.split('/')), withThemeLine(text, deck.line, { dropEmpty: deck.dropEmpty }));
         // Put back: a second Undo after a failure leaves it out, never "changed since"
         record.decks = record.decks.filter(entry => entry.path !== deck.path);
       } catch (error) {
@@ -515,7 +592,20 @@ export class ThemeAi implements vscode.Disposable {
           }
         }
       }
-      await vscode.workspace.fs.delete(vscode.Uri.file(themeAbsolute), { useTrash: true }).then(undefined, async () => fs.promises.unlink(themeAbsolute).catch(() => undefined));
+      const copy = this.pickedCopies.get(record);
+      if (copy?.undo) {
+        try {
+          await copy.undo(async () => {
+            const used = (await this.decks.themeUsers(root, copy.id, copy.path)) > 0;
+            if (used) plan.theme = { action: 'keep', reason: 'used' };
+            return used;
+          }, requireSavedTheme);
+        } catch {
+          return { words: `Couldn't remove this project's copy of ${copy.name}. Try Undo again.`, done: false };
+        }
+      } else {
+        await vscode.workspace.fs.delete(vscode.Uri.file(themeAbsolute), { useTrash: true }).then(undefined, async () => fs.promises.unlink(themeAbsolute).catch(() => undefined));
+      }
     } else if (plan.theme.action === 'restore') {
       await writeWhole(themeAbsolute, plan.theme.text);
     }

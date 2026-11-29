@@ -881,7 +881,7 @@ export class DeckPages implements vscode.Disposable {
 }
 
 /** Add and Use newer both update the project file. Let its open draft be saved first. */
-function requireSavedTheme(file: string): void {
+export function requireSavedTheme(file: string): void {
   if (vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.scheme === 'file' && samePath(doc.uri.fsPath, file))) {
     throw new Error('Save the changes in the theme tab first.');
   }
