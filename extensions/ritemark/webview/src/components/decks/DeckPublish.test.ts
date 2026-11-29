@@ -21,7 +21,6 @@ const React = await import('react')
 const { createElement } = React
 const { renderToStaticMarkup } = await import('react-dom/server')
 const { SplitButton } = await import('../ui/split-button')
-const { firstWordCut } = await import('../ui/button')
 const { parse } = await import('node-html-parser')
 const { DeckPublishControl, measuredSteps, pdfRequest, publishRequest, savedNotice, publishedChip, publishedMenu, pauseWords, sendLiveAction } = await import('./DeckPublish')
 
@@ -99,15 +98,6 @@ test('the unpublished split menu calls its action Publish', () => {
   assert.equal(textOf(rowsOf(menu)[0]?.props.children).trim(), 'Publish')
 })
 
-test('changed deck folds using the same first-word rule as Publish', () => {
-  const main = parse(draw(changedDeck)).querySelector('.rm-split-main')
-  assert.ok(main)
-  const firstWord = main.querySelector('[data-slot="first-word"]')
-  assert.equal(firstWord?.text, 'Publish')
-  assert.equal(main.querySelector('[data-slot="button-label"]')?.text, 'Publish changes')
-  assert.equal(firstWordCut({ right: 35 }, { right: 40 }), true)
-})
-
 test('republishing keeps the split and reads Publishing…', () => {
   let split: React.ComponentProps<typeof SplitButton> | undefined
   renderToStaticMarkup(createElement(function Probe() {
@@ -138,6 +128,16 @@ test('republishing keeps the split and reads Publishing…', () => {
   const present = parse(renderToStaticMarkup(createElement(PresentButton, { slideNumber: 1, startNumber: 1, onPresent: () => {} }))).querySelector('.rm-split')!
   assert.equal(present.getAttribute('data-tone'), 'primary', 'Present is the filled primary')
   assert.ok(present.querySelectorAll('button').every((part) => part.classList.contains('h-[30px]')), 'Present: 30 px')
+  const splitPublish = parse(renderToStaticMarkup(createElement(DeckPublishControl, {
+    state: { ready: true, kind: 'unpublished', changed: false, pdf: ['slides-and-handout'] },
+    onPublish: () => {}, onAction: () => {}, onSavePdf: () => {},
+  })))
+  for (const [control, words] of [[publish, 'Publish'], [splitPublish, 'Publish'], [parse(draw(changedDeck)), 'Publish changes'], [present, 'Present']] as const) {
+    const label = control.querySelector('[data-slot="button-label"]')
+    assert.equal(label?.text, words)
+    assert.ok(label?.classList.contains('shrink-0'), words + ' keeps its whole width')
+    assert.ok(!label?.classList.contains('truncate'), words + ' cannot be ellipsized')
+  }
   const view = readFileSync(new URL('./DeckView.tsx', import.meta.url), 'utf8')
   const at = (marker: string) => { const index = view.indexOf(marker); assert.ok(index >= 0, marker); return index }
   assert.ok(at('className="deck-bar-spacer"') < at('deck-saved') && at('deck-saved') < at('<DeckPublish ') && at('<DeckPublish ') < at('<PresentButton '), "the bar's order")

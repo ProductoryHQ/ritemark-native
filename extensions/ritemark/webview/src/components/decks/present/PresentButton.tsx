@@ -75,6 +75,7 @@ export function PresentButton({ slideNumber, startNumber, onPresent }: {
       tone="primary"
       size="bar"
       disabled={disabled}
+      iconWhenNarrow="managed"
       className="deck-present"
       main={{
         label: 'Present',

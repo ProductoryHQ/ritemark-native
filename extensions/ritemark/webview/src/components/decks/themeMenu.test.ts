@@ -275,16 +275,14 @@ const SLIDE = '```slide title\nid: t1\ntitle: Harbour\n```\n\nWelcome to the har
   assert.match(css, /\.deck-notice \{[^}]*flex: 1 0 0;[^}]*min-width: var\(--deck-notice-min, 0px\);[^}]*max-width: max-content;/)
   assert.match(css, /\.deck-notice-text \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/)
   assert.match(view, /<Tooltip label=\{notice\.text\} className="deck-notice-words">/)
-  assert.match(view, /bar\.removeAttribute\('data-theme-compact'\)[\s\S]*?if \(last && last\.getBoundingClientRect\(\)\.right > right \+ 0\.01\) \{\s*bar\.setAttribute\('data-theme-compact', ''\)/)
   assert.match(css, /\.deck-bar > :not\(\.deck-notice\) \{ flex-shrink: 0; \}/)
   assert.match(css, /\.deck-bar\[data-theme-compact\] > \.deck-notice \{ max-width: var\(--deck-notice-min\); \}/)
   assert.match(css, /\.deck-bar\[data-theme-compact\][^{}]*\.deck-theme-name,[^{}]*\.deck-theme-button > svg \{ display: none; \}/)
-  assert.match(css, /\.deck-bar\[data-theme-compact\] > \.deck-publish-slot \{ flex-shrink:/)
   assert.doesNotMatch(css, /\.deck-theme-name \{[^}]*text-overflow/)
   const menu = readFileSync(new URL('./ThemeMenu.tsx', import.meta.url), 'utf8')
   assert.match(menu, /<Tooltip label=\{tip\} className="deck-theme-slot">/)
   const publish = readFileSync(new URL('./DeckPublish.tsx', import.meta.url), 'utf8')
-  assert.match(publish, /className="deck-publish-slot">\s+<Button variant="outline" size="bar" className="deck-publish" iconWhenNarrow onClick=\{publish\}>/)
+  assert.match(publish, /className="deck-publish-slot">\s+<Button variant="outline" size="bar" className="deck-publish" iconWhenNarrow="managed" onClick=\{publish\}>/)
 }
 
 // A personal pick carries its cleanup receipt on the inverse step, including a deck already drawing the saved id.
