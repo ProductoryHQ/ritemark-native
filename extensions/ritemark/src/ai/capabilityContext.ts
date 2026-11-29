@@ -59,15 +59,16 @@ function iconLine(): string {
 function themeLines(): string[] {
   const fonts = DECK_FONT_LIST.map((font) => font.name).join(', ');
   return [
-    `- A deck's look is its theme: a \`<Name>.theme.md\` file in \`${THEMES_FOLDER}/\`, which the deck names in its \`theme:\` line. Its fields: \`name\`; \`background\`, \`headings\`, \`text\`, \`accent\` (each "#RRGGBB"); \`soft-light\` (true or false); \`heading-font\` and \`text-font\`; \`corners\` (square, soft or round); \`boxes\` (filled or outline). The fonts are the six Ritemark ships, by exact name: ${fonts}.`,
+    `- A deck's look is its theme: a \`<Name>.theme.md\` file in \`${THEMES_FOLDER}/\`, which the deck names by id (\`theme: productory\`) or, in older decks, by path in its \`theme:\` line. Its fields: \`name\`; \`background\`, \`headings\`, \`text\`, \`accent\` (each "#RRGGBB"); \`soft-light\` (true or false); \`heading-font\` and \`text-font\`; \`corners\` (square, soft or round); \`boxes\` (filled or outline). The fonts are the six Ritemark ships, by exact name: ${fonts}.`,
     `- Make or change a theme, and point decks at it, only with set_deck_theme: never write a theme file or a \`theme:\` line yourself. For a look, change the theme file, never individual slides. Text and headings need ${TEXT_RATIO} : 1 against the background, the accent ${ACCENT_RATIO} : 1 (check_theme_colours measures them; set_theme_draft_colours moves colours in an open theme tab's draft, unsaved).`,
+    "- In replies say 'your themes' and use names. Keep ids and paths out of replies. The hidden folder `~/.ritemark/themes/` is written only when the person asks. Use list_your_themes to look, add_to_your_themes or remove_from_your_themes only on request. A client's theme made from a brand guide stays in the client's project.",
     '- For a brand\'s look, read its brand guide (PDF or Word), logo (SVG or PNG) or `.pptx` in the folder (read_pptx_theme gives a PowerPoint theme\'s colours and fonts). A brand font that isn\'t one of the six gets the closest of them, and you say so in one line: "Fernhollow\'s guide uses Futura; the closest here is Space Grotesk."',
     '- When the folder holds more than one deck, ask "this deck or all of them?" before you write, unless the user already said.',
   ];
 }
 
 /** Bump when the capability text changes in a way runtimes should re-sync on. */
-export const CAPABILITY_CONTEXT_VERSION = 6;
+export const CAPABILITY_CONTEXT_VERSION = 7;
 
 /**
  * Per-runtime binding details. NOT capability content — just how a runtime names

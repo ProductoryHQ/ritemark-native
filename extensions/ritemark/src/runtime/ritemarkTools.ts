@@ -33,6 +33,7 @@ import {
   formatActionResultForAgent,
   inBrowserQueue,
   BrowserTurnPage,
+  type FileWriteApproval,
   type BrowserActionResult,
   type BrowserActionTarget,
 } from '../browser/BrowserActionTools';
@@ -68,6 +69,8 @@ export interface RitemarkTool {
   name: string;
   description: string;
   input: z.ZodRawShape;
+  /** The call must be attributable to a single conversation. */
+  requiresConversation?: boolean;
   run(args: Record<string, unknown>, context: ToolContext): Promise<ToolResult>;
 }
 
@@ -459,15 +462,18 @@ export interface DeckToolHost {
 /** Sprint 162 PR 5: what the theme tools need: the same calls for every runtime, by the chat they came from. */
 export interface ThemeToolHost {
   readPptx(file: string): Promise<ToolResult>;
-  /** `approve`: the turn's Ask-mode approval for the write (`BrowserTurnPage.fileWriteApproval`); none in Auto mode. */
-  setDeckTheme(conversationId: string | null, input: { name: string; fields: AiThemeFields; decks: string[] }, approve?: (request: { filePath: string; diff?: string }) => Promise<boolean>): Promise<ToolResult>;
+  listYourThemes(): Promise<ToolResult>;
+  addToYourThemes(theme: string, approve?: FileWriteApproval): Promise<ToolResult>;
+  removeFromYourThemes(name: string, approve?: FileWriteApproval): Promise<ToolResult>;
+  setDeckTheme(conversationId: string | null, input: { name: string; fields: AiThemeFields; decks: string[] }, approve?: FileWriteApproval): Promise<ToolResult>;
   checkColours(theme: string): Promise<ToolResult>;
   setDraftColours(conversationId: string | null, theme: string, colours: Partial<Record<'text' | 'headings' | 'accent', string>>): Promise<ToolResult>;
 }
 
 const colourInput = (what: string) => z.string().regex(/^#?[0-9a-fA-F]{6}$/).describe(`${what}, as #RRGGBB.`);
 const fontInput = (what: string) => z.enum(DECK_FONT_LIST.map(font => font.name) as [string, ...string[]]).describe(`${what}: one of the six fonts Ritemark ships, by its exact name.`);
-const themeFileInput = z.string().min(1).max(1024).describe("The theme file's path from the project's top: `Slide library/Themes/<Name>.theme.md`.");
+const projectThemeFileInput = z.string().min(1).max(1024).describe("The theme file's path from the project's top: `Slide library/Themes/<Name>.theme.md`.");
+const themeFileInput = z.string().min(1).max(1024).describe("The theme id (as in `theme: productory`) or an older deck's project-relative theme path.");
 
 const deckPathInput = (what: string) =>
   z.string().min(1).max(1024).describe(`${what}: its path from the project's top, as list_decks gives it, ending in .rtms (a deck made before may end .deck.md).`);
@@ -685,7 +691,7 @@ export function createDeckToolGroup(host: () => DeckToolHost | null): RitemarkTo
           return { text: `Added ${write.count === 1 ? '1 slide' : `${write.count} slides`} to the library under ${EVERY_TRAINING}${write.previous === null ? ' (a new topic)' : ''}.` };
         },
       },
-      // Sprint 162 PR 5 (step-3-themes.md): themes, the same four tools for every runtime
+      // Theme tools shared by every runtime.
       {
         name: 'read_pptx_theme',
         description:
@@ -695,10 +701,11 @@ export function createDeckToolGroup(host: () => DeckToolHost | null): RitemarkTo
       },
       {
         name: 'set_deck_theme',
+        requiresConversation: true,
         description:
-          "Make or change a theme (a `.theme.md` file in `Slide library/Themes`, named after the theme) and point decks at it (their `theme:` line). Always use this for themes: never write a theme file or a deck's `theme:` line yourself. A theme the project has (by name) is changed in place: give only the fields to change. A new theme needs its four colours. Changes the theme file, never a slide. Answers with the five colour pairs measured. Ritemark offers See what changed and Undo under your reply.",
+          "Make or change a theme (a `.theme.md` file in `Slide library/Themes`, named after the theme) and point decks at it by id (`theme: productory`; older decks can name a path). To use a theme from your themes, give its name and decks without changing any fields. It is copied into this project. Never write a theme file or a deck's `theme:` line yourself. A theme the project has (by name) is changed in place: give only the fields to change. A new theme needs its four colours. Changes the theme file, never a slide. Answers with the five colour pairs measured. Ritemark offers See what changed and Undo under your reply.",
         input: {
-          name: z.string().min(1).max(60).describe('The theme\'s name, which is its file\'s name too (for example "Fernhollow Bank").'),
+          name: z.string().min(1).max(60).describe('The theme\'s name (for example "Fernhollow Bank").'),
           background: colourInput('The background').optional(),
           headings: colourInput('The headings\' colour').optional(),
           text: colourInput('The text\'s colour').optional(),
@@ -735,6 +742,7 @@ export function createDeckToolGroup(host: () => DeckToolHost | null): RitemarkTo
       },
       {
         name: 'set_theme_draft_colours',
+        requiresConversation: true,
         description:
           "Move colours in a theme's draft, in its open tab: never saved (the user presses Save, and the decks change then). For the colour check: move only the colours that fail, just far enough to pass. Ritemark offers See what changed and Undo under your reply.",
         input: {
@@ -748,6 +756,26 @@ export function createDeckToolGroup(host: () => DeckToolHost | null): RitemarkTo
           ...(args.headings !== undefined ? { headings: String(args.headings) } : {}),
           ...(args.accent !== undefined ? { accent: String(args.accent) } : {}),
         }),
+      },
+      {
+        name: 'list_your_themes',
+        description: "List your themes by name, with whether this project has a copy. The id is for tools only. In replies use the name and say 'your themes'.",
+        input: {},
+        run: async () => themeHost().listYourThemes(),
+      },
+      {
+        name: 'add_to_your_themes',
+        requiresConversation: true,
+        description: "Use only when the person asked in this conversation to add a project theme to their themes. Adds the theme and its logo. Only the person can replace a saved theme from the Theme menu.",
+        input: { theme: projectThemeFileInput },
+        run: async (args, context) => themeHost().addToYourThemes(String(args.theme), context.browserPage?.fileWriteApproval),
+      },
+      {
+        name: 'remove_from_your_themes',
+        requiresConversation: true,
+        description: "Use only when the person asked in this conversation to remove a theme from their themes. Moves the saved theme to the Trash. Projects keep their copies.",
+        input: { name: z.string().min(1).max(60).describe("The saved theme's name, as listed by list_your_themes.") },
+        run: async (args, context) => themeHost().removeFromYourThemes(String(args.name), context.browserPage?.fileWriteApproval),
       },
     ],
   };

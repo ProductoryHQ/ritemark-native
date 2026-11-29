@@ -922,9 +922,11 @@ async function run() {
     assert.match(refused.text ?? '', /Another OpenCode conversation is using the browser right now/);
     // Sprint 162 PR 5: the writing theme tools can't tell whose chat (or Ask mode) it is either: refused
     assert.strictEqual(runtime.chatsContested(), true);
-    const theme = await runtime.handleToolRequest({ id: '3', op: 'call', group: 'deck', tool: 'set_deck_theme', params: { name: 'X' } });
-    assert.strictEqual(theme.isError, true);
-    assert.match(theme.text ?? '', /cannot tell which chat this theme change belongs to/);
+    for (const tool of ['add_to_your_themes', 'remove_from_your_themes', 'set_deck_theme']) {
+      const theme = await runtime.handleToolRequest({ id: '3', op: 'call', group: 'deck', tool, params: { name: 'X' } });
+      assert.strictEqual(theme.isError, true);
+      assert.match(theme.text ?? '', /cannot tell which chat this theme change belongs to/);
+    }
     const other = await runtime.handleToolRequest({ id: '2', op: 'list', group: 'browser' });
     assert.strictEqual(other.isError, undefined, 'listing the tools is not an action');
 

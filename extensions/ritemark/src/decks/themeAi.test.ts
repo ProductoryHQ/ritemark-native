@@ -139,6 +139,28 @@ const DECK = [
 
 const FERN = { background: '#F4F7F2', headings: '#14301F', text: '#2B3A30', accent: '#2E7D4F', heading_font: 'Source Serif 4', text_font: 'Inter', corners: 'square' as const };
 
+// Keep the person's saved themes and the Trash entirely inside this test's temp folders.
+function savedThemeFixture(name: string) {
+  const { YourThemes } = require('./yourThemes') as typeof import('./yourThemes');
+  const base = makeTempDir('ritemark-ai-saved-themes-');
+  const trashed: string[] = [];
+  const store = new YourThemes(path.join(base, '.ritemark', 'themes'), async file => {
+    trashed.push(file);
+    await fs.promises.rename(file, path.join(base, 'trash-' + trashed.length));
+  });
+  const copyPages = {
+    ...pages,
+    async themeUsers(_root: string, id: string, themePath: string) {
+      return (await library.deckThemeList()).filter(deck => deck.theme === id || deck.theme === themePath).length;
+    },
+  };
+  const host = new ThemeAi(() => library as any, copyPages as any, themes as any, store);
+  const file = `Slide library/Themes/${name}.theme.md`;
+  const source = change.aiThemeText(null, name, {});
+  write(file, source);
+  return { host, store, file, source, base, trashed };
+}
+
 async function main() {
   await test('an AI write is scoped to its document through overlapping writes and failure', async () => {
     const { duringAiDocumentWrite, isAiDocumentWrite } = require('./themeWriteOrigin') as typeof import('./themeWriteOrigin');
@@ -520,6 +542,95 @@ async function main() {
     } finally {
       saved.mock.restore();
     }
+  });
+
+  await test('adding a saved name preserves both versions and directs the person to the Theme menu', async () => {
+    const { host, store, file } = savedThemeFixture('Duplicate');
+    await store.add(root, file);
+    const [original] = await store.list();
+    const edited = change.aiThemeText(read(file), original.name, { round: 'square' });
+    write(file, edited);
+    const answer = await host.addToYourThemes(file, async () => true);
+    assert.match(answer.text, /already.*your themes/i);
+    assert.match(answer.text, /replace.*Theme menu/i);
+    assert.deepEqual(await store.list(), [original]);
+    assert.equal(read(file), edited);
+  });
+
+  await test('saved theme writes require approval, listing is read-only, and removal trashes only the saved theme', async () => {
+    const { host, store, file, source, trashed } = savedThemeFixture('Consent');
+    assert.deepEqual(JSON.parse((await host.listYourThemes()).text), []);
+    assert.equal(fs.existsSync(store.root), false);
+    const requests: Array<{ filePath: string; outsideProject?: boolean }> = [];
+    const decline = async (request: typeof requests[number]) => { requests.push(request); return false; };
+    await host.addToYourThemes(file);
+    await host.addToYourThemes(file, decline);
+    assert.equal(fs.existsSync(store.root), false);
+    assert.equal(read(file), source);
+    assert.ok(!(await host.addToYourThemes(file, async () => true)).isError);
+    const [saved] = await store.list();
+    const projectCopy = read(file);
+    assert.deepEqual(JSON.parse((await host.listYourThemes()).text), [{ name: 'Consent', id: saved.id, projectHasCopy: true }]);
+    await host.removeFromYourThemes('Consent');
+    await host.removeFromYourThemes('Consent', decline);
+    assert.deepEqual(trashed, []);
+    assert.deepEqual(requests.map(r => r.outsideProject), [true, true]);
+    assert.ok(requests.every(r => /Consent.*your themes/.test(r.filePath)));
+    const answer = await host.removeFromYourThemes('consent', async () => true);
+    assert.match(answer.text, /projects keep their copies/i);
+    assert.deepEqual(trashed, [saved.root]);
+    assert.deepEqual(await store.list(), []);
+    assert.equal(read(file), projectCopy);
+  });
+
+  await test('Add approves the actual name of a legacy theme, and refuses a different theme after approval', async () => {
+    const { host, store, file } = savedThemeFixture('Legacy');
+    write(file, '\uFEFF---\nname: Legacy\n---\n');
+    await assert.rejects(host.addToYourThemes(file, async request => {
+      assert.match(request.filePath, /Add Legacy to your themes/);
+      write(file, '---\nname: Switched\n---\n');
+      return true;
+    }), /project theme changed/);
+    assert.equal(fs.existsSync(store.root), false);
+  });
+
+  await test('picking from your themes uses the store copy and its record, even when the deck already names the id', async () => {
+    const { host, store, file, base, source } = savedThemeFixture('Pick me');
+    const other = path.join(base, 'client');
+    fs.mkdirSync(path.dirname(path.join(other, file)), { recursive: true });
+    fs.writeFileSync(path.join(other, file), source);
+    await store.add(other, file);
+    fs.unlinkSync(path.join(root, file));
+    const [saved] = await store.list();
+    assert.deepEqual(JSON.parse((await host.listYourThemes()).text), [{ name: saved.name, id: saved.id, projectHasCopy: false }]);
+    const deck = 'Saved pick.deck.md';
+    const already = 'Already picked.deck.md';
+    write(deck, DECK);
+    write(already, change.withThemeLine(DECK, change.themeLineFor(saved.id)));
+    let chip: { id: string; themeName: string } | undefined;
+    host.onDidAdd(event => { chip = event.chip; });
+    const args = { name: saved.id, fields: {}, decks: [deck, already] };
+    await host.setDeckTheme('pick', args, async () => false);
+    assert.equal(exists(file), false);
+    assert.equal(read(deck), DECK);
+    let requests = 0;
+    const picked = await host.setDeckTheme('pick', args, async request => {
+      assert.equal(request.outsideProject, true);
+      requests++;
+      return true;
+    });
+    assert.ok(!picked.isError, picked.text);
+    assert.equal(requests, 1);
+    assert.equal(change.themeLineOf(read(deck)), 'theme: pick-me');
+    assert.deepEqual(await store.copyProvenance(path.join(root, file)), { id: saved.id, stamp: saved.stamp });
+    assert.equal(parseTheme(read(file)).fromStamp, saved.stamp);
+    assert.equal(chip?.themeName, saved.name, 'the chat chip shows the name even when the tool used the id');
+    fs.unlinkSync(path.join(root, already));
+    await host.undo(chip!.id);
+    assert.equal(read(deck), DECK);
+    assert.equal(exists(file), false);
+    assert.equal(await store.copyProvenance(path.join(root, file)), null);
+    assert.deepEqual(await store.list(), [saved]);
   });
 
   fs.rmSync(root, { recursive: true, force: true });

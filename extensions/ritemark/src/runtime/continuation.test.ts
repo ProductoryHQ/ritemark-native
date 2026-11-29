@@ -79,13 +79,13 @@ function run(): void {
   assert.equal(createRuntimeCompatibilityFingerprint('installation-secret', { ...fingerprintInput, toolSet: undefined }), first);
 
   // Sprint 173 S22: a saved conversation is restored with fresh instructions.
-  assert.equal(CAPABILITY_CONTEXT_VERSION, 6);
+  assert.equal(CAPABILITY_CONTEXT_VERSION, 7);
   for (const runtimeId of ['claude-code', 'codex', 'opencode'] as const) {
     const fingerprint = (capabilityContextVersion?: number) => createRuntimeCompatibilityFingerprint(
       'test-installation', { ...fingerprintInput, runtimeId, capabilityContextVersion },
     );
     const compatibility = { ...expected, runtimeId, compatibilityFingerprint: fingerprint(CAPABILITY_CONTEXT_VERSION) };
-    for (const previous of [undefined, 5]) {
+    for (const previous of [undefined, 5, 6]) {
       const saved = { ...descriptor, runtimeId, compatibilityFingerprint: fingerprint(previous) };
       assert.equal(resolveRuntimeContinuation(runtimeId, { descriptor: saved, compatibility }).kind, 'fallback');
     }
