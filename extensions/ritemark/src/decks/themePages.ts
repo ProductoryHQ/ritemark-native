@@ -26,10 +26,11 @@ import { frontMatterField } from './deckFormat';
 import { isLibraryThemePath, themeModeOf } from './deckMode';
 import { deckName, type DeckLibrary } from './DeckLibrary';
 import { isDeckPath } from './deckFileName';
-import { projectRelative, projectRoot } from './deckDocuments';
-import { deckThemeName, themeRootOf, logoWebviewUri, projectThemeFiles, readProjectTheme, readThemeOrEvening, resolveAssetsIn, themeLogoFile, type DeckPages, type ThemeLogoFile } from './deckPages';
+import { insideOnDisk, projectRelative, projectRoot } from './deckDocuments';
+import { deckThemeName, themeRootOf, logoWebviewUri, projectThemeFiles, projectThemeReferences, readProjectTheme, readThemeOrEvening, resolveAssetsIn, themeLogoFile, type DeckPages, type ThemeLogoFile } from './deckPages';
+import { serializeThemeWrite } from './yourThemes';
 import { logoNames, logoProblem, logoKindOfName, MAX_LOGO_BYTES, LOGO_TOO_LARGE } from './themeLogo';
-import { newThemeNameProblem, newThemeText, SECOND_LOGO_FIELDS, themePathFor, themeTextWith, type ThemeStart } from './themeFile';
+import { availableThemeId, newThemeNameProblem, newThemeText, withThemeMetadata, SECOND_LOGO_FIELDS, themePathFor, themeTextWith, type ThemeStart } from './themeFile';
 import { decodeThemeRequest, ThemeProtocolError, type ThemeDeck, type ThemeHostMessage, type ThemeLogoState, type ThemePreview, type ThemeRequest } from './themeProtocol';
 import { deckPreview, SAMPLE_DECK_TEXT } from './themePreview';
 import type { ThemeChangeView } from './themeChange';
@@ -41,6 +42,7 @@ interface ProjectThemes {
   decks: Array<{ path: string; theme: string | null; text: string; modified: number }>;
   entries: ThemeEntry[];
   folderFiles: string[];
+  references: Map<string, string | null>;
 }
 
 /** One open theme tab: its document and panel. */
@@ -95,7 +97,7 @@ export class ThemePages implements vscode.Disposable {
    * Theme documents being saved, by URI, from VS Code's will-save to its did-save, with the time it started: a Save that
    * fails never says it's done, so a mark older than a few seconds no longer counts.
    */
-  private readonly saving = new Map<string, number>();
+  private readonly saving = new Map<string, { started: number; root?: string; id?: string }>();
   /** The draft's own Undo and Redo (Cmd+Z in the tab): the texts it had, by URI. */
   private readonly history = new Map<string, { undo: string[]; redo: string[] }>();
   /** Each theme document's requests, one after another, by URI. */
@@ -115,7 +117,13 @@ export class ThemePages implements vscode.Disposable {
       // A Save of a theme is `saved`'s: the file's text before it is what the notice's Undo puts back, so the watcher
       // leaves the file's text alone until `saved` has taken it.
       vscode.workspace.onWillSaveTextDocument(event => {
-        if (this.hasView(event.document)) this.saving.set(event.document.uri.toString(), Date.now());
+        const document = event.document;
+        if (!this.hasView(document)) return;
+        const key = document.uri.toString();
+        this.saving.set(key, { started: Date.now() });
+        if (document.isDirty && !this.undoing.has(key) && !parseTheme(document.getText()).id) {
+          event.waitUntil(serializeThemeWrite(() => this.idForSave(document)));
+        }
       }),
       vscode.workspace.onDidSaveTextDocument(document => {
         this.saving.delete(document.uri.toString());
@@ -158,7 +166,7 @@ export class ThemePages implements vscode.Disposable {
   }
 
   private isSaving(key: string): boolean {
-    const started = this.saving.get(key);
+    const started = this.saving.get(key)?.started;
     return started !== undefined && Date.now() - started < SAVE_MARK_MS;
   }
 
@@ -194,6 +202,27 @@ export class ThemePages implements vscode.Disposable {
     const root = rootOf(uri.fsPath);
     const relative = root ? projectRelative(root, uri.fsPath) : null;
     if (relative) await this.decks.themeFilesChanged(relative);
+  }
+
+  /** A will-save edit is applied by VS Code after this handler returns. Count ids already allocated to those saves. */
+  private savingIds(root: string): string[] {
+    return [...this.saving].flatMap(([key, save]) => save.root === keyOf(root) && save.id && this.isSaving(key) ? [save.id] : []);
+  }
+
+  /** An older theme acquires its id on Save, including Cmd+S and auto-save. Opening the tab only reads it. */
+  private async idForSave(document: vscode.TextDocument): Promise<vscode.TextEdit[]> {
+    const root = rootOf(document.uri.fsPath);
+    if (!root) return [];
+    const files = await projectThemeFiles(root, Infinity);
+    const text = document.getText();
+    const theme = parseTheme(text.replace(/^\uFEFF/, ''));
+    if (theme.id) return [];
+    const ownEvening = keyOf(document.uri.fsPath) === keyOf(path.join(root, BUILT_IN_THEME_PATH));
+    const taken = files.flatMap(file => parseTheme(file.text).id ?? []);
+    const id = ownEvening ? 'evening' : availableThemeId(theme.name, ['evening', ...taken, ...this.savingIds(root)]);
+    this.saving.set(document.uri.toString(), { started: Date.now(), id, root: keyOf(root) });
+    const range = new vscode.Range(document.positionAt(0), document.positionAt(text.length));
+    return [vscode.TextEdit.replace(range, withThemeMetadata(text, { id }))];
   }
 
   /** The open theme tabs read their decks again, once the decks' saves have settled. */
@@ -590,7 +619,7 @@ export class ThemePages implements vscode.Disposable {
       await answer({ type: 'theme/save-as', ok: false, problem: 'A theme can be saved as a new one only inside the open project.' });
       return;
     }
-    const made = await this.writeNew(root, name, themeTextWith(document.getText(), { name: name.trim() }));
+    const made = await serializeThemeWrite(() => this.writeNew(root, name, 'copy', document.getText()));
     if ('problem' in made) {
       await answer({ type: 'theme/save-as', ok: false, problem: made.problem });
       return;
@@ -601,7 +630,7 @@ export class ThemePages implements vscode.Disposable {
     if (origin) this.origins.set(keyOf(made.absolute), origin);
     // The draft goes, so the old theme's file and its decks stay as they were and its tab closes without asking.
     await this.discard(view);
-    const usedHere = use && origin ? this.decks.useTheme(origin, made.relative, made.name) : false;
+    const usedHere = use && origin ? this.decks.useTheme(origin, made.id, made.name) : false;
     this.pendingNotice.set(keyOf(made.absolute), `${made.name} is a new theme in Slide library › Themes. ${oldName} is as it was${usedHere ? `; ${deckName(projectRelative(root, origin!) ?? origin!)} uses ${made.name} now` : ''}.`);
     const column = view.panel.viewColumn;
     await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(made.absolute), RITEMARK_EDITOR, { preview: false, viewColumn: column });
@@ -616,13 +645,20 @@ export class ThemePages implements vscode.Disposable {
    * Write a new theme file in the project's `Slide library/Themes`, by the name rule (`newThemeNameProblem`: a name no
    * other theme there has, that a file name can hold). Never over another file.
    */
-  private async writeNew(root: string, name: string, text: string): Promise<{ relative: string; absolute: string; name: string } | { problem: string }> {
-    const taken = this.takenNames(await this.snapshot(root, false));
+  private async writeNew(root: string, name: string, start: ThemeStart, copy: string): Promise<{ relative: string; absolute: string; name: string; id: string } | { problem: string }> {
+    const project = await this.snapshot(root, false);
+    const taken = this.takenNames(project);
     const problem = newThemeNameProblem(name, taken);
     if (problem) return { problem };
+    const ids = project.entries.flatMap(entry => entry.id ?? []);
+    const text = newThemeText(name, start, copy, ['evening', ...ids, ...this.savingIds(root)]);
+    const id = parseTheme(text).id!;
     const relative = themePathFor(name);
     const absolute = path.join(root, ...relative.split('/'));
     try {
+      if (!await insideOnDisk(root, path.dirname(absolute))) {
+        return { problem: 'The Themes folder is outside the project, so the theme was not written.' };
+      }
       const folder = await ensureProjectSubfolder(root, THEMES_FOLDER);
       // The folder is inside the project once links are followed: a linked folder never takes the file outside it.
       const [realRoot, realFolder] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(folder)]);
@@ -632,7 +668,7 @@ export class ThemePages implements vscode.Disposable {
       const code = (error as NodeJS.ErrnoException | null)?.code;
       return { problem: code === 'EEXIST' ? `There's a file called ${path.basename(absolute)} already. Give the theme another name.` : 'The theme file could not be written.' };
     }
-    return { relative, absolute, name: name.trim() };
+    return { relative, absolute, name: name.trim(), id };
   }
 
   /**
@@ -650,10 +686,11 @@ export class ThemePages implements vscode.Disposable {
       }
     }
     const [files, names] = await Promise.all([
-      projectThemeFiles(root),
+      projectThemeFiles(root, Infinity),
       fs.promises.readdir(path.join(root, THEMES_FOLDER)).then(all => all.filter(file => /\.theme\.md$/i.test(file)), () => [] as string[]),
     ]);
-    return { decks, entries: themeEntries(files, []), folderFiles: names };
+    const references = await projectThemeReferences(root, decks.map(deck => deck.theme), files);
+    return { decks, entries: themeEntries(files, []), folderFiles: names, references };
   }
 
   /** The names and file names the project's themes already have: the files in the folder and the built-in Evening. */
@@ -688,10 +725,10 @@ export class ThemePages implements vscode.Disposable {
     const copy = request.start === 'copy'
       ? (await readThemeOrEvening(root, frontMatterField(deck.getText().replace(/^﻿/, ''), 'theme'))) ?? BUILT_IN_THEME_TEXT
       : '';
-    const made = await this.writeNew(root, request.name, newThemeText(request.name, request.start, copy));
+    const made = await serializeThemeWrite(() => this.writeNew(root, request.name, request.start, copy));
     if ('problem' in made) return { ok: false, problem: made.problem };
     this.origins.set(keyOf(made.absolute), deck.uri.fsPath);
-    if (request.use) this.decks.useTheme(deck.uri.fsPath, made.relative, made.name);
+    if (request.use) this.decks.useTheme(deck.uri.fsPath, made.id, made.name);
     this.pendingNotice.set(keyOf(made.absolute), `${made.name} is in Slide library › Themes.${request.use ? ` ${deckName(projectRelative(root, deck.uri.fsPath)!)} uses it.` : ''}`);
     try {
       await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(made.absolute), RITEMARK_EDITOR, { preview: false });
@@ -710,7 +747,10 @@ export class ThemePages implements vscode.Disposable {
     const own = project.entries.find(entry => entry.path.toLowerCase() === relative.toLowerCase())?.path
       ?? (relative.toLowerCase() === BUILT_IN_THEME_PATH.toLowerCase() ? BUILT_IN_THEME_PATH : relative);
     return project.decks
-      .filter(deck => themeKeyOf(deck.theme, project.entries) === own)
+      .filter(deck => {
+        if (deck.theme && project.references.has(deck.theme)) return project.references.get(deck.theme) === own;
+        return themeKeyOf(deck.theme, project.entries) === own;
+      })
       .map(deck => ({ path: deck.path, name: deckName(deck.path), text: deck.text, modified: deck.modified }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
