@@ -140,6 +140,24 @@ const DECK = [
 const FERN = { background: '#F4F7F2', headings: '#14301F', text: '#2B3A30', accent: '#2E7D4F', heading_font: 'Source Serif 4', text_font: 'Inter', corners: 'square' as const };
 
 async function main() {
+  await test('an AI write is scoped to its document through overlapping writes and failure', async () => {
+    const { duringAiDocumentWrite, isAiDocumentWrite } = require('./themeWriteOrigin') as typeof import('./themeWriteOrigin');
+    const a = {} as import('vscode').TextDocument;
+    const b = {} as import('vscode').TextDocument;
+    let finish!: () => void;
+    const outer = duringAiDocumentWrite(a, 'Fern', () => new Promise<void>(resolve => { finish = resolve; }));
+    try {
+      assert.equal(isAiDocumentWrite(a), true);
+      assert.equal(isAiDocumentWrite(b), false);
+      await assert.rejects(duringAiDocumentWrite(a, 'Fern', async () => { throw new Error('save rejected'); }), /save rejected/);
+      assert.equal(isAiDocumentWrite(a), true, 'the first edit/save is still running');
+    } finally {
+      finish();
+      await outer;
+    }
+    assert.equal(isAiDocumentWrite(a), false, 'the next user save is independent');
+  });
+
   await test('a deck\'s theme line changes alone, and the old line puts it back byte for byte', () => {
     assert.equal(change.themeLineOf(DECK), "theme: 'Slide library/Themes/Evening.theme.md' # the default");
     const line = change.themeLineFor('Slide library/Themes/Fernhollow Bank.theme.md');
