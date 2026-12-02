@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Runs only the tests a pull request touches: a test file the PR changed, and a test file that
-// imports a module the PR changed. This is the per-PR proof (with tsc and the pre-commit hook);
-// the full set runs once a day on main and before every release candidate (Jarmo, 28 November
-// 2026: "tee 1+5"; decision log, Chief of Staff row of that day).
+// Runs only the tests a change touches: a test file it changed, and a test file that imports a
+// module it changed. For builders while they work (run only the touched tests, not the whole
+// chain). The proof is CI: every PR runs the full set, split across 4 machines (Jarmo,
+// 28 November 2026: "tee 1+5"; extension-tests.yml).
 //
 //   node scripts/run-touched-tests.mjs <base-ref> [--dry-run]      e.g. origin/main
 //
