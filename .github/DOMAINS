@@ -1,0 +1,61 @@
+# Domain map for ritemark-native: which team owns each folder.
+# Source: ritemark-dev governance/two-dev-teams.md, "The two domains and their borders" (Jarmo, 1 December 2026).
+# Format borrowed from GitHub CODEOWNERS: one path pattern and one domain per line; the LAST matching line wins.
+# Domains: office = Team A (Development manager), agents = Team B (Agents team).
+# A new folder gets its line in the same pull request that creates it.
+
+# Default: everything is office, including the shell (patches, branding, build and release scripts, installer, Settings frame, home, welcome, themes, flags, UI components, the built bundles).
+*                                                    office
+
+# --- Agents (Team B) ---------------------------------------------------------
+
+# Agent runtimes
+/extensions/ritemark/src/agent/                      agents
+/extensions/ritemark/src/codex/                      agents
+/extensions/ritemark/src/acp/                        agents
+/extensions/ritemark/src/runtime/                    agents
+/extensions/ritemark/src/utils/bundledAgentRuntime*  agents
+/extensions/ritemark/binaries/agents/                agents
+/.github/workflows/agent-runtime-matrix.yml          agents
+
+# Models, accounts and limits
+/extensions/ritemark/src/ai/                         agents
+/extensions/ritemark/src/commands/configureApiKey.ts agents
+
+# The AI sheet
+/extensions/ritemark/src/conversations/              agents
+/extensions/ritemark/webview/src/components/ai-sidebar/ agents
+/extensions/ritemark/webview/src/components/agent/   agents
+
+# Agentic work: task board, comment tasks, flows, scheduled work
+/extensions/ritemark/src/taskBoard/                  agents
+/extensions/ritemark/src/commentTasks/               agents
+/extensions/ritemark/src/flows/                      agents
+/extensions/ritemark/src/daemon/                     agents
+/extensions/ritemark/webview/src/components/tasks/   agents
+/extensions/ritemark/webview/src/components/flows/   agents
+
+# What agents may use: skills, the agent library, Ritemark's tools, the built-in browser
+/extensions/ritemark/src/browser/                    agents
+/extensions/ritemark/starter-pack/agents/            agents
+/extensions/ritemark/starter-pack/skills/            agents
+/extensions/ritemark/src/views/AgentLibraryViewProvider* agents
+/extensions/ritemark/src/views/TasksViewProvider.ts  agents
+/extensions/ritemark/src/views/UnifiedViewProvider.ts agents
+/extensions/ritemark/src/views/agentSidebar*         agents
+/extensions/ritemark/src/views/aiStartingMark*       agents
+/extensions/ritemark/src/views/chat*                 agents
+/extensions/ritemark/src/views/liveDeckTurn*         agents  # the agent's turn on a deck; the deck format stays office
+
+# Settings: the page is office; the AI accounts, keys and agent sections are agents (border 5)
+/extensions/ritemark/webview/src/components/settings/AiAccountsSection.tsx agents
+/extensions/ritemark/webview/src/components/settings/AiDetailsSheet.tsx    agents
+/extensions/ritemark/webview/src/components/settings/ApiKeysSheet.tsx      agents
+/extensions/ritemark/webview/src/components/settings/apiKeyReveal.ts       agents
+
+# First minute: welcome and home are office; the sign-in check and readiness answer are agents (border 4)
+/extensions/ritemark/src/guidance/signInCard*        office  # the card is Home's first-minute surface; what it asks comes from readyRequest
+/extensions/ritemark/src/guidance/readyRequest.ts    agents  # the readiness answer (border 4)
+
+# Usage data about agent turns stays with analytics (office: consent and events are High tier, one owner)
+/extensions/ritemark/src/analytics/turnCounts*       office
