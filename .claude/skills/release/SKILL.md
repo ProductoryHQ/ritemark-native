@@ -101,6 +101,8 @@ node ./scripts/worktree-hygiene.mjs --check
 
 `check:anthropic-models` checks that the bundled Claude Code still supports every model in Anthropic's Claude Code catalog. An `ALERT` stops the release; see **Claude Code and model currency** below.
 
+**The full test set, before the candidate.** PRs run only the tests they touch, and the full set runs once a day on `main` (Jarmo, 28 November 2026). So before cutting a candidate, run it on the exact `main` commit and wait for green: `gh workflow run extension-tests.yml --ref main`, then `gh run watch` on that run. A red run, or an open `test-chain-red` issue, stops the release until the fix is merged.
+
 Review the hygiene report before `--clean`. The release worktree must be new,
 detached at the exact `origin/main` commit, and contain a physical pristine VS
 Code submodule. Preflight hard-blocks local patches, shared dependencies, old

@@ -3,20 +3,22 @@ name: Extension tests
 # The extension's automatic tests: 469 test files, one or more per feature (decks, AI chat,
 # dictation, Flows, publishing, search, Excel and the other viewers, ...). Each checks that a
 # feature still does what it should, so a change in one place can't quietly break another.
-# The full set runs here on every PR that touches the extension and on every merge to main,
-# split across 4 macOS arm64 runners at once so a run takes minutes, not a quarter of an hour
-# (dictation and Quick Look are Mac-only; standard runners are free on this public repo), not
-# on a developer's machine. A PR merges only when "npm test (extension)" is green.
+#
+# The testing order is Jarmo's (28 November 2026, "tee 1+5"; decision log, Chief of Staff row):
+# - A PR that touches the extension runs the type check and only the tests it touches: a test
+#   file it changed, or one that imports a module it changed ("tsc + touched tests (extension)").
+# - The full set runs once a day on main, covering that day's merges, and by hand (Run workflow)
+#   before every release candidate. It is split across 4 macOS arm64 runners so a run takes
+#   minutes (dictation and Quick Look are Mac-only; standard runners are free on this public
+#   repo). A red daily run opens the test-chain-red issue, and no RC is cut while it is open.
 
 on:
   pull_request:
     paths:
       - 'extensions/ritemark/**'
       - '.github/workflows/extension-tests.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'extensions/ritemark/**'
+  schedule:
+    - cron: '17 2 * * *'   # 02:17 UTC every day, on main
   workflow_dispatch:
 
 permissions:
@@ -28,8 +30,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  touched:
+    name: tsc + touched tests (extension)
+    if: github.event_name == 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Ritemark
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22.22.1
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22.22.1'
+
+      - name: Install extension dependencies
+        working-directory: extensions/ritemark
+        run: npm ci --legacy-peer-deps
+
+      - name: Install webview dependencies
+        working-directory: extensions/ritemark/webview
+        run: npm ci --legacy-peer-deps
+
+      - name: Type-check the extension
+        working-directory: extensions/ritemark
+        run: npx tsc --noEmit -p ./
+
+      - name: Run the tests this PR touches
+        working-directory: extensions/ritemark
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/run-touched-tests.mjs "$BASE_SHA"
+
   shard:
     name: tests ${{ matrix.shard }}/4
+    if: github.event_name != 'pull_request'
     runs-on: macos-15
     timeout-minutes: 45
     strategy:
@@ -81,17 +118,17 @@ jobs:
           if-no-files-found: ignore
 
   test-chain:
-    # The one check a PR waits for: green only when every shard passed.
+    # The full set's one result: green only when every shard passed.
     name: npm test (extension)
     needs: shard
-    if: always()
+    if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout Ritemark
         uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: All shards passed?
         run: test "${{ needs.shard.result }}" = success
@@ -120,7 +157,8 @@ jobs:
           gh label create test-chain-red --color B60205 --description "Extension tests failed on main" 2>/dev/null || true
           {
             echo "The extension tests failed on \`main\` at \`${GITHUB_SHA::8}\` ([run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}))."
-            echo; echo "**The merge:** $(git log -1 --format='%h %s')"
+            echo; echo "**Merges in the last 26 hours** (one of them turned it red):"; echo
+            git log --first-parent --since='26 hours ago' --format='- %h %s' | head -40
             echo; echo "**Failing lines:**"; echo; echo '```'; head -c 60000 "$RUNNER_TEMP/failing.txt"; echo '```'
           } > "$RUNNER_TEMP/body.md"
           n=$(gh issue list --label test-chain-red --state open --json number -q '.[0].number')
