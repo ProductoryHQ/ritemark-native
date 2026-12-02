@@ -23,7 +23,7 @@ A person signs in with Google inside Google's own Antigravity agent (`agy acp`, 
 ## Linked Issues
 
 - #1062 (Neon through the person's own Gemini key): shipped in 2.4. It covers the research's pieces 1 and 2 and is not part of this sprint.
-- GitHub issue for this sprint: to be opened under milestone v2.5.0.
+- #1163: this sprint, under milestone v2.5.0.
 
 ## What the spike changed since the research
 
