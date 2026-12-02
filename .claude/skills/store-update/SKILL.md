@@ -38,7 +38,7 @@ Background: `docs/microsoft-store-submission/HOSTING-AND-DOWNLOADS.md` (the host
 
 ## Step 1 — The installer and its numbers
 
-Use the release worktree's `dist/Ritemark-Setup.exe` while it still exists: release Step 8.5 and closeout 10.1 already proved it equals the published asset. If the worktree is gone, download the asset from the published release into a new empty folder in the scratchpad.
+Use the release worktree's `dist/Ritemark-Setup.exe` while it still exists: release Step 8.5 already proved it equals the published asset, and the digest check below proves it again against the published release. If the worktree is gone, download the asset from the published release into a new empty folder in the scratchpad.
 
 ```bash
 V=X.Y.Z
@@ -59,17 +59,17 @@ git fetch origin
 U="$TMPDIR/rm-store-upload-$V"
 git worktree add --detach "$U" origin/main
 LOG=<scratchpad>/store-upload-$V.log
-cd "$U" && printf 'windows/v%s/Ritemark-Setup.exe\n' "$V" | \
-  bash scripts/publish-store-installer-interactive.sh "$V" "$EXE" "$SIZE" "$SHA" > "$LOG" 2>&1
+(cd "$U" && printf 'windows/v%s/Ritemark-Setup.exe\n' "$V" | \
+  bash scripts/publish-store-installer-interactive.sh "$V" "$EXE" "$SIZE" "$SHA" > "$LOG" 2>&1)
 ```
 
-Run it in the background. A 590 MB installer takes over ten minutes: the script uploads it, then downloads it again anonymously and hashes it. The piped line answers its "Type the exact key" question. If a Keychain value were missing, the script would read that line as the value and then refuse with "confirmation did not match; nothing was uploaded", so the pipe can never upload by accident.
+Run it in the background. A 590 MB installer takes over ten minutes: the script uploads it, then downloads it again anonymously and hashes it. The piped line answers its "Type the exact key" question. With stdin piped, the script's prompts are not printed, so a missing Keychain value shows only as a missing line: the log must contain `R2 values: from the Keychain (service ritemark-release).` If it does not, a value is missing, the piped line was taken as that value, and the script stopped with exit 1 before uploading anything.
 
 **Done when** the script exits 0 and its last JSON block shows `status: 200`, `contentLength` equal to `$SIZE` and `sha256` equal to `$SHA`. Read the log with `grep -v -i "secret\|access key"`.
 
-**Stop and tell Jarmo** if the plan step finds the URL already answering 200 (the key exists: never overwrite it and never pick another key on your own), if the script asks for a value, or if the final check differs.
+**Stop and tell Jarmo** if the plan step finds the URL already answering 200 (the key exists: never overwrite it and never pick another key on your own), if the log lacks the Keychain line, or if the final check differs.
 
-Afterwards: `git worktree remove "$U"`.
+Afterwards, from the main checkout: `git worktree remove "$U"`.
 
 ## Step 3 — Partner Center, in the built-in browser
 
@@ -91,7 +91,7 @@ Set the viewport first: `resize_window` 1400×1000. In the narrow pane the side 
 ### 3.3 What's new
 
 1. Open `…/draftsubmission/listings`, then **English (United Kingdom)**.
-2. Replace "What's new in this version?" with the release's text. Write it from the release notes, following the `release-notes` skill: the headline and two or three sentences, then "Also new in X.Y:" with one plain line per item (the bold leads without bold, no bullets), then "Your projects, chats and settings stay." The Store shows plain text, so use no Markdown.
+2. Replace "What's new in this version?" with the release's text. Take it from the release's `materials.md` in ritemark-dev `releases/vX.Y.Z/` when Growth drafted it there (Jarmo decides that package at Gate 2). Only when it is missing, write it from the release notes, following the `release-notes` skill: the headline and two or three sentences, then "Also new in X.Y:" with one plain line per item (the bold leads without bold, no bullets), then "Your projects, chats and settings stay." The Store shows plain text, so use no Markdown.
 3. Stay under 1,500 characters, **Save draft**, and wait for "Successfully saved."
 4. Leave the description, features, screenshots and logos alone unless the release changed what they show.
 
@@ -116,7 +116,7 @@ curl -s 'https://storeedgefd.dsx.mp.microsoft.com/v9.0/products/XP9K8SP24TRNK4?m
   | jq '.Payload.Installer.Architectures.x64 | {Version, SourceUri, Hash}'
 ```
 
-**Done when** `SourceUri` is the new URL and `Hash` is the release's SHA-256. If it still shows the previous version a day after publishing, open the live submission in Partner Center, find which field kept the old value, and report it to Jarmo.
+**Done when** `SourceUri` is the new URL and `Hash` is the release's SHA-256 (compare without regard to letter case). If it still shows the previous version a day after publishing, open the live submission in Partner Center, find which field kept the old value, and report it to Jarmo.
 
 ## Step 5 — Record it
 
