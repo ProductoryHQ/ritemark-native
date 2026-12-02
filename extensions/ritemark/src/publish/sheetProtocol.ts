@@ -8,6 +8,7 @@
  * No Node import: the webview imports these types too (`sheetModel.ts` builds the model on the host).
  */
 
+import type { DeckSheetRows } from '../decks/page/sheetRows';
 import type { FileKind, LeftOutReason } from './types';
 
 export interface SheetFileRow {
@@ -61,9 +62,9 @@ export interface PublishSheetModel {
   nameRow?: { suggestion: string };
   /**
    * A deck's handout page (Sprint 159 PR 4): What goes in the deck's words (its slides, prompts and pictures, the file
-   * list still under it), and What stays on the computer (speaker notes and skipped slides). Counts only, never words.
+   * list still under it), and What stays on the computer (speaker notes and skipped slides). A missing theme adds the look used for the page.
    */
-  deck?: { goes: string; stays: string };
+  deck?: DeckSheetRows;
 }
 
 /** Frame 2, the first Publish with nothing set up (PR 4): Set up is the token path in 2.2 (the lead, 5 November). */

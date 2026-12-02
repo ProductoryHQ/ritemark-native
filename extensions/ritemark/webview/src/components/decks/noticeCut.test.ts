@@ -6,9 +6,49 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CUT, charactersOf, cutName, fitNotice, hideClippedNotice } from './noticeCut'
+import { createDocument } from '@mixmark-io/domino'
+import { fitDeckBarControls, CUT, charactersOf, cutName, fitNotice, hideClippedNotice } from './noticeCut'
 
 import { updateDeckFailures } from './deckFailures'
+
+// The RC's two actions occupy 130 + 40 px plus two 8 px gaps. Probe the
+// same bar as it shrinks and grows, using stand-ins for browser measurements.
+{
+  const doc = createDocument(`<header><span class="deck-notice" data-theme-question>
+    <span class="deck-notice-words">productory isn't on this computer. Shown in Evening.</span>
+    <span class="deck-notice-act">Choose a theme</span><span class="deck-notice-act">×</span></span>
+    <span class="deck-publish-slot"><button></button></span><span class="deck-present"><button></button></span></header>`)
+  const bar = doc.querySelector('header')!
+  const notice = bar.querySelector<HTMLElement>('.deck-notice')!
+  const publish = bar.querySelector('.deck-publish-slot button')!
+  const present = bar.querySelector('.deck-present button')!
+  const folded = () => notice.hasAttribute('data-question-folded')
+  const minWords = 112.5 // 9em at the notice's 12.5px font
+  const actions = 130 + 40 + 2 * 8
+  let warningWidth = 0
+  Object.defineProperty(notice, 'getBoundingClientRect', { value: () => {
+    assert.ok(notice.hasAttribute('data-measure-min'))
+    return { width: warningWidth + (folded() ? 0 : minWords + actions) }
+  } })
+  const used = () => 506 + (bar.hasAttribute('data-theme-compact') ? 32 : 110)
+    + (publish.hasAttribute('data-icon-only') ? 64 : 118) + (present.hasAttribute('data-icon-only') ? 64 : 118)
+  Object.defineProperty(bar.lastElementChild!, 'getBoundingClientRect', { value: () => ({ right: used() + parseFloat(notice.style.getPropertyValue('--deck-notice-min')) }) })
+  for (const [width, expected] of [
+    [1440, [false, false, false, false]], [1170, [false, false, false, false]],
+    [900, [true, false, false, false]], [784, [true, true, false, false]],
+    [760, [true, true, true, false]], [700, [true, true, true, true]],
+    [1440, [false, false, false, false]],
+  ] as const) {
+    fitDeckBarControls(bar, notice, width)
+    assert.deepEqual([folded(), bar.hasAttribute('data-theme-compact'), publish.hasAttribute('data-icon-only'),
+      present.hasAttribute('data-icon-only')], expected, `fold order at ${width}px`)
+    if (!folded()) assert.ok(width - used() - actions >= minWords, 'visible actions have readable words')
+  }
+  warningWidth = 24
+  fitDeckBarControls(bar, notice, 784)
+  assert.ok(folded())
+  assert.equal(notice.style.getPropertyValue('--deck-notice-min'), '24px', 'a failure keeps its icon after the question folds')
+}
 
 const note = 'This deck is now a copy of Quarterly planning workshop'
 const measure = (words: string) => charactersOf(words).length * 6
@@ -84,6 +124,9 @@ assert.match(view, /<NoticeWords\s+text=\{notice\.text\}\s+name=\{notice\.name\}
 assert.match(view, /<Tooltip label=\{text\} className="deck-notice-words">\s*<span ref=\{shownRef\} className="deck-notice-shown"/)
 const publish = readFileSync(new URL('./DeckPublish.tsx', import.meta.url), 'utf8')
 const css = readFileSync(new URL('./decks.css', import.meta.url), 'utf8')
+assert.match(view, /data-theme-question=\{notice\?\.themeQuestion \|\| undefined\}/)
+assert.match(css, /\.deck-notice\[data-theme-question\] > \.deck-notice-words:not\(\.deck-failure-words\) \{ min-width: 9em; \}/)
+assert.match(css, /\.deck-notice\[data-question-folded\]:not\(:has\(\.deck-notice-warning\)\),\s*\.deck-notice\[data-question-folded\] > \.deck-notice-words:not\(\.deck-failure-words\),\s*\.deck-notice\[data-question-folded\] > \.deck-notice-act \{ display: none; \}/)
 assert.match(view, /hideClippedNotice\(text, room, shown\.dataset\.noteHidden, noticeMeasure\(shown, measure\), shortestCut\)/)
 assert.match(css, /\.deck-notice:not\(\[data-measure-words\]\) > \.deck-notice-words:has\(> \.deck-notice-text\[data-note-hidden\]\),\s*\.deck-notice-line > \.deck-notice-words:has\(> \.deck-notice-shown\[data-note-hidden\]\) \{[^}]*position: absolute;[^}]*inline-size: 0;/)
 assert.match(css, /\.deck-notice-text \{[^}]*text-overflow: ellipsis;/)
@@ -121,7 +164,7 @@ assert.match(css, /\.deck-bar\[data-theme-compact\] > \.deck-notice \{ max-width
 assert.match(css, /\.deck-notice > \.deck-notice-act \{ flex: none; \}/)
 assert.match(css, /\.deck-notice-after \{ display: inline-flex; flex: none; \}/)
 assert.match(view, /className="deck-notice-icon"[\s\S]*?onClick=\{\(\) => \{\s*notice\.action\?\.run\(\)/)
-assert.match(view, /className="deck-line-action"\s+onClick=\{\(\) => \{\s*notice\.action\?\.run\(\)/)
+assert.match(view, /className="deck-line-action"\s+aria-label=\{action\.ariaLabel\}\s+onClick=\{\(\) => \{\s*action\.run\(\)/)
 assert.match(view, /onClick=\{\(\) => setSplitRequest\(value => value \+ 1\)\}>\s*Split at the cursor/)
 assert.match(css, /\.deck-notice-warning \{ flex: none; color: var\(--r-deck-warning\); \}/)
 

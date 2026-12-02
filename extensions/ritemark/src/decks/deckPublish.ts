@@ -27,7 +27,7 @@
 import * as fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { locatePage, isInside, isPagePath } from '../browser/localPage';
-import { OUTSIDE_PROJECT_MESSAGE } from '../browser/pageCommands';
+import { offerOpenFolderToPublish, OUTSIDE_PROJECT_MESSAGE } from '../browser/pageCommands';
 import { trackEvent } from '../analytics/posthog';
 import { DeckLive, type LiveSaveReceipt } from './deckLive';
 import { locateLiveIssues } from './deckLiveIssues';
@@ -46,10 +46,10 @@ import { normalizeLogicalText } from '../editorSync/state';
 import { normalizeForCompare, samePath } from '../utils/pathIdentity';
 import { frontMatterLook, parseDeck, publishText, slideDataOf } from './deckFormat';
 import { BUILT_IN_THEME, parseTheme, themePathOf, type DeckTheme } from './deckTheme';
-import { deckThemeAndLogo } from './deckPages';
+import { deckThemeAndLogo, deckThemeName, themeRootOf } from './deckPages';
 import type { DeckHostMessage, DeckPageState, DeckPdfKind, DeckNoticeReporter } from './deckProtocol';
 import { loadPageAssets } from './page/pageAssets';
-import { buildDeckPage, LOGO_PLACE, nodeFontFs, nodePageFs, pageLogoOf, pagePathFor, pageReadsChanged, readPageMeta, removeDeckPage, removePageFonts, themeFontFiles, writeDeckPage, writePageFonts, type DeckPageNow, type PageFile, type PageFontFile } from './page/pageFile';
+import { buildDeckPage, LOGO_PLACE, nodeFontFs, nodePageFs, pageLogoOf, pagePathFor, pageReadsChanged, readPageMeta, removeDeckPage, removePageFonts, themeFontFiles, writeDeckPage, writePageFonts, type PageFontFile } from './page/pageFile';
 import { deckCounts, deckSheetRows, type DeckSheetRows } from './page/sheetRows';
 import { plainPart } from '../publish/plainText';
 import { HostedDeckLayoutError, type HostedDeckPage } from '../publish/gather';
@@ -450,6 +450,9 @@ export class DeckPublisher implements vscode.Disposable {
   async publish(document: vscode.TextDocument, body: string, look: 'card' | 'borderless', steps: readonly number[], notice: DeckNoticeReporter): Promise<void> {
     this.rememberLiveInput(document, undefined, { text: body, look, steps });
     if (!this.ready()) return this.refreshDocument(document);
+    if (!vscode.workspace.workspaceFolders?.length) {
+      return offerOpenFolderToPublish(themeRootOf(document.uri.fsPath, deckThemeName(document)));
+    }
     await this.publishDeck(document, body, look, steps, notice);
   }
 
@@ -610,7 +613,7 @@ export class DeckPublisher implements vscode.Disposable {
         return stopped;
       }
       this.written.set(normalizeForCompare(pageKey), {
-        digest: built.digest, rows: deckSheetRows(deckCounts(text, theme, fontFiles, logoFiles.length > 0)),
+        digest: built.digest, rows: deckSheetRows(deckCounts(text, theme, fontFiles, logoFiles.length > 0), built.missing),
         localSha: createHash('sha256').update(built.html).digest('hex'), hostedDeck,
       });
       if (live) {
@@ -701,7 +704,7 @@ export class DeckPublisher implements vscode.Disposable {
       }
     } }, pageAssets);
     const local = moved ? await buildDeckPage({ ...input, pagePath }, pageAssets) : hosted;
-    return { ...local, fit: input.steps, hostedHtml: hosted.html, theme: input.theme, fontFiles: input.fonts, logoFiles: input.logo ? [input.logo] : [] };
+    return { ...local, fit: input.steps, hostedHtml: hosted.html, theme: input.theme, missing: input.missing, fontFiles: input.fonts, logoFiles: input.logo ? [input.logo] : [] };
   }
 
   private hostedDeck(besideDeckPath: string, built: Awaited<ReturnType<DeckPublisher['buildPage']>>): HostedDeckPage {
@@ -749,7 +752,7 @@ export class DeckPublisher implements vscode.Disposable {
    * What the page is made from, for Publish and for Save as PDF alike (Sprint 170), so the PDF is the page: the view's
    * words and fit (`textAndFit`), the theme as its file on disk has it, its font files and its logo. Writes nothing.
    */
-  async pageInput(document: Pick<vscode.TextDocument, 'uri' | 'getText'>, body: string, look: 'card' | 'borderless', steps: readonly number[]): Promise<{ deckPath: string; text: string; theme: DeckTheme; steps: readonly number[]; fonts: PageFontFile[]; logo: PageFile | null }> {
+  async pageInput(document: Pick<vscode.TextDocument, 'uri' | 'getText'>, body: string, look: 'card' | 'borderless', steps: readonly number[]) {
     const deckPath = document.uri.fsPath;
     const { text, steps: fit } = this.textAndFit(document, body, look, steps);
     return { ...await this.savedPageInput(deckPath, text, false), steps: fit };
@@ -757,9 +760,9 @@ export class DeckPublisher implements vscode.Disposable {
 
   /** Resolve the saved deck's look and local assets without opening a document. */
   async savedPageInput(deckPath: string, text: string, fresh = true) {
-    const { theme, logo, themeBytes, themeFiles } = await this.lookFor(deckPath, text, fresh);
+    const look = await this.lookFor(deckPath, text, fresh);
     const measured = fresh ? this.savedFit(deckPath, text) : undefined;
-    return { deckPath, text, theme, themeBytes, themeFiles, steps: measured ?? [], measureFit: fresh && !measured, fonts: await this.fontFilesFor(theme), logo };
+    return { deckPath, text, ...look, steps: measured ?? [], measureFit: fresh && !measured, fonts: await this.fontFilesFor(look.theme) };
   }
 
   private savedFit(deckPath: string, text: string): readonly number[] | undefined {
@@ -825,7 +828,7 @@ export class DeckPublisher implements vscode.Disposable {
         const text = open ? open.getText() : await fs.promises.readFile(besidePath, 'utf8').catch(() => null);
         if (text === null) continue;
         const now = await this.pageNow(open ? open.uri.fsPath : besidePath, text);
-        if (!(await pageReadsChanged(meta.digest, now))) return deckSheetRows(deckCounts(text, now.theme, now.fonts, !!now.logo));
+        if (!(await pageReadsChanged(meta.digest, now))) return deckSheetRows(deckCounts(text, now.theme, now.fonts, !!now.logo), now.missing);
       }
       return undefined;
     } catch {
@@ -861,9 +864,9 @@ export class DeckPublisher implements vscode.Disposable {
   }
 
   /** What the deck would put on its page now (`DeckPageNow`): its text, its theme as the file on disk has it, and the theme's files. */
-  private async pageNow(deckPath: string, text: string): Promise<DeckPageNow & { fonts: PageFontFile[] }> {
-    const { theme, logo } = await this.lookFor(deckPath, text);
-    return { deckPath, text, theme, fonts: await this.fontFilesFor(theme), logo };
+  private async pageNow(deckPath: string, text: string) {
+    const { theme, logo, missing } = await this.lookFor(deckPath, text);
+    return { deckPath, text, theme, missing, fonts: await this.fontFilesFor(theme), logo };
   }
 
   /** Hold font files beside a page while a Publish uses them; the returned function lets go, once. */
@@ -887,11 +890,11 @@ export class DeckPublisher implements vscode.Disposable {
    * the page's file (Sprint 162 PR 4), only when the theme has one and its file is there and can go. The page carries
    * the one logo its slides draw (18 November, `pageLogoOf`): the second version only when the deck's look uses it.
    */
-  private async lookFor(deckPath: string, text: string, fresh = false): Promise<{ theme: DeckTheme; logo: PageFile | null; themeBytes: Buffer | null; themeFiles: string[] }> {
+  private async lookFor(deckPath: string, text: string, fresh = false) {
     const named = parseDeck(text.replace(/^\uFEFF/, '')).theme;
     const read = await deckThemeAndLogo(deckPath, themePathOf(named), fresh);
     const theme = read.text === null ? BUILT_IN_THEME : parseTheme(read.text);
-    return { theme, themeBytes: read.bytes, themeFiles: read.files, logo: pageLogoOf(theme, frontMatterLook(text) === 'borderless', read.logo, read.secondLogo) };
+    return { theme, missing: read.missing, themeBytes: read.bytes, themeFiles: read.files, logo: pageLogoOf(theme, frontMatterLook(text) === 'borderless', read.logo, read.secondLogo) };
   }
 
   dispose(): void {

@@ -24,6 +24,7 @@
 .deck-theme-swatch { position: relative; display: inline-block; flex: none; width: 20px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(30, 27, 75, .14); overflow: hidden; }
 /* On a dark bar the swatch's edge is the dark hairline: a dark theme's ground (Evening) would otherwise vanish into it. */
 :is(body.vscode-dark, body.ritemark-dark, body.vscode-high-contrast, body[data-vscode-theme-kind='vscode-dark'], .dark) .deck-theme-swatch { box-shadow: inset 0 0 0 1px var(--r-hairline-strong); }
+.deck-theme-swatch.is-missing { border: 1px dashed var(--r-ink-muted); box-shadow: none; }
 .deck-theme-swatch > i { position: absolute; left: 4px; height: 2px; border-radius: 1px; }
 .deck-theme-swatch > i:first-child { top: 4px; width: 7px; }
 .deck-theme-swatch > i:last-child { top: 8px; width: 11px; }
@@ -309,12 +310,15 @@ body:has(.deck-view) .block-plus-btn { display: none !important; }
 .deck-notice[data-measure-min] > .deck-failure-words,
 .deck-notice[data-measure-min] .deck-notice-sizer > :first-child { display: none; }
 .deck-notice[data-measure-min] .deck-notice-room { width: calc(32px + 1em); }
+/* A theme question needs room for a recognizable name and both actions. */
+.deck-notice[data-theme-question] > .deck-notice-words:not(.deck-failure-words) { min-width: 9em; }
+.deck-notice[data-question-folded]:not(:has(.deck-notice-warning)),
+.deck-notice[data-question-folded] > .deck-notice-words:not(.deck-failure-words),
+.deck-notice[data-question-folded] > .deck-notice-act { display: none; }
 /* Compact the controls only when they and the minimum notice cannot fit. */
 .deck-bar[data-theme-compact] > .deck-notice { max-width: var(--deck-notice-min); }
 .deck-bar[data-theme-compact] .deck-theme-name,
 .deck-bar[data-theme-compact] .deck-theme-button > svg { display: none; }
-.deck-bar[data-theme-compact] > .deck-publish-slot { flex-shrink: 10000; }
-.deck-bar[data-theme-compact] > .deck-present { flex-shrink: 1; }
 .deck-publish-feedback { flex: none; }
 .deck-notice[data-measure-min] > .deck-publish-feedback,
 .deck-bar[data-theme-compact] .deck-publish-feedback,

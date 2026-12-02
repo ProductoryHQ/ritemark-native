@@ -21,7 +21,7 @@ import { lengthMinutesOf } from '../../../../src/decks/present/presentSession'
 import { createPortal } from 'react-dom'
 import type { Editor as TipTapEditor } from '@tiptap/react'
 import { Editor, TEXT_COLUMN_WIDTH } from '../Editor'
-import { Button, roomChanged } from '../ui/button'
+import { Button } from '../ui/button'
 import { Icon } from '../ui/Icon'
 import { SlideIconGlyph } from './slide/SlideIconGlyph'
 import { Tooltip } from '../ui/tooltip'
@@ -32,7 +32,7 @@ import type { DocumentSyncState } from '../../../../src/editorSync/protocol'
 import type { EditorSelection } from '../../types/editor'
 import type { DocumentProperties } from '../properties'
 import { DeckOpenInContext } from './slide/codeToolsClick'
-import { cutName, fitNotice, hideClippedNotice } from './noticeCut'
+import { cutName, fitDeckBarControls, fitNotice, hideClippedNotice } from './noticeCut'
 import { AgendaContext, useAgendaDrawing } from './slide/agendaContext'
 import { DeckIconsContext } from './slide/IconGrid'
 import { deckIconsInUse } from './slide/iconSearch'
@@ -53,6 +53,7 @@ import { COPY_FAILED_NOTE, copiedNote, copySlidePicture } from './slidePicture'
 import { convertKind, hiddenNote } from './slide/convertKind'
 import { undoKeyOf } from './slide/slideEdits'
 import { SlideAbout, SlideSettings } from './SlideSettings'
+import { themePrompt, yourThemeChangeNotice } from './theme/yourThemeNotices'
 import { ThemeMenu, themePickedNotice } from './ThemeMenu'
 import { TransitionPreview, previewTarget, type TransitionPreviewRequest } from './TransitionPreview'
 import { transitionOf, transitionValue } from './present/wallMotion'
@@ -171,6 +172,8 @@ interface NoticeAction {
 interface Notice {
   text: string
   action?: NoticeAction
+  secondAction?: NoticeAction
+  themeQuestion?: boolean
   /** While this holds, the notice stands; once it doesn't (its Undo would take back something else), it goes. */
   valid?: () => boolean
   /** A join's line: the full slide's line stays beside it (the joined slide may be full). */
@@ -251,19 +254,8 @@ function noticeMeasure(words: HTMLElement, measure: CanvasRenderingContext2D) {
 /** Check the bar with full controls and room reserved for its warning icons and actions. */
 function fitDeckBar(bar: HTMLElement, notice: HTMLSpanElement, measure: CanvasRenderingContext2D | null) {
   notice.setAttribute('data-measure-words', '')
-  bar.removeAttribute('data-theme-compact')
-  notice.setAttribute('data-measure-min', '')
-  const minimum = notice.getBoundingClientRect().width
-  notice.removeAttribute('data-measure-min')
-  notice.style.setProperty('--deck-notice-min', `${minimum}px`)
-
-  roomChanged() // Ask Publish and Present to measure again with the bar's controls at full width.
-  const last = bar.lastElementChild
   const right = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight)
-  if (last && last.getBoundingClientRect().right > right + 0.01) {
-    bar.setAttribute('data-theme-compact', '')
-    roomChanged()
-  }
+  fitDeckBarControls(bar, notice, right)
 
   const feedback = notice.querySelector<HTMLElement>('.deck-publish-feedback')
   if (feedback) {
@@ -276,6 +268,11 @@ function fitDeckBar(bar: HTMLElement, notice: HTMLSpanElement, measure: CanvasRe
   // Measure with all words in flow so a collapsed note can return when there is room.
   if (measure) {
     for (const words of notice.querySelectorAll<HTMLElement>(':scope > .deck-notice-words > .deck-notice-text')) {
+      // The theme prompt reserves readable words or folds both actions with them.
+      if (notice.hasAttribute('data-theme-question') && !words.parentElement?.classList.contains('deck-failure-words')) {
+        delete words.dataset.noteHidden
+        continue
+      }
       const text = words.textContent ?? ''
       const room = words.getBoundingClientRect().width
       const hidden = hideClippedNotice(text, room, words.dataset.noteHidden, noticeMeasure(words, measure))
@@ -524,7 +521,18 @@ export function DeckView({
   const lockUntil = useRef(0)
   const currentRef = useRef(0)
   const { assets, missing: missingPictures } = useDeckAssets(slides)
-  const theme = useDeckTheme(properties.theme)
+  const { theme, missing: missingTheme, newer } = useDeckTheme(properties.theme)
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false)
+  const seenThemePrompts = useRef(new Set<string>())
+  const lastQuestion = useRef<string>()
+  useEffect(() => {
+    // Watcher refreshes for the same reference and stamp leave the current bar notice in place.
+    const status = JSON.stringify([properties.theme, missingTheme?.name, newer?.id, newer?.stamp, newer?.dismissed])
+    if (lastQuestion.current === status) return
+    lastQuestion.current = status
+    const prompt = themePrompt(properties.theme, { missing: missingTheme, newer }, seenThemePrompts.current, () => setThemeMenuOpen(true))
+    setNotice(current => prompt ?? (current?.themeQuestion ? null : current))
+  }, [properties.theme, missingTheme, newer])
   // Card or Borderless is the deck's own choice, in its front matter (Jarmo, 15 November: both are offered). Since 16
   // November it was chosen in the Slide settings popover; since Sprint 162 in the Theme menu on the bar (ThemeMenu).
   const borderless = properties.look === 'borderless'
@@ -1715,7 +1723,7 @@ export function DeckView({
 
   // Only the passing notice expires. Failures live separately until the corresponding action succeeds.
   useEffect(() => {
-    if (!notice) return
+    if (!notice || notice.themeQuestion) return
     const timer = window.setTimeout(() => setNotice(current => current === notice ? null : current), NOTICE_MS)
     return () => window.clearTimeout(timer)
   }, [notice])
@@ -2166,19 +2174,29 @@ export function DeckView({
       const { apply, stale } = applicableChanges(propertiesRef.current, changes)
       if (stale.length) setNotice({ text: "The deck's theme or look was changed since, so it is left as it is now." })
       if (apply.length === 0) return
-      const next = withPropertyChanges(propertiesRef.current, apply)
-      propertiesRef.current = next
-      onPropertiesChange(next)
+      if (apply.some(change => !sameValue(change.from, change.to))) {
+        const next = withPropertyChanges(propertiesRef.current, apply)
+        propertiesRef.current = next
+        onPropertiesChange(next)
+      }
+      if (isHistoryTransaction(transaction)) {
+        for (const { copy } of apply) {
+          if (copy) sendToExtension(copy.direction === 'undo' ? 'deck/your-theme-undo' : 'deck/your-theme-redo', { token: copy.token })
+        }
+      }
     }
     editor.on('transaction', onTransaction)
     return () => { editor.off('transaction', onTransaction) }
   }, [editor, onPropertiesChange])
-  const pickTheme = useCallback((path: string, name: string) => {
+  const pickTheme = useCallback((path: string, name: string, undo?: string) => {
     if (!editor || editor.isDestroyed) return
-    editor.view.dispatch(propertyTransaction(editor.state, 'theme', propertyValue(propertiesRef.current, 'theme'), { present: true, value: path }))
+    const before = propertyValue(propertiesRef.current, 'theme')
+    const after = { present: true, value: path }
+    if (!undo && sameValue(before, after)) return
+    editor.view.dispatch(propertyTransaction(editor.state, 'theme', before, after, undo ? { token: undo, direction: 'pick' } : undefined))
     // The bar says so, with Undo, while Undo would still take back this pick (as the strip's and the joins' notices).
     const depth = undoDepth(editor.state)
-    const valid = () => !editor.isDestroyed && undoDepth(editor.state) === depth
+    const valid = () => !editor.isDestroyed && undoDepth(editor.state) === depth && sameValue(propertyValue(propertiesRef.current, 'theme'), after)
     setNotice({
       text: themePickedNotice(name),
       action: { label: 'Undo', tip: 'Put the deck back in the theme it had', run: () => { if (valid()) editor.commands.undo() } },
@@ -2188,10 +2206,18 @@ export function DeckView({
   // Sprint 162 PR 2: New theme… and Save as a new theme… with "Use it in this deck": the host names the new theme, and
   // the deck uses it as a pick (one Undo, the bar's line). A theme it draws already is left as it is.
   useEffect(() => onMessage(message => {
-    if (message.type !== 'deck/use-theme' || typeof message.path !== 'string' || typeof message.name !== 'string') return
-    if (propertiesRef.current.theme === message.path) return
-    pickTheme(message.path, message.name)
-  }), [pickTheme])
+    if (message.type === 'deck/use-theme' && typeof message.path === 'string' && typeof message.name === 'string') {
+      pickTheme(message.path, message.name, typeof message.undo === 'string' ? message.undo : undefined)
+    } else if (message.type.startsWith('deck/your-theme-')) {
+      if (message.ok === false && typeof message.problem === 'string') {
+        reportFailure('your-theme', message.problem)
+      } else if (message.ok === true) {
+        clearFailure('your-theme')
+        const changed = yourThemeChangeNotice(message)
+        if (changed) setNotice(changed)
+      }
+    }
+  }), [pickTheme, clearFailure, reportFailure])
   // Sprint 162 PR 5 (17 November, frame 13): See what changed for an AI's theme change, a sheet over the stage; the strip
   // and the chat stay in view. Undo goes to the host, which puts the decks back and says so in the chat.
   const [themeChange, setThemeChange] = useState<ThemeChangeView | null>(null)
@@ -2300,10 +2326,10 @@ export function DeckView({
               onCommit={time => commitMinutes(shown, time)} />
           ) : slideCountWithMinutes(countLabel, shownTiming)}
         </span>
-        <span className="deck-notice" ref={barNoticeRef}>
-          <span className="sr-only" role="status" aria-live="polite">
-            {[...failures.values(), notice?.text, slideFull && slideShown && (!notice || notice.withFull) ? SLIDE_FULL : null].filter(Boolean).join(' ')}
-          </span>
+        <span className="sr-only" role="status" aria-live="polite">
+          {[...failures.values(), notice?.text, slideFull && slideShown && (!notice || notice.withFull) ? SLIDE_FULL : null].filter(Boolean).join(' ')}
+        </span>
+        <span className="deck-notice" ref={barNoticeRef} data-theme-question={notice?.themeQuestion || undefined}>
           {Array.from(failures).map(([operation, text]) => (
             <ReactFragment key={operation}>
               <Tooltip label={text} className="deck-notice-warning">
@@ -2344,20 +2370,21 @@ export function DeckView({
                   <span className="deck-notice-text">{notice.text}</span>
                 </Tooltip>
               )}
-              {notice.name && notice.text.endsWith(notice.name) ? null : notice.action ? (
-                <Tooltip label={notice.action.tip} className="deck-notice-act">
+              {notice.name && notice.text.endsWith(notice.name) ? null : [notice.action, notice.secondAction].map(action => action && (
+                <Tooltip key={action.label} label={action.tip} className="deck-notice-act">
                   <Button
                     variant="link"
                     className="deck-line-action"
+                    aria-label={action.ariaLabel}
                     onClick={() => {
-                      notice.action?.run()
+                      action.run()
                       setNotice(null)
                     }}
                   >
-                    {notice.action.label}
+                    {action.label}
                   </Button>
                 </Tooltip>
-              ) : null}
+              ))}
               {/* A join (README, "Removing a slide from the handout"): the slide fits itself, and if it's now full, the
                   bar says so too, with Split at the cursor. */}
               {notice.withFull && slideFull && slideShown ? <span className="deck-notice-gap" aria-hidden="true" /> : null}
@@ -2371,7 +2398,7 @@ export function DeckView({
         {slideShown ? <DeckComments stops={commentStops} at={stopIndexOf(commentStops, commentAtKey)} current={shown} onGo={goToComment} /> : null}
         <span className="sr-only" role="status" aria-live="polite">{syncAction?.label ?? ''}</span>
         {/* Sprint 162 (frame 12): the deck's one look control, on the right before Saved. */}
-        <ThemeMenu theme={theme} named={properties.theme} look={borderless ? 'borderless' : 'card'} onLook={setLook} transition={transition} onTransition={setTransition} onPick={pickTheme} newTheme={newTheme} />
+        <ThemeMenu open={themeMenuOpen} setOpen={setThemeMenuOpen} theme={theme} named={properties.theme} missing={missingTheme} newer={newer} look={borderless ? 'borderless' : 'card'} onLook={setLook} transition={transition} onTransition={setTransition} onPick={pickTheme} newTheme={newTheme} />
         {status === 'action' && syncAction ? (
           <SyncActionButton action={syncAction} />
         ) : notice?.name ? null : (

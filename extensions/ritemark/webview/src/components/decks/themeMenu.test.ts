@@ -19,7 +19,7 @@ import { createDocument } from '@mixmark-io/domino'
 import { getSchema } from '@tiptap/core'
 import { DOMParser as PMDOMParser } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
-import { history, redo, undo } from '@tiptap/pm/history'
+import { history, isHistoryTransaction, redo, undo } from '@tiptap/pm/history'
 import { canonicalMarkdownProjection } from '../../../../src/editorSync/state'
 import { joinFrontMatter, splitFrontMatter } from '../../../../src/editorSync/frontMatter'
 import { BUILT_IN_THEME, BUILT_IN_THEME_PATH, deckCountLabel, parseTheme, themeEntries, themeKeyOf, themeOfEntry, themePathOf } from '../../../../src/decks/deckTheme'
@@ -92,7 +92,7 @@ function openDeck(text: string) {
     get file() { return file },
     get properties() { return properties },
     applied,
-    pick: (path: string) => dispatch(propertyTransaction(state, 'theme', propertyValue(properties, 'theme'), { present: true, value: path })),
+    pick: (path: string, token?: string) => dispatch(propertyTransaction(state, 'theme', propertyValue(properties, 'theme'), { present: true, value: path }, token ? { token, direction: 'pick' } : undefined)),
     // The Theme menu's look, as DeckView's setLook writes it.
     look: (look: 'card' | 'borderless') => dispatch(propertyTransaction(state, 'look', propertyValue(properties, 'look'), look === 'borderless' ? { present: true, value: 'borderless' } : { present: false })),
     // README item 19: the Theme menu's transition, as DeckView's setTransition writes it (Fade: no line).
@@ -275,16 +275,34 @@ const SLIDE = '```slide title\nid: t1\ntitle: Harbour\n```\n\nWelcome to the har
   assert.match(css, /\.deck-notice \{[^}]*flex: 1 0 0;[^}]*min-width: var\(--deck-notice-min, 0px\);[^}]*max-width: max-content;/)
   assert.match(css, /\.deck-notice-text \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/)
   assert.match(view, /<Tooltip label=\{notice\.text\} className="deck-notice-words">/)
-  assert.match(view, /bar\.removeAttribute\('data-theme-compact'\)[\s\S]*?if \(last && last\.getBoundingClientRect\(\)\.right > right \+ 0\.01\) \{\s*bar\.setAttribute\('data-theme-compact', ''\)/)
   assert.match(css, /\.deck-bar > :not\(\.deck-notice\) \{ flex-shrink: 0; \}/)
   assert.match(css, /\.deck-bar\[data-theme-compact\] > \.deck-notice \{ max-width: var\(--deck-notice-min\); \}/)
   assert.match(css, /\.deck-bar\[data-theme-compact\][^{}]*\.deck-theme-name,[^{}]*\.deck-theme-button > svg \{ display: none; \}/)
-  assert.match(css, /\.deck-bar\[data-theme-compact\] > \.deck-publish-slot \{ flex-shrink:/)
   assert.doesNotMatch(css, /\.deck-theme-name \{[^}]*text-overflow/)
   const menu = readFileSync(new URL('./ThemeMenu.tsx', import.meta.url), 'utf8')
-  assert.match(menu, /<Tooltip label=\{\`\$\{theme\.name\}: the deck's look and theme\`\} className="deck-theme-slot">/)
+  assert.match(menu, /<Tooltip label=\{tip\} className="deck-theme-slot">/)
   const publish = readFileSync(new URL('./DeckPublish.tsx', import.meta.url), 'utf8')
-  assert.match(publish, /className="deck-publish-slot">\s+<Button variant="outline" size="bar" className="deck-publish" iconWhenNarrow onClick=\{publish\}>/)
+  assert.match(publish, /className="deck-publish-slot">\s+<Button variant="outline" size="bar" className="deck-publish" iconWhenNarrow="managed" onClick=\{publish\}>/)
+}
+
+// A personal pick carries its cleanup receipt on the inverse step, including a deck already drawing the saved id.
+{
+  for (const previous of [EVENING, 'fern']) {
+    const text = `---\ndeck: 1\ntheme: ${previous}\n---\n\n${SLIDE}`
+    const deck = openDeck(text)
+    const receipt = () => {
+      const tr = deck.applied[deck.applied.length - 1][0]
+      return isHistoryTransaction(tr) ? propertyChangesOf(tr)[0]?.copy : undefined
+    }
+    deck.pick('fern', 'copy-token')
+    assert.equal(receipt(), undefined, 'the original pick already created the copy')
+    assert.equal(deck.undo(), true)
+    assert.equal(deck.file, text)
+    assert.deepEqual(receipt(), { token: 'copy-token', direction: 'undo' })
+    assert.equal(deck.redo(), true)
+    assert.equal(deck.properties.theme, 'fern')
+    assert.deepEqual(receipt(), { token: 'copy-token', direction: 'pick' })
+  }
 }
 
 // ---- The step itself: it changes nothing in the document, maps through anything, and inverts to the value before.
@@ -437,15 +455,15 @@ const SLIDE = '```slide title\nid: t1\ntitle: Harbour\n```\n\nWelcome to the har
   const at = (words: string) => { const index = bar.indexOf(words); assert.ok(index >= 0, words); return index }
   assert.ok(at('<span className="deck-bar-spacer" />') < at('<ThemeMenu') && at('<ThemeMenu') < at('deck-saved') && at('deck-saved') < at('<DeckPublish') && at('<DeckPublish') < at('<PresentButton'))
   // The pick and its notice with Undo, which takes back only that pick (the bar's other notices' rule).
-  assert.match(view, /propertyTransaction\(editor\.state, 'theme', propertyValue\(propertiesRef\.current, 'theme'\), \{ present: true, value: path \}\)/)
+  assert.match(view, /propertyTransaction\(editor\.state, 'theme', before, after, undo \? \{ token: undo, direction: 'pick' \}/)
   assert.match(view, /text: themePickedNotice\(name\),\s+action: \{ label: 'Undo', tip: '[^']+', run: \(\) => \{ if \(valid\(\)\) editor\.commands\.undo\(\) \} \},\s+valid,/)
   // Cmd+Z on the bar (the focus is back on the Theme button after a pick) is the deck's Undo. In the capture phase: the
   // webview's own script marks an undo outside a text field handled before a bubble listener sees it (found in the app).
   assert.match(view, /if \(target && target !== document\.body && !target\.closest\('\.deck-bar'\)\) return/)
   assert.match(view, /window\.addEventListener\('keydown', onKey, true\)\s+return \(\) => window\.removeEventListener\('keydown', onKey, true\)/)
   const menu = readFileSync(fileURLToPath(new URL('./ThemeMenu.tsx', import.meta.url)), 'utf8')
-  assert.match(menu, /<Popover open=\{open\} onOpenChange=\{setOpen\}>/, 'a Radix popover: a press outside and Esc close it')
-  assert.match(menu, /if \(open\) sendToExtension\('deck\/themes'\)/, 'the themes are asked for each time it opens')
+  assert.match(menu, /<Popover open=\{open\} onOpenChange=\{next => next \? setOpen\(true\) : close\(\)\}>/, 'a Radix popover: a press outside and Esc close it')
+  assert.match(menu, /if \(!open \|\| busy\) return\s+setEntries\(null\)\s+sendToExtension\('deck\/themes'\)/, 'the themes are asked for each time it opens')
 }
 
 // ---- Sprint 162 PR 2 (frame 12): after the themes, Edit <Name> for the theme the deck draws, and New theme…. Edit only
@@ -495,7 +513,8 @@ const SLIDE = '```slide title\nid: t1\ntitle: Harbour\n```\n\nWelcome to the har
   }
   // The host's line reaches the view as a pick (one Undo, the bar's line); a theme the deck draws already is left.
   const view = readFileSync(fileURLToPath(new URL('./DeckView.tsx', import.meta.url)), 'utf8')
-  assert.match(view, /if \(message\.type !== 'deck\/use-theme' \|\| typeof message\.path !== 'string' \|\| typeof message\.name !== 'string'\) return\s+if \(propertiesRef\.current\.theme === message\.path\) return\s+pickTheme\(message\.path, message\.name\)/)
+  assert.match(view, /pickTheme\(message\.path, message\.name, typeof message\.undo === 'string' \? message\.undo : undefined\)/)
+  assert.match(view, /if \(!undo && sameValue\(before, after\)\) return/)
   const { NewThemeSheet, firstThemeName, themeStarts } = await import('./theme/NewThemeSheet')
   assert.equal(firstThemeName({ names: ['Evening'], files: [] }), 'New theme')
   assert.equal(firstThemeName({ names: ['Evening', 'New theme'], files: [] }), 'New theme 2')

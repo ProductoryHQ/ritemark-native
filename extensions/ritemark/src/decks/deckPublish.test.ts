@@ -48,8 +48,8 @@ const vscodeStub = {
   RelativePattern: class {},
   Uri: { file: (fsPath: string) => ({ scheme: 'file', fsPath, toString: () => `file://${fsPath}` }) },
   workspace: {
-    get workspaceFolders() { rootChecks++; return [{ uri: { scheme: 'file', fsPath: workspaceRoot } }]; },
-    getWorkspaceFolder: () => ({ uri: { scheme: 'file', fsPath: root } }),
+    get workspaceFolders() { rootChecks++; return workspaceRoot ? [{ uri: { scheme: 'file', fsPath: workspaceRoot } }] : undefined; },
+    getWorkspaceFolder: () => workspaceRoot === root ? { uri: { scheme: 'file', fsPath: root } } : undefined,
     textDocuments: [],
     onDidChangeTextDocument: (listener: (event: { document: unknown }) => void) => { changeListeners.push(listener); return { dispose() {} }; },
     onDidChangeConfiguration: none,
@@ -61,7 +61,10 @@ const vscodeStub = {
     }),
     getConfiguration: () => ({ get: (key: string, fallback?: unknown) => (key === 'decks' ? true : fallback) }),
   },
-  window: {},
+  window: { showInformationMessage: async (...args: string[]) => {
+    assert.deepEqual(args, ["Open the deck's folder to publish it.", 'Open Folder']);
+    return 'Open Folder';
+  } },
   commands: {
     executeCommand: async (command: string, uri?: { fsPath: string }) => {
       if (command !== '_ritemark.publish.pageState') {
@@ -190,6 +193,12 @@ async function main(): Promise<void> {
 
   try {
     const deckFolder = path.dirname(pagePath);
+    workspaceRoot = '';
+    await publish();
+    assert.deepEqual(pageCommands.splice(0), [['vscode.openFolder', root]]);
+    assert.equal(fs.existsSync(deckFolder), false);
+    assert.equal(published, 0);
+    workspaceRoot = root;
     fs.writeFileSync(deckFolder, 'a person’s file');
     await publish();
     assert.match(notices.shift() ?? '', /“Intro\.deck\.md\.files” beside this deck is a file, not a folder/);
@@ -324,6 +333,23 @@ async function main(): Promise<void> {
     assert.doesNotMatch(page(), /#C2410C/i);
     assert.notDeepEqual(pageFiles().get('Intro.html'), live.get('Intro.html'));
     assert.equal(await state(), 'Published', 'and the chip says Published again');
+
+    // The sheet describes the actual look used for the page, including after reopening the project.
+    assert.equal((await publisher.pageRows(pagePath))?.themeNotice, undefined);
+    text = deckText('Productory');
+    fs.writeFileSync(deckPath, text);
+    await publish();
+    const expected = "Shown in Evening: Productory isn't on this computer.";
+    assert.equal((await publisher.pageRows(pagePath))?.themeNotice, expected);
+    const reopened = new DeckPublisher(extension);
+    try {
+      assert.equal((await reopened.pageRows(pagePath))?.themeNotice, expected);
+      const pdf = await reopened.pageInput(document as never, splitFrontMatter(text).content, 'card', []);
+      assert.equal(pdf.theme.name, 'Evening');
+      assert.equal(fs.readFileSync(deckPath, 'utf8'), deckText('Productory'));
+    } finally {
+      reopened.dispose();
+    }
   } finally {
     publisher.dispose();
   }

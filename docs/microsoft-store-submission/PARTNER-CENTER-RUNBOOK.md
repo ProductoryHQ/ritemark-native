@@ -84,6 +84,8 @@ Do not store reusable passwords, API keys, or recovery codes in this repository.
 6. Ask Jarmo for explicit approval for the named candidate and hash.
 7. Only then select **Submit to the Store**.
 
+For a release update after the first submission, `.claude/skills/store-update/SKILL.md` replaces steps 6 and 7: the Development manager submits without asking (Jarmo, 2 December 2026).
+
 By default, Microsoft publishes the app after certification. Treat Submit as the external publication boundary, not as a harmless draft-save action.
 
 ## 9. After submission

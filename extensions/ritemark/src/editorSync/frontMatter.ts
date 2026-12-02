@@ -14,6 +14,8 @@
  * editor provider.
  */
 import matter from 'gray-matter';
+import { isThemeId } from '../decks/deckTheme';
+import { frontMatterField } from '../decks/deckFormat';
 import { splitCardText } from '../taskBoard/cardFile';
 import { canonicalJson, ensureTrailingNewline, normalizeLogicalText } from './state';
 
@@ -27,13 +29,20 @@ export interface SplitMarkdown {
   hasProperties: boolean;
 }
 
+/** Bare deck theme ids such as "2026" are references even when YAML resolves their spelling to a number or date. */
+function deckProperties(data: DocumentProperties, text: string): DocumentProperties {
+  if (data.deck === undefined || !Object.prototype.hasOwnProperty.call(data, 'theme') || typeof data.theme === 'string') return data;
+  const theme = frontMatterField(text.replace(/^\uFEFF/, ''), 'theme');
+  return isThemeId(theme) ? { ...data, theme } : data;
+}
+
 /** Split front matter (YAML) from a Markdown document's text. */
 export function splitFrontMatter(rawContent: string): SplitMarkdown {
   try {
     const parsed = matter(rawContent);
     return {
       content: parsed.content,
-      properties: parsed.data as DocumentProperties,
+      properties: deckProperties(parsed.data, rawContent),
       hasProperties: Object.keys(parsed.data).length > 0,
     };
   } catch {
@@ -75,7 +84,7 @@ export function joinFrontMatter(
     if (split) {
       let currentProperties: unknown = null;
       try {
-        currentProperties = matter(current).data;
+        currentProperties = deckProperties(matter(current).data, current);
       } catch {
         currentProperties = null;
       }
@@ -101,7 +110,12 @@ export function joinFrontMatter(
   }
 
   // Use gray-matter to stringify with YAML front-matter
-  return matter.stringify(content, properties as Record<string, unknown>);
+  const written = matter.stringify(content, properties as Record<string, unknown>);
+  // YAML may quote a numeric or boolean-looking theme id. The deck reads the spelling as its reference.
+  if (properties?.deck !== undefined && isThemeId(properties.theme)) {
+    return written.replace(/^theme: [^\r\n]*$/m, `theme: ${properties.theme}`);
+  }
+  return written;
 }
 
 const PLAIN_KEY = /^[A-Za-z_][\w-]{0,63}$/;
@@ -118,7 +132,7 @@ const plainValue = (value: unknown) => (typeof value === 'string' && PLAIN_WORD.
  */
 const THEME_LINE = /^[\p{L}\p{N}][^\n\r"\\]*\.theme\.md$/iu;
 const themeLineValue = (value: unknown): value is string => typeof value === 'string' && THEME_LINE.test(value) && !/: | #/.test(value);
-const lineValue = (value: unknown) => plainValue(value) || themeLineValue(value);
+const lineValue = (key: string, value: unknown) => plainValue(value) || themeLineValue(value) || (key === 'theme' && isThemeId(value));
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -136,12 +150,12 @@ export function headWithPlainKeyChanges(head: string, current: Record<string, un
     const is = Object.prototype.hasOwnProperty.call(next, key);
     if (was && is) {
       if (canonicalJson(asTheViewHoldsThem(current[key])) === canonicalJson(asTheViewHoldsThem(next[key]))) continue;
-      if (!PLAIN_KEY.test(key) || !lineValue(current[key]) || !lineValue(next[key])) return null;
+      if (!PLAIN_KEY.test(key) || !lineValue(key, current[key]) || !lineValue(key, next[key])) return null;
       changed.push(key);
       continue;
     }
     const value = is ? next[key] : current[key];
-    if (!PLAIN_KEY.test(key) || !lineValue(value)) return null;
+    if (!PLAIN_KEY.test(key) || !lineValue(key, value)) return null;
     (is ? added : removed).push(key);
   }
   if (added.length === 0 && removed.length === 0 && changed.length === 0) return null;
@@ -160,17 +174,19 @@ export function headWithPlainKeyChanges(head: string, current: Record<string, un
     if (at < 0 || (at + 1 < inner.length && /^[ \t-]/.test(inner[at + 1]))) return null;
     // The line read back must be the value it held: a quoted or commented line is gray-matter's to write. A theme path
     // (Sprint 162) keeps the quotes its line has, so a pick and its Undo give back the same bytes.
-    const quotes = themeLineValue(current[key]) && themeLineValue(next[key]) ? `(["']?)` : '()';
+    const bareId = key === 'theme' && isThemeId(next[key]);
+    const quotes = (bareId || (themeLineValue(current[key]) && themeLineValue(next[key]))) ? `(["']?)` : '()';
     const held = new RegExp(`^${key}:[ \\t]+${quotes}${escapeRegExp(String(current[key]))}\\1[ \\t]*$`).exec(inner[at]);
     if (!held) return null;
-    inner[at] = `${key}: ${held[1]}${String(next[key])}${held[1]}`;
+    const quote = bareId ? '' : held[1];
+    inner[at] = `${key}: ${quote}${String(next[key])}${quote}`;
   }
   for (const key of added) inner.push(`${key}: ${String(next[key])}`);
   const written = [lines[0], ...inner, ...lines.slice(close)].join('\n');
   // Read back, the head must hold exactly `next`: anything else is gray-matter's to write.
   try {
     // With options, gray-matter keeps no copy of the text in its cache.
-    if (canonicalJson(asTheViewHoldsThem(matter(`${written}\n`, {}).data)) !== canonicalJson(asTheViewHoldsThem(next))) return null;
+    if (canonicalJson(asTheViewHoldsThem(deckProperties(matter(`${written}\n`, {}).data, written))) !== canonicalJson(asTheViewHoldsThem(next))) return null;
   } catch {
     return null;
   }

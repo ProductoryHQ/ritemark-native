@@ -1,0 +1,24 @@
+{
+  "Mode": "verify-replacement-defaults",
+  "Identity": "runnervmop6rv\\rmci-46315956407",
+  "Count": 0,
+  "KeyNames": [],
+  "DisplayNames": [],
+  "Publishers": [],
+  "DisplayVersions": [],
+  "DeckFileType": {
+    "ExtensionKey": true,
+    "ProgIdKey": false,
+    "ProgId": "Other.md",
+    "InOpenWith": false,
+    "Name": null,
+    "Icon": null,
+    "IconFileExists": false,
+    "OpenCommand": null
+  },
+  "AssociationDefaults": {
+    ".rtms": "Other.md",
+    ".md": "Other.md",
+    ".markdown": "Other.md"
+  }
+}

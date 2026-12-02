@@ -17,6 +17,7 @@ Companion skill to `release-manager` agent. The agent owns workflow + gate enfor
 - Notarization, signing, or GitHub Release commands need to be looked up.
 - The Windows and macOS x64 CI builds need dispatching (Step 5). Neither ever changes the repository's visibility.
 - A published release's worktree is still on disk holding build output (Step 10, closeout).
+- A published release still has to reach the Microsoft Store: use the `store-update` skill (Step 9, item 4).
 
 ## Release Types
 
@@ -513,10 +514,11 @@ asset digests against native before archiving the legacy repository.
 
 1. Surface to user: "Recommend invoking `product-marketer` for changelog, release notes, landing-page copy." The notes and every copy follow the `release-notes` skill's wording and checks before anyone else reads them.
 2. **Issue sweep.** `gh issue list --repo ProductoryHQ/ritemark-native --state open`; map every open issue against the shipped scope; verify that each `Fixes #NNN` auto-close actually happened; close what the release genuinely resolved with a comment naming the version. Do not close partial or reputation-dependent issues (Windows Smart App Control, #130, is the standing example) — surface those to Jarmo.
-3. **Incident rows.** For each regression the issue sweep finds, now or at the day-7 sweep (item 6), add a row to `docs/development/review/incidents.md`: the causing commit (found in `git log`, or "not found" with what was searched), the fix, and the layer that should have caught it. Score its causing diff as that file's method says.
-4. Run the release closeout (Step 10). A release whose worktree is still `BLOCKED` for build output is not finished.
-5. **Model catalog feed.** Refresh the feed only if it was edited by hand since the last release; see **Claude Code and model currency** below.
-6. **The release's numbers** (2.2's review process, Step 7), in the release plan's tracker, written at closeout and again seven days after publishing. At closeout, write the day-7 date in the tracker as an open item, so the second sweep (labelling that week's `regression` issues and adding their incident rows, item 3) is on someone's list:
+3. **Incident rows.** For each regression the issue sweep finds, now or at the day-7 sweep (item 7), add a row to `docs/development/review/incidents.md`: the causing commit (found in `git log`, or "not found" with what was searched), the fix, and the layer that should have caught it. Score its causing diff as that file's method says.
+4. **Microsoft Store.** Run the `store-update` skill: upload `dist/Ritemark-Setup.exe` to getritemark.com, update Partner Center and Submit. Do it before Step 10, while the release worktree still holds the verified installer. The manager does all of it without waiting for Jarmo (his word, 2 December 2026).
+5. Run the release closeout (Step 10). A release whose worktree is still `BLOCKED` for build output is not finished.
+6. **Model catalog feed.** Refresh the feed only if it was edited by hand since the last release; see **Claude Code and model currency** below.
+7. **The release's numbers** (2.2's review process, Step 7), in the release plan's tracker, written at closeout and again seven days after publishing. At closeout, write the day-7 date in the tracker as an open item, so the second sweep (labelling that week's `regression` issues and adding their incident rows, item 3) is on someone's list:
    - PRs merged; reverts;
    - first-week regressions: issues opened within seven days of publishing that a change in this release caused, labelled `regression` by the issue sweep;
    - review rounds per PR (median and most) and the findings by outcome (fixed, rejected, intentional, didn't matter), from each PR's review record.

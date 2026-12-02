@@ -66,3 +66,30 @@ export function fitNotice(prefix: string, name: string, fits: (words: string) =>
   }
   return prefix + cutName(name, best)
 }
+
+/** Measure with all labels restored each time, including when a notice or a control changes at the same bar width. */
+export function fitDeckBarControls(bar: HTMLElement, notice: HTMLElement, right: number): void {
+  const publish = bar.querySelector('.deck-publish-slot button')
+  const present = bar.querySelector('.deck-present button')
+  const last = bar.lastElementChild
+  const overflows = () => last !== null && last.getBoundingClientRect().right > right + 0.01
+  const reserveNotice = () => {
+    notice.setAttribute('data-measure-min', '')
+    const minimum = notice.getBoundingClientRect().width
+    notice.removeAttribute('data-measure-min')
+    notice.style.setProperty('--deck-notice-min', `${minimum}px`)
+  }
+
+  notice.removeAttribute('data-question-folded')
+  bar.removeAttribute('data-theme-compact')
+  publish?.removeAttribute('data-icon-only')
+  present?.removeAttribute('data-icon-only')
+  reserveNotice()
+  if (notice.hasAttribute('data-theme-question') && overflows()) {
+    notice.setAttribute('data-question-folded', '')
+    reserveNotice() // Other notices, such as a failure warning, keep their minimum.
+  }
+  if (overflows()) bar.setAttribute('data-theme-compact', '')
+  if (publish && overflows()) publish.setAttribute('data-icon-only', '')
+  if (present && overflows()) present.setAttribute('data-icon-only', '')
+}

@@ -36,7 +36,7 @@ export function projectRelative(root: string, absolute: string): string | null {
  * The file, or the nearest folder of it that exists, is inside the project once links are followed: a linked folder
  * in a project from someone else never takes a write outside it.
  */
-async function insideOnDisk(root: string, target: string): Promise<boolean> {
+export async function insideOnDisk(root: string, target: string): Promise<boolean> {
   let probe = target;
   for (;;) {
     try {
@@ -58,8 +58,8 @@ export function workspaceDeckFiles(root: string): DeckFiles {
   };
   return {
     pictures: workspaceDeckPictures(root),
-    async list() {
-      const uris = await vscode.workspace.findFiles(new vscode.RelativePattern(root, DECK_GLOB), SKIPPED, MAX_DECKS);
+    async list(options) {
+      const uris = await vscode.workspace.findFiles(new vscode.RelativePattern(root, DECK_GLOB), SKIPPED, options?.complete ? undefined : MAX_DECKS);
       const inDeckFolder = deckFolderCheck(root, async dir =>
         (await fs.promises.readdir(dir, { withFileTypes: true })).filter(entry => entry.isFile()).map(entry => entry.name));
       const found: Array<{ path: string; modified: number }> = [];
@@ -70,6 +70,7 @@ export function workspaceDeckFiles(root: string): DeckFiles {
         try {
           modified = (await fs.promises.stat(uri.fsPath)).mtimeMs;
         } catch {
+          if (options?.complete) throw new Error('The decks using this theme could not all be checked.');
           continue;
         }
         found.push({ path: relative, modified });

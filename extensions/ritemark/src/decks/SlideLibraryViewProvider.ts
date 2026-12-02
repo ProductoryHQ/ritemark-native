@@ -502,7 +502,7 @@ async function looksOf(webview: vscode.Webview, decks: DeckSummary[]): Promise<{
     if (images.length) assets[deck.path] = resolveAssetsIn(path.join(root, ...folderOf(deck.path).split('/').filter(Boolean)), webview, images);
     // Sprint 162: a deck naming no theme, or a missing one, draws the project's own Evening file when it has one.
     const key = themePathOf(deck.theme);
-    if (!(key in themes)) themes[key] = await readThemeOrEvening(root, key);
+    if (!Object.prototype.hasOwnProperty.call(themes, key)) themes[key] = await readThemeOrEvening(root, key);
   }
   return { assets, themes };
 }

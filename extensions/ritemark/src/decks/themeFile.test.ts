@@ -146,12 +146,12 @@ test('New theme…: from Paper, Ember and the deck\'s own theme, a valid file wi
   assert.deepEqual([paper.name, paper.bg, paper.head, paper.accent, paper.glow, paper.round, paper.boxes, paper.fh], ['Harbour Light', '#FFFFFF', '#14213D', '#0E7C86', false, 'square', 'outline', 'Source Serif 4']);
   const ember = parseTheme(newThemeText('Harbour Dark', 'ember', ''));
   assert.deepEqual([ember.name, ember.bg, ember.accent, ember.glow, ember.round, ember.boxes, ember.fb], ['Harbour Dark', '#211B18', '#FF7A45', true, 'round', 'filled', 'Inter']);
-  // A copy of the deck's theme: its file's text, every line but the name kept (shades and comments too).
+  // Copies get their own name and id and keep their colours, shades and comments.
   const evening = newThemeText('Evening copy', 'copy', BUILT_IN_THEME_TEXT);
-  assert.deepEqual(changedLines(BUILT_IN_THEME_TEXT, evening), ['name: Evening copy']);
+  assert.deepEqual(changedLines(BUILT_IN_THEME_TEXT, evening), ['name: Evening copy', 'id: evening-copy']);
   assert.deepEqual(parseTheme(evening).card, BUILT_IN_THEME.card);
   const fern = newThemeText('Fern 2', 'copy', FERN);
-  assert.deepEqual(changedLines(FERN, fern), ["name: 'Fern 2'"]);
+  assert.deepEqual(changedLines(FERN, fern.replace('id: fern-2\n', '')), ["name: 'Fern 2'"]);
   // Each start's theme for its picture in the sheet.
   assert.equal(startTheme('copy', BUILT_IN_THEME), BUILT_IN_THEME);
   assert.equal(startTheme('paper', BUILT_IN_THEME).name, 'Paper');

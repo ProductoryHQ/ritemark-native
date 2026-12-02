@@ -48,10 +48,11 @@ test('the Publish feedback link is omitted from compact and minimum-width layout
 });
 
 test('the Publish feedback link stays outside the bar notice live region', () => {
-  const notice = view.slice(view.indexOf('<span className="deck-notice"'), view.indexOf('<span className="deck-bar-spacer"'));
-  const liveRegion = notice.match(/<span[^>]*role="status" aria-live="polite"[^>]*>[\s\S]*?<\/span>/);
+  const barStart = view.slice(view.indexOf('<header className="deck-bar"'), view.indexOf('<span className="deck-bar-spacer"'));
+  const liveRegion = barStart.match(/<span[^>]*role="status" aria-live="polite"[^>]*>[\s\S]*?<\/span>/);
   assert.ok(liveRegion);
   assert.match(liveRegion[0], /className="sr-only"/);
+  assert.match(liveRegion[0], /failures\.values\(\), notice\?\.text/);
   assert.doesNotMatch(liveRegion[0], /FeedbackLink/);
 });
 

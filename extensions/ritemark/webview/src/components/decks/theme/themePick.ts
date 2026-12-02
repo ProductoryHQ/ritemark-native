@@ -30,9 +30,11 @@ export function propertyValue(properties: Record<string, unknown>, key: string):
   return Object.prototype.hasOwnProperty.call(properties, key) ? { present: true, value: properties[key] } : { present: false }
 }
 
+type PickCopy = { token: string; direction: 'pick' | 'undo' }
+
 /** A step that changes one front-matter property and nothing in the document. */
 export class DeckPropertyStep extends Step {
-  constructor(readonly key: string, readonly before: PropertyValue, readonly after: PropertyValue) {
+  constructor(readonly key: string, readonly before: PropertyValue, readonly after: PropertyValue, readonly copy?: PickCopy) {
     super()
   }
 
@@ -45,7 +47,11 @@ export class DeckPropertyStep extends Step {
   }
 
   invert(): Step {
-    return new DeckPropertyStep(this.key, this.after, this.before)
+    const copy: PickCopy | undefined = this.copy && {
+      token: this.copy.token,
+      direction: this.copy.direction === 'pick' ? 'undo' : 'pick',
+    }
+    return new DeckPropertyStep(this.key, this.after, this.before, copy)
   }
 
   map(_mapping: Mappable): Step {
@@ -53,12 +59,16 @@ export class DeckPropertyStep extends Step {
   }
 
   toJSON() {
-    return { stepType: STEP_ID, key: this.key, before: this.before, after: this.after }
+    return { stepType: STEP_ID, key: this.key, before: this.before, after: this.after, ...(this.copy && { copy: this.copy }) }
   }
 
-  static fromJSON(_schema: Schema, json: { key?: unknown; before?: PropertyValue; after?: PropertyValue }): DeckPropertyStep {
+  static fromJSON(_schema: Schema, json: { key?: unknown; before?: PropertyValue; after?: PropertyValue; copy?: PickCopy }): DeckPropertyStep {
     if (typeof json.key !== 'string' || !json.before || !json.after) throw new RangeError('Invalid input for DeckPropertyStep.fromJSON')
-    return new DeckPropertyStep(json.key, json.before, json.after)
+    const copy = json.copy
+    if (copy && (typeof copy.token !== 'string' || (copy.direction !== 'pick' && copy.direction !== 'undo'))) {
+      throw new RangeError('Invalid copy receipt for DeckPropertyStep.fromJSON')
+    }
+    return new DeckPropertyStep(json.key, json.before, json.after, copy)
   }
 }
 
@@ -69,8 +79,8 @@ try {
 }
 
 /** The pick: one history step of its own (never joined to typing before or after it) setting `key` from `before` to `after`. */
-export function propertyTransaction(state: EditorState, key: string, before: PropertyValue, after: PropertyValue): Transaction {
-  const tr = state.tr.step(new DeckPropertyStep(key, before, after))
+export function propertyTransaction(state: EditorState, key: string, before: PropertyValue, after: PropertyValue, copy?: PickCopy): Transaction {
+  const tr = state.tr.step(new DeckPropertyStep(key, before, after, copy))
   return closeHistory(tr).setMeta('preventUpdate', true)
 }
 
@@ -79,11 +89,12 @@ export interface PropertyChange {
   key: string
   from: PropertyValue
   to: PropertyValue
+  copy?: PickCopy
 }
 
 /** The property changes a transaction carries, in order (a pick, or its Undo or Redo). */
 export function propertyChangesOf(tr: Transaction): PropertyChange[] {
-  return tr.steps.filter((step): step is DeckPropertyStep => step instanceof DeckPropertyStep).map(step => ({ key: step.key, from: step.before, to: step.after }))
+  return tr.steps.filter((step): step is DeckPropertyStep => step instanceof DeckPropertyStep).map(step => ({ key: step.key, from: step.before, to: step.after, ...(step.copy && { copy: step.copy }) }))
 }
 
 /** The same front-matter value: both absent, or both there with the same JSON value. */

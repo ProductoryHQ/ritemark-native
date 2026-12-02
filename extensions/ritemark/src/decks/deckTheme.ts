@@ -10,9 +10,14 @@
  *
  * Pure, with no imports beyond the deck format's scalar reader: the host and the webview read themes the same way.
  */
-import { readScalar } from './deckFormat';
+import { frontMatterField, readScalar } from './deckFormat';
 
 export interface DeckTheme {
+  /** File identity and version, absent on themes made before the personal collection existed. */
+  id?: string;
+  stamp?: string;
+  fromStamp?: string;
+  fromId?: string;
   name: string;
   /** Background, headings, text and accent, as `#RRGGBB`. */
   bg: string;
@@ -269,6 +274,7 @@ export const BUILT_IN_THEME_PATH = `${THEMES_FOLDER}/Evening.theme.md`;
 /** The built-in theme, as its file is written: the prototype's Evening with its card and borderless shades. */
 export const BUILT_IN_THEME_TEXT = `---
 name: Evening
+id: evening
 background: "#1C1F4A"
 headings: "#FFFFFF"
 text: "#E4E6F7"
@@ -314,6 +320,8 @@ const EVENING_DEFAULTS: DeckTheme = {
 
 /** Read a theme file's front matter; any value missing or malformed is Evening's. */
 export function parseTheme(text: string, fallback: DeckTheme = EVENING_DEFAULTS): DeckTheme {
+  // Older decks draw a BOM-prefixed legacy file in Evening. Preserve that look until the file acquires an id.
+  if (text.charCodeAt(0) === 0xfeff && isThemeId(frontMatterField(text.slice(1), 'id'))) text = text.slice(1);
   const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
   const top: Record<string, string> = {};
   const nested: Record<string, Record<string, string>> = {};
@@ -345,6 +353,10 @@ export function parseTheme(text: string, fallback: DeckTheme = EVENING_DEFAULTS)
   const bg = colour(top.background, fallback.bg);
   return {
     name: top.name?.trim() || fallback.name,
+    ...(isThemeId(top.id) ? { id: top.id } : {}),
+    ...(top.stamp ? { stamp: top.stamp } : {}),
+    ...(isThemeId(top['from-id']) ? { fromId: top['from-id'] } : {}),
+    ...(top['from-stamp'] ? { fromStamp: top['from-stamp'] } : {}),
     bg,
     head: colour(top.headings, fallback.head),
     text: colour(top.text, fallback.text),
@@ -376,6 +388,18 @@ function secondLogoOf(top: Record<string, string>): { second?: ThemeLogo['second
   return isLogoPath(value) ? { second: { file: value.trim(), ground: 'light' } } : {};
 }
 
+/** A bare, portable reference, distinct from a project path. */
+/** The look alone: a theme's file identity and version (id, stamps) never reach the wall or a published page. */
+export function themeLook(theme: DeckTheme): DeckTheme {
+  const { id: _id, stamp: _stamp, fromStamp: _fromStamp, fromId: _fromId, ...look } = theme;
+  return look;
+}
+
+export function isThemeId(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 80 && value === value.toLowerCase()
+    && /^[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:-[\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*$/u.test(value);
+}
+
 /** The built-in theme, read from its own text. */
 export const BUILT_IN_THEME: DeckTheme = parseTheme(BUILT_IN_THEME_TEXT);
 
@@ -393,6 +417,9 @@ export function isThemePath(value: string | null | undefined): value is string {
  * built-in theme when the project has no file for it), and how many of the project's decks draw it.
  */
 export interface ThemeEntry {
+  id?: string;
+  /** For a repeated id, the first file the host resolves before menu rows are sorted by display name. */
+  sharedIdPath?: string;
   path: string;
   text: string | null;
   decks: number;
@@ -415,8 +442,12 @@ export function pathKey(path: string): string {
  * it has one (step-3-themes.md: "A project's own file takes a built-in's place"), else the built-in theme. Null only for
  * a list with no Evening at all, which `themeEntries` never makes.
  */
-export function themeKeyOf(named: unknown, entries: ReadonlyArray<Pick<ThemeEntry, 'path' | 'text'>>): string | null {
+export function themeKeyOf(named: unknown, entries: ReadonlyArray<Pick<ThemeEntry, 'id' | 'path' | 'text' | 'sharedIdPath'>>): string | null {
   const path = typeof named === 'string' ? named.trim() : '';
+  if (isThemeId(path)) {
+    const entry = entries.find(entry => entry.id === path);
+    if (entry) return entry.sharedIdPath ?? entry.path;
+  }
   if (isThemePath(path)) {
     const key = pathKey(path);
     const file = entries.find(entry => entry.text !== null && pathKey(entry.path) === key);
@@ -426,12 +457,11 @@ export function themeKeyOf(named: unknown, entries: ReadonlyArray<Pick<ThemeEntr
 }
 
 /**
- * The theme file a deck's view, wall, page and thumbnails read, by its `theme:` value: the file it names, or Evening's
- * path when it names none. The readers fall back to Evening's file, then to the built-in theme (`deckPages.deckThemeFor`).
+ * The path or id a reader should resolve. An absent or invalid reference keeps the legacy Evening default.
  */
 export function themePathOf(named: unknown): string {
   const path = typeof named === 'string' ? named.trim() : '';
-  return isThemePath(path) ? path : BUILT_IN_THEME_PATH;
+  return isThemePath(path) || isThemeId(path) ? path : BUILT_IN_THEME_PATH;
 }
 
 /**
@@ -439,9 +469,27 @@ export function themePathOf(named: unknown): string {
  * project has no file at its path; each with the number of decks that draw it (`deckThemes`: each deck's `theme:`
  * value, or null), sorted by name.
  */
-export function themeEntries(files: ReadonlyArray<{ path: string; text: string }>, deckThemes: ReadonlyArray<string | null>): ThemeEntry[] {
-  const entries: ThemeEntry[] = files.filter(file => isThemePath(file.path)).map(file => ({ path: file.path, text: file.text, decks: 0 }));
-  if (!entries.some(entry => pathKey(entry.path) === pathKey(BUILT_IN_THEME_PATH))) entries.push({ path: BUILT_IN_THEME_PATH, text: null, decks: 0 });
+export function themeEntries(files: ReadonlyArray<{ path: string; text: string }>, deckThemes: ReadonlyArray<string | null>, limit = Infinity): ThemeEntry[] {
+  const all: ThemeEntry[] = files.filter(file => isThemePath(file.path)).map(file => {
+    const id = parseTheme(file.text).id ?? (pathKey(file.path) === pathKey(BUILT_IN_THEME_PATH) ? 'evening' : undefined);
+    return { ...file, ...(id ? { id } : {}), decks: 0 };
+  });
+  const evening = all.find(entry => pathKey(entry.path) === pathKey(BUILT_IN_THEME_PATH))
+    ?? { id: 'evening', path: BUILT_IN_THEME_PATH, text: null, decks: 0 };
+  if (evening.text === null) all.push(evening);
+  const firstById = new Map<string, ThemeEntry>();
+  for (const entry of all) {
+    if (!entry.id) continue;
+    const first = firstById.get(entry.id);
+    if (first) {
+      first.sharedIdPath = first.path;
+      entry.sharedIdPath = first.path;
+    } else {
+      firstById.set(entry.id, entry);
+    }
+  }
+  const entries = all.slice(0, limit);
+  if (!entries.includes(evening)) entries.push(evening);
   const byPath = new Map(entries.map(entry => [entry.path, entry]));
   for (const named of deckThemes) {
     const key = themeKeyOf(named, entries);

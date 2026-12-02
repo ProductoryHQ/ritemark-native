@@ -183,6 +183,9 @@ export function browserSnapshot(target?: BrowserActionTarget): Promise<BrowserAc
   return target ? callBrowserAction(BROWSER_SNAPSHOT_COMMAND, { ...target }) : callBrowserAction(BROWSER_SNAPSHOT_COMMAND);
 }
 
+/** The turn's unified approval card. Writes outside the project ask in every mode. */
+export type FileWriteApproval = (request: { filePath: string; diff?: string; outsideProject?: boolean }) => Promise<boolean>;
+
 /**
  * The browser page one conversation's AI acts in (#658).
  *
@@ -208,12 +211,12 @@ export class BrowserTurnPage {
    */
   constructor(readonly conversationId?: string) {}
 
-  /**
-   * Sprint 162 PR 5: this turn's approval for a file write by one of Ritemark's tools (`set_deck_theme`), set at each
-   * turn's start: in Ask mode the unified approval gate's card, as the runtime's own file writes get; in Auto mode none,
-   * and the write goes ahead.
-   */
-  fileWriteApproval: ((request: { filePath: string; diff?: string }) => Promise<boolean>) | undefined;
+  fileWriteApproval?: FileWriteApproval;
+
+  setFileWriteApproval(askInProject: boolean, ask: FileWriteApproval): void {
+    this.fileWriteApproval = request => (request.outsideProject || askInProject) ? ask(request) : Promise.resolve(true);
+  }
+
   private knownPageIds: string[] | undefined;
 
   /**
