@@ -64,6 +64,7 @@ The detailed checklist is in [`STATUS.md`](./STATUS.md).
 - The EXE is a standalone installer and does not download installation payloads.
 - Partner Center, hosted file, clean-Windows evidence, and direct-download evidence must identify the same SHA-256.
 - Do not click **Submit to the Store** until Jarmo approves the exact candidate record.
+- **Release updates (from 2 December 2026):** for a release already published on GitHub, the Development manager uploads, updates Partner Center and submits without asking, following `.claude/skills/store-update/SKILL.md` (Jarmo: "ei ootaks minu taga mitte kunagi"). The approval steps here apply to a new product, a different installer or a business decision.
 - Do not claim the Store channel shipped until certification passes and the Store-origin install has been verified.
 - Never change the approved privacy or terms URLs during a package-only Store update.
 
