@@ -53,6 +53,11 @@ Given a downloaded copy
 When a newer release exists
 Then Ritemark offers "Update" and changes nothing until the person says so
 
+### Scenario: Google's signature does not match
+Given a downloaded or PATH `agy` whose code signature is missing or not Google LLC's (Team ID `EQHXZ8M8AV` on macOS, Authenticode publisher Google LLC on Windows)
+When Ritemark is about to launch it for the first time
+Then it refuses to launch, deletes a staged download, and says plainly that the agent isn't Google's own
+
 ## Feature: Sign-in and sign-out (R3)
 
 ### Scenario: First sign-in

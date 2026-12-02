@@ -42,22 +42,21 @@ One new runtime, `gemini`, in six PRs (detail in technical-plan.md):
 3. The `GeminiRuntime` adapter: sessions, models, thinking levels, approvals, Ritemark tools, changed files.
 4. Sign-in and sign-out, with the terms and data notice.
 5. Plain failures: quota, region, no subscription, suspension, overage cost.
-6. Placement and guardrails: the runtime choice, kept out of Flows and unattended runs, flag as Jarmo decides, architecture doc, Windows and Intel Mac runs.
+6. Placement and guardrails: Gemini in every interactive runtime split button, kept out of Flows and unattended runs, flag as Jarmo decides in the deck, architecture doc, Windows and Intel Mac runs.
 
 ## Entry gate: the live half of the spike
 
 Checks 2 (Keychain prompts, logout), 3, 4, 5, 6, 7 and 9 need Jarmo's own Google sign-in at the Mac. They are not assumed here. What each one gates is in spec.md "Entry gate". PRs 1 and 2 need no sign-in and can start as soon as the sprint is approved. PRs 3 to 5 do not start until the check that shapes them is recorded in `research/live-checks.md` (created when the checks are run).
 
-## Decisions that are Jarmo's
+## Calls for Jarmo, in the 2.5 roadmap deck
 
-These are listed, not decided. Each needs his "yes" in his own words before the work they touch. The sprint plan itself is not "small" under the 20 November rule (a new feature area that sends to a new service), so the approval line below names Jarmo; a message from the Development manager is not that approval.
+By Jarmo's rule of 24 November, he sees one release roadmap deck with at most three calls; sprint questions are the Development manager's. This plan rides in the 2.5 deck (the Development manager builds it, aimed at Friday 4 December). Its three calls, each with a recommendation:
 
-1. **Flag or no flag.** Rule: features are on by default unless Jarmo says otherwise. Is Gemini on for everyone from its first release, or does it start behind a feature flag (opt-in in Settings, with the notice first)? Facts for him: the terms now permit the route, which weakens the old reason for caution; what remains is a possible suspension of Antigravity access, data use on consumer plans, and Google changing its rules. If it starts behind a flag, PR 6 defines the flag in `src/features/flags.ts` and gates the runtime with `isEnabled`; if on, PR 6 records why no flag is needed.
-2. **Data use on consumer plans.** Google may use consumer-plan interactions to improve its products and people may review them, unless telemetry is off. agy has `--disable-telemetry`. Does Ritemark pass it by default (client documents are safer; it may differ from what the person set in their own agy), or leave the person's own setting alone and only warn? Waits on check 9, which shows whether the flag equals the Settings switch.
-3. **Unattended work.** The terms now name headless use "as a tool or subagent from another harness" as permitted. This sprint ships interactive conversations only: Gemini is not offered to scheduled agents or Flows. Flows' model steps stay off Gemini regardless, because they would use agy as a raw model behind Ritemark's own loop, which the terms forbid. Does Jarmo accept interactive-only for 2.5? Whether roles may run unattended on Gemini is the roadmap's own call 5 and belongs to 2.6.
-4. **Google Workspace and Gemini Enterprise.** Many consultants sign in with a Workspace account. The agent offers `oauth-business`, whose prompts Google does not collect. Workspace accounts reportedly get only a small starter quota on the personal plan. Is `oauth-business` in 2.5 (one more sign-in button, one more set of account-type messages) or left out until people ask? The sprint plans for personal sign-in (`oauth-personal`) only.
-5. **Ask Google in writing first?** The research said "best after written word from Google". The terms now say yes in writing on a public page. Does Jarmo still want a written reply from Google before the release goes out, given that the page carries no date and may change?
-6. **Words that speak for another company.** The notice at sign-in (Google's terms govern; Google may restrict; data use; overage credits can cost money) and the name "Gemini" in the runtime choice go out only as Jarmo accepts them.
+1. **Gemini on for everyone from 2.5, with no flag?** Recommended: yes. His standing rule is features on by default, and it is opt-in anyway: nothing reaches Google before the person signs in and has seen the notice. If he wants a flag, PR 6 defines it in `src/features/flags.ts` and gates the runtime with `isEnabled`.
+2. **Workspace accounts (`oauth-business`) in 2.5, or later?** Recommended: in, if live checks E1 and E2 show it works, because consultants, the first audience, mostly sign in with Workspace, and Google does not collect prompts on that sign-in. If later, the sprint ships personal sign-in (`oauth-personal`) only.
+3. **A written reply from Google before the release, or not?** Recommended: no. The terms and FAQ now permit the route on a public page; instead, a dated copy of both pages is saved into `research/` at each release that ships this runtime.
+
+The notice at sign-in (Google's terms govern; Google may restrict access; data use and telemetry; overage credits can cost money) and the label "Gemini" go into the deck as text for his yes, not as a separate call.
 
 Smaller engineering calls are in technical-plan.md "Choices to confirm", not Jarmo's.
 
@@ -91,8 +90,11 @@ The sprint is extension-tier as planned: it adds only `out/**/*.js`, `media/webv
 
 - **2026-12-02:** Draft written. Track is SDD. The per-role engine choice of 2.6 is kept possible by R10 and by an `unattendedRun` capability that is false for Gemini in 2.5. Rationale: the roadmap builds roles on this runtime and wants the Checker able to run on another maker's engine.
 - **2026-12-02:** Source of truth where documents disagree: the spike (2 December) over the research (25 November): terms now permit the route, the binary is small, no `writeTextFile`.
-- **2026-12-02:** Sprint number 180 assigned (Development manager). Approval stays with Jarmo, not the Development manager, because the plan is not "small" under the 20 November rule.
+- **2026-12-02:** Sprint number 180 assigned (Development manager). The plan is not "small" under the 20 November rule, so its yes is Jarmo's: it rides in the 2.5 roadmap deck (Development manager, 2 December), and PRs 1–2 do not start before his yes there.
+- **2026-12-02, the Development manager's decision (sprint questions are the manager's, 24 November rule):** interactive conversations only in 2.5. Gemini is not offered to Flows, scheduled agents or any unattended run; that keeps the scope inside the terms. Whether roles run unattended on Gemini stays the roadmap's call 5, for 2.6.
+- **2026-12-02, the Development manager's decision:** Ritemark passes `--disable-telemetry` by default and the notice says so (locked decision "privacy first"; the first audience works on client documents). If live check E7 shows the flag is not the same as Google's own switch, the manager takes this again.
+- **2026-12-02, the Development manager's review findings applied:** three calls for the deck instead of six asks; Gemini joins every interactive runtime split button and stays out of the Flow and scheduled ones; PR 2 checks Google's own code signature before the first launch.
 
 ## Approval
 
-- [ ] Jarmo approved this sprint plan (in his own words)
+- [ ] Jarmo's yes to the 2.5 roadmap deck that carries this plan (in his own words)

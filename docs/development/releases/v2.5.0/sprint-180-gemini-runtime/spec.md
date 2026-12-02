@@ -25,7 +25,7 @@ The live half of the spike needs Jarmo's Google sign-in at the Mac. Results go i
 | E4 | 5: Ritemark's tools | `ritemark_browser` and `ritemark_board` stdio servers passed in `session/new` load and run; whether `--process-per-session` is needed (expected no) | PR 3 |
 | E5 | 6: errors | The real texts as ACP delivers them for quota, region, no subscription and, if reachable, the 403 suspension page; what `agy usage --json` reports | PR 5 |
 | E6 | 7: processes and resume | One agent process serving several sessions works; `session/resume` after quitting Ritemark restores the conversation; memory of one shared process against one per conversation | PR 3 |
-| E7 | 9: data use | Whether `--disable-telemetry` equals the Settings telemetry switch and what it covers | Jarmo's decision 2; PR 4 notice text |
+| E7 | 9: data use | Whether `--disable-telemetry` equals the Settings telemetry switch and what it covers | The manager's telemetry decision (taken again if the flag isn't Google's switch); PR 4 notice text |
 
 Also before the release, not sign-in dependent: check 1 on macOS x64 and Windows x64 (start time, disk, what a killed process leaves in temp) is PR 2's acceptance.
 
@@ -35,7 +35,7 @@ Also before the release, not sign-in dependent: check 1 on macOS x64 and Windows
 As a person with a Google plan, I want to pick Gemini for a conversation as I pick Claude or ChatGPT, so I can work with the AI I already pay for.
 
 Acceptance criteria:
-- A fourth runtime id (`gemini`, label "Gemini") exists in `AgentId`, `RUNTIME_LABELS`, `RUNTIME_ORDER`, `RUNTIME_CAPABILITIES`, `createRuntime` and the runtime choice in the chat sheet.
+- A fourth runtime id (`gemini`, label "Gemini") exists in `AgentId`, `RUNTIME_LABELS`, `RUNTIME_ORDER`, `RUNTIME_CAPABILITIES`, `createRuntime`, and in every interactive runtime split button (Jarmo's rule: every interactive agent action is a split button of the runtimes): the chat sheet, the task board's Give to agent, Home's guidance cards and any other. It stays out of the Flow and scheduled ones.
 - Choosing Gemini, sending a message and receiving an answer works in a folder on macOS arm64, macOS x64 and Windows x64.
 - Conversations are one session per conversation. A second conversation never receives the first one's output.
 - The runtime's first-turn context (the AI's capability context and "About this project") is sent once per session, as for OpenCode.
@@ -108,14 +108,14 @@ Acceptance criteria:
 - Flow LLM nodes never run through the agent (that would be a raw model behind Ritemark's own loop).
 - Opening one Gemini conversation never changes how Claude, ChatGPT or OpenCode conversations run. A test asserts OpenCode's `initialize` payload and spawn arguments are identical before and after PR 1.
 - One person per sign-in: no feature of Ritemark shares a Google sign-in between people.
-- If Jarmo decides on a flag (sprint-plan decision 1), the runtime is gated by `isEnabled` and the setting is in `package.json`; no code is deleted either way.
+- If Jarmo's deck answer asks for a flag (call 1), the runtime is gated by `isEnabled` and the setting is in `package.json`; no code is deleted either way.
 
 ### R9: The notice about terms and data
 As a person working with client documents, I want to know who governs this route and what Google may do with my prompts before I sign in.
 
 Acceptance criteria:
 - Before the first sign-in the person sees a plain notice: it is Google's own agent and sign-in; Google's terms govern it and Google may restrict it; on a personal plan Google may use interactions to improve its products and people may review them unless telemetry is off; running past the plan's quota can cost money if overages are on.
-- The notice's words are Jarmo's (sprint-plan decision 6). The data paragraph follows E7 and decision 2.
+- The notice's words are Jarmo's, given in the 2.5 deck. The data paragraph says Ritemark turns Google's telemetry off (the manager's decision), as E7 confirms.
 - The notice appears again if the text changes, and can be read later in Settings.
 
 ### R10: Ready for roles
@@ -128,7 +128,7 @@ Acceptance criteria:
 
 ## Non-Requirements
 
-- No Linux. No `oauth-business`, `gemini-api-key` or `agent-platform` sign-ins in this sprint unless Jarmo decides decision 4 (the API-key case is already served by OpenCode with the person's Gemini key, #1062).
+- No Linux. No `oauth-business`, `gemini-api-key` or `agent-platform` sign-ins in this sprint unless Jarmo answers the deck's call 2 with "in" (the API-key case is already served by OpenCode with the person's Gemini key, #1062).
 - No usage screen built on Google's quota API. If `agy usage --json` proves useful (E5), showing its output is allowed; reading the token is not.
 - No scheduled agents, no Flows, no roles on Gemini.
 - No `--process-per-session`, no HTTP MCP servers.

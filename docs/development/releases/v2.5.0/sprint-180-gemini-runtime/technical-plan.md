@@ -46,9 +46,10 @@ downloadAgy(entry, destDir, progress): Promise<AgyLocation> // URL allow-list, S
 
 - The URL allow-list is `storage.googleapis.com/antigravity-public/antigravity-cli/`; anything else is refused. The destination is the extension's global storage (user data), in a folder named by version, written to a staging name and moved after the hash and probe pass.
 - Unpack with an archive reader that rejects unsafe entry paths (the same care as `fetch-agent-runtimes.mjs`), and mark the executable runnable. No `codesign`, no `xattr` edits, no patching.
+- **Google's own signature, before the first launch** (Development manager's review): besides the SHA-512 against the manifest, the binary must carry Google's code signature. On macOS `codesign --verify --strict` passes and the Team ID is `EQHXZ8M8AV` (Developer ID Application: Google LLC, seen in the 2 December spike); on Windows the Authenticode signature is valid and its publisher is Google LLC. A mismatch refuses to launch, deletes the staged copy and says so plainly. A person's own `agy` on the PATH is checked the same way before Ritemark launches it. Ritemark never re-signs it.
 - The executable name inside the archive was `antigravity` in the 2 December spike; `agy` on a person's PATH. PR 2 looks for both, and records the Windows name.
 - The downloaded copy is started with `AGY_CLI_DISABLE_AUTO_UPDATE=true` (documented). A person's own agy is started with the person's environment.
-- `--disable-telemetry` is added only as Jarmo's decision 2 says (a flag-shaped constant in one place).
+- `--disable-telemetry` is passed by default (the Development manager's decision, 2 December), from one constant in one place.
 - Tests: manifest parsing from a fixture, allow-list refusal, hash mismatch deletes, path traversal in archive refused, resolution order. A live smoke on all three platforms is PR 2's acceptance: start time, disk used and what a killed process leaves in temp, written into `research/live-checks.md`.
 - No change to `binaries/agents/manifest.json`, the signing scripts or the installer.
 
@@ -88,7 +89,7 @@ New `gemini/GeminiRuntime.ts` implementing `AgentRuntime` and `RuntimeSession`, 
 
 - Runtime choice and split button include Gemini in the order Claude, ChatGPT, Gemini, OpenCode (order is a small call to confirm; today `RUNTIME_ORDER` is claude-code, codex, opencode).
 - `unattendedRun` readers: the scheduled-agent runner and the Flow engine's runtime choice. Read how scheduled tasks pick a runtime first (not yet read for this draft) and set the existing three runtimes' values so nothing changes for them. Flow LLM nodes never offer Gemini.
-- Feature flag: per Jarmo's decision 1. If a flag: `features/flags.ts` entry and `package.json` setting, `isEnabled` gate at the runtime registry and the UI; if none, one line in architecture.md says why.
+- Feature flag: per Jarmo's answer to the deck's call 1. If a flag: `features/flags.ts` entry and `package.json` setting, `isEnabled` gate at the runtime registry and the UI; if none, one line in architecture.md says why.
 - `docs/development/architecture.md`: new "Gemini (Antigravity)" part in Agent Runtime Architecture; the "AS IS" comparison table gets a column; the per-runtime session table, approval axis table and tool injection list gain rows; the locked-decisions table row on agent runtimes is updated; "TO BE" notes the role engine choice.
 - Platform runs: macOS x64 and Windows x64 full scenario pass (all-marked scenarios); Windows file-path and process-kill behaviour; record in `research/`.
 - Release notes input (for `release-notes`, not written here): what people can do, in plain words.

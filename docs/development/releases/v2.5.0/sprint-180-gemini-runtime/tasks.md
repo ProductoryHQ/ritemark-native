@@ -10,7 +10,7 @@ Nothing is ticked. Tick only when the change is on the sprint branch `sprint-180
 - [ ] E5 Real error texts; `agy usage --json` output (check 6)
 - [ ] E6 One process for several sessions; `session/resume` after restart; memory (check 7)
 - [ ] E7 `--disable-telemetry` against the Settings switch (check 9)
-- [ ] Jarmo's decisions 1 to 6 recorded in sprint-plan.md Product Decisions, dated, as he gave them
+- [ ] Jarmo's answers to the deck's three calls recorded in sprint-plan.md Product Decisions, dated, in his words
 
 ## Phase 1: ACP client per agent (R4, R8, R10), PR 1; needs no sign-in
 - [ ] `advertiseFs` option in `acp/acpClient.ts`, default unchanged
@@ -22,6 +22,7 @@ Nothing is ticked. Tick only when the change is on the sprint branch `sprint-180
 ## Phase 2: Finding and getting Google's agent (R2), PR 2; needs no sign-in
 - [ ] `gemini/agyBinary.ts`: `resolveAgy`, `probeAgy`
 - [ ] `gemini/agyRelease.ts`: manifest fetch, URL allow-list, SHA-512, safe unpack, staging and move
+- [ ] Google's code signature checked before the first launch (macOS `codesign --verify --strict`, Team ID `EQHXZ8M8AV`; Windows Authenticode publisher Google LLC); a mismatch refuses, deletes the staged copy and says so; a PATH `agy` is checked the same way
 - [ ] Setting for a custom path in `package.json`
 - [ ] Tests: allow-list, hash mismatch, unsafe archive entry, resolution order, probe rejection reasons
 - [ ] Run on macOS arm64, macOS x64 and Windows x64: start time, disk, killed-process leftovers, Windows executable name, quarantine and SmartScreen behaviour; into `research/live-checks.md`
@@ -39,14 +40,14 @@ Nothing is ticked. Tick only when the change is on the sprint branch `sprint-180
 - [ ] First-turn context once per session; resume per E6
 - [ ] Tests listed in technical-plan.md workstream 3, including the "no token or keychain read" source test
 
-## Phase 4: Sign-in, sign-out, notice (R3, R9), PR 4; needs E1, E7 and decisions 2, 4, 6
+## Phase 4: Sign-in, sign-out, notice (R3, R9), PR 4; needs E1, E7, the deck's call 2 (Workspace) and its notice text
 - [ ] `gemini/geminiAuth.ts`: `signIn`, `signOut`, state machine
 - [ ] Settings block and runtime-row readiness
 - [ ] `gemini/notice.ts` in Jarmo's words, versioned; acceptance stored
 - [ ] Inline mark or text, no image file under `extensions/ritemark/`
 - [ ] Tests: cancelled, already signed in through own agy, notice re-show
 
-## Phase 5: Failures (R7), PR 5; needs E5 and decision 6 for the overage wording
+## Phase 5: Failures (R7), PR 5; needs E5 and the deck's notice text for the overage wording
 - [ ] Classifications in `runtime/runtimeErrorPresentation.ts` from recorded texts
 - [ ] Chat-text failures and `stopReason: "refusal"` recognised
 - [ ] Suspension kind with appeal link; overage sentence
@@ -54,9 +55,9 @@ Nothing is ticked. Tick only when the change is on the sprint branch `sprint-180
 - [ ] Tests for each recorded text and the unknown-text fallback
 
 ## Phase 6: Placement and guardrails (R1, R8, R10), PR 6
-- [ ] Runtime choice and split button entry
+- [ ] Gemini in every interactive runtime split button (chat sheet, Give to agent, Home's guidance cards, any other); not in the Flow or scheduled ones
 - [ ] Read how scheduled tasks and Flows pick a runtime; add `unattendedRun` readers; existing three unchanged
-- [ ] Feature flag in `src/features/flags.ts` and `package.json` if Jarmo decides one; otherwise record why not
+- [ ] Feature flag in `src/features/flags.ts` and `package.json` only if Jarmo's deck answer asks for one; otherwise record why not
 - [ ] `docs/development/architecture.md` updated (new part, tables, TO BE)
 - [ ] Full scenario pass on macOS x64 and Windows x64
 - [ ] Release notes input handed to `release-notes`
