@@ -1,0 +1,73 @@
+# Sprint 180 Tasks
+
+Nothing is ticked. Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. Branch is created first, after Jarmo's approval, before any code edit. Commit and PR titles carry requirement IDs, for example `feat(sprint-180): R4 no writeTextFile for Gemini`.
+
+## Phase 0: Entry gate (Jarmo's sign-in at the Mac; results into `research/live-checks.md`)
+- [ ] E1 Keychain prompts and logout (spike check 2); scenarios "First sign-in", "Sign out"
+- [ ] E2 Models and thinking levels for a paid Pro, a free and a Workspace account (check 3)
+- [ ] E3 Permissions, diff edits without `writeTextFile`, writes outside the folder, `readTextFile` call (check 4)
+- [ ] E4 Ritemark's stdio MCP servers in `session/new`; tool-name prefix (check 5)
+- [ ] E5 Real error texts; `agy usage --json` output (check 6)
+- [ ] E6 One process for several sessions; `session/resume` after restart; memory (check 7)
+- [ ] E7 `--disable-telemetry` against the Settings switch (check 9)
+- [ ] Jarmo's decisions 1 to 6 recorded in sprint-plan.md Product Decisions, dated, as he gave them
+
+## Phase 1: ACP client per agent (R4, R8, R10), PR 1; needs no sign-in
+- [ ] `advertiseFs` option in `acp/acpClient.ts`, default unchanged
+- [ ] `authenticate()` and `logout()` in `acp/acpClient.ts`; `initialize()` returns name, version, auth methods
+- [ ] Golden test: OpenCode's spawn arguments and `initialize` payload unchanged
+- [ ] Tests for no-write config, `authenticate` and `logout` against the fake agent
+- [ ] Record whether `@agentclientprotocol/sdk` is bundled or external (extension-tier check)
+
+## Phase 2: Finding and getting Google's agent (R2), PR 2; needs no sign-in
+- [ ] `gemini/agyBinary.ts`: `resolveAgy`, `probeAgy`
+- [ ] `gemini/agyRelease.ts`: manifest fetch, URL allow-list, SHA-512, safe unpack, staging and move
+- [ ] Setting for a custom path in `package.json`
+- [ ] Tests: allow-list, hash mismatch, unsafe archive entry, resolution order, probe rejection reasons
+- [ ] Run on macOS arm64, macOS x64 and Windows x64: start time, disk, killed-process leftovers, Windows executable name, quarantine and SmartScreen behaviour; into `research/live-checks.md`
+- [ ] Confirm no change to `binaries/agents/manifest.json`, signing scripts or installer
+
+## Phase 3: The adapter (R1, R4, R5, R6, R10), PR 3; needs E2, E3, E4, E6
+- [ ] `AgentId`, `RUNTIME_LABELS`, `RUNTIME_ORDER`, `RUNTIME_CAPABILITIES` (with `unattendedRun`), `createRuntime`
+- [ ] `gemini/GeminiRuntime.ts`: sessions, process model, status, dispose
+- [ ] Approval mapping through `UnifiedApprovalGate`; no `allow_always`
+- [ ] No `writeTextFile`; working directory is the project folder; E3's outcome written into the plan before merge
+- [ ] Tools through `RitemarkToolsInjector.acpMcpServers`, runtime id `gemini`
+- [ ] Changed files through `acpTurnChanges`
+- [ ] Catalog `gemini` key, `noteGeminiModels()`, `gemini:<model>` value; IDs from `modelConfig.ts` only
+- [ ] `thought_level` mapping table, applied before the prompt
+- [ ] First-turn context once per session; resume per E6
+- [ ] Tests listed in technical-plan.md workstream 3, including the "no token or keychain read" source test
+
+## Phase 4: Sign-in, sign-out, notice (R3, R9), PR 4; needs E1, E7 and decisions 2, 4, 6
+- [ ] `gemini/geminiAuth.ts`: `signIn`, `signOut`, state machine
+- [ ] Settings block and runtime-row readiness
+- [ ] `gemini/notice.ts` in Jarmo's words, versioned; acceptance stored
+- [ ] Inline mark or text, no image file under `extensions/ritemark/`
+- [ ] Tests: cancelled, already signed in through own agy, notice re-show
+
+## Phase 5: Failures (R7), PR 5; needs E5 and decision 6 for the overage wording
+- [ ] Classifications in `runtime/runtimeErrorPresentation.ts` from recorded texts
+- [ ] Chat-text failures and `stopReason: "refusal"` recognised
+- [ ] Suspension kind with appeal link; overage sentence
+- [ ] Optional `agy usage --json` button, only if E5 says clean
+- [ ] Tests for each recorded text and the unknown-text fallback
+
+## Phase 6: Placement and guardrails (R1, R8, R10), PR 6
+- [ ] Runtime choice and split button entry
+- [ ] Read how scheduled tasks and Flows pick a runtime; add `unattendedRun` readers; existing three unchanged
+- [ ] Feature flag in `src/features/flags.ts` and `package.json` if Jarmo decides one; otherwise record why not
+- [ ] `docs/development/architecture.md` updated (new part, tables, TO BE)
+- [ ] Full scenario pass on macOS x64 and Windows x64
+- [ ] Release notes input handed to `release-notes`
+
+## Phase 7: QA and closeout
+Manual QA matrix is `scenarios.md`, every scenario once on macOS arm64 and the (all) ones on x64 and Windows.
+- [ ] Run focused automated tests
+- [ ] Run `./scripts/validate-qa.sh`
+- [ ] `qa-validator` sign-off (dev and prod build)
+- [ ] Each PR: Risk and How to revert filled; `REVIEW.md` review at its tier with a Review record comment
+- [ ] Walk every ticked task against the code before sprint end
+- [ ] Update `docs/CHANGELOG.md`, the v2.5.0 release plan tracker and linked GitHub issues
+- [ ] Release tier re-checked: still extension (list in sprint-plan.md); if not, tell Jarmo
+- [ ] After merge, `node ./scripts/worktree-hygiene.mjs --check` and report the REVIEW entries
