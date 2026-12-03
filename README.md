@@ -31,19 +31,19 @@ Your notes, transcripts, sources and drafts sit in one folder. In Ritemark, Chat
 
 Your documents stay plain Markdown files on your computer, and you need no Ritemark account. Ritemark works with any ChatGPT account, Free included, or a paid Claude plan. It is free and open source, for Mac and Windows.
 
-## New in 2.3: slides
+## New in 2.4: a published deck that keeps up
 
-You can now make slides in Ritemark, present them, and give every participant a page to work through. Write a deck as you write a document, with a handout beside the slides. 2.3 also lets you edit Excel files and keep their look, change pictures yourself or with ChatGPT, and change tables with the mouse. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
+You can now keep a published deck up to date as you save it, so the page your participants or clients already have shows your latest slides. 2.4 also shows the charts and colour rules in your Excel workbooks, and ChatGPT or Claude can read the Word files, PDFs and slides in your project, with a link to the passage behind each answer. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
 
 ## What you can do
 
 - **Your AI in your documents.** ChatGPT or Claude works directly in your files, on its own sheet beside the document. With **Plan only**, it shows its plan and changes nothing until you approve.
 - **Projects with their own Home.** Each folder you work in is a project with its own Home: what waits for you, what changed last, and where to start.
-- **Slides.** Make a deck as you write a document, present it, and publish a page every participant can work through.
+- **Slides.** Make a deck as you write a document, present it, and publish a page every participant can work through. Turn on **Update on every save**, and the page follows your deck.
 - **Task board.** Give a task to your AI, keep working, and review what comes back before you call it done.
 - **Comments the AI works on.** Leave a comment in the text. Your AI answers or makes the change, and you decide.
-- **Office documents and PDFs.** Open Word, PowerPoint and PDF files in Ritemark, and make an editable copy of a Word or PDF file for your AI to work on.
-- **Excel and CSV.** Edit Excel (.xlsx) and CSV files as tables. Excel files keep their colours, borders, frozen rows and charts when you save.
+- **Office documents and PDFs.** Open Word, PowerPoint and PDF files in Ritemark, and make an editable copy of a Word or PDF file. Your AI reads them and names the document an answer draws on, with a link to the passage.
+- **Excel and CSV.** Edit Excel (.xlsx) and CSV files as tables. Charts and colour rules show as in Excel, and Excel files keep their look when you save.
 - **Transcribe.** Turn a meeting or an interview into text you can edit, on your computer or with a provider you choose.
 - **Share.** Send a copy as Word or PDF, or publish a web page anyone with the link can open. The original stays on your computer.
 
