@@ -77,7 +77,9 @@ export interface AcpClientConfig {
    * The file system calls Ritemark offers the agent at `initialize` (Sprint 180 R4). Default: both, which is what
    * OpenCode has always been given. An agent that edits better on its own (Google's agy swaps its diff edits for
    * whole-file writes when `writeTextFile` is offered) is given `{ readTextFile: false, writeTextFile: false }`. A call
-   * the agent was not offered is refused, never passed to the handler.
+   * the agent was not offered is refused, never passed to the handler. Turning writes off also takes `acpFsProxy` out of
+   * the path, with its project-folder containment and its `approveWrite`: the agent then writes to disk itself, and
+   * `session/request_permission` is the only gate before a write.
    */
   advertiseFs?: AcpAdvertisedFs;
   /** Agent → client handlers. */
@@ -199,8 +201,10 @@ export class AcpClient {
   /**
    * authenticate — start one of the agent's own sign-in methods (Sprint 180 R3). The agent does the sign-in itself
    * (for agy: it opens the browser and takes the callback); Ritemark never sees a URL, code or token. Rejects with the
-   * agent's ACP error: `ACP_ERROR.authCancelled` when the person did not finish. A method the agent did not advertise is
-   * refused before anything is sent.
+   * agent's own ACP error, for example `ACP_ERROR.authCancelled` when the agent reports an unfinished sign-in. If the
+   * agent never answers (a browser tab simply left open), this never settles: there is no timeout here, because the
+   * SDK call takes no signal. The caller (PR 4) needs its own timeout or dispose path. A method the agent did not
+   * advertise is refused before anything is sent.
    */
   async authenticate(methodId: string): Promise<AuthenticateResponse> {
     const connection = this.requireConnection();
@@ -214,14 +218,15 @@ export class AcpClient {
   }
 
   /**
-   * logout — sign out through the agent (Sprint 180 R3). Returns false, without sending anything, when the agent did
-   * not advertise `logout`; the caller then says plainly that sign-out goes through the agent's own command.
+   * logout — sign out through the agent (Sprint 180 R3). Returns false, without sending anything, when the running
+   * agent did not advertise `logout`; the caller then says plainly that sign-out goes through the agent's own command.
+   * Throws when the agent is not running, so "not started yet" is never mistaken for "has no logout".
    */
   async logout(): Promise<boolean> {
+    const connection = this.requireConnection();
     if (!this.logoutAdvertised) {
       return false;
     }
-    const connection = this.requireConnection();
     await connection.logout({});
     this.trace?.('client', 'logout', {});
     return true;
@@ -394,6 +399,9 @@ export class AcpClient {
       this.trace?.('client', 'exit', { code, signal, disposing: this.isDisposing });
       this.process = null;
       this.connection = null;
+      // What the agent advertised ends with its process; a crashed agent must not look signed-in-capable.
+      this.logoutAdvertised = false;
+      this.authMethods = [];
       if (!this.isDisposing) {
         this.config.onExit?.(code, signal);
       }

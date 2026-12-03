@@ -321,8 +321,8 @@ async function run() {
 
 
   // ── Sprint 180 R4: OpenCode's handshake is unchanged (golden) ──
-  // OpenCode's AcpManager passes no advertiseFs; it must still be offered both file calls, with the same spawn
-  // arguments and the same clientInfo as before Sprint 180.
+  // OpenCode's AcpManager passes no advertiseFs; it must still be offered both file calls, with the same
+  // clientInfo as before Sprint 180. (PR 1 does not change how AcpManager spawns OpenCode.)
   {
     const record = path.join(makeTempDir('acp-record-'), 'calls.jsonl');
     const client = new AcpClient({
@@ -343,7 +343,6 @@ async function run() {
         clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } },
       },
     }, 'OpenCode initialize payload must not change');
-    assert.strictEqual(client.supportsLogout(), false, 'dispose clears negotiated logout');
   }
 
   // ── Sprint 180 R4: an agent offered no file calls sees none, and its calls are refused ──
@@ -396,6 +395,9 @@ async function run() {
 
     assert.strictEqual(await client.logout(), true);
     client.dispose();
+    assert.strictEqual(client.supportsLogout(), false, 'dispose clears the negotiated logout');
+    assert.deepStrictEqual(client.getAuthMethods(), [], 'dispose clears the advertised sign-in methods');
+    await assert.rejects(client.logout(), /not initialized/, 'a disposed client cannot claim to have no logout');
     const methods = fs.readFileSync(record, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
     assert.deepStrictEqual(
       methods.map((m) => m.method),
@@ -403,6 +405,33 @@ async function run() {
       'an unadvertised method is never sent',
     );
     assert.deepStrictEqual(methods[1].params, { methodId: 'oauth-personal' });
+  }
+
+  // ── Sprint 180 R3: before the agent runs, logout throws instead of answering "no logout" ──
+  {
+    const client = new AcpClient({ command: nodeBin, args: [agentScript], cwd: os.tmpdir(), handlers: noopHandlers() });
+    await assert.rejects(client.logout(), /not initialized/);
+  }
+
+  // ── Sprint 180 R3: a crashed agent leaves no stale sign-in state behind ──
+  {
+    let onExit: () => void = () => {};
+    const gone = new Promise<void>((resolve) => { onExit = resolve; });
+    const client = new AcpClient({
+      command: nodeBin,
+      args: [agentScript],
+      cwd: os.tmpdir(),
+      env: { ...process.env, AGENT_AUTH: '1' },
+      handlers: noopHandlers(),
+      onExit: () => onExit(),
+    });
+    await client.initialize();
+    assert.strictEqual(client.supportsLogout(), true);
+    (client as unknown as { process: ChildProcess }).process.kill('SIGKILL');
+    await gone;
+    assert.strictEqual(client.supportsLogout(), false, 'logout capability ends with the process');
+    assert.deepStrictEqual(client.getAuthMethods(), [], 'sign-in methods end with the process');
+    await assert.rejects(client.logout(), /not initialized/);
   }
 
   // ── Sprint 180 R3: logout is not sent to an agent that did not advertise it ──

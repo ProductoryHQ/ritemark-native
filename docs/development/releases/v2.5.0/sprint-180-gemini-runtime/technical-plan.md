@@ -26,10 +26,10 @@ Only one new product id is introduced: `AgentId` gains `'gemini'`. The label is 
 
 `acp/acpClient.ts` today hardcodes `clientCapabilities.fs = { readTextFile: true, writeTextFile: true }`, defaults arguments to `['acp']` and has no `authenticate` call. Changes:
 
-- `AcpClientConfig` gains `advertiseFs?: { readTextFile: boolean; writeTextFile: boolean }` (default both true, so OpenCode is unchanged), an `env` option if the config lacks one, and `clientInfo` stays Ritemark's.
-- A method `authenticate(methodId: string): Promise<void>` that calls the SDK's `authenticate` and resolves or rejects with the ACP error code (-32800 cancelled, -32000 authentication required), and a method `logout()` that calls `auth.logout` only if the agent advertised it at `initialize`.
+- `AcpClientConfig` gains `advertiseFs?: { readTextFile: boolean; writeTextFile: boolean }` (default both true, so OpenCode is unchanged); a file call not offered is refused before any handler. The config already had `env`; `clientInfo` stays Ritemark's.
+- A method `authenticate(methodId: string): Promise<AuthenticateResponse>` that refuses a method the agent did not advertise and otherwise passes the agent's answer through, rejecting with the agent's own ACP error code (read with `acpErrorCode()`; `ACP_ERROR.authCancelled` is -32800). It has no timeout of its own: the SDK call takes no signal, so PR 4 adds a timeout or a dispose path, set by what E1 records. A method `logout(): Promise<boolean>` that sends `logout` only if the agent advertised it at `initialize`, returning false otherwise; on a client that is not running it throws.
 - `initialize()` returns the agent's name, version, `authMethods` and capabilities to the caller for the compatibility gate in PR 2/3.
-- Tests (`acpClient.test.ts`): OpenCode's config produces the same spawn arguments and the same `initialize` payload as before (golden); an agent config with `writeTextFile: false` advertises none; `authenticate` and `logout` against the fake agent used by the existing tests.
+- Tests (`acpClient.test.ts`): OpenCode's `initialize` payload is the same as before (golden; how `AcpManager` spawns OpenCode is not changed by PR 1); an agent config with `writeTextFile: false` advertises none; `authenticate` and `logout` against the fake agent used by the existing tests.
 - Confirm whether `@agentclientprotocol/sdk` is inside the esbuild bundle or an external (extension-tier question in sprint-plan.md).
 
 ## Workstream 2: Finding and getting Google's agent (R2), PR 2

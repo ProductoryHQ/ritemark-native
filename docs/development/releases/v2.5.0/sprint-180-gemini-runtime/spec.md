@@ -106,7 +106,7 @@ As the product owner, I want Gemini kept to conversations a person drives.
 Acceptance criteria:
 - `capabilities.ts` has an `unattendedRun` member, set so that the three existing runtimes behave exactly as today (PR 6 reads how scheduled tasks pick a runtime and sets each value to match), and false for Gemini. Scheduled agents and every Flow step refuse Gemini by that member, with a message.
 - Flow LLM nodes never run through the agent (that would be a raw model behind Ritemark's own loop).
-- Opening one Gemini conversation never changes how Claude, ChatGPT or OpenCode conversations run. A test asserts OpenCode's `initialize` payload and spawn arguments are identical before and after PR 1.
+- Opening one Gemini conversation never changes how Claude, ChatGPT or OpenCode conversations run. A test asserts OpenCode's `initialize` payload is identical before and after PR 1. PR 1 does not change how OpenCode is started: `AcpManager` builds its client as before and passes no `advertiseFs`.
 - One person per sign-in: no feature of Ritemark shares a Google sign-in between people.
 - If Jarmo's deck answer asks for a flag (call 1), the runtime is gated by `isEnabled` and the setting is in `package.json`; no code is deleted either way.
 

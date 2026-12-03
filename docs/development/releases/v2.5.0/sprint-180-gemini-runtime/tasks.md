@@ -1,9 +1,9 @@
 # Sprint 180 Tasks
 
-Nothing is ticked. Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. Branch is created first, after Jarmo's approval, before any code edit. Commit and PR titles carry requirement IDs, for example `feat(sprint-180): R4 no writeTextFile for Gemini`.
+Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. Branch is created first, after Jarmo's approval, before any code edit. Commit and PR titles carry requirement IDs, for example `feat(sprint-180): R4 no writeTextFile for Gemini`.
 
 ## Phase 0: Entry gate (Jarmo's sign-in at the Mac; results into `research/live-checks.md`)
-- [ ] E1 Keychain prompts and logout (spike check 2); scenarios "First sign-in", "Sign out"
+- [ ] E1 Keychain prompts and logout (spike check 2); scenarios "First sign-in", "Sign out"; also what agy answers to `authenticate` when the person closes the browser tab without signing in (an answer, or none), which sets PR 4's timeout
 - [ ] E2 Models and thinking levels for a paid Pro, a free and a Workspace account (check 3)
 - [ ] E3 Permissions, diff edits without `writeTextFile`, writes outside the folder, `readTextFile` call (check 4)
 - [ ] E4 Ritemark's stdio MCP servers in `session/new`; tool-name prefix (check 5)
@@ -15,7 +15,7 @@ Nothing is ticked. Tick only when the change is on the sprint branch `sprint-180
 ## Phase 1: ACP client per agent (R4, R8, R10), PR 1; needs no sign-in
 - [x] `advertiseFs` option in `acp/acpClient.ts`, default unchanged; a file call not offered is refused before any handler
 - [x] `authenticate()` and `logout()` in `acp/acpClient.ts`; `initialize()` returns name, version, auth methods (it already returned the whole `InitializeResponse`); `getAuthMethods()`, `supportsLogout()`, `ACP_ERROR`, `acpErrorCode()`
-- [x] Golden test: OpenCode's spawn arguments and `initialize` payload unchanged
+- [x] Golden test: OpenCode's `initialize` payload unchanged (PR 1 does not touch how `AcpManager` starts OpenCode; it passes no `advertiseFs`)
 - [x] Tests for no-write config, `authenticate` and `logout` against the fake agent
 - [x] Record whether `@agentclientprotocol/sdk` is bundled or external (extension-tier check): **external** (`esbuild.config.mjs`), so it ships only with a shell release. PR 1 changes no dependency: `authenticate` and `logout` are in the pinned 1.4.0, which v2.3.0 and v2.4.0 already ship
 
