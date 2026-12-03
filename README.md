@@ -23,7 +23,7 @@
   <a href="https://github.com/ProductoryHQ/ritemark-native/discussions">Discussions</a>
 </p>
 
-![Ritemark 2.3 with a deck open: the slide and its handout on the desk, the project's files on the left, and Claude's answer beside it after it added the slide](docs/assets/readme/ritemark-2.3-deck-hero.jpg)
+![Ritemark 2.4 with a deck at slide 4 in its Harbour theme, and the deck's page beside it at the same slide with the same words](docs/assets/readme/ritemark-2.4-deck-hero.jpg)
 
 ## What Ritemark is
 
@@ -31,30 +31,30 @@ Your notes, transcripts, sources and drafts sit in one folder. In Ritemark, Chat
 
 Your documents stay plain Markdown files on your computer, and you need no Ritemark account. Ritemark works with any ChatGPT account, Free included, or a paid Claude plan. It is free and open source, for Mac and Windows.
 
-## New in 2.3: slides
+## New in 2.4: a published deck that keeps up
 
-You can now make slides in Ritemark, present them, and give every participant a page to work through. Write a deck as you write a document, with a handout beside the slides. 2.3 also lets you edit Excel files and keep their look, change pictures yourself or with ChatGPT, and change tables with the mouse. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
+You can now keep a published deck up to date as you save it, so the page your participants or clients already have shows your latest slides. 2.4 also shows the charts and colour rules in your Excel workbooks, and ChatGPT or Claude can read the Word files, PDFs and slides in your project, and an answer that draws on a document links to the passage it read. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
 
 ## What you can do
 
 - **Your AI in your documents.** ChatGPT or Claude works directly in your files, on its own sheet beside the document. With **Plan only**, it shows its plan and changes nothing until you approve.
 - **Projects with their own Home.** Each folder you work in is a project with its own Home: what waits for you, what changed last, and where to start.
-- **Slides.** Make a deck as you write a document, present it, and publish a page every participant can work through.
+- **Slides.** Make a deck as you write a document, present it, and publish a page every participant can work through. Turn on **Update on every save**, and the page follows your deck.
 - **Task board.** Give a task to your AI, keep working, and review what comes back before you call it done.
 - **Comments the AI works on.** Leave a comment in the text. Your AI answers or makes the change, and you decide.
-- **Office documents and PDFs.** Open Word, PowerPoint and PDF files in Ritemark, and make an editable copy of a Word or PDF file for your AI to work on.
-- **Excel and CSV.** Edit Excel (.xlsx) and CSV files as tables. Excel files keep their colours, borders, frozen rows and charts when you save.
+- **Office documents and PDFs.** Open Word, PowerPoint and PDF files in Ritemark, and make an editable copy of a Word or PDF file. Your AI reads them and names the document an answer draws on, with a link to the passage.
+- **Excel and CSV.** Edit Excel (.xlsx) and CSV files as tables. Charts, highlights, colour scales and data bars show in the workbook.
 - **Transcribe.** Turn a meeting or an interview into text you can edit, on your computer or with a provider you choose.
 - **Share.** Send a copy as Word or PDF, or publish a web page anyone with the link can open. The original stays on your computer.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/readme/ritemark-2.3-task-board.jpg" alt="The Task board: Claude asks which way to go on a payment reminder, a result waits for review, and three tasks are in progress"></td>
-    <td width="50%"><img src="docs/assets/readme/ritemark-2.3-powerpoint.jpg" alt="A PowerPoint file read in Ritemark, its slides with speaker notes, and Claude's answer about it beside them"></td>
+    <td width="50%"><img src="docs/assets/readme/ritemark-2.4-excel.jpg" alt="An Excel workbook in Ritemark with colour rules, data bars and a colour scale in the cells, and a column and line chart beside them"></td>
+    <td width="50%"><img src="docs/assets/readme/ritemark-2.4-word-sources.jpg" alt="ChatGPT compares three interviews and names each person as a link in its sentences, with one interview open at the quoted passage"></td>
   </tr>
   <tr>
-    <td>The Task board: Claude asks before it decides, and you review what comes back.</td>
-    <td>A PowerPoint file read in Ritemark, with Claude's answer about it.</td>
+    <td>An Excel workbook with its chart, highlights and data bars.</td>
+    <td>An answer that names its sources, with a link to the passage it read.</td>
   </tr>
 </table>
 
