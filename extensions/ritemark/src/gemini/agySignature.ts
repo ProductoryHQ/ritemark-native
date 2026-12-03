@@ -9,7 +9,9 @@
  *   (`EQHXZ8M8AV`, "Developer ID Application: Google LLC", seen on agy 1.5.22 on 2 December 2026). The check is
  *   codesign's own, not a parse of its text output.
  * - Windows: `Get-AuthenticodeSignature` must say Valid and the signer's subject must name Google LLC as organization.
- *   The path reaches PowerShell through an environment variable, never inside the script text.
+ *   The path reaches PowerShell through an environment variable, never inside the script text. Windows PowerShell
+ *   gets no inherited `PSModulePath`: one set by PowerShell 7 (a terminal, CI) points it at modules it cannot load, and
+ *   `Get-AuthenticodeSignature` then fails (seen on GitHub's Windows runner, 3 December 2026).
  *
  * vscode-free, so it runs under `npx tsx`.
  */
@@ -34,10 +36,21 @@ const SIGNATURE_TIMEOUT_MS = 30_000;
 
 const WINDOWS_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
+  'Import-Module Microsoft.PowerShell.Security',
   '$s = Get-AuthenticodeSignature -LiteralPath $env:RITEMARK_AGY_PATH',
   "$subject = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { '' }",
   '[pscustomobject]@{ status = $s.Status.ToString(); subject = $subject } | ConvertTo-Json -Compress',
 ].join('; ');
+
+/** The environment for Windows PowerShell 5.1: the agent's path, and no inherited `PSModulePath` (any casing). */
+export function windowsPowerShellEnv(base: NodeJS.ProcessEnv, binaryPath: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(base)) {
+    if (key.toUpperCase() !== 'PSMODULEPATH') env[key] = value;
+  }
+  env.RITEMARK_AGY_PATH = binaryPath;
+  return env;
+}
 
 /** True when an X.500 subject names Google LLC as its organization (`O=Google LLC`), not merely somewhere in a field. */
 export function subjectIsGoogle(subject: string): boolean {
@@ -62,7 +75,7 @@ export async function verifyGoogleSignature(
     const powershell = path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     const result = await run(powershell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', WINDOWS_SCRIPT], {
       timeout: SIGNATURE_TIMEOUT_MS,
-      env: { ...process.env, RITEMARK_AGY_PATH: binaryPath },
+      env: windowsPowerShellEnv(process.env, binaryPath),
     });
     if (result.status !== 0) {
       return { ok: false, detail: firstLine(result.stderr) || result.error?.message || `PowerShell exited ${result.status}` };

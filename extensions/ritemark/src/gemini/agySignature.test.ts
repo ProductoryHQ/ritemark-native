@@ -5,7 +5,7 @@
  */
 
 import assert from 'assert';
-import { GOOGLE_CODE_REQUIREMENT, subjectIsGoogle, verifyGoogleSignature, type ProcessRunner } from './agySignature';
+import { GOOGLE_CODE_REQUIREMENT, subjectIsGoogle, verifyGoogleSignature, windowsPowerShellEnv, type ProcessRunner } from './agySignature';
 
 function runner(reply: { status: number | null; stdout?: string; stderr?: string }, calls: unknown[][] = []): ProcessRunner {
   return async (command, args, options) => {
@@ -51,6 +51,12 @@ async function run() {
     assert.strictEqual((await verifyGoogleSignature('x.exe', 'win32', runner({ status: 0, stdout: 'garbage' }))).ok, false);
     assert.strictEqual((await verifyGoogleSignature('x.exe', 'win32', runner({ status: 1, stderr: 'boom' }))).ok, false);
   }
+
+  // PowerShell 7's module path breaks Windows PowerShell's Get-AuthenticodeSignature (CI, 3 December 2026).
+  assert.deepStrictEqual(
+    windowsPowerShellEnv({ Path: 'C:\\Windows', PSModulePath: 'C:\\Program Files\\PowerShell\\7\\Modules', psmodulepath: 'x' }, 'C:\\a.exe'),
+    { Path: 'C:\\Windows', RITEMARK_AGY_PATH: 'C:\\a.exe' },
+  );
 
   assert.ok(subjectIsGoogle('CN=Google LLC, O=Google LLC, C=US'));
   assert.strictEqual(subjectIsGoogle('CN=Evil, O=Google LLC Fake'), false);
