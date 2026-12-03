@@ -43,7 +43,7 @@ You can now keep a published deck up to date as you save it, so the page your pa
 - **Task board.** Give a task to your AI, keep working, and review what comes back before you call it done.
 - **Comments the AI works on.** Leave a comment in the text. Your AI answers or makes the change, and you decide.
 - **Office documents and PDFs.** Open Word, PowerPoint and PDF files in Ritemark, and make an editable copy of a Word or PDF file. Your AI reads them and names the document an answer draws on, with a link to the passage.
-- **Excel and CSV.** Edit Excel (.xlsx) and CSV files as tables. Charts and colour rules show as in Excel, and Excel files keep their look when you save.
+- **Excel and CSV.** Edit Excel (.xlsx) and CSV files as tables. Charts, highlights, colour scales and data bars show in the workbook.
 - **Transcribe.** Turn a meeting or an interview into text you can edit, on your computer or with a provider you choose.
 - **Share.** Send a copy as Word or PDF, or publish a web page anyone with the link can open. The original stays on your computer.
 
@@ -53,7 +53,7 @@ You can now keep a published deck up to date as you save it, so the page your pa
     <td width="50%"><img src="docs/assets/readme/ritemark-2.4-word-sources.jpg" alt="ChatGPT compares three interviews and names each person as a link in its sentences, with one interview open at the quoted passage"></td>
   </tr>
   <tr>
-    <td>An Excel workbook with its charts and colour rules, as in Excel.</td>
+    <td>An Excel workbook with its chart, highlights and data bars.</td>
     <td>An answer that names its sources, with a link to the passage it read.</td>
   </tr>
 </table>
