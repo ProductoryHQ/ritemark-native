@@ -18,6 +18,8 @@ import { Writable, Readable } from 'stream';
 import { createInterface } from 'readline';
 import { stopProcessTree } from '../utils/runProcess';
 import type {
+  AuthenticateResponse,
+  AuthMethod,
   InitializeResponse,
   NewSessionResponse,
   ResumeSessionResponse,
@@ -71,6 +73,15 @@ export interface AcpClientConfig {
   cwd: string;
   /** Full environment for the spawned process (BYOK keys, OPENCODE_PERMISSION). */
   env?: NodeJS.ProcessEnv;
+  /**
+   * The file system calls Ritemark offers the agent at `initialize` (Sprint 180 R4). Default: both, which is what
+   * OpenCode has always been given. An agent that edits better on its own (Google's agy swaps its diff edits for
+   * whole-file writes when `writeTextFile` is offered) is given `{ readTextFile: false, writeTextFile: false }`. A call
+   * the agent was not offered is refused, never passed to the handler. Turning writes off also takes `acpFsProxy` out of
+   * the path, with its project-folder containment and its `approveWrite`: the agent then writes to disk itself, and
+   * `session/request_permission` is the only gate before a write.
+   */
+  advertiseFs?: AcpAdvertisedFs;
   /** Agent → client handlers. */
   handlers: AcpClientHandlers;
   /** Invoked when the process exits/crashes (after pending work is rejected). */
@@ -80,12 +91,35 @@ export interface AcpClientConfig {
   trace?: (scope: string, message: string, payload?: unknown) => void;
 }
 
+export interface AcpAdvertisedFs {
+  readTextFile: boolean;
+  writeTextFile: boolean;
+}
+
+const DEFAULT_ADVERTISED_FS: AcpAdvertisedFs = { readTextFile: true, writeTextFile: true };
+
+/** ACP error codes a caller acts on (Sprint 180 R3). */
+export const ACP_ERROR = {
+  /** `session/new` before the person has signed in. */
+  authRequired: -32000,
+  /** The person closed or abandoned the agent's own sign-in. */
+  authCancelled: -32800,
+} as const;
+
+/** The JSON-RPC error code an ACP call was rejected with, or undefined if it failed some other way. */
+export function acpErrorCode(error: unknown): number | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'number' ? code : undefined;
+}
+
 export class AcpClient {
   private process: ChildProcess | null = null;
   // The SDK connection object (camelCase methods → slash wire methods). Loosely
   // typed because it is created from the dynamically-imported ESM module.
   private connection: import('@agentclientprotocol/sdk').ClientSideConnection | null = null;
   private sessionResumeAdvertised = false;
+  private logoutAdvertised = false;
+  private authMethods: AuthMethod[] = [];
   private isDisposing = false;
   private readonly config: AcpClientConfig;
   private readonly trace?: AcpClientConfig['trace'];
@@ -139,10 +173,12 @@ export class AcpClient {
       protocolVersion: acp.PROTOCOL_VERSION,
       clientInfo: { name: 'ritemark-native', version: '1.7.2' },
       clientCapabilities: {
-        fs: { readTextFile: true, writeTextFile: true },
+        fs: { ...this.advertisedFs() },
       },
     });
     this.sessionResumeAdvertised = result.agentCapabilities?.sessionCapabilities?.resume != null;
+    this.logoutAdvertised = result.agentCapabilities?.auth?.logout != null;
+    this.authMethods = result.authMethods ?? [];
     this.trace?.('client', 'initialized', result);
     return result;
   }
@@ -150,6 +186,50 @@ export class AcpClient {
   /** Capability negotiated during initialize; absence means resume is unsafe. */
   supportsSessionResume(): boolean {
     return this.sessionResumeAdvertised;
+  }
+
+  /** Sign-in methods the agent advertised at `initialize` (empty for OpenCode, which takes API keys in its env). */
+  getAuthMethods(): AuthMethod[] {
+    return [...this.authMethods];
+  }
+
+  /** True when the agent advertised the ACP `logout` method at `initialize`. */
+  supportsLogout(): boolean {
+    return this.logoutAdvertised;
+  }
+
+  /**
+   * authenticate — start one of the agent's own sign-in methods (Sprint 180 R3). The agent does the sign-in itself
+   * (for agy: it opens the browser and takes the callback); Ritemark never sees a URL, code or token. Rejects with the
+   * agent's own ACP error, for example `ACP_ERROR.authCancelled` when the agent reports an unfinished sign-in. If the
+   * agent never answers (a browser tab simply left open), this never settles: there is no timeout here, because the
+   * SDK call takes no signal. The caller (PR 4) needs its own timeout or dispose path. A method the agent did not
+   * advertise is refused before anything is sent.
+   */
+  async authenticate(methodId: string): Promise<AuthenticateResponse> {
+    const connection = this.requireConnection();
+    if (!this.authMethods.some((method) => method.id === methodId)) {
+      throw new Error(`ACP agent does not advertise the sign-in method "${methodId}"`);
+    }
+    this.trace?.('client', 'authenticate', { methodId });
+    const result = await connection.authenticate({ methodId });
+    this.trace?.('client', 'authenticated', { methodId });
+    return result ?? {};
+  }
+
+  /**
+   * logout — sign out through the agent (Sprint 180 R3). Returns false, without sending anything, when the running
+   * agent did not advertise `logout`; the caller then says plainly that sign-out goes through the agent's own command.
+   * Throws when the agent is not running, so "not started yet" is never mistaken for "has no logout".
+   */
+  async logout(): Promise<boolean> {
+    const connection = this.requireConnection();
+    if (!this.logoutAdvertised) {
+      return false;
+    }
+    await connection.logout({});
+    this.trace?.('client', 'logout', {});
+    return true;
   }
 
   /** session/new — create a conversation session for the given cwd. */
@@ -243,9 +323,15 @@ export class AcpClient {
     this.killProcess('SIGTERM');
     this.connection = null;
     this.sessionResumeAdvertised = false;
+    this.logoutAdvertised = false;
+    this.authMethods = [];
   }
 
   // ── Internals ────────────────────────────────────────────────────────────
+
+  private advertisedFs(): AcpAdvertisedFs {
+    return this.config.advertiseFs ?? DEFAULT_ADVERTISED_FS;
+  }
 
   private requireConnection(): import('@agentclientprotocol/sdk').ClientSideConnection {
     if (!this.connection) {
@@ -261,13 +347,21 @@ export class AcpClient {
    */
   private buildClientHandler(): import('@agentclientprotocol/sdk').Client {
     const { handlers } = this.config;
+    const fs = this.advertisedFs();
+    // A file call the agent was not offered is refused here, so a handler is only ever reached through what
+    // `initialize` advertised. The error is the SDK's own, so the agent sees a normal JSON-RPC "method not found".
+    const refuse = async (method: string): Promise<never> => {
+      this.trace?.('client', 'fs-refused', { method });
+      const acp = await loadAcpSdk();
+      throw acp.RequestError.methodNotFound(method);
+    };
     return {
       requestPermission: (params) => handlers.requestPermission(params),
       sessionUpdate: async (params) => {
         await handlers.sessionUpdate(params);
       },
-      readTextFile: (params) => handlers.readTextFile(params),
-      writeTextFile: (params) => handlers.writeTextFile(params),
+      readTextFile: (params) => (fs.readTextFile ? handlers.readTextFile(params) : refuse('fs/read_text_file')),
+      writeTextFile: (params) => (fs.writeTextFile ? handlers.writeTextFile(params) : refuse('fs/write_text_file')),
     };
   }
 
@@ -305,6 +399,9 @@ export class AcpClient {
       this.trace?.('client', 'exit', { code, signal, disposing: this.isDisposing });
       this.process = null;
       this.connection = null;
+      // What the agent advertised ends with its process; a crashed agent must not look signed-in-capable.
+      this.logoutAdvertised = false;
+      this.authMethods = [];
       if (!this.isDisposing) {
         this.config.onExit?.(code, signal);
       }
