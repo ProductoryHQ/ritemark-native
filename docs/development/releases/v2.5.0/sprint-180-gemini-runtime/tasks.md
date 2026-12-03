@@ -20,13 +20,13 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 - [x] Record whether `@agentclientprotocol/sdk` is bundled or external (extension-tier check): **external** (`esbuild.config.mjs`), so it ships only with a shell release. PR 1 changes no dependency: `authenticate` and `logout` are in the pinned 1.4.0, which v2.3.0 and v2.4.0 already ship
 
 ## Phase 2: Finding and getting Google's agent (R2), PR 2; needs no sign-in
-- [ ] `gemini/agyBinary.ts`: `resolveAgy`, `probeAgy`
-- [ ] `gemini/agyRelease.ts`: manifest fetch, URL allow-list, SHA-512, safe unpack, staging and move
-- [ ] Google's code signature checked before the first launch (macOS `codesign --verify --strict`, Team ID `EQHXZ8M8AV`; Windows Authenticode publisher Google LLC); a mismatch refuses, deletes the staged copy and says so; a PATH `agy` is checked the same way
-- [ ] Setting for a custom path in `package.json`
-- [ ] Tests: allow-list, hash mismatch, unsafe archive entry, resolution order, probe rejection reasons
-- [ ] Run on macOS arm64, macOS x64 and Windows x64: start time, disk, killed-process leftovers, Windows executable name, quarantine and SmartScreen behaviour; into `research/live-checks.md`
-- [ ] Confirm no change to `binaries/agents/manifest.json`, signing scripts or installer
+- [x] `gemini/agyBinary.ts`: `resolveAgy`, `probeAgy`, `checkAgyHandshake`, `agyEnv`, `AGY_ACP_ARGS` (with `--disable-telemetry`)
+- [x] `gemini/agyRelease.ts`: manifest fetch, URL allow-list, SHA-512, safe unpack, staging and move
+- [x] Google's code signature checked before the first launch (`gemini/agySignature.ts`; for a downloaded copy inside `downloadAgy`; PR 3 calls it before launching a PATH or Settings copy) (macOS `codesign --verify --strict`, Team ID `EQHXZ8M8AV`; Windows Authenticode publisher Google LLC); a mismatch refuses, deletes the staged copy and says so; a PATH `agy` is checked the same way
+- [x] Setting for a custom path in `package.json` (`ritemark.gemini.agentPath`)
+- [x] Tests: allow-list, hash mismatch, unsafe archive entry, resolution order, probe rejection reasons
+- [ ] Run on macOS arm64 (done, 3 December), macOS x64 and Windows x64 (CI: "Gemini agent smoke"): start time, disk, killed-process leftovers, Windows executable name, quarantine and SmartScreen behaviour; into `research/live-checks.md`
+- [x] Confirm no change to `binaries/agents/manifest.json`, signing scripts or installer
 
 ## Phase 3: The adapter (R1, R4, R5, R6, R10), PR 3; needs E2, E3, E4, E6
 - [ ] `AgentId`, `RUNTIME_LABELS`, `RUNTIME_ORDER`, `RUNTIME_CAPABILITIES` (with `unattendedRun`), `createRuntime`

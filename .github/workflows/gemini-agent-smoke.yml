@@ -1,0 +1,48 @@
+name: Gemini agent smoke
+# Sprint 180 PR 2 (R2): Ritemark's own code fetches Google's Antigravity CLI (agy) from Google's
+# updater manifest, checks its SHA-512 and Google's code signature, and starts it once with ACP
+# `initialize`, on the platforms Ritemark ships for. The printed lines (time to download and start,
+# size on disk, temp-folder leftovers) go into the sprint's research/live-checks.md.
+#
+# No sign-in, no prompt, no secrets: it only proves the download and start work on each platform.
+# Runs on a PR that changes the Gemini download code, and by hand.
+on:
+  pull_request:
+    paths:
+      - 'extensions/ritemark/src/gemini/agy*.ts'
+      - '.github/workflows/gemini-agent-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gemini-agent-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    name: agy download and start (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            label: macOS arm64
+          - os: macos-15-intel
+            label: macOS x64
+          - os: windows-latest
+            label: Windows x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: extensions/ritemark
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.22.1'
+      - name: Install extension dependencies
+        run: npm ci --legacy-peer-deps --ignore-scripts
+      - name: Download, check and start Google's agent
+        run: npx tsx src/gemini/agyRelease.live.ts
