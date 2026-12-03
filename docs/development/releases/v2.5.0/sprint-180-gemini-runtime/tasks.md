@@ -22,7 +22,7 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 ## Phase 2: Finding and getting Google's agent (R2), PR 2; needs no sign-in
 - [x] `gemini/agyBinary.ts`: `resolveAgy`, `probeAgy`, `checkAgyHandshake`, `agyEnv`, `AGY_ACP_ARGS` (with `--disable-telemetry`)
 - [x] `gemini/agyRelease.ts`: manifest fetch, URL allow-list, SHA-512, safe unpack, staging and move
-- [x] Google's code signature checked before the first launch (`gemini/agySignature.ts`; for a downloaded copy inside `downloadAgy`; PR 3 calls it before launching a PATH or Settings copy) (macOS `codesign --verify --strict`, Team ID `EQHXZ8M8AV`; Windows Authenticode publisher Google LLC); a mismatch refuses, deletes the staged copy and says so; a PATH `agy` is checked the same way
+- [ ] Google's code signature checked before the first launch, for every copy: `checkAgy` (signature, then handshake) is the only way to accept a copy and `downloadAgy` uses it on the staged download (PR 2); PR 3 calls it for the Settings, PATH and install-folder copies before any launch, then this is ticked
 - [x] Setting for a custom path in `package.json` (`ritemark.gemini.agentPath`)
 - [x] Tests: allow-list, hash mismatch, unsafe archive entry, resolution order, probe rejection reasons
 - [x] Run on macOS arm64, macOS x64 and Windows x64 (3 December; Mac mini and CI "Gemini agent smoke"): start time, disk, killed-process leftovers, Windows executable name, quarantine and SmartScreen behaviour; into `research/live-checks.md`

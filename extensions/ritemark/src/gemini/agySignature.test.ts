@@ -37,14 +37,17 @@ async function run() {
   // ── Windows: Authenticode valid and signed by Google LLC; the path goes through the environment ──
   {
     const calls: unknown[][] = [];
-    const google = JSON.stringify({ status: 'Valid', subject: 'CN=Google LLC, O=Google LLC, L=Mountain View, S=California, C=US' });
+    const google = JSON.stringify({ status: 'Valid', subject: 'CN=Google LLC\r\nO=Google LLC\r\nL=Mountain View\r\nS=California\r\nC=US\r\n' });
     assert.deepStrictEqual(await verifyGoogleSignature('C:\\a\\antigravity.exe', 'win32', runner({ status: 0, stdout: google }, calls)), { ok: true });
     const [command, args, pathEnv] = calls[0] as [string, string[], string];
     assert.match(command, /WindowsPowerShell\\v1\.0\\powershell\.exe$/);
     assert.ok(!args.join(' ').includes('antigravity.exe'), 'the path never enters the script text');
+    const script = args[args.length - 1];
+    assert.match(script, /Import-Module \(Join-Path \$PSHOME 'Modules\\Microsoft\.PowerShell\.Security\\Microsoft\.PowerShell\.Security\.psd1'\)/, 'the module is loaded from $PSHOME, never by name');
+    assert.match(script, /SubjectName\.Format\(\$true\)/, 'one RDN per line');
     assert.strictEqual(pathEnv, 'C:\\a\\antigravity.exe');
 
-    const notValid = JSON.stringify({ status: 'HashMismatch', subject: 'CN=Google LLC, O=Google LLC' });
+    const notValid = JSON.stringify({ status: 'HashMismatch', subject: 'CN=Google LLC\r\nO=Google LLC' });
     assert.deepStrictEqual(await verifyGoogleSignature('x.exe', 'win32', runner({ status: 0, stdout: notValid })), { ok: false, detail: 'Signature status: HashMismatch' });
     const otherSigner = JSON.stringify({ status: 'Valid', subject: 'CN=Google LLC Tools, O=Not Google LLC' });
     assert.strictEqual((await verifyGoogleSignature('x.exe', 'win32', runner({ status: 0, stdout: otherSigner }))).ok, false);
@@ -58,9 +61,12 @@ async function run() {
     { Path: 'C:\\Windows', RITEMARK_AGY_PATH: 'C:\\a.exe' },
   );
 
-  assert.ok(subjectIsGoogle('CN=Google LLC, O=Google LLC, C=US'));
-  assert.strictEqual(subjectIsGoogle('CN=Evil, O=Google LLC Fake'), false);
+  assert.ok(subjectIsGoogle('CN=Google LLC\r\nO=Google LLC\r\nC=US'));
+  assert.ok(subjectIsGoogle('CN=Google LLC\nO=Google LLC'));
+  assert.strictEqual(subjectIsGoogle('CN=Evil\nO=Google LLC Fake'), false);
   assert.strictEqual(subjectIsGoogle('CN=O=Google LLC'), false);
+  assert.strictEqual(subjectIsGoogle('CN="x, O=Google LLC, y"\nO=Evil Corp'), false, 'a quoted comma is not a separate part');
+  assert.strictEqual(subjectIsGoogle('CN=Google LLC, O=Google LLC, C=US'), false, 'only the one-per-line form is read');
   assert.strictEqual((await verifyGoogleSignature('/a', 'linux', runner({ status: 0 }))).ok, false, 'no check means no launch');
 
   console.log('agySignature.test.ts: all tests passed');

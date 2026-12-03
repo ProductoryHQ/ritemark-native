@@ -36,9 +36,11 @@ const SIGNATURE_TIMEOUT_MS = 30_000;
 
 const WINDOWS_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
-  'Import-Module Microsoft.PowerShell.Security',
+  // By full path under $PSHOME: by name, Windows PowerShell would look in the person's Documents first.
+  "Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1')",
   '$s = Get-AuthenticodeSignature -LiteralPath $env:RITEMARK_AGY_PATH',
-  "$subject = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { '' }",
+  // One relative distinguished name per line, so a comma inside a quoted value can never pass as its own part.
+  "$subject = if ($s.SignerCertificate) { $s.SignerCertificate.SubjectName.Format($true) } else { '' }",
   '[pscustomobject]@{ status = $s.Status.ToString(); subject = $subject } | ConvertTo-Json -Compress',
 ].join('; ');
 
@@ -52,9 +54,12 @@ export function windowsPowerShellEnv(base: NodeJS.ProcessEnv, binaryPath: string
   return env;
 }
 
-/** True when an X.500 subject names Google LLC as its organization (`O=Google LLC`), not merely somewhere in a field. */
+/**
+ * True when a subject, written one relative distinguished name per line (`X500DistinguishedName.Format($true)`), has
+ * the whole line `O=Google LLC`. A quoted value such as `CN="x, O=Google LLC"` stays on its own line and never matches.
+ */
 export function subjectIsGoogle(subject: string): boolean {
-  return subject.split(/,\s*/).some((part) => part.trim() === 'O=Google LLC');
+  return subject.split(/\r?\n/).some((line) => line.trim() === 'O=Google LLC');
 }
 
 /** Check that the binary at `binaryPath` carries Google's own valid code signature. */

@@ -13,9 +13,10 @@ import {
   AGY_ACP_ARGS,
   agyEnv,
   agyIncompatibleMessage,
+  checkAgy,
   checkAgyHandshake,
+  checkStagedAgy,
   knownAgyLocations,
-  probeAgy,
   resolveAgy,
 } from './agyBinary';
 import { makeTempDir } from '../testing/tempDir';
@@ -65,25 +66,32 @@ async function run() {
 
   assert.deepStrictEqual(
     await resolveWith(['/custom/agy', '/usr/local/bin/agy', '/Users/a/.local/bin/agy'], { settingPath: '/custom/agy' }),
-    { path: '/custom/agy', source: 'setting' },
+    { location: { path: '/custom/agy', source: 'setting' } },
     'the Settings path comes first',
   );
   assert.deepStrictEqual(
     await resolveWith(['/usr/local/bin/agy'], { settingPath: '/missing/agy' }),
-    { path: '/usr/local/bin/agy', source: 'path' },
-    'a Settings path that is not there falls through',
+    { location: null, settingProblem: 'not-found' },
+    'a Settings path that cannot be used is reported, never quietly replaced by another copy',
   );
-  assert.deepStrictEqual(await resolveWith(['/usr/local/bin/agy'], { settingPath: 'agy' }), { path: '/usr/local/bin/agy', source: 'path' }, 'a relative Settings path is ignored');
-  assert.deepStrictEqual(await resolveWith(['/usr/local/bin/antigravity']), { path: '/usr/local/bin/antigravity', source: 'path' }, 'antigravity on the PATH');
+  assert.deepStrictEqual(await resolveWith(['/usr/local/bin/agy'], { settingPath: 'agy' }),
+    { location: null, settingProblem: 'not-absolute' }, 'a relative Settings path is reported');
+  assert.deepStrictEqual(await resolveWith(['/usr/local/bin/agy'], { settingPath: '   ' }),
+    { location: { path: '/usr/local/bin/agy', source: 'path' } }, 'a blank setting means no setting');
+  assert.deepStrictEqual(await resolveWith(['/usr/local/bin/antigravity']),
+    { location: { path: '/usr/local/bin/antigravity', source: 'path' } }, 'antigravity on the PATH');
   assert.deepStrictEqual(
     await resolveWith(['/opt/homebrew/bin/antigravity', '/usr/local/bin/agy']),
-    { path: '/opt/homebrew/bin/antigravity', source: 'path' },
+    { location: { path: '/opt/homebrew/bin/antigravity', source: 'path' } },
     'the PATH is read in order',
   );
-  assert.deepStrictEqual(await resolveWith(['relative/bin/agy']), { path: downloaded, source: 'downloaded' }, 'relative PATH entries are skipped');
-  assert.deepStrictEqual(await resolveWith(['/Users/a/.local/bin/agy']), { path: '/Users/a/.local/bin/agy', source: 'known-location' });
-  assert.deepStrictEqual(await resolveWith([]), { path: downloaded, source: 'downloaded' }, "Ritemark's own copy comes last");
-  assert.strictEqual(await resolveWith([], { downloadRoot: path.join(downloadRoot, 'none') }), null);
+  assert.deepStrictEqual(await resolveWith(['relative/bin/agy']),
+    { location: { path: downloaded, source: 'downloaded' } }, 'relative PATH entries are skipped');
+  assert.deepStrictEqual(await resolveWith(['/Users/a/.local/bin/agy']),
+    { location: { path: '/Users/a/.local/bin/agy', source: 'known-location' } });
+  assert.deepStrictEqual(await resolveWith([]),
+    { location: { path: downloaded, source: 'downloaded' } }, "Ritemark's own copy comes last");
+  assert.deepStrictEqual(await resolveWith([], { downloadRoot: path.join(downloadRoot, 'none') }), { location: null });
 
   // Windows: `Path` in any case, `;` between entries, .exe names.
   assert.deepStrictEqual(
@@ -94,7 +102,7 @@ async function run() {
       env: { Path: 'C:\\Windows\\System32;C:\\Tools' },
       isExecutable: async (candidate) => candidate === 'C:\\Tools\\agy.exe',
     }),
-    { path: 'C:\\Tools\\agy.exe', source: 'path' },
+    { location: { path: 'C:\\Tools\\agy.exe', source: 'path' } },
   );
 
   // ── the handshake gate (spec R2) ──
@@ -127,22 +135,52 @@ require('readline').createInterface({ input: process.stdin }).on('line', (line) 
     fs.chmodSync(file, 0o755);
     return file;
   };
+  const signed = { verifySignature: async () => ({ ok: true as const }) };
   if (process.platform !== 'win32') {
     const good = agent('agy-good', AGY_1_5_22);
-    assert.deepStrictEqual(await probeAgy({ path: good, source: 'downloaded' }), { ok: true, version: '1.5.22' });
+    // Not Google's signature: refused before it is ever started.
+    const unsigned = await checkAgy({ path: good, source: 'path' }, { verifySignature: async () => ({ ok: false, detail: 'not Google' }) });
+    assert.deepStrictEqual(unsigned, { ok: false, reason: 'signature', detail: 'not Google' });
+    assert.ok(!fs.existsSync(good + '.seen'), 'an unsigned copy is never started');
+    assert.deepStrictEqual(
+      await checkStagedAgy(good, { verifySignature: async () => ({ ok: false, detail: 'not Google' }) }),
+      { ok: false, signature: true, version: undefined, message: 'not Google' },
+    );
+    // A real check of the scripted agent: it is not signed by Google, so the real signature check refuses it.
+    if (process.platform === 'darwin') {
+      assert.strictEqual((await checkAgy({ path: good, source: 'path' })).ok, false);
+      assert.ok(!fs.existsSync(good + '.seen'));
+    }
+
+    assert.deepStrictEqual(await checkAgy({ path: good, source: 'downloaded' }, signed), { ok: true, version: '1.5.22' });
     const [spawned, caps] = fs.readFileSync(good + '.seen', 'utf8').split('\n').map((line) => JSON.parse(line));
     assert.deepStrictEqual(spawned, { args: ['acp', '--disable-telemetry'], noUpdate: 'true' }, 'the probe starts it as Ritemark will');
     assert.deepStrictEqual(caps, { fs: { readTextFile: false, writeTextFile: false } }, 'the probe offers no file calls');
 
     const other = agent('agy-other', { ...AGY_1_5_22, agentInfo: { name: 'Something else', version: '3.0.0' } });
-    assert.deepStrictEqual(await probeAgy({ path: other, source: 'path' }), { ok: false, reason: 'wrong-agent', version: '3.0.0' });
+    assert.deepStrictEqual(await checkAgy({ path: other, source: 'path' }, signed), { ok: false, reason: 'wrong-agent', version: '3.0.0' });
+    assert.deepStrictEqual(await checkStagedAgy(other, signed), {
+      ok: false, signature: false, version: '3.0.0', message: "This version of Google's agent is not one Ritemark can work with (version 3.0.0).",
+    });
 
     const silent = path.join(dir, 'agy-silent');
     fs.writeFileSync(silent, `#!${process.execPath}\nsetInterval(() => {}, 1000);\n`);
     fs.chmodSync(silent, 0o755);
-    assert.deepStrictEqual(await probeAgy({ path: silent, source: 'path' }, { timeoutMs: 1500 }), { ok: false, reason: 'no-answer' });
+    assert.deepStrictEqual(await checkAgy({ path: silent, source: 'path' }, { ...signed, timeoutMs: 1500 }), { ok: false, reason: 'no-answer' });
+
+    // A stderr line that merely mentions "spawn" or "ENOENT" is not a start failure: only the process's own error is.
+    const chatty = path.join(dir, 'agy-chatty');
+    fs.writeFileSync(chatty, `#!${process.execPath}
+console.error('spawn helper: ENOENT EACCES EPERM');
+setInterval(() => {}, 1000);
+`);
+    fs.chmodSync(chatty, 0o755);
+    assert.deepStrictEqual(await checkAgy({ path: chatty, source: 'path' }, { ...signed, timeoutMs: 1500 }), { ok: false, reason: 'no-answer' });
   }
-  assert.deepStrictEqual(await probeAgy({ path: path.join(dir, 'does-not-exist'), source: 'setting' }, { timeoutMs: 5000 }), { ok: false, reason: 'not-runnable' });
+  const missing = await checkAgy({ path: path.join(dir, 'does-not-exist'), source: 'setting' }, { ...signed, timeoutMs: 5000 });
+  assert.strictEqual(missing.ok, false);
+  assert.strictEqual(!missing.ok && missing.reason, 'not-runnable');
+  assert.match(!missing.ok && missing.detail || '', /ENOENT/);
 
   console.log('agyBinary.test.ts: all tests passed');
 }

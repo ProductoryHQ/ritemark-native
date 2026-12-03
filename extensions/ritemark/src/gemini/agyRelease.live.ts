@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { probeAgy } from './agyBinary';
+import { checkAgy, checkStagedAgy } from './agyBinary';
 import { downloadAgy, fetchAgyManifest } from './agyRelease';
 import { verifyGoogleSignature } from './agySignature';
 
@@ -28,17 +28,18 @@ async function main() {
   let probeMs = 0;
   const installed = await downloadAgy(entry, {
     root,
-    verifySignature: async (file) => {
-      const s = Date.now();
-      const result = await verifyGoogleSignature(file);
-      signatureMs = Date.now() - s;
-      return result;
-    },
-    probe: async (file) => {
-      const s = Date.now();
-      const result = await probeAgy({ path: file, source: 'downloaded' });
+    check: async (file) => {
+      let s = Date.now();
+      const result = await checkStagedAgy(file, {
+        verifySignature: async (binary) => {
+          const signed = await verifyGoogleSignature(binary);
+          signatureMs = Date.now() - s;
+          s = Date.now();
+          return signed;
+        },
+      });
       probeMs = Date.now() - s;
-      return result.ok ? { ok: true, version: result.version } : { ok: false, message: result.reason };
+      return result;
     },
   });
   line('download + checks', `${Date.now() - t} ms`);
@@ -48,7 +49,7 @@ async function main() {
   line('size on disk', `${(fs.statSync(installed).size / 1024 / 1024).toFixed(1)} MiB`);
 
   t = Date.now();
-  const warm = await probeAgy({ path: installed, source: 'downloaded' });
+  const warm = await checkAgy({ path: installed, source: 'downloaded' }, { verifySignature: async () => ({ ok: true }) });
   line('warm start (probe)', `${Date.now() - t} ms ${JSON.stringify(warm)}`);
   line('temp folder entries', `${tempBefore} before, ${fs.readdirSync(os.tmpdir()).length} after`);
 }

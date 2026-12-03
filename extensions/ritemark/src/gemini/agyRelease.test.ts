@@ -9,6 +9,7 @@ import assert from 'assert';
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import { Writable } from 'stream';
 import { gzipSync } from 'zlib';
 import {
   AgyInstallError,
@@ -20,6 +21,7 @@ import {
   findDownloadedAgy,
   isAllowedAgyUrl,
   isSafeArchiveEntryName,
+  MAX_ARCHIVE_HEADER_DATA,
   parseAgyManifest,
   type FetchLike,
 } from './agyRelease';
@@ -70,17 +72,34 @@ const AGENT_BYTES = Buffer.from('#!/bin/sh\necho agy\n'.repeat(100), 'utf8'); //
 const sha512 = (data: Buffer) => createHash('sha512').update(data).digest('hex');
 const URL_OK = 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.23-4790387785728000/darwin-arm/cli_mac_arm64.tar.gz';
 
-function fakeFetch(routes: Record<string, Buffer | string | number>, seen: string[] = []): FetchLike {
-  return async (url: string) => {
+type Route = Buffer | string | number | { redirectedTo: string; body: Buffer | string } | { failAfter: Buffer };
+
+function fakeFetch(routes: Record<string, Route>, seen: string[] = [], inits: unknown[] = []): FetchLike {
+  return async (url: string, init?: unknown) => {
     seen.push(url);
-    const body = routes[url];
+    inits.push(init);
+    const route = routes[url];
+    if (route && typeof route === 'object' && 'failAfter' in route) {
+      return {
+        ok: true, status: 200, url, headers: { get: () => null }, text: async () => '',
+        body: new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(route.failAfter));
+            controller.error(new Error('connection reset'));
+          },
+        }),
+      };
+    }
+    const finalUrl = route && typeof route === 'object' && 'redirectedTo' in route ? route.redirectedTo : url;
+    const body = route && typeof route === 'object' && 'redirectedTo' in route ? route.body : route;
     if (body === undefined || typeof body === 'number') {
-      return { ok: false, status: typeof body === 'number' ? body : 404, headers: { get: () => null }, text: async () => '', body: null };
+      return { ok: false, status: typeof body === 'number' ? body : 404, url: finalUrl, headers: { get: () => null }, text: async () => '', body: null };
     }
     const bytes = typeof body === 'string' ? Buffer.from(body) : body;
     return {
       ok: true,
       status: 200,
+      url: finalUrl,
       headers: { get: (name: string) => (name.toLowerCase() === 'content-length' ? String(bytes.length) : null) },
       text: async () => bytes.toString('utf8'),
       body: new ReadableStream<Uint8Array>({
@@ -144,6 +163,12 @@ async function run() {
     const entry = await fetchAgyManifest('darwin', 'arm64', fakeFetch({ 'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json': goodManifest }, seen));
     assert.strictEqual(entry.version, '1.5.23');
     assert.deepStrictEqual(seen, ['https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json']);
+    const inits: unknown[] = [];
+    await fetchAgyManifest('darwin', 'arm64', fakeFetch({ 'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json': goodManifest }, [], inits));
+    assert.deepStrictEqual((inits[0] as { redirect?: string }).redirect, 'error', 'redirects are refused, not followed');
+    await rejectsWith(fetchAgyManifest('darwin', 'arm64', fakeFetch({
+      'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json': { redirectedTo: 'http://evil.example/m.json', body: goodManifest },
+    })), 'manifest');
     await rejectsWith(fetchAgyManifest('linux', 'x64', fakeFetch({})), 'unsupported-platform');
     await rejectsWith(fetchAgyManifest('darwin', 'arm64', fakeFetch({})), 'manifest');
   }
@@ -187,6 +212,19 @@ async function run() {
     assert.ok(!fs.existsSync(path.join(dir, '..', 'evil')) && !fs.existsSync('/tmp/evil'), `${label}: nothing written outside`);
   }
   {
+    const huge = Buffer.alloc(MAX_ARCHIVE_HEADER_DATA + 1, 0x41);
+    const error = await rejectsWith(extractAgyExecutable(archive('huge-pax.tar.gz', [{ name: 'PaxHeader', type: 'x', data: huge }, { name: 'antigravity', data: AGENT_BYTES }]), path.join(dir, 'huge-out')), 'archive');
+    assert.match(error.message, /oversized header/);
+  }
+  {
+    // Truncated mid-stream: gunzip's error ends the read (it used to hang a for-await).
+    const whole = tarGz([{ name: 'antigravity', data: Buffer.alloc(200_000, 7) }]);
+    const truncated = path.join(dir, 'truncated.tar.gz');
+    fs.writeFileSync(truncated, whole.subarray(0, Math.floor(whole.length / 2)));
+    await rejectsWith(extractAgyExecutable(truncated, path.join(dir, 'truncated-out')), 'archive');
+    assert.ok(!fs.existsSync(path.join(dir, 'truncated-out')), 'a half-written program is removed');
+  }
+  {
     const broken = path.join(dir, 'broken.tar.gz');
     fs.writeFileSync(broken, Buffer.from('not gzip'));
     await rejectsWith(extractAgyExecutable(broken, path.join(dir, 'broken-out')), 'archive');
@@ -195,29 +233,107 @@ async function run() {
   // ── download: hash before unpack, signature and probe on the staged copy, then into place ──
   const tarball = tarGz([{ name: 'antigravity', data: AGENT_BYTES }]);
   const entry = { version: '1.5.23', url: URL_OK, sha512: sha512(tarball) };
-  const passSignature = async () => ({ ok: true as const });
-  const passProbe = async () => ({ ok: true, version: '1.5.23' });
+  const pass = async () => ({ ok: true, version: '1.5.23' });
   const stagingLeft = (root: string) => fs.readdirSync(root).filter((name) => name.startsWith('.staging-'));
 
   {
     const root = path.join(makeTempDir('agy-root-'), 'gemini-agent');
     const checked: string[] = [];
     const progress: number[] = [];
+    const inits: unknown[] = [];
     const installed = await downloadAgy(entry, {
       root,
       platform: 'darwin',
-      fetchImpl: fakeFetch({ [URL_OK]: tarball }),
+      fetchImpl: fakeFetch({ [URL_OK]: tarball }, [], inits),
       onProgress: (received) => progress.push(received),
-      verifySignature: async (file) => { checked.push(`sig:${path.basename(path.dirname(file)).startsWith('.staging-')}`); return { ok: true }; },
-      probe: async (file) => { checked.push(`probe:${path.basename(path.dirname(file)).startsWith('.staging-')}`); return { ok: true, version: '1.5.23' }; },
+      check: async (file) => { checked.push(`staged:${path.basename(path.dirname(file)).startsWith('.staging-')}`); return { ok: true, version: '1.5.23' }; },
     });
+    assert.strictEqual((inits[0] as { redirect?: string }).redirect, 'error');
     assert.strictEqual(installed, path.join(root, '1.5.23', 'antigravity'));
     assert.ok(fs.readFileSync(installed).equals(AGENT_BYTES));
     assert.strictEqual(fs.statSync(installed).mode & 0o777, 0o755, 'the copy can run');
-    assert.deepStrictEqual(checked, ['sig:true', 'probe:true'], 'signature, then probe, both on the staged copy');
+    assert.deepStrictEqual(checked, ['staged:true'], 'the check runs on the staged copy');
     assert.strictEqual(progress[progress.length - 1], tarball.length, 'progress reaches the full size');
     assert.deepStrictEqual(stagingLeft(root), [], 'staging is cleaned up');
     assert.deepStrictEqual(await findDownloadedAgy(root, 'darwin'), { path: installed, version: '1.5.23' });
+
+    // The same version again: nothing is downloaded, and the installed copy is never removed.
+    const seen: string[] = [];
+    const again = await downloadAgy(entry, { root, platform: 'darwin', fetchImpl: fakeFetch({ [URL_OK]: tarball }, seen), check: pass });
+    assert.strictEqual(again, installed);
+    assert.deepStrictEqual(seen, [], 'an installed version is not fetched again');
+  }
+
+  {
+    // Two installs at once run one after the other: one download, both get the same copy.
+    const root = path.join(makeTempDir('agy-root-'), 'gemini-agent');
+    const seen: string[] = [];
+    const options = { root, platform: 'darwin' as const, fetchImpl: fakeFetch({ [URL_OK]: tarball }, seen), check: pass };
+    const [a, b] = await Promise.all([downloadAgy(entry, options), downloadAgy(entry, options)]);
+    assert.strictEqual(a, b);
+    assert.deepStrictEqual(seen, [URL_OK], 'the second waits for the first, then finds it installed');
+  }
+
+  {
+    // Staging left by a quit is swept; a fresh one (another window's download in progress) is left alone.
+    const root = path.join(makeTempDir('agy-root-'), 'gemini-agent');
+    const stale = path.join(root, '.staging-1.5.20-aaaa');
+    const fresh = path.join(root, '.staging-1.5.21-bbbb');
+    fs.mkdirSync(stale, { recursive: true });
+    fs.writeFileSync(path.join(stale, 'payload'), 'x');
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    fs.utimesSync(path.join(stale, 'payload'), old, old);
+    fs.utimesSync(stale, old, old);
+    fs.mkdirSync(fresh);
+    await downloadAgy(entry, { root, platform: 'darwin', fetchImpl: fakeFetch({ [URL_OK]: tarball }), check: pass });
+    assert.deepStrictEqual(fs.readdirSync(root).sort(), ['.staging-1.5.21-bbbb', '1.5.23']);
+  }
+
+  {
+    // A disk error while the download is written: the install rejects (it used to wait for a 'drain' forever).
+    const root = path.join(makeTempDir('agy-root-'), 'gemini-agent');
+    let written = 0;
+    const error = await rejectsWith(downloadAgy(entry, {
+      root,
+      platform: 'darwin',
+      fetchImpl: fakeFetch({ [URL_OK]: tarball }),
+      check: pass,
+      openWrite: () => new Writable({
+        highWaterMark: 1,
+        write(chunk: Buffer, _encoding, callback) {
+          written += chunk.length;
+          callback(Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }));
+        },
+      }),
+    }), 'download');
+    assert.match(error.message, /ENOSPC/);
+    assert.ok(written > 0);
+    assert.deepStrictEqual(fs.readdirSync(root), [], 'staging is removed');
+  }
+
+  {
+    // The connection breaks mid-download.
+    const root = path.join(makeTempDir('agy-root-'), 'gemini-agent');
+    const error = await rejectsWith(downloadAgy(entry, {
+      root, platform: 'darwin', fetchImpl: fakeFetch({ [URL_OK]: { failAfter: tarball.subarray(0, 100) } }), check: pass,
+    }), 'download');
+    assert.match(error.message, /connection reset/);
+    assert.deepStrictEqual(fs.readdirSync(root), []);
+  }
+
+  {
+    // A download that ends up somewhere else is stopped, even if a fetch implementation followed a redirect.
+    const root = path.join(makeTempDir('agy-root-'), 'gemini-agent');
+    await rejectsWith(downloadAgy(entry, {
+      root, platform: 'darwin', fetchImpl: fakeFetch({ [URL_OK]: { redirectedTo: 'https://evil.example/agy.tar.gz', body: tarball } }), check: pass,
+    }), 'url-not-allowed');
+    // The package type comes from the path, not the raw URL: a query cannot make an .exe look like an archive.
+    const exeWithQuery = 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.23-1/windows-x64/cli_windows_x64.exe?x=.tar.gz';
+    const exe = Buffer.from('MZ fake');
+    const installed = await downloadAgy({ version: '1.5.23', url: exeWithQuery, sha512: sha512(exe) }, {
+      root, platform: 'win32', fetchImpl: fakeFetch({ [exeWithQuery]: exe }), check: pass,
+    });
+    assert.ok(fs.readFileSync(installed).equals(exe), 'treated as the .exe its path says');
   }
 
   {
@@ -227,8 +343,7 @@ async function run() {
       root,
       platform: 'darwin',
       fetchImpl: fakeFetch({ [URL_OK]: tarball }),
-      verifySignature: async () => { unpackedOrChecked = true; return { ok: true }; },
-      probe: passProbe,
+      check: async () => { unpackedOrChecked = true; return { ok: true }; },
     }), 'hash-mismatch');
     assert.strictEqual(unpackedOrChecked, false, 'a mismatch stops before anything is unpacked or run');
     assert.deepStrictEqual(fs.readdirSync(root), [], 'the mismatched download is deleted');
@@ -239,16 +354,13 @@ async function run() {
     // An earlier good copy stays when a newer download fails its signature.
     fs.mkdirSync(path.join(root, '1.5.22'), { recursive: true });
     fs.writeFileSync(path.join(root, '1.5.22', 'antigravity'), 'old');
-    let probed = false;
     const error = await rejectsWith(downloadAgy(entry, {
       root,
       platform: 'darwin',
       fetchImpl: fakeFetch({ [URL_OK]: tarball }),
-      verifySignature: async () => ({ ok: false, detail: 'code failed to satisfy specified code requirement(s)' }),
-      probe: async () => { probed = true; return { ok: true }; },
+      check: async () => ({ ok: false, signature: true, message: 'code failed to satisfy specified code requirement(s)' }),
     }), 'signature');
     assert.match(error.message, /does not carry Google's signature/);
-    assert.strictEqual(probed, false, 'an unsigned binary is never started');
     assert.deepStrictEqual(fs.readdirSync(root), ['1.5.22'], 'nothing new is installed; staging is gone');
     assert.strictEqual((await findDownloadedAgy(root, 'darwin'))?.version, '1.5.22');
   }
@@ -259,8 +371,7 @@ async function run() {
       root,
       platform: 'darwin',
       fetchImpl: fakeFetch({ [URL_OK]: tarball }),
-      verifySignature: passSignature,
-      probe: async () => ({ ok: false, message: "This version of Google's agent is not one Ritemark can work with (version 9.9.9)." }),
+      check: async () => ({ ok: false, message: "This version of Google's agent is not one Ritemark can work with (version 9.9.9)." }),
     }), 'incompatible');
     assert.match(error.message, /version 9\.9\.9/);
     assert.deepStrictEqual(fs.readdirSync(root), []);
@@ -270,11 +381,11 @@ async function run() {
     const root = path.join(makeTempDir('agy-root-'), 'gemini-agent');
     const seen: string[] = [];
     await rejectsWith(downloadAgy({ ...entry, url: 'https://evil.com/antigravity-public/antigravity-cli/x.tar.gz' }, {
-      root, platform: 'darwin', fetchImpl: fakeFetch({}, seen), verifySignature: passSignature, probe: passProbe,
+      root, platform: 'darwin', fetchImpl: fakeFetch({}, seen), check: pass,
     }), 'url-not-allowed');
     assert.deepStrictEqual(seen, [], 'a refused URL is never fetched');
     await rejectsWith(downloadAgy(entry, {
-      root, platform: 'darwin', fetchImpl: fakeFetch({ [URL_OK]: 500 }), verifySignature: passSignature, probe: passProbe,
+      root, platform: 'darwin', fetchImpl: fakeFetch({ [URL_OK]: 500 }), check: pass,
     }), 'download');
     assert.deepStrictEqual(stagingLeft(root), []);
   }
@@ -285,7 +396,7 @@ async function run() {
     const exe = Buffer.from('MZ fake windows agent');
     const root = path.join(makeTempDir('agy-root-'), 'gemini-agent');
     const installed = await downloadAgy({ version: '1.5.23', url: exeUrl, sha512: sha512(exe) }, {
-      root, platform: 'win32', fetchImpl: fakeFetch({ [exeUrl]: exe }), verifySignature: passSignature, probe: passProbe,
+      root, platform: 'win32', fetchImpl: fakeFetch({ [exeUrl]: exe }), check: pass,
     });
     assert.strictEqual(installed, path.join(root, '1.5.23', 'antigravity.exe'));
     assert.ok(fs.readFileSync(installed).equals(exe));

@@ -39,6 +39,8 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: false
+          # A downloaded binary runs in this job: leave no token in .git/config for it to read.
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22.22.1'

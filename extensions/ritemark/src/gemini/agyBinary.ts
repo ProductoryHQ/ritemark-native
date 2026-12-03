@@ -5,8 +5,10 @@
  * install location (its installers put `agy` in `~/.local/bin` and `%LOCALAPPDATA%\agy\bin`); the copy Ritemark
  * downloaded into its user data. A person's own agy is used as it is: Ritemark never updates, replaces or configures it.
  *
- * The probe starts the agent, runs ACP `initialize` and stops it. The agent is accepted only if it names itself as
- * Google's ACP server, speaks protocol 1, can load sessions and offers the personal Google sign-in.
+ * `checkAgy` is the one way to accept a copy, whichever source it came from: Google's code signature first (an
+ * unsigned binary is never started), then a probe that starts the agent, runs ACP `initialize` and stops it. The agent
+ * is accepted only if it names itself as Google's ACP server, speaks protocol 1, can load sessions and offers the
+ * personal Google sign-in. Ritemark starts no copy that `checkAgy` has not accepted.
  *
  * vscode-free, so it runs under `npx tsx`.
  */
@@ -16,7 +18,8 @@ import * as os from 'os';
 import * as path from 'path';
 import type { InitializeResponse } from '@agentclientprotocol/sdk';
 import { AcpClient } from '../acp/acpClient';
-import { findDownloadedAgy } from './agyRelease';
+import { findDownloadedAgy, type AgyCheckOutcome } from './agyRelease';
+import { verifyGoogleSignature, type SignatureResult } from './agySignature';
 
 /** The name Google's agent gives itself at `initialize` (agy 1.5.22, 2 December 2026). */
 export const AGY_AGENT_NAME = 'Antigravity ACP Server';
@@ -71,8 +74,16 @@ export interface ResolveAgyOptions {
   isExecutable?: (candidate: string) => Promise<boolean>;
 }
 
-/** Find Google's agent in R2's order, or null. */
-export async function resolveAgy(options: ResolveAgyOptions): Promise<AgyLocation | null> {
+/**
+ * What resolving found. When the person set a path in Settings that cannot be used, Ritemark does not quietly use
+ * another copy: `settingProblem` says why, so Settings can show it.
+ */
+export type AgyResolution =
+  | { location: AgyLocation; settingProblem?: undefined }
+  | { location: null; settingProblem?: 'not-absolute' | 'not-found' };
+
+/** Find Google's agent in R2's order. */
+export async function resolveAgy(options: ResolveAgyOptions): Promise<AgyResolution> {
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
   const homeDir = options.homeDir ?? os.homedir();
@@ -80,24 +91,26 @@ export async function resolveAgy(options: ResolveAgyOptions): Promise<AgyLocatio
   const p = platform === 'win32' ? path.win32 : path.posix;
 
   const setting = options.settingPath?.trim();
-  if (setting && p.isAbsolute(setting) && (await isExecutable(setting))) {
-    return { path: setting, source: 'setting' };
+  if (setting) {
+    if (!p.isAbsolute(setting)) return { location: null, settingProblem: 'not-absolute' };
+    if (!(await isExecutable(setting))) return { location: null, settingProblem: 'not-found' };
+    return { location: { path: setting, source: 'setting' } };
   }
 
   const pathValue = pathFromEnv(env, platform);
   for (const dir of pathValue.split(p.delimiter).filter((entry) => entry && p.isAbsolute(entry))) {
     for (const name of agyExecutableNames(platform)) {
       const candidate = p.join(dir, name);
-      if (await isExecutable(candidate)) return { path: candidate, source: 'path' };
+      if (await isExecutable(candidate)) return { location: { path: candidate, source: 'path' } };
     }
   }
 
   for (const candidate of knownAgyLocations(platform, homeDir, env)) {
-    if (await isExecutable(candidate)) return { path: candidate, source: 'known-location' };
+    if (await isExecutable(candidate)) return { location: { path: candidate, source: 'known-location' } };
   }
 
   const downloaded = await findDownloadedAgy(options.downloadRoot, platform);
-  return downloaded ? { path: downloaded.path, source: 'downloaded' } : null;
+  return { location: downloaded ? { path: downloaded.path, source: 'downloaded' } : null };
 }
 
 /** PATH is `Path` on Windows; environment names there are case-insensitive. */
@@ -119,9 +132,16 @@ async function defaultIsExecutable(candidate: string, platform: NodeJS.Platform)
   }
 }
 
-export type AgyRejectReason = 'not-runnable' | 'no-answer' | 'wrong-agent' | 'protocol' | 'no-load-session' | 'no-personal-sign-in';
+export type AgyRejectReason =
+  | 'signature'
+  | 'not-runnable'
+  | 'no-answer'
+  | 'wrong-agent'
+  | 'protocol'
+  | 'no-load-session'
+  | 'no-personal-sign-in';
 
-export type AgyHandshakeCheck = { ok: true; version: string } | { ok: false; reason: AgyRejectReason; version?: string };
+export type AgyHandshakeCheck = { ok: true; version: string } | { ok: false; reason: AgyRejectReason; version?: string; detail?: string };
 
 /** Spec R2's gate on the `initialize` answer. */
 export function checkAgyHandshake(init: InitializeResponse): AgyHandshakeCheck {
@@ -137,6 +157,7 @@ export function checkAgyHandshake(init: InitializeResponse): AgyHandshakeCheck {
 
 /** The plain sentence a rejected agent gets (spec R2). */
 export function agyIncompatibleMessage(check: Exclude<AgyHandshakeCheck, { ok: true }>): string {
+  if (check.reason === 'signature') return "This copy of Google's agent does not carry Google's signature, so Ritemark will not start it.";
   if (check.reason === 'not-runnable') return "Google's agent could not be started.";
   if (check.reason === 'no-answer') return "Google's agent did not answer when Ritemark started it.";
   const version = check.version ? ` (version ${check.version})` : '';
@@ -145,11 +166,28 @@ export function agyIncompatibleMessage(check: Exclude<AgyHandshakeCheck, { ok: t
 
 const PROBE_TIMEOUT_MS = 30_000;
 
-/** Start the agent, run `initialize`, stop it, and check the answer. */
-export async function probeAgy(
-  location: AgyLocation,
-  options: { cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number } = {},
-): Promise<AgyHandshakeCheck> {
+export interface CheckAgyOptions {
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+  platform?: NodeJS.Platform;
+  /** Injected for tests; defaults to Google's real signature check. */
+  verifySignature?: (binaryPath: string) => Promise<SignatureResult>;
+}
+
+/**
+ * Accept a copy of Google's agent, or say why not: Google's signature first, and only then a start with `initialize`.
+ * The only way in for every source (Settings, PATH, Google's install folder, Ritemark's download).
+ */
+export async function checkAgy(location: AgyLocation, options: CheckAgyOptions = {}): Promise<AgyHandshakeCheck> {
+  const verify = options.verifySignature ?? ((binary: string) => verifyGoogleSignature(binary, options.platform ?? process.platform));
+  const signature = await verify(location.path);
+  if (!signature.ok) return { ok: false, reason: 'signature', detail: signature.detail };
+  return probeAgy(location, options);
+}
+
+/** Start the agent, run `initialize`, stop it, and check the answer. Only `checkAgy` calls it, after the signature. */
+async function probeAgy(location: AgyLocation, options: CheckAgyOptions): Promise<AgyHandshakeCheck> {
   let spawnError: string | undefined;
   const client = new AcpClient({
     command: location.path,
@@ -163,8 +201,8 @@ export async function probeAgy(
       readTextFile: async () => ({ content: '' }),
       writeTextFile: async () => ({}),
     },
-    onStderr: (line) => {
-      if (/ENOENT|EACCES|EPERM|spawn/.test(line)) spawnError = line;
+    onProcessError: (error) => {
+      spawnError = error.message;
     },
   });
   let timer: NodeJS.Timeout | undefined;
@@ -177,9 +215,21 @@ export async function probeAgy(
     ]);
     return checkAgyHandshake(init);
   } catch {
-    return { ok: false, reason: spawnError ? 'not-runnable' : 'no-answer' };
+    return spawnError ? { ok: false, reason: 'not-runnable', detail: spawnError } : { ok: false, reason: 'no-answer' };
   } finally {
     if (timer) clearTimeout(timer);
     client.dispose();
   }
+}
+
+/** `checkAgy` for a copy `downloadAgy` has staged, in the shape `downloadAgy` takes. */
+export async function checkStagedAgy(executable: string, options: CheckAgyOptions = {}): Promise<AgyCheckOutcome> {
+  const result = await checkAgy({ path: executable, source: 'downloaded' }, options);
+  if (result.ok) return { ok: true, version: result.version };
+  return {
+    ok: false,
+    signature: result.reason === 'signature',
+    version: result.version,
+    message: result.reason === 'signature' ? result.detail : agyIncompatibleMessage(result),
+  };
 }
