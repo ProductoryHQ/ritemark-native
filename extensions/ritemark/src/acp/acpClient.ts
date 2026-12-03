@@ -88,6 +88,8 @@ export interface AcpClientConfig {
   onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
   /** Invoked when stderr emits a line (cold-start migration logs, etc.). */
   onStderr?: (line: string) => void;
+  /** Invoked when the process could not be started or failed at the OS level (Node's 'error' event: ENOENT, EACCES). */
+  onProcessError?: (error: Error) => void;
   trace?: (scope: string, message: string, payload?: unknown) => void;
 }
 
@@ -393,6 +395,7 @@ export class AcpClient {
     proc.on('error', (error: Error) => {
       this.trace?.('client', 'process-error', error.message);
       this.config.onStderr?.(error.message);
+      this.config.onProcessError?.(error);
     });
 
     proc.on('exit', (code, signal) => {
