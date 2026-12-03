@@ -4,7 +4,7 @@ Track: SDD (auto-detected: more than three user-facing requirements; a flow acro
 Release: v2.5.0 (delivery 1 of the agents roadmap; Jarmo's word of 25 November 2026 that 2.5's focus is this)
 Release tier: extension (see "What would break the extension tier" below)
 Branch: sprint-180-gemini-runtime (plan documents only; no code before Jarmo's yes)
-Status: DRAFT, Phase 2 (PLAN). Number 180 assigned by the Development manager on 2 December. A row goes into the v2.5.0 release plan tracker when the Development manager writes that plan. Nothing here is approved.
+Status: APPROVED by Jarmo on 3 December 2026, Phase 3 (BUILD) for PRs 1 and 2. Number 180 assigned by the Development manager on 2 December. A row goes into the v2.5.0 release plan tracker when the Development manager writes that plan. The deck's three calls are still open; they gate PRs 4 and 6 only.
 
 ## SDD Artifacts
 
@@ -95,6 +95,8 @@ The sprint is extension-tier as planned: it adds only `out/**/*.js`, `media/webv
 - **2026-12-02, the Development manager's decision:** Ritemark passes `--disable-telemetry` by default and the notice says so (locked decision "privacy first"; the first audience works on client documents). If live check E7 shows the flag is not the same as Google's own switch, the manager takes this again.
 - **2026-12-02, the Development manager's review findings applied:** three calls for the deck instead of six asks; Gemini joins every interactive runtime split button and stays out of the Flow and scheduled ones; PR 2 checks Google's own code signature before the first launch.
 
+- **2026-12-03:** Jarmo approved the plan directly, so PRs 1 and 2 start now rather than after the deck ("yes approved, start PR 1 and 2"). The live checks E1–E7 and the deck's three calls still gate PRs 3 to 6 as written.
+
 ## Approval
 
-- [ ] Jarmo's yes to the 2.5 roadmap deck that carries this plan (in his own words)
+- [x] Jarmo's yes, 3 December 2026, in the Agents team session, given directly instead of through the 2.5 roadmap deck: "yes approved, start PR 1 and 2". The deck's three calls (flag, Workspace, written reply) stay open for his answers in the deck; they gate PRs 4 and 6.
