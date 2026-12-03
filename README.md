@@ -23,7 +23,7 @@
   <a href="https://github.com/ProductoryHQ/ritemark-native/discussions">Discussions</a>
 </p>
 
-![Ritemark 2.4 with a deck at slide 4 in its Harbour theme, and the deck's published page beside it at the same slide with the same words](docs/assets/readme/ritemark-2.4-deck-hero.jpg)
+![Ritemark 2.4 with a deck at slide 4 in its Harbour theme, and the deck's page beside it at the same slide with the same words](docs/assets/readme/ritemark-2.4-deck-hero.jpg)
 
 ## What Ritemark is
 
@@ -33,7 +33,7 @@ Your documents stay plain Markdown files on your computer, and you need no Ritem
 
 ## New in 2.4: a published deck that keeps up
 
-You can now keep a published deck up to date as you save it, so the page your participants or clients already have shows your latest slides. 2.4 also shows the charts and colour rules in your Excel workbooks, and ChatGPT or Claude can read the Word files, PDFs and slides in your project, with a link to the passage behind each answer. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
+You can now keep a published deck up to date as you save it, so the page your participants or clients already have shows your latest slides. 2.4 also shows the charts and colour rules in your Excel workbooks, and ChatGPT or Claude can read the Word files, PDFs and slides in your project, and an answer that draws on a document links to the passage it read. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
 
 ## What you can do
 
