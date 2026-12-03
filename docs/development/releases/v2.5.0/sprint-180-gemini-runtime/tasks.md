@@ -13,11 +13,11 @@ Nothing is ticked. Tick only when the change is on the sprint branch `sprint-180
 - [ ] Jarmo's answers to the deck's three calls recorded in sprint-plan.md Product Decisions, dated, in his words
 
 ## Phase 1: ACP client per agent (R4, R8, R10), PR 1; needs no sign-in
-- [ ] `advertiseFs` option in `acp/acpClient.ts`, default unchanged
-- [ ] `authenticate()` and `logout()` in `acp/acpClient.ts`; `initialize()` returns name, version, auth methods
-- [ ] Golden test: OpenCode's spawn arguments and `initialize` payload unchanged
-- [ ] Tests for no-write config, `authenticate` and `logout` against the fake agent
-- [ ] Record whether `@agentclientprotocol/sdk` is bundled or external (extension-tier check)
+- [x] `advertiseFs` option in `acp/acpClient.ts`, default unchanged; a file call not offered is refused before any handler
+- [x] `authenticate()` and `logout()` in `acp/acpClient.ts`; `initialize()` returns name, version, auth methods (it already returned the whole `InitializeResponse`); `getAuthMethods()`, `supportsLogout()`, `ACP_ERROR`, `acpErrorCode()`
+- [x] Golden test: OpenCode's spawn arguments and `initialize` payload unchanged
+- [x] Tests for no-write config, `authenticate` and `logout` against the fake agent
+- [x] Record whether `@agentclientprotocol/sdk` is bundled or external (extension-tier check): **external** (`esbuild.config.mjs`), so it ships only with a shell release. PR 1 changes no dependency: `authenticate` and `logout` are in the pinned 1.4.0, which v2.3.0 and v2.4.0 already ship
 
 ## Phase 2: Finding and getting Google's agent (R2), PR 2; needs no sign-in
 - [ ] `gemini/agyBinary.ts`: `resolveAgy`, `probeAgy`

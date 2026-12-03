@@ -16,7 +16,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import type { ChildProcess } from 'child_process';
-import { AcpClient, type AcpClientHandlers } from './acpClient';
+import { AcpClient, ACP_ERROR, acpErrorCode, type AcpClientHandlers } from './acpClient';
 import { makeTempDir } from '../testing/tempDir';
 
 // ── Scripted agent ──────────────────────────────────────────────────────────
@@ -40,15 +40,32 @@ if (process.env.AGENT_EMIT_GARBAGE === '1') {
 rl.on('line', async (line) => {
   let msg;
   try { msg = JSON.parse(line); } catch { return; }
+  if (process.env.AGENT_RECORD && msg.method) {
+    require('fs').appendFileSync(process.env.AGENT_RECORD, JSON.stringify({ method: msg.method, params: msg.params }) + '\\n');
+  }
   if (msg.method === 'initialize') {
+    const caps = process.env.AGENT_SUPPORT_RESUME === '1' ? { sessionCapabilities: { resume: {} } } : {};
+    if (process.env.AGENT_AUTH === '1') caps.auth = { logout: {} };
     result(msg.id, {
       protocolVersion: 1,
-      agentCapabilities: process.env.AGENT_SUPPORT_RESUME === '1'
-        ? { sessionCapabilities: { resume: {} } }
-        : {},
-      authMethods: [],
+      agentCapabilities: caps,
+      authMethods: process.env.AGENT_AUTH === '1'
+        ? [{ id: 'oauth-personal', name: 'Sign in with Google' }, { id: 'oauth-business', name: 'Sign in with Google Workspace' }]
+        : [],
       agentInfo: { name: 'ScriptedAgent', version: '0.0.1' },
     });
+  } else if (msg.method === 'authenticate') {
+    if (msg.params.methodId === 'oauth-business') {
+      send({ jsonrpc: '2.0', id: msg.id, error: { code: -32800, message: 'Sign-in was cancelled' } });
+    } else {
+      result(msg.id, {});
+    }
+  } else if (msg.method === 'logout') {
+    result(msg.id, {});
+  } else if (msg.method === 'session/new' && process.env.AGENT_WRITE_ON_NEW === '1') {
+    const write = await request('fs/write_text_file', { sessionId: 'ses_test_1', path: '/tmp/x.md', content: 'x' });
+    const read = await request('fs/read_text_file', { sessionId: 'ses_test_1', path: '/tmp/x.md' });
+    result(msg.id, { sessionId: 'ses_test_1', configOptions: [], _meta: { write, read } });
   } else if (msg.method === 'session/new') {
     result(msg.id, { sessionId: 'ses_test_1', configOptions: [] });
   } else if (msg.method === 'session/resume') {
@@ -91,10 +108,10 @@ function request(method, params) {
 rl.on('line', (line) => {
   let msg;
   try { msg = JSON.parse(line); } catch { return; }
-  if (msg.id !== undefined && msg.result !== undefined && pending.has(msg.id)) {
+  if (msg.id !== undefined && (msg.result !== undefined || msg.error !== undefined) && pending.has(msg.id)) {
     const resolve = pending.get(msg.id);
     pending.delete(msg.id);
-    resolve(msg.result);
+    resolve(msg.error ? { error: msg.error.code } : msg.result);
   }
 });
 `;
@@ -302,6 +319,109 @@ async function run() {
     console.log(`  Windows dispose: ${started.map((call) => `${call[0]} ${(call[1] as string[]).join(' ')}`).join('; ')}`);
   }
 
+
+  // ── Sprint 180 R4: OpenCode's handshake is unchanged (golden) ──
+  // OpenCode's AcpManager passes no advertiseFs; it must still be offered both file calls, with the same spawn
+  // arguments and the same clientInfo as before Sprint 180.
+  {
+    const record = path.join(makeTempDir('acp-record-'), 'calls.jsonl');
+    const client = new AcpClient({
+      command: nodeBin,
+      args: [agentScript],
+      cwd: os.tmpdir(),
+      env: { ...process.env, AGENT_RECORD: record },
+      handlers: noopHandlers(),
+    });
+    await client.initialize();
+    client.dispose();
+    const init = JSON.parse(fs.readFileSync(record, 'utf8').split('\n')[0]);
+    assert.deepStrictEqual(init, {
+      method: 'initialize',
+      params: {
+        protocolVersion: 1,
+        clientInfo: { name: 'ritemark-native', version: '1.7.2' },
+        clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } },
+      },
+    }, 'OpenCode initialize payload must not change');
+    assert.strictEqual(client.supportsLogout(), false, 'dispose clears negotiated logout');
+  }
+
+  // ── Sprint 180 R4: an agent offered no file calls sees none, and its calls are refused ──
+  {
+    const record = path.join(makeTempDir('acp-record-'), 'calls.jsonl');
+    let handled = 0;
+    const client = new AcpClient({
+      command: nodeBin,
+      args: [agentScript],
+      cwd: os.tmpdir(),
+      env: { ...process.env, AGENT_RECORD: record, AGENT_WRITE_ON_NEW: '1' },
+      advertiseFs: { readTextFile: false, writeTextFile: false },
+      handlers: noopHandlers({
+        readTextFile: async () => { handled++; return { content: 'leak' }; },
+        writeTextFile: async () => { handled++; return {}; },
+      }),
+    });
+    await client.initialize();
+    const session = await client.newSession(os.tmpdir());
+    client.dispose();
+    const init = JSON.parse(fs.readFileSync(record, 'utf8').split('\n')[0]);
+    assert.deepStrictEqual(init.params.clientCapabilities, { fs: { readTextFile: false, writeTextFile: false } });
+    assert.deepStrictEqual(
+      (session as { _meta?: unknown })._meta,
+      { write: { error: -32601 }, read: { error: -32601 } },
+      'file calls not offered are refused with method-not-found',
+    );
+    assert.strictEqual(handled, 0, 'a refused file call never reaches the handler');
+  }
+
+  // ── Sprint 180 R3: sign-in and sign-out through the agent ──
+  {
+    const record = path.join(makeTempDir('acp-record-'), 'calls.jsonl');
+    const client = new AcpClient({
+      command: nodeBin,
+      args: [agentScript],
+      cwd: os.tmpdir(),
+      env: { ...process.env, AGENT_AUTH: '1', AGENT_RECORD: record },
+      handlers: noopHandlers(),
+    });
+    const init = await client.initialize();
+    assert.strictEqual(init.agentInfo?.name, 'ScriptedAgent', 'initialize returns the agent name for the version gate');
+    assert.deepStrictEqual(client.getAuthMethods().map((m) => m.id), ['oauth-personal', 'oauth-business']);
+    assert.strictEqual(client.supportsLogout(), true);
+
+    await client.authenticate('oauth-personal');
+    const cancelled = await client.authenticate('oauth-business').then(() => undefined, (error: unknown) => error);
+    assert.strictEqual(acpErrorCode(cancelled), ACP_ERROR.authCancelled, 'a cancelled sign-in keeps its ACP code');
+    await assert.rejects(client.authenticate('gemini-api-key'), /does not advertise the sign-in method/);
+
+    assert.strictEqual(await client.logout(), true);
+    client.dispose();
+    const methods = fs.readFileSync(record, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    assert.deepStrictEqual(
+      methods.map((m) => m.method),
+      ['initialize', 'authenticate', 'authenticate', 'logout'],
+      'an unadvertised method is never sent',
+    );
+    assert.deepStrictEqual(methods[1].params, { methodId: 'oauth-personal' });
+  }
+
+  // ── Sprint 180 R3: logout is not sent to an agent that did not advertise it ──
+  {
+    const record = path.join(makeTempDir('acp-record-'), 'calls.jsonl');
+    const client = new AcpClient({
+      command: nodeBin,
+      args: [agentScript],
+      cwd: os.tmpdir(),
+      env: { ...process.env, AGENT_RECORD: record },
+      handlers: noopHandlers(),
+    });
+    await client.initialize();
+    assert.deepStrictEqual(client.getAuthMethods(), []);
+    assert.strictEqual(await client.logout(), false, 'no logout capability: nothing to send');
+    client.dispose();
+    const methods = fs.readFileSync(record, 'utf8').trim().split('\n').map((line) => JSON.parse(line).method);
+    assert.deepStrictEqual(methods, ['initialize']);
+  }
 
   console.log('acpClient.test.ts: all tests passed');
 }
