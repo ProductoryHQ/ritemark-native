@@ -23,7 +23,7 @@
   <a href="https://github.com/ProductoryHQ/ritemark-native/discussions">Discussions</a>
 </p>
 
-![Ritemark 2.3 with a deck open: the slide and its handout on the desk, the project's files on the left, and Claude's answer beside it after it added the slide](docs/assets/readme/ritemark-2.3-deck-hero.jpg)
+![Ritemark 2.4 with a deck at slide 4 in its Harbour theme, and the deck's published page beside it at the same slide with the same words](docs/assets/readme/ritemark-2.4-deck-hero.jpg)
 
 ## What Ritemark is
 
@@ -49,12 +49,12 @@ You can now keep a published deck up to date as you save it, so the page your pa
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/readme/ritemark-2.3-task-board.jpg" alt="The Task board: Claude asks which way to go on a payment reminder, a result waits for review, and three tasks are in progress"></td>
-    <td width="50%"><img src="docs/assets/readme/ritemark-2.3-powerpoint.jpg" alt="A PowerPoint file read in Ritemark, its slides with speaker notes, and Claude's answer about it beside them"></td>
+    <td width="50%"><img src="docs/assets/readme/ritemark-2.4-excel.jpg" alt="An Excel workbook in Ritemark with colour rules, data bars and a colour scale in the cells, and a column and line chart beside them"></td>
+    <td width="50%"><img src="docs/assets/readme/ritemark-2.4-word-sources.jpg" alt="ChatGPT compares three interviews and names each person as a link in its sentences, with one interview open at the quoted passage"></td>
   </tr>
   <tr>
-    <td>The Task board: Claude asks before it decides, and you review what comes back.</td>
-    <td>A PowerPoint file read in Ritemark, with Claude's answer about it.</td>
+    <td>An Excel workbook with its charts and colour rules, as in Excel.</td>
+    <td>An answer that names its sources, with a link to the passage it read.</td>
   </tr>
 </table>
 
