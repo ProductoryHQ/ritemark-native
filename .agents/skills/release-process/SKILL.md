@@ -50,7 +50,7 @@ Report latest existing release, next valid version, preflight status, the model-
 
 Use this for VS Code core changes, `patches/vscode`, branding, app bundle changes, or any app installer/DMG distribution.
 
-1. Audit worktrees, create a new release worktree from the exact `origin/main` commit, then run `./scripts/release-preflight.sh` and `(cd extensions/ritemark && npm run check:anthropic-models)`; all must pass (see **Claude Code and Model Currency**).
+1. Audit worktrees, create a new release worktree from the exact `origin/main` commit, then run `./scripts/release-preflight.sh` and `(cd extensions/ritemark && npm run check:anthropic-models)`; all must pass (see **Claude Code and Model Currency**). Then check the full extension test set on that commit: every PR and every merge to `main` runs it on 4 GitHub machines (Jarmo, 28 November 2026: "tee 1+5"), so the newest "Extension tests" run on `main` must be green with `headSha` equal to `git rev-parse origin/main` (`gh run list --workflow=extension-tests.yml --branch main -L1 --json databaseId,headSha,status,conclusion`; wait on a running one with `gh run watch <id> --exit-status`). If the tip has no run, dispatch one with `gh workflow run extension-tests.yml --ref main` and wait for it. A red run, or an open `test-chain-red` issue, stops the release until the fix is merged.
 2. Version bump commit: update `branding/product.json` and `extensions/ritemark/package.json`, commit, push. Do not tag yet.
 3. After the version commit is on `origin/main`, discard any earlier preflight worktree, create a new release worktree, rerun preflight, and build local arm64 with `./scripts/build-prod.sh`.
 4. Sign and package arm64, but do not notarize yet:
