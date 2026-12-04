@@ -186,7 +186,9 @@ async function countAudioInputs(): Promise<number> {
  *
  * Audio format: 16kHz, mono, 16-bit PCM (WAV)
  */
-export function useVoiceDictation(languageName: (code: string) => string = code => code): VoiceDictationHook {
+export function useVoiceDictation(languageName: (code: string) => string = code => code, onText?: (text: string) => void): VoiceDictationHook {
+  const onTextRef = useRef(onText)
+  onTextRef.current = onText
   const [state, setState] = useState<DictationState>('idle')
   const [mode, setMode] = useState<DictationMode>('live')
   const [problem, setProblem] = useState<DictationProblemState | null>(null)
@@ -227,6 +229,7 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
 
   // The placeholder at the cursor follows the state (App.tsx inserts it).
   useEffect(() => {
+    if (onText) return
     const active = state !== 'idle' && state !== 'error'
     const copy = active ? dictationStateCopy(state, mode, languageName(currentLanguage || 'en'), { seconds: waitSeconds, overdue }) : null
     if (copy?.placeholder) {
@@ -234,7 +237,7 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
     } else {
       emitInternalEvent('dictation:placeholder-clear')
     }
-  }, [state, mode, currentLanguage, waitSeconds, overdue, languageName])
+  }, [state, mode, currentLanguage, waitSeconds, overdue, languageName, onText])
 
   // "Speak, then text": past 1.5x the estimate, say the computer needs longer.
   useEffect(() => {
@@ -280,6 +283,10 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
           noiseSuppression: true,
         }
       })
+      if (startCancelledRef.current) {
+        stream.getTracks().forEach(track => track.stop())
+        return
+      }
       streamRef.current = stream
 
       // Create AudioContext for raw PCM capture
@@ -292,6 +299,14 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
       // Resume AudioContext if suspended (required for user gesture policy)
       if (audioContext.state === 'suspended') {
         await audioContext.resume()
+      }
+
+      if (startCancelledRef.current) {
+        stream.getTracks().forEach(track => track.stop())
+        streamRef.current = null
+        void audioContext.close()
+        audioContextRef.current = null
+        return
       }
 
       // Create source from microphone stream
@@ -527,6 +542,7 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
           break
 
         case 'dictation:transcription':
+          if (typeof message.text === 'string') onTextRef.current?.(message.text)
           // App.tsx inserts the text where the placeholder is, then puts the
           // current placeholder back after it while dictation goes on.
           break
@@ -545,6 +561,8 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
    */
   useEffect(() => {
     return () => {
+      // A pending permission request must not start capture after the view goes.
+      startCancelledRef.current = true
       // Only cleanup on actual unmount; recording, whatever the button shows
       if (recordingRef.current) {
         stopDictation()

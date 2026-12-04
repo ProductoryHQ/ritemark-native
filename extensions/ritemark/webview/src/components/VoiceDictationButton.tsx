@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { startsHoldToTalk } from './holdToTalk'
 import { Icon } from './ui/Icon'
 import { useVoiceDictation, type DictationState } from '../hooks/useVoiceDictation'
 import { LanguagePickerModal, WHISPER_LANGUAGES } from './LanguagePickerModal'
@@ -71,8 +72,8 @@ function saveRecentLanguage(code: string): void {
  * - Primary (left): Start/stop dictation with last used language
  * - Secondary (right dropdown): Select language
  */
-export function VoiceDictationButton() {
-  const { state, mode, problem, dismissProblem, currentLanguage, startDictation, stopDictation, cancelStart } = useVoiceDictation(getLanguageName)
+export function VoiceDictationButton({ onText, focusRef }: { onText?: (text: string) => void; focusRef?: React.RefObject<HTMLTextAreaElement> } = {}) {
+  const { state, mode, problem, dismissProblem, currentLanguage, startDictation, stopDictation, cancelStart } = useVoiceDictation(getLanguageName, onText)
   const [showDropdown, setShowDropdown] = useState(false)
   const [showFullPicker, setShowFullPicker] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -138,6 +139,37 @@ export function VoiceDictationButton() {
     // finishing: the button is disabled until the text is in
   }
 
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const heldRef = useRef(false)
+  useEffect(() => {
+    if (!focusRef) return
+    const down = (event: KeyboardEvent) => {
+      if (startsHoldToTalk(event) && document.activeElement === focusRef.current && !heldRef.current && (stateRef.current === 'idle' || stateRef.current === 'error')) {
+        event.preventDefault()
+        heldRef.current = true
+        void startDictation(lastLanguage)
+      }
+    }
+    const up = (event: KeyboardEvent) => {
+      if (heldRef.current && (!event.ctrlKey || !event.altKey)) {
+        heldRef.current = false
+        if ((stateRef.current === 'preparing' || stateRef.current === 'idle')) cancelStart()
+        else stopDictation()
+      }
+    }
+    const blur = () => {
+      if (!heldRef.current) return
+      heldRef.current = false
+      if ((stateRef.current === 'preparing' || stateRef.current === 'idle')) cancelStart()
+      else stopDictation()
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur) }
+  }, [focusRef, startDictation, stopDictation, cancelStart, lastLanguage])
+
   const isActive = state !== 'idle' && state !== 'error'
 
   // Handle dropdown toggle
@@ -192,7 +224,8 @@ export function VoiceDictationButton() {
     }
   }
 
-  const { icon, color, title } = getStateStyles(state)
+  const { icon, color, title: stateTitle } = getStateStyles(state)
+  const title = onText ? `Speak your prompt (hold Ctrl+${webviewPlatform === 'darwin' ? 'Option' : 'Alt'})` : stateTitle
   const stateLabel = isActive ? dictationStateCopy(state, mode, '').label : null
   const shownLanguage = isActive ? (currentLanguage || lastLanguage) : lastLanguage
 

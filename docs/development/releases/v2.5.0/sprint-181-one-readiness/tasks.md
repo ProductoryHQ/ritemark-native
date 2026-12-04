@@ -20,12 +20,16 @@
 - [x] Review minors from #1173: a ChatGPT read overtaken by a sign-out isn't noted; the test doubles
 - [x] Before-and-after shots for the Experience lead (`research/proof/pr-2a/`), and step 1's card, found in the run, fixed too
 
-## Phase 2b: the sheet and ChatGPT's key case, PR 2b (#746 for ChatGPT)
-- [ ] ChatGPT's refused key classified as a key failure (`usesApiKey` from Codex's sign-in method)
-- [ ] ChatGPT's key-case card (the Experience lead's words) and "ChatGPT: check API key"
-- [ ] The sheet on one `agent:readiness` message
-- [ ] The runtime binding on `readiness()`; `getStatus()` gone if unread
-- [ ] One dev run: the five places agree for each AI; shots of ChatGPT's card
+## Phase 2b: ChatGPT's key case, PR 2b (#746 for ChatGPT)
+- [x] ChatGPT's refused key classified as the key's (`RuntimeErrorDetail.apiKey`, from ChatGPT's last readiness `how`)
+- [x] ChatGPT's key-case card and sentence (the Experience lead's words); "ChatGPT: check API key" reported by the sheet
+- [x] The runtime binding keeps `getStatus()`: it reads the runtime's version for continuation compatibility, which a readiness answer doesn't carry, and OpenCode's `getStatus().ready` (binary present) is not its readiness (a key and a model); no change
+- [ ] Shots of ChatGPT's key-case card for the Experience lead
+
+## Phase 2c: the sheet on one message, PR 2c
+- [ ] The sheet's availability reads one `agent:readiness {ai, readiness}` per AI, so a new runtime adds no input shape to `RuntimeAvailabilityInput`; Claude's setup details, ChatGPT's account and OpenCode's model filter stay where their own views read them
+- [ ] Startup and revision ordering kept (`agent:status-checking`, `_nextSidebarStatusRevision`)
+- [ ] One dev run: the five places agree for each AI
 
 ## Phase 3: one way to sign in and out, PR 3 (#748)
 - [ ] `signIn()`, `cancelSignIn()`, `signOut()` on each runtime

@@ -1,3 +1,6 @@
+import { VoiceDictationButton } from '../VoiceDictationButton';
+import { onMessage, sendToExtension } from '../../bridge';
+import { joinDictatedText } from './dictatedText';
 /**
  * ChatInput — shared textarea + Send/Stop buttons for both agent modes.
  * Supports file attachments (images, PDFs, text files) when Claude Code agent is selected.
@@ -191,6 +194,25 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const [commandPosition, setCommandPosition] = useState({ top: 0, left: 0 });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [voiceAvailable, setVoiceAvailable] = useState(false);
+  useEffect(() => {
+    const unsubscribe = onMessage((message) => {
+      if (message.type === 'voice:availability') setVoiceAvailable(message.available === true);
+    });
+    sendToExtension('voice:availability', {});
+    return unsubscribe;
+  }, []);
+  const insertDictation = useCallback((text: string) => {
+    const field = textareaRef.current;
+    setValue(current => {
+      const start = field?.selectionStart ?? current.length;
+      const end = field?.selectionEnd ?? start;
+      const result = joinDictatedText(current, text, start, end);
+      requestAnimationFrame(() => { if (field) { field.focus(); field.setSelectionRange(result.cursor, result.cursor); } });
+      return result.value;
+    });
+  }, []);
+
   const mentionPopupRef = useRef<AgentMentionPopupHandle>(null);
   const commandPopupRef = useRef<SlashCommandPopupHandle>(null);
 
@@ -1704,6 +1726,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           )}
 
           <div className="ml-auto flex items-center gap-1.5 max-[531px]:gap-1 max-[238px]:basis-full max-[238px]:justify-end">
+            {voiceAvailable && <VoiceDictationButton onText={insertDictation} focusRef={textareaRef} />}
             {/* Without an agent there is nothing to attach, so nothing to fold. */}
             <AIInformationButton
               onOpen={() => aiInformation.setOpen(true)}
