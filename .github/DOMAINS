@@ -13,6 +13,7 @@
 /extensions/ritemark/src/agent/                      agents
 /extensions/ritemark/src/codex/                      agents
 /extensions/ritemark/src/acp/                        agents
+/extensions/ritemark/src/gemini/                     agents
 /extensions/ritemark/src/runtime/                    agents
 /extensions/ritemark/src/utils/bundledAgentRuntime*  agents
 /extensions/ritemark/binaries/agents/                agents
