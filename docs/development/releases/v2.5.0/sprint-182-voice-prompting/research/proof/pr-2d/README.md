@@ -33,3 +33,20 @@ Recording gives the same rows and edges.
 - 3 px gaps and 8 px padding.
 
 The box is the webview less 82 px (the 56 px chats rail, padding 24, border 2). So one row holds down to a 266 px webview. Below that, the microphone and Send fill a second row from its right end, and +, the model, ⚡ and ✦ keep the first. Nothing goes into a menu (the Experience lead's (a), 4 December). The design's 240 px frame had left out the chats rail; its README now says so.
+
+## The model's name on the row's centre line
+
+Jarmo, 4 December 2026, from a close-up of the row: "Text Sonnet 5.5 is not properly middle aligned".
+
+Measured in the page: the centre of the name's ink against the centre of +, the chevron and the icons. The ink is the text's cap height to its baseline; "Sonnet 5.5" has no descenders.
+
+| | Ink centre | Icons' centre | Off by |
+| --- | --- | --- | --- |
+| Before (16.5 px line box) | 776.4 | 777.3 | 0.9 px high |
+| After (`leading-none`, an 11 px line box) | 777.2 | 777.3 | 0.1 px |
+
+The same at 392 and 299 px, in Light and Dark. The crops show the row from + to ✦, scaled 4×:
+- `align-before-light-392`, `align-after-light-392`;
+- `align-before-light-299`, `align-after-light-299`;
+- `align-before-dark-392`, `align-after-dark-392`;
+- `align-before-dark-299`, `align-after-dark-299`.
