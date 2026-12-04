@@ -278,10 +278,10 @@ export function dictationStateCopy(
       // Jarmo, 2026-10-12: while recording the button says what a click does.
       return deferred
         ? { tooltip: `Recording in ${language}. Click to stop and get your text.`, placeholder: '🎤 Recording... your text appears after you stop', label: 'Transcribe now' }
-        : { tooltip: `Dictating in ${language} - click to stop`, placeholder: '🎤 Listening...', label: 'Stop' }
+        : { tooltip: `Dictating in ${language}. Click to stop.`, placeholder: '🎤 Listening...', label: 'Stop' }
     case 'processing':
       // Live only: a part of the speech is being turned into text while recording goes on.
-      return { tooltip: `Dictating in ${language} - click to stop`, placeholder: '⏳ Processing...', label: 'Stop' }
+      return { tooltip: `Dictating in ${language}. Click to stop.`, placeholder: '⏳ Processing...', label: 'Stop' }
     case 'finishing':
       if (!deferred) {
         return { tooltip: 'Adding your last words. Please wait.', placeholder: '⏳ Adding your last words...', label: 'Finishing…' }

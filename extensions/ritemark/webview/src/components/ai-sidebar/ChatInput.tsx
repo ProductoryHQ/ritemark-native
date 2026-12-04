@@ -202,6 +202,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     sendToExtension('voice:availability', {});
     return unsubscribe;
   }, []);
+  // Sprint 182 PR 2b (the Experience lead): while the microphone records, Send waits, and the row keeps every item
+  const [dictating, setDictating] = useState(false);
+
   const insertDictation = useCallback((text: string) => {
     const field = textareaRef.current;
     setValue(current => {
@@ -428,6 +431,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   }, [value, pathChips]);
 
   const handleSend = useCallback((overridePrompt?: string) => {
+    // Words still being spoken aren't in the box yet: nothing is sent until dictation stops
+    if (dictating && overridePrompt === undefined) return;
     const prompt = overridePrompt ?? buildFinalPrompt();
     if (!prompt) return;
     // Block send when OpenCode has no keys (#76)
@@ -508,7 +513,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     clearPinnedAgentDismissal();
     // The composer height follows `value` (layout effect below), so clearing
     // the text is what shrinks it back.
-  }, [buildFinalPrompt, attachments, isOnline, isLoading, isRuntimeOperational, isAgentMode, isClaudeCode, isCodex, isOpenCode, openCodeHasNoKeys, hideActiveFile, skipBrowserContext, slideAtSend, pendingRuntime.mode, sendAgentMessage, sendCodexMessage, sendOpenCodeMessage, clearPinnedAgentContent, clearPinnedAgentDismissal, pinnedAgent, pinnedAgentContent, pinnedAgentDismissal, discoveredAgents, value]);
+  }, [dictating, buildFinalPrompt, attachments, isOnline, isLoading, isRuntimeOperational, isAgentMode, isClaudeCode, isCodex, isOpenCode, openCodeHasNoKeys, hideActiveFile, skipBrowserContext, slideAtSend, pendingRuntime.mode, sendAgentMessage, sendCodexMessage, sendOpenCodeMessage, clearPinnedAgentContent, clearPinnedAgentDismissal, pinnedAgent, pinnedAgentContent, pinnedAgentDismissal, discoveredAgents, value]);
 
   // Sprint 74 R2 (#82): auto-send the queued prompt on the running → idle
   // transition. The ref-based transition check prevents double-sends on
@@ -639,6 +644,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
 
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
+        if (dictating) return;
 
         // Check if this is a complete slash command
         const parsed = parseCommand(allCommands, value);
@@ -673,7 +679,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         setShowCommandPopup(false);
       }
     },
-    [handleSend, showMentionPopup, showCommandPopup, value, executeCommandAction, isLoading, isAgentMode]
+    [dictating, handleSend, showMentionPopup, showCommandPopup, value, executeCommandAction, isLoading, isAgentMode]
   );
 
   // Handle text changes, @ mention detection, and / command detection
@@ -1499,9 +1505,10 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent max-[531px]:gap-1 max-[531px]:px-1 max-[238px]:flex-wrap">
           <Select value={runtimeSelectValue} onValueChange={handleRuntimeChange}>
             <SelectTrigger
-              className="h-6 w-36 max-w-[42vw] min-w-0 shrink gap-1 border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-1 max-[531px]:[&>svg]:hidden max-[238px]:basis-0 max-[238px]:grow max-[238px]:max-w-max"
+              className="h-6 w-36 max-w-[42vw] min-w-0 shrink gap-1 data-[dictating=true]:min-w-[3.25rem] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-1 max-[531px]:[&>svg]:hidden max-[238px]:basis-0 max-[238px]:grow max-[238px]:max-w-max"
               title={runtimeFooterLabel}
               data-model-value={runtimeSelectValue}
+              data-dictating={dictating ? 'true' : undefined}
             >
               <div className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left">
                 <span className="max-[531px]:hidden">{runtimeFooterLabel}</span>
@@ -1726,7 +1733,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           )}
 
           <div className="ml-auto flex items-center gap-1.5 max-[531px]:gap-1 max-[238px]:basis-full max-[238px]:justify-end">
-            {voiceAvailable && <VoiceDictationButton onText={insertDictation} focusRef={textareaRef} />}
+            {voiceAvailable && <VoiceDictationButton onText={insertDictation} focusRef={textareaRef} onActiveChange={setDictating} />}
             {/* Without an agent there is nothing to attach, so nothing to fold. */}
             <AIInformationButton
               onOpen={() => aiInformation.setOpen(true)}
@@ -1800,7 +1807,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                       ? `${runtimeLabel} is not ready — choose another model or use the action above`
                       : !isOnline
                         ? 'You are offline'
-                        : !value.trim()
+                        : dictating
+                          ? 'Stop dictating to send'
+                          : !value.trim()
                           ? 'Type a message to send'
                           : sendTitle}
               >
@@ -1810,7 +1819,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                   size="icon-sm"
                   className={`${FOOTER_ICON_BUTTON} border border-[var(--r-hairline)] bg-[var(--r-surface-soft)] text-[var(--r-ink-body)] hover:bg-[var(--r-surface-muted)] hover:text-[var(--r-ink-strong)] disabled:opacity-45`}
                   aria-label="Send"
-                  disabled={!value.trim() || !isOnline || !isRuntimeOperational}
+                  disabled={!value.trim() || !isOnline || !isRuntimeOperational || dictating}
                   onClick={() => handleSend()}
                 >
                   <Icon name="paper-plane-right" size={14} className="size-3.5" />

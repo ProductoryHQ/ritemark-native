@@ -72,7 +72,12 @@ function saveRecentLanguage(code: string): void {
  * - Primary (left): Start/stop dictation with last used language
  * - Secondary (right dropdown): Select language
  */
-export function VoiceDictationButton({ onText, focusRef }: { onText?: (text: string) => void; focusRef?: React.RefObject<HTMLTextAreaElement> } = {}) {
+export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
+  onText?: (text: string) => void
+  focusRef?: React.RefObject<HTMLTextAreaElement>
+  /** Sprint 182 PR 2b: tells the prompt box when dictation starts and stops, so Send waits (the Experience lead) */
+  onActiveChange?: (active: boolean) => void
+} = {}) {
   const { state, mode, problem, dismissProblem, currentLanguage, startDictation, stopDictation, cancelStart } = useVoiceDictation(getLanguageName, onText)
   const [showDropdown, setShowDropdown] = useState(false)
   const [showFullPicker, setShowFullPicker] = useState(false)
@@ -171,6 +176,9 @@ export function VoiceDictationButton({ onText, focusRef }: { onText?: (text: str
   }, [focusRef, startDictation, stopDictation, cancelStart, lastLanguage])
 
   const isActive = state !== 'idle' && state !== 'error'
+  const onActiveChangeRef = useRef(onActiveChange)
+  onActiveChangeRef.current = onActiveChange
+  useEffect(() => { onActiveChangeRef.current?.(isActive) }, [isActive])
 
   // Handle dropdown toggle
   // Sprint 142 (R5d; framework §3, ritemark-dev 76b3a50): while dictating, the caret still opens its menu; the
