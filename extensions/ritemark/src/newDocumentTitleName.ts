@@ -84,7 +84,7 @@ export function titleOf(text: string, ending: string): string | null {
 const MAX_NAME_LENGTH = 80;
 
 /** Names Windows keeps for itself, whatever the ending. */
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9]|conin\$|conout\$)$/i;
 
 /**
  * The name a title gives a file, without its ending: `nameSafeForFile`, with control characters as spaces, cut at a

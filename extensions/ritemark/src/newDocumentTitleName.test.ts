@@ -81,6 +81,8 @@ test('no title, no rename', async () => {
     '# **  **\n',
     '# Untitled\n',
     '# CON\n',
+    '# conin$\n',
+    '# CONOUT$\n',
     '# ...\n',
   ];
   for (const text of texts) {

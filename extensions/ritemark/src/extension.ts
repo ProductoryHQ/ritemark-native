@@ -81,7 +81,7 @@ import { openPublishSheetHarnessIfAsked } from './publish/devSheetHarness';
 import { registerProjectHeadCommands } from './views/projectHeadCommands';
 import { prepareWelcome, registerWelcome } from './welcome/welcomeHost';
 import { newDocumentFolder, nextUntitledPath } from './newDocumentLocation';
-import { registerNewDocumentTitleNames } from './newDocumentTitleNameHost';
+import { noteUntitledMade, registerNewDocumentTitleNames } from './newDocumentTitleNameHost';
 import { readByokKeys, readProviderKey, snapshotTestKeys } from './ai/providerKeys';
 import { byokProviderFlags } from './acp/acpKeyEnv';
 import { byokKeyChanged, registerByokFlagsReader } from './acp/acpReadiness';
@@ -183,6 +183,7 @@ async function createDraftAndOpen(
   }
   const uri = vscode.Uri.file(filePath);
   madeSomething.noteDraft(filePath); // Sprint 140 (R15): a new document, counted when first saved
+  noteUntitledMade(filePath); // #744: Ritemark made it, so it may take its title as its name
   await vscode.commands.executeCommand('vscode.openWith', uri, viewType, {
     preview: false,
     preserveFocus: false,
@@ -567,7 +568,10 @@ export function activate(context: vscode.ExtensionContext) {
   // A deck (`.rtms`, or an older `.deck.md`) opens as a deck in the Ritemark editor while the flag `decks` is on.
   decks = registerDecks(context, {
     newFileFolder: getNewDocumentFolder,
-    noteNewFile: filePath => madeSomething.noteDraft(filePath),
+    noteNewFile: filePath => {
+      madeSomething.noteDraft(filePath);
+      noteUntitledMade(filePath); // #744
+    },
     // The start card's Draft (16 November): Home's own path for a chat sent as the person's first message
     startChat: request => unifiedViewProvider.startChat(request),
     runtimeAvailability: runtimeId => unifiedViewProvider.runtimeAvailability(runtimeId),
@@ -1022,8 +1026,9 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     RitemarkEditorProvider.register(context, unifiedViewProvider)
   );
-  // #744: a new document or deck still named Untitled takes its title as its name once the person moves on from it
-  registerNewDocumentTitleNames(context);
+  // #744: a new document or deck Ritemark made takes its title as its name once its last tab closes, never while an
+  // agent's turn runs
+  registerNewDocumentTitleNames(context, () => unifiedViewProvider.workingChats().length > 0);
 
   // Register Excel viewer (read-only)
   context.subscriptions.push(
