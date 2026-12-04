@@ -94,6 +94,11 @@ export function classifyClaudeAuthenticationError(
   return usesApiKey ? 'api-key-authentication' : 'authentication';
 }
 
+/** Sprint 181 (#746): ChatGPT on the API key set up in Codex: its sign-in failure is the key's. */
+function codexKeyDetail(hints: RuntimeErrorHints | undefined): RuntimeErrorDetail | undefined {
+  return hints?.usesApiKey ? { apiKey: true } : undefined;
+}
+
 // ── Sprint 139 (#376, R3–R5, E1): one classifier for all three AIs ──────────
 
 /** The longest sentence a turn shows; a provider's text beyond it is cut at a word. */
@@ -444,7 +449,7 @@ export function classifyRuntimeError(
     }
   }
   if (agentId === 'codex' && code) {
-    if (code === 'unauthorized') return finish(agentId, 'sign-in', providerSentence, hints);
+    if (code === 'unauthorized') return finish(agentId, 'sign-in', providerSentence, hints, codexKeyDetail(hints));
     if (code === 'usagelimitexceeded') {
       const resetsAt = resetClause(haystack);
       return finish(agentId, 'limit', providerSentence, hints, { limit: 'plan', ...(resetsAt ? { resetsAt } : {}) });
@@ -487,7 +492,7 @@ export function classifyRuntimeError(
     if (model) return finish(agentId, 'model', providerSentence, hints, { model });
   }
   if (agentId === 'codex' && CODEX_SIGN_IN_PATTERNS.some((pattern) => pattern.test(haystack))) {
-    return finish(agentId, 'sign-in', providerSentence, hints);
+    return finish(agentId, 'sign-in', providerSentence, hints, codexKeyDetail(hints));
   }
   if (agentId === 'codex' && /You've hit your usage limit/i.test(haystack)) {
     const resetsAt = resetClause(haystack);

@@ -1340,7 +1340,10 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             ...(code ? { code } : {}),
             ...(httpStatus !== undefined ? { httpStatus } : {}),
             ...(typeof pinnedModel === 'string' && pinnedModel ? { turnModel: pinnedModel } : {}),
-            usesApiKey: Boolean(anthropicApiKey),
+            // Claude on its saved key; ChatGPT on the key set up in Codex (Sprint 181, #746: its last readiness answer)
+            usesApiKey: agentId === 'codex'
+              ? this._runtimeRegistry.get('codex').lastReadiness()?.how === 'api-key'
+              : Boolean(anthropicApiKey),
             names: modelNamesFor(agentId as AgentId),
           });
           const titleGeneration = ({ userPrompt, assistantResponse }: { userPrompt: string; assistantResponse: string }) =>

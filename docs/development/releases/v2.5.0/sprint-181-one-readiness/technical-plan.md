@@ -48,6 +48,8 @@ No visible change. Everything below is in `extensions/ritemark/src`.
 
 Split in two on 4 December: **PR 2a** moves the welcome, Home and the status bar onto the hub's one event and adds Claude's #746 words (Settings moves with its sign-in in PR 3, since its own Codex app-server is rebuilt on ChatGPT's signals until then); **PR 2b** brings the sheet's one message, the runtime binding, and ChatGPT's key case, which needs a new failure classification. In 2a, Home's read-again 1.5 s after a ChatGPT login (#694) moves into `CodexRuntime`, so every place gets it.
 
+Split again on 4 December: **PR 2b** is ChatGPT's key case alone (its turns carry `usesApiKey` from ChatGPT's last readiness `how`; a sign-in failure on a key gets `RuntimeErrorDetail.apiKey` and the Experience lead's card). **PR 2c** moves the sheet's availability onto one `agent:readiness` message: its three status shapes also carry Claude's repair actions, ChatGPT's account and OpenCode's model filter for their own views, and its startup ordering needs its own care. The runtime binding keeps `getStatus()`, which it reads for the runtime's version.
+
 
 - The welcome (`welcomeHost`), Home (`GuidanceHost`), the status bar (`aiStatusItem`) and Settings listen to `hub.onDidChange` in place of the three signals; each keeps the signals it uses for sign-in progress (`login-started`, the poll ends), which are not readiness.
 - The sheet: one `agent:readiness {ai, readiness}` message; `deriveRuntimeAvailabilities`' three inputs leave the webview's store, but the webview's own probe phases (`checking`) stay.

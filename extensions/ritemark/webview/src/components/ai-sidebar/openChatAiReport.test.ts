@@ -23,4 +23,16 @@ assert.deepEqual(openChatAiReport(ended), { agentId: 'claude-code', signInEnded:
 const fresh = createConversationState('fresh', { selectedAgent: 'claude-code' });
 assert.deepEqual(openChatAiReport(fresh), { agentId: 'claude-code', signInEnded: false, keyRefused: false });
 
+// ChatGPT on the key set up in Codex: its card's detail says the refusal was the key's
+const codexTurn = (apiKey: boolean) => ({
+  id: `codex-${apiKey}`,
+  isRunning: false,
+  runtime: 'codex' as const,
+  result: { status: 'error', error: 'refused', errorKind: 'sign-in' as const, ...(apiKey ? { errorDetail: { apiKey: true as const } } : {}) },
+});
+const chatgptKey = createConversationState('chatgpt-key', { selectedAgent: 'codex', codexConversation: [codexTurn(true)] as never });
+assert.deepEqual(openChatAiReport(chatgptKey), { agentId: 'codex', signInEnded: true, keyRefused: true });
+const chatgptAccount = createConversationState('chatgpt-account', { selectedAgent: 'codex', codexConversation: [codexTurn(false)] as never });
+assert.deepEqual(openChatAiReport(chatgptAccount), { agentId: 'codex', signInEnded: true, keyRefused: false });
+
 console.log('openChatAiReport: all assertions passed');
