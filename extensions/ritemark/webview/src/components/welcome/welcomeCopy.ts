@@ -62,8 +62,9 @@ export const COPY = {
   offline: 'You are offline. Your sign-ins are checked when you are back online.',
   checking: 'Checking…',
   signedIn: 'Signed in',
-  // Sprint 181 (#746): on an API key the AI isn't signed in (the Experience lead's rule, 4 December)
-  readyOnKey: 'Ready with your API key',
+  // Sprint 181 (#746): on an API key the AI isn't signed in. The card says only "Ready": its own line says what the AI
+  // runs on, and step 2 and the status tooltip say "ready with your API key" (the Experience lead, 4 December)
+  readyOnKey: 'Ready',
   setUpDone: 'Set up',
   notChecked: 'Not checked yet',
   signIn: 'Sign in',

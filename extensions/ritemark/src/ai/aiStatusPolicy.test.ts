@@ -71,7 +71,7 @@ assert.deepEqual(describeAiStatus({ ...online, label: 'Claude', usable: true, si
 });
 assert.equal(describeAiStatus({ ...online, label: 'Claude', usable: true, signInEnded: false }).tooltip, 'Signed in to Claude');
 assert.deepEqual(describeAiStatus({ ...online, label: 'Claude', usable: false, signInEnded: true, keyRefused: claudeKey }), {
-  state: 'check-key', text: 'Claude: check API key', tooltip: "Anthropic didn't accept the API key. Check it in AI Settings.",
+  state: 'check-key', text: 'Claude: check API key', tooltip: "Claude didn't accept the saved API key. Update it in AI Settings.",
 });
 assert.deepEqual(describeAiStatus({ ...online, label: 'ChatGPT', usable: false, signInEnded: true, keyRefused: chatgptKey }), {
   state: 'check-key',
