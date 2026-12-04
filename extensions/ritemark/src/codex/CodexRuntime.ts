@@ -557,6 +557,8 @@ export class CodexRuntime implements AgentRuntime {
   private readonly _readiness = new ReadinessTracker();
   private readonly _recheck = new ReadinessRecheck(this._readiness, () => this.readiness());
   private _unhookReadiness: (() => void) | null = null;
+  private _readinessReads = 0;
+  private _readinessNoted = 0;
   /** Sprint 156 (#694): who hears the sign-in's polls until it stops, whoever (re)starts the poll (`listenToLoginPoll`). */
   private readonly _loginPollListeners = new Set<{ onStatus(status: CodexSidebarStatus): void; onEnd?(end: LoginPollEnd): void }>();
 
@@ -774,19 +776,28 @@ export class CodexRuntime implements AgentRuntime {
 
   /** ChatGPT's status. Every answer is noted for its readiness (Sprint 181), whoever asked. */
   async getCodexSidebarStatus(): Promise<CodexSidebarStatus> {
+    // Reads are numbered: an answer that arrives after a later read's is returned to its caller but not noted, so an
+    // out-of-order answer is never announced as current (Sprint 181 review).
+    const read = ++this._readinessReads;
     const status = await this._readCodexSidebarStatus();
-    this._readiness.note(readinessOfCodex(status));
+    if (read > this._readinessNoted) {
+      this._readinessNoted = read;
+      this._readiness.note(readinessOfCodex(status));
+    }
     return status;
   }
 
+  /** ChatGPT's answer. A read that fails is returned, never noted. */
   async readiness(): Promise<Readiness> {
     try {
       return readinessOfCodex(await this.getCodexSidebarStatus());
     } catch (error) {
-      const answer = readinessOfFailedRead(error);
-      this._readiness.note(answer);
-      return answer;
+      return readinessOfFailedRead(error);
     }
+  }
+
+  lastReadiness(): Readiness | null {
+    return this._readiness.last;
   }
 
   onDidChangeReadiness(listener: (answer: Readiness) => void): () => void {

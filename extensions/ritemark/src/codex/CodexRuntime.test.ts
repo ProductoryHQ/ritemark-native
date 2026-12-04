@@ -1053,7 +1053,30 @@ async function run() {
     fs.rmSync(temp, { recursive: true, force: true });
   }
   console.log('✓ Test 22: isolated vault sign-in guards, RPC and redaction');
-  console.log('\nAll 22 CodexRuntime tests passed!');
+  // ── Test 23: Sprint 181 review: an out-of-order answer is returned but never noted as current ──
+  {
+    const rt = new CodexRuntime();
+    const status = (state: 'ready' | 'needs-auth') => ({
+      enabled: true, state, version: null, authMethod: state === 'ready' ? 'chatgpt' as const : null, email: null,
+      plan: null, error: null, diagnostics: [], repairCommand: null, binaryPath: null, compatibility: null,
+    });
+    const pending: Array<(value: ReturnType<typeof status>) => void> = [];
+    (rt as any)._readCodexSidebarStatus = () => new Promise((resolve) => pending.push(resolve));
+    const heard: string[] = [];
+    const off = rt.onDidChangeReadiness((answer) => heard.push(answer.state));
+    const slow = rt.readiness();
+    const fast = rt.readiness();
+    pending[1](status('needs-auth')); // the later read answers first: signed out
+    assert.strictEqual((await fast).state, 'needs-auth');
+    pending[0](status('ready')); // the earlier read's stale answer lands last
+    assert.strictEqual((await slow).state, 'ready', 'its own caller still gets the answer it asked for');
+    assert.deepStrictEqual(heard, ['needs-auth'], 'the stale answer was announced');
+    assert.strictEqual(rt.lastReadiness()?.state, 'needs-auth', 'the stale answer became the last one');
+    off();
+    rt.dispose();
+  }
+  console.log('✓ Test 23: an out-of-order ChatGPT answer is never noted as current');
+  console.log('\nAll 23 CodexRuntime tests passed!');
 }
 
 run().then(

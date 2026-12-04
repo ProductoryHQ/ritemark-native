@@ -561,6 +561,20 @@ async function testSetupStatusProbe() {
         assert.strictEqual((await overtakenRead).state, 'ready');
         assert.deepStrictEqual(published.slice(3), ['needs-auth'], 'the overtaken check published its answer');
         assert.deepStrictEqual(heard, ['ready/plan', 'needs-auth/null']);
+
+        // Through the runtime itself (review round 1): a slow `ready` check overtaken by a sign-out. readiness() asks
+        // again and answers what is true now, and the stale `ready` is never noted or heard.
+        set({ auth: loggedOut, 'auth-delay': '0' });
+        await runtime.readiness({ refresh: true });
+        heard.length = 0;
+        set({ auth: loggedIn, 'auth-delay': '0.8', calls: '' });
+        const overtakenAnswer = runtime.readiness({ refresh: true });
+        await waitFor(() => calls().includes('auth status --json'), 'the runtime\'s auth check never started');
+        set({ auth: loggedOut, 'auth-delay': '0' });
+        clearSetupCache(); // the sign-out
+        assert.strictEqual((await overtakenAnswer).state, 'needs-auth', 'readiness() answered with an overtaken check');
+        assert.strictEqual(runtime.lastReadiness()?.state, 'needs-auth', 'the overtaken answer was noted');
+        assert.deepStrictEqual(heard, [], 'the overtaken ready was announced');
       } finally {
         offRead();
         offHeard();

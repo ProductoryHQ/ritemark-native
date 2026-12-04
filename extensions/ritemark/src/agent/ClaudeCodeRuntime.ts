@@ -12,7 +12,7 @@
  */
 
 import { AgentSession } from './AgentRunner';
-import { getSetupStatus, onSetupStatusDropped, onSetupStatusRead } from './setup';
+import { getSetupStatus, isCurrentSetupStatus, onSetupStatusDropped, onSetupStatusRead } from './setup';
 import { readinessOfClaude, readinessOfFailedRead, type Readiness } from '../runtime/readiness';
 import { ReadinessRecheck, ReadinessTracker } from '../runtime/readinessTracker';
 import type {
@@ -297,6 +297,9 @@ export class ClaudeCodeSession implements RuntimeSession {
   }
 }
 
+/** How many times `readiness()` asks again when its check was overtaken. */
+const CURRENT_READ_TRIES = 3;
+
 export class ClaudeCodeRuntime implements AgentRuntime {
   readonly id: AgentId = 'claude-code';
 
@@ -377,15 +380,27 @@ export class ClaudeCodeRuntime implements AgentRuntime {
     }
   }
 
+  /**
+   * Claude's current answer. A check overtaken while it ran (a sign-out, a key change) is asked again, up to three
+   * times, so the caller gets what is true now; only a current answer is noted, so an overtaken one is never announced
+   * (Sprint 181 review). A read that fails is returned, never noted.
+   */
   async readiness(options?: { refresh?: boolean }): Promise<Readiness> {
-    let answer: Readiness;
     try {
-      answer = readinessOfClaude(await getSetupStatus(options));
+      let status = await getSetupStatus(options);
+      for (let again = 0; again < CURRENT_READ_TRIES && !isCurrentSetupStatus(status); again += 1) {
+        status = await getSetupStatus();
+      }
+      const answer = readinessOfClaude(status);
+      if (isCurrentSetupStatus(status)) this._readiness.note(answer);
+      return answer;
     } catch (error) {
-      answer = readinessOfFailedRead(error);
+      return readinessOfFailedRead(error);
     }
-    this._readiness.note(answer);
-    return answer;
+  }
+
+  lastReadiness(): Readiness | null {
+    return this._readiness.last;
   }
 
   onDidChangeReadiness(listener: (answer: Readiness) => void): () => void {

@@ -86,6 +86,7 @@ async function main(): Promise<void> {
           return answer ?? signedOut;
         },
         onDidChangeReadiness: (listener: (answer: Readiness) => void) => tracker.onDidChange(listener),
+        lastReadiness: () => tracker.last,
       } as unknown as AgentRuntime;
     };
     const runtimes = new Map(RUNTIME_ORDER.map((id) => [id, fake(id)] as const));
@@ -93,6 +94,8 @@ async function main(): Promise<void> {
 
     answers.set('codex', ready);
     assert.deepEqual(await hub.read('codex'), ready);
+    assert.equal(hub.last('codex'), undefined, 'the hub keeps no copy: last is the runtime\'s own record');
+    trackers.get('codex')!.note(ready);
     assert.deepEqual(hub.last('codex'), ready);
     assert.equal(hub.last('opencode'), undefined);
 
@@ -106,7 +109,7 @@ async function main(): Promise<void> {
     trackers.get('claude-code')!.note(ready);
     trackers.get('codex')!.note(signedOut);
     assert.deepEqual(heard, [{ ai: 'claude-code', readiness: ready }, { ai: 'codex', readiness: signedOut }]);
-    assert.deepEqual(hub.last('codex'), signedOut, 'an announced answer is the last one');
+    assert.deepEqual(hub.last('codex'), signedOut, 'the runtime\'s last answer');
 
     off();
     hub.dispose();

@@ -84,6 +84,9 @@ export interface AgentRuntime {
    */
   onDidChangeReadiness(listener: (answer: Readiness) => void): () => void;
 
+  /** The last current answer this runtime noted, without checking; null before the first. */
+  lastReadiness(): Readiness | null;
+
   /** Tear down every session and any shared process. */
   dispose(): void;
 }

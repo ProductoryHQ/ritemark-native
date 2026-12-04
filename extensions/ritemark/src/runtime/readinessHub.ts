@@ -19,7 +19,6 @@ export interface ReadinessChange {
 export type ReadinessRuntimes = (id: AgentId) => AgentRuntime;
 
 export class ReadinessHub {
-  private readonly _last = new Map<AgentId, Readiness>();
   private readonly _listeners = new Set<(change: ReadinessChange) => void>();
   private _unhook: Array<() => void> | null = null;
 
@@ -27,19 +26,19 @@ export class ReadinessHub {
 
   /** The AI's answer now; `refresh` checks again instead of using a cached one. Never rejects. */
   async read(ai: AgentId, options?: { refresh?: boolean }): Promise<Readiness> {
-    let answer: Readiness;
     try {
-      answer = await this._runtime(ai).readiness(options);
+      return await this._runtime(ai).readiness(options);
     } catch (error) {
-      answer = readinessOfFailedRead(error);
+      return readinessOfFailedRead(error);
     }
-    this._last.set(ai, answer);
-    return answer;
   }
 
-  /** The last answer read or announced for this AI, without checking; undefined before the first. */
+  /**
+   * The AI's last current answer, without checking; undefined before the first. It is the runtime's own record, which
+   * never keeps an overtaken answer, so the hub keeps no copy that could disagree with it.
+   */
   last(ai: AgentId): Readiness | undefined {
-    return this._last.get(ai);
+    return this._runtime(ai).lastReadiness() ?? undefined;
   }
 
   /** One event for every AI: heard when an AI's answer changes, never for one that stayed the same. */
@@ -58,7 +57,6 @@ export class ReadinessHub {
   private _hook(): void {
     if (this._unhook) return;
     this._unhook = RUNTIME_ORDER.map((ai) => this._runtime(ai).onDidChangeReadiness((readiness) => {
-      this._last.set(ai, readiness);
       for (const listener of [...this._listeners]) {
         try {
           listener({ ai, readiness });

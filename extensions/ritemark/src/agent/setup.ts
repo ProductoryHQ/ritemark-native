@@ -67,6 +67,14 @@ export function onSetupStatusDropped(listener: () => void): () => void {
   return () => { statusDroppedListeners.delete(listener); };
 }
 
+/**
+ * Whether a status a caller got back is still Claude's current answer: the one cached now. A check overtaken by an
+ * invalidation (a sign-out while it ran) returns its answer to its own caller but isn't current (Sprint 181 review).
+ */
+export function isCurrentSetupStatus(status: SetupStatus): boolean {
+  return status === cachedStatus;
+}
+
 function publishStatusRead(status: SetupStatus): void {
   for (const listener of [...statusReadListeners]) {
     try {

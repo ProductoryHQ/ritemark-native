@@ -486,6 +486,8 @@ export class AcpRuntime implements AgentRuntime {
   private readonly _readiness = new ReadinessTracker();
   private readonly _recheck = new ReadinessRecheck(this._readiness, () => this.readiness());
   private _unhookReadiness: (() => void) | null = null;
+  private _readinessReads = 0;
+  private _readinessNoted = 0;
 
   async createSession(conversationId: string, config: RuntimeSessionConfig): Promise<RuntimeSession> {
     const existing = this._sessions.get(conversationId);
@@ -585,26 +587,35 @@ export class AcpRuntime implements AgentRuntime {
 
   /** Ready once the integration is on and a saved provider key gives at least one model (the BYOK rule, R3a). */
   async readiness(): Promise<Readiness> {
-    let answer: Readiness;
+    // Numbered like ChatGPT's: an answer overtaken by a later read is returned but not noted (Sprint 181 review). A
+    // read that fails is returned, never noted.
+    const read = ++this._readinessReads;
     try {
       const enabled = isEnabled('opencode-integration');
-      answer = readinessOfOpenCode({
+      const answer = readinessOfOpenCode({
         enabled,
         providers: enabled ? await readByokFlags() : {},
         providerModels: enabled ? getByokProviderModels() : undefined,
       });
+      if (read > this._readinessNoted) {
+        this._readinessNoted = read;
+        this._readiness.note(answer);
+      }
+      return answer;
     } catch (error) {
-      answer = readinessOfFailedRead(error);
+      return readinessOfFailedRead(error);
     }
-    this._readiness.note(answer);
-    return answer;
+  }
+
+  lastReadiness(): Readiness | null {
+    return this._readiness.last;
   }
 
   onDidChangeReadiness(listener: (answer: Readiness) => void): () => void {
     if (!this._unhookReadiness) {
       const offKeys = onByokKeysChanged(() => this._recheck.schedule());
       const offModels = onModelCatalogUpdate(() => this._recheck.schedule());
-      this._unhookReadiness = () => { offKeys(); offModels.dispose(); };
+      this._unhookReadiness = () => { offKeys(); offModels?.dispose(); };
     }
     return this._readiness.onDidChange(listener);
   }
