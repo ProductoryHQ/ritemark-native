@@ -16,9 +16,9 @@ The things people trip on in Ritemark's office apps get fixed, each in its own p
 | 1 | #1177 | A deck whose theme is missing counts under Evening in the Theme menu, and the missing theme reads by its name ("Productory"), not its id. Closes #1154 too. | Extension, Standard | Nothing |
 | 2 | #1179 | A one-line notice is one line high, and a wrapped notice never leaves one word alone. Built on `fix-notice-toast-height`, rebased onto `main`. | Extension, Light or Standard by paths | Nothing |
 | 3 | #1178 | A chart's second axis title sits on the right, as in Excel, not over the first. | Extension, Standard | Nothing |
-| 4 | #744 | A new document or deck takes its title as its file name. | Extension, Standard | Nothing (answers below) |
+| 4 | #744 | A new document or deck takes its title as its file name. | Extension, Standard; High if it touches `src/ritemarkEditor.ts` or `src/editorSync/` | Nothing (answers below) |
 | 5 | #1076 | On Windows, Ritemark stays in "Open with" for .md and .markdown after another app takes the default. | **Shell** (`installer/windows/ritemark.iss`), Standard, with the Windows CI round trip | Nothing |
-| 6 | #768 | A document conflict offers a real choice, not a raw code diff. | Extension, Standard | The Experience lead's drawing |
+| 6 | #768 | A document conflict offers a real choice, not a raw code diff. | Extension, **High** (`src/editorSync/` saves and merges a person's documents) | The Experience lead's drawing |
 | 7 | #1108 | A deck's folder folds under the deck in Documents. | **Shell** (VS Code patch), High | The Experience lead's row drawing, and patch 023's four spots from #1105 covered |
 
 **Cut line:** if 2.5 runs short, PRs 6 and 7 move to 2.6. They are the ones that wait on a drawing, and PR 7 is the riskiest.
