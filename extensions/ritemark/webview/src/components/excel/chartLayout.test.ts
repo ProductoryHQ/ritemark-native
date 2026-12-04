@@ -951,3 +951,31 @@ test('the quiet line describes unnamed charts alongside named kinds', () => {
   }
   assert.match(keptNotice({ drawings: [unknown] })!, /has a chart\./)
 })
+
+test('#1178: a line on a second axis puts that axis, its labels and its title on the right, as Excel does', () => {
+  // As openpyxl writes it (releases/v2.4.0/pictures/capture/make_project.py with both y_axis.title lines):
+  // the second value axis keeps axPos="l" and says crosses="max".
+  const title = (text: string) => `<c:title><c:tx><c:rich><a:p><a:r><a:t>${text}</a:t></a:r></a:p></c:rich></c:tx></c:title>`
+  const values = (...v: number[]) => `<c:numLit>${v.map((n, i) => `<c:pt idx="${i}"><c:v>${n}</c:v></c:pt>`).join('')}</c:numLit>`
+  const chart = readChart(`<c:chartSpace><c:chart><c:plotArea>
+    <c:barChart><c:barDir val="col"/><c:ser><c:tx><c:v>Late trucks</c:v></c:tx><c:val>${values(4, 7, 2)}</c:val></c:ser>
+      <c:axId val="10"/><c:axId val="100"/></c:barChart>
+    <c:lineChart><c:ser><c:tx><c:v>Avg handover</c:v></c:tx><c:val>${values(31.5, 42.1, 28.4)}</c:val></c:ser>
+      <c:axId val="10"/><c:axId val="200"/></c:lineChart>
+    <c:catAx><c:axId val="10"/><c:axPos val="l"/><c:crossAx val="100"/></c:catAx>
+    <c:valAx><c:axId val="100"/><c:axPos val="l"/>${title('Late')}<c:crossAx val="10"/></c:valAx>
+    <c:valAx><c:axId val="200"/><c:axPos val="l"/>${title('Minutes')}<c:crossAx val="10"/><c:crosses val="max"/></c:valAx>
+  </c:plotArea></c:chart></c:chartSpace>`)
+  assert.ok(drawsChart(chart))
+  assert.equal(chart.kind, 'combo')
+  const layout = layoutPlots(chart, chart.plots.map((plot) => plot.series), 480, 288, measure)
+  const right = layout.plot.x + layout.plot.width
+  const late = layout.titles.find(({ text }) => text === 'Late')!
+  const minutes = layout.titles.find(({ text }) => text === 'Minutes')!
+  assert.ok(late.x < layout.plot.x, `first title left: ${late.x}`)
+  assert.ok(minutes.x > right, `second title right of the plot: ${minutes.x} > ${right}`)
+  assert.ok(layout.axisLabels.some(({ x, text, anchor }) => x > right && anchor === 'start' && text.startsWith('4')),
+    'second axis labels on the right')
+  assert.ok(layout.axisLabels.every(({ x }) => x < layout.width), 'nothing drawn past the chart')
+  assert.ok(minutes.x < layout.width)
+})

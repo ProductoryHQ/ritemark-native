@@ -513,7 +513,12 @@ function preparePlotLayout(model: DrawableChart, data: PlotData, yGroup: PlotDat
   const verticalAxis = horizontal ? categoryAxis : valueAxis
   const horizontalAxis = horizontal ? valueAxis : categoryAxis
   const verticalLabelWidth = Math.min(width * .35, horizontal ? categoryWidth : valueWidth) + 8
-  const verticalLabelsRight = verticalAxis?.tickLabelPosition === 'high' || (verticalAxis?.position === 'r' && verticalAxis.tickLabelPosition !== 'low')
+  // A vertical axis that crosses at the far end sits on the right even when its axPos still says 'l'
+  // (openpyxl writes a second axis that way); Excel draws it, its labels and its title there (#1178).
+  const crossesFarEnd = verticalAxis?.crosses === 'max' && verticalAxis.crossesAt === undefined
+    && (horizontal ? valueAxis : categoryAxis)?.orientation !== 'maxMin'
+  const verticalLabelsRight = verticalAxis?.tickLabelPosition === 'high'
+    || ((verticalAxis?.position === 'r' || crossesFarEnd) && verticalAxis?.tickLabelPosition !== 'low')
   const horizontalLabelsTop = horizontalAxis?.tickLabelPosition === 'high' || (horizontalAxis?.position === 't' && horizontalAxis.tickLabelPosition !== 'low')
   const verticalLabels = hideLabels(verticalAxis) || !(horizontal ? showCategory : showValue) ? 0 : verticalLabelWidth
   const rightTitle = model.kind === 'combo' && verticalLabelsRight
