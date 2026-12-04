@@ -11,7 +11,7 @@ import { openSourcePassage, previewSourcePassage, type ReadSource } from './open
  */
 
 import * as vscode from 'vscode';
-import { startingPlaceFrom, type StartingPlace, type StartingPlacesByAgent } from '../guidance/startingPlace';
+import { startingPlaceFrom, type StartingPlace, type StartingPlacesByAgent, type StartingReadyRequest } from '../guidance/startingPlace';
 import * as fs from 'fs';
 import { basename } from 'node:path';
 import { pickerFolder } from '../utils/dialogDefaults';
@@ -316,7 +316,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   /** Sprint 140 (R5): a chat Home's ready request asked for before the sidebar's page was ready. */
   private _pendingChatStart: ChatStartRequest | null = null;
   /** Sprint 140 (R8): the empty sheet's starting place, sent again whenever the page (re)loads. */
-  private _startingPlace: { places: StartingPlacesByAgent; hasAbout: boolean } | null = null;
+  private _startingPlace: { places: StartingPlacesByAgent; hasAbout: boolean; readyRequest: StartingReadyRequest | null } | null = null;
   /** Sprint 140 (R6, R15): who hears about each accepted turn, and about the sheet's guidance origins. */
   private readonly _turnListeners: Array<(turn: AcceptedTurn) => void> = [];
   private readonly _originListeners: Array<(origin: ChatOrigin) => void> = [];
@@ -2303,14 +2303,20 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     return { dispose: () => this._originListeners.splice(this._originListeners.indexOf(listener), 1) };
   }
 
-  /** Sprint 140 (R8): the empty sheet's starting place and whether About this project exists. */
-  public setStartingPlace(places: StartingPlacesByAgent, hasAbout: boolean): void {
+  /**
+   * Sprint 140 (R8): the empty sheet's starting place and whether About this project exists. Sprint 183 PR 8: and the
+   * ready request while it is due, offered first.
+   */
+  public setStartingPlace(places: StartingPlacesByAgent, hasAbout: boolean, readyRequest: StartingReadyRequest | null = null): void {
     const previous = this._startingPlace;
     if (previous?.hasAbout === hasAbout &&
         previous.places['claude-code'] === places['claude-code'] &&
         previous.places.codex === places.codex &&
-        previous.places.opencode === places.opencode) return;
-    this._startingPlace = { places, hasAbout };
+        previous.places.opencode === places.opencode &&
+        previous.places.gemini === places.gemini &&
+        previous.readyRequest?.kind === readyRequest?.kind &&
+        previous.readyRequest?.text === readyRequest?.text) return;
+    this._startingPlace = { places, hasAbout, readyRequest };
     if (this._view && this._sidebarReady) void this._view.webview.postMessage({ type: 'starting-place', ...this._startingPlace });
   }
 

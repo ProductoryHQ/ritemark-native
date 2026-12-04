@@ -44,7 +44,8 @@ export interface ProjectListFs {
 
 export type RelocateResult = { ok: true } | { ok: false; reason: 'taken' | 'not-listed' };
 
-function sameProject(a: string, b: string): boolean {
+/** Two folder URIs name the same project. */
+export function sameProject(a: string, b: string): boolean {
   try {
     return normalizeProjectUri(a) === normalizeProjectUri(b);
   } catch {

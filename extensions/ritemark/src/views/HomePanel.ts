@@ -26,6 +26,7 @@ import type { ProjectWaiting, WaitingReader } from '../projects/waiting';
 import { UPDATED_FROM_1X_KEY } from '../welcome/updateDetection';
 import { displayPlace } from '../welcome/recentProjects';
 import { guidanceCard, type GuidanceCard } from '../guidance/guidanceState';
+import { listFileNames } from '../guidance/folderCounts';
 import type { GuidanceHost, HomeGuidanceInput } from '../guidance/GuidanceHost';
 import { normalizeProjectUri } from '../conversations/projectScope';
 import { pickerFolder } from '../utils/dialogDefaults';
@@ -590,8 +591,9 @@ export class HomeHost implements vscode.Disposable {
     const folder = this.deps.folder;
     // Hidden folders too (.claude's agents, .github, …): Last changed is the person's documents (QA, 19 October)
     const exclude = '{**/node_modules/**,**/.*/**,**/.DS_Store}';
-    const any = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, '**/*'), exclude, 1);
-    if (any.length === 0) return { items: [], empty: true, pointers: new Set() };
+    // Sprint 183 PR 8 (the Experience lead, 4 December): "empty" is the chat's rule, so hidden entries (a name starting
+    // with a dot, such as a lone .gitignore) don't count, and Home's card and the chat's starting points agree
+    if ((await listFileNames(folder.uri.fsPath, { limit: 0 })).names.length === 0) return { items: [], empty: true, pointers: new Set() };
     const pattern = `**/*{${[...RECENT_EXTENSIONS, '.flow.json'].join(',')}}`;
     const found = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), exclude, FILE_SCAN_LIMIT);
     const isDeckAsset = deckFolderCheck(
