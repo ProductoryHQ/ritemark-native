@@ -43,11 +43,11 @@ assert.match(macBlocked.primary.tooltip, /System Settings/)
 assert.equal(dictationProblemCopy('mic-busy', 'win32').primary.action, 'open-mic-settings')
 assert.equal(dictationProblemCopy('mic-busy', 'darwin').primary.action, 'retry')
 
-// Fixable problems offer Try Again; unfixable ones only Close.
-assert.equal(dictationProblemCopy('engine-failed', 'win32').primary.label, 'Try Again')
+// Fixable problems offer Try again; unfixable ones only Close.
+assert.equal(dictationProblemCopy('engine-failed', 'win32').primary.label, 'Try again')
 assert.equal(dictationProblemCopy('engine-cpu', 'win32').primary.action, 'close')
 assert.equal(dictationProblemCopy('engine-cpu', 'win32').secondary, undefined)
-assert.equal(dictationProblemCopy('model-missing', 'win32').primary.label, 'Download Speech Model')
+assert.equal(dictationProblemCopy('model-missing', 'win32').primary.label, 'Download speech model')
 
 // The host's own words show for an unexpected host error.
 assert.equal(dictationProblemCopy('generic', 'win32', 'Voice dictation is not available').body[0].text, 'Voice dictation is not available')
@@ -88,17 +88,17 @@ assert.equal(dictationStateCopy('idle', 'deferred', 'Estonian').placeholder, nul
 
 // Windows test, bug C/B: "heard nothing" says what to check, per platform.
 const silentWin = dictationProblemCopy('mic-silent', 'win32')
-assert.equal(silentWin.title, 'Ritemark Heard Nothing')
+assert.equal(silentWin.title, 'Ritemark heard nothing')
 assert.match(silentWin.body[0].text, /muted/)
 assert.match(silentWin.body[0].text, /desktop apps/)
 assert.equal(silentWin.primary.action, 'open-mic-settings')
 assert.doesNotMatch(dictationProblemCopy('mic-silent', 'darwin').body[0].text, /Windows|desktop apps/)
 
-// Bug D: after recording, an engine problem says "Dictation Stopped", not "Can't Start".
+// Bug D: after recording, an engine problem says "Dictation stopped", not "Can't Start".
 const late = dictationProblemCopy('engine-missing', 'win32', undefined, 'transcribing')
-assert.equal(late.title, 'Dictation Stopped')
+assert.equal(late.title, 'Dictation stopped')
 assert.match(late.body.map(p => p.text).join(''), /^Your recording couldn't be turned into text\. A part of Ritemark/)
-assert.equal(dictationProblemCopy('engine-missing', 'win32').title, "Dictation Can't Start")
+assert.equal(dictationProblemCopy('engine-missing', 'win32').title, "Dictation can't start")
 
 // Jarmo 2026-10-12: while recording, the button says what a click does.
 assert.equal(dictationStateCopy('listening', 'deferred', 'Estonian').label, 'Transcribe now')
