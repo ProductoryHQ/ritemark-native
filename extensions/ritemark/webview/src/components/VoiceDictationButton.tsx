@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { speakPromptTooltip, startsHoldToTalk } from './holdToTalk'
 import { Icon } from './ui/Icon'
 import { useVoiceDictation, type DictationState } from '../hooks/useVoiceDictation'
@@ -86,6 +87,10 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
   const [lastLanguage, setLastLanguage] = useState<string>(getLastLanguage)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const dropdownTriggerRef = useRef<HTMLButtonElement>(null)
+  // Sprint 182 PR 2b: in the prompt box the menu opens above the caret, outside the composer (whose edge clips), at
+  // the page's level; within the sheet's edges
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [menuPlace, setMenuPlace] = useState<{ bottom: number; right: number } | null>(null)
 
   // Load settings on mount
   useEffect(() => {
@@ -106,10 +111,20 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
     }
   }
 
+  useLayoutEffect(() => {
+    if (!showDropdown || !onText) return
+    const rect = dropdownTriggerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const menuWidth = 160
+    const right = Math.min(Math.max(8, window.innerWidth - rect.right), Math.max(8, window.innerWidth - menuWidth - 8))
+    setMenuPlace({ bottom: window.innerHeight - rect.top + 4, right })
+  }, [showDropdown, onText])
+
   // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (dropdownRef.current && !dropdownRef.current.contains(target) && !menuRef.current?.contains(target)) {
         setShowDropdown(false)
       }
     }
@@ -286,8 +301,59 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
 
       {/* Language dropdown. While dictating nothing in it can change: the rows are unavailable and one line says why;
           the language in use keeps its check (framework §3, ritemark-dev 76b3a50). */}
-      {showDropdown && (
-        <div className="dictation-dropdown">
+      {showDropdown && (onText ? createPortal(
+        <div
+          ref={menuRef}
+          className="dictation-dropdown"
+          style={menuPlace ? { position: 'fixed', top: 'auto', marginTop: 0, bottom: menuPlace.bottom, right: menuPlace.right } : { visibility: 'hidden' }}
+        >
+          <div className="dictation-dropdown-header">Language</div>
+          {recentLanguages.map(code => (
+            <button
+              key={code}
+              className={`dictation-dropdown-item ${code === shownLanguage ? 'active' : ''}`}
+              aria-current={code === shownLanguage ? 'true' : undefined}
+              disabled={isActive}
+              onClick={() => handleLanguageSelect(code)}
+            >
+              <span className="dictation-dropdown-name">
+                <span className="dictation-dropdown-tick">
+                  {code === shownLanguage ? <Icon name="check" size={14} /> : null}
+                </span>
+                {getLanguageName(code)}
+              </span>
+              <span className="dictation-dropdown-code">{code.toUpperCase()}</span>
+            </button>
+          ))}
+          <div className="dictation-dropdown-divider" />
+          <button
+            className="dictation-dropdown-item dictation-dropdown-more"
+            disabled={isActive}
+            onClick={() => {
+              setShowDropdown(false)
+              setShowFullPicker(true)
+            }}
+          >
+            More languages...
+          </button>
+          <button
+            className="dictation-dropdown-item dictation-dropdown-settings"
+            disabled={isActive}
+            onClick={() => {
+              setShowDropdown(false)
+              setShowSettings(true)
+            }}
+          >
+            Settings...
+          </button>
+          {isActive && <div className="dictation-dropdown-note" role="note">Stop dictation to change the language</div>}
+        </div>,
+        document.body,
+      ) : (
+        <div
+          ref={menuRef}
+          className="dictation-dropdown"
+        >
           <div className="dictation-dropdown-header">Language</div>
           {recentLanguages.map(code => (
             <button
@@ -329,7 +395,7 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
           </button>
           {isActive && <div className="dictation-dropdown-note" role="note">Stop dictation to change the language</div>}
         </div>
-      )}
+      ))}
 
       <style>{`
         .dictation-split-btn {
