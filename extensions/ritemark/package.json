@@ -664,6 +664,12 @@
             "maximum": 60,
             "description": "Inactivity timeout for Claude in minutes (5-60). The agent will be stopped if it produces no activity for this duration.",
             "scope": "application"
+          },
+          "ritemark.network.postQuantumTls": {
+            "type": "boolean",
+            "default": true,
+            "description": "Use quantum-safe encryption for AI connections. Turn off only if your company network blocks AI connections. Takes effect when Ritemark restarts.",
+            "scope": "application"
           }
         }
       },
