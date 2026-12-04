@@ -247,6 +247,9 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
       className={`dictation-split-btn${state === 'listening' ? ' dictation-listening' : ''}`}
       ref={dropdownRef}
       data-busy={finishing ? '' : undefined}
+      // Sprint 182 PR 2b (the Experience lead): in the prompt box, while the microphone is busy, the language chip
+      // folds away (it can't change mid-recording) and the gap tightens, so the row keeps every other item and Send
+      data-compact-busy={onText && isActive ? '' : undefined}
       aria-busy={finishing || undefined}
     >
       {/* Primary button - start/stop dictation */}
@@ -384,6 +387,12 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
         }
 
         /* One button, in one tone (Sprint 142): busy is the whole button's */
+        .dictation-split-btn[data-compact-busy] .dictation-dropdown-trigger {
+          display: none;
+        }
+        .dictation-split-btn[data-compact-busy] .dictation-primary {
+          gap: 2px;
+        }
         .dictation-split-btn[data-busy] {
           opacity: 0.5;
         }
