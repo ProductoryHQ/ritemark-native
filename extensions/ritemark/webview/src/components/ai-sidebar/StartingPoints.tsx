@@ -42,13 +42,15 @@ export function StartingPoints({ aiName, notice, onPicked, sentence = true }: { 
                   type="button"
                   variant="ghost"
                   tabIndex={composerEmpty ? 0 : -1}
-                  className="h-auto w-full justify-start whitespace-nowrap rounded-lg bg-[var(--r-surface)] px-3 py-2 text-left text-[13px] font-normal leading-5 text-[var(--r-ink-strong)] shadow-[0_0_0_1px_var(--r-hairline)] hover:bg-[var(--r-surface-soft)]"
+                  className="h-auto w-full justify-start whitespace-normal rounded-lg bg-[var(--r-surface)] px-3 py-2 text-left text-[13px] font-normal leading-5 text-[var(--r-ink-strong)] shadow-[0_0_0_1px_var(--r-hairline)] hover:bg-[var(--r-surface-soft)]"
                   onClick={() => {
                     onPicked?.()
                     fillComposer(point.text, point.cursor, place ? pickOrigin(point, place) : undefined)
                   }}
                 >
-                  <span className="truncate">{point.label}</span>
+                  {/* #1190 (the Experience lead, 4 December 2026): a starting point wraps onto a second line in a narrow
+                      column and never ends in a "…" it didn't write */}
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{point.label}</span>
                 </Button>
               </Tooltip>
             </li>
