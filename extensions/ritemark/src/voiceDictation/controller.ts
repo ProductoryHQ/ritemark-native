@@ -25,6 +25,7 @@ import * as path from 'path';
 import {
   AVAILABLE_MODELS,
   dictationModeFor,
+  AUTO_LANGUAGE,
   getModelPath,
   getWhisperBinaryPath,
   isSilenceHallucination,
@@ -41,6 +42,8 @@ const SAMPLE_RATE = 16000;
 const BYTES_PER_SECOND = SAMPLE_RATE * 2;
 /** One call stays inside Whisper's 30 s window. */
 export const MAX_CALL_SECONDS = 28;
+/** Sprint 182 PR 2c: the shortest chunk whose heard language holds for the rest of a dictation. */
+export const PIN_LANGUAGE_SECONDS = 3;
 /** Live dictation only: waiting audio beyond this means the computer cannot keep up. */
 export const BACKLOG_STOP_SECONDS = 60;
 
@@ -445,6 +448,13 @@ export class DictationController {
         text = '';
       }
       if (text.length > 0) this.producedText = true;
+      // Sprint 182 PR 2c (the Development manager's review of #1193): the language the first chunk with words was heard
+      // in holds for the rest of this dictation, so a short tail ("jah", "okei") isn't heard as another language. Only
+      // a chunk of PIN_LANGUAGE_SECONDS or more pins it: on FLEURS Estonian, 3 s heads were heard as Estonian 20 of 20
+      // times, 2 s pieces 12 of 20 and 1 s pieces never (research/proof/pr-2c)
+      if (text.length > 0 && this.language === AUTO_LANGUAGE && result.language && pcm.length >= PIN_LANGUAGE_SECONDS * BYTES_PER_SECOND) {
+        this.language = result.language;
+      }
       if (text.length > 0 && !live) {
         this.held.push(text);
       } else if (text.length > 0) {

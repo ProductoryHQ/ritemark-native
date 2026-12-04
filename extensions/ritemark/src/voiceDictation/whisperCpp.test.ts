@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import * as path from 'path';
 import {
+  heardLanguage,
   defaultModelFile,
   describeWhisperFailure,
   dictationArgs,
@@ -54,6 +55,11 @@ async function run(): Promise<void> {
   const args = dictationArgs({ modelPath: 'm', audioPath: 'a.wav', language: 'et', threads: 6 });
   assert.deepEqual(args.slice(0, 6), ['--model', 'm', '--language', 'et', '--threads', '6']);
   assert.equal(args.at(-1), 'a.wav');
+  // Sprint 182 PR 2c: the prompt box's `auto` reaches whisper-cli as is, so it hears the language itself
+  assert.equal(heardLanguage('whisper_full_with_state: auto-detected language: et (p = 0.981234)\n'), 'et');
+  assert.equal(heardLanguage('whisper_full_with_state: auto-detected language: haw (p = 0.5)'), 'haw');
+  assert.equal(heardLanguage('main: processing a.wav (16000 samples, 1.0 sec), 6 threads, lang = et'), undefined, 'a named language is not a heard one');
+  assert.deepEqual(dictationArgs({ modelPath: 'm', audioPath: 'a.wav', language: 'auto', threads: 6 }).slice(0, 4), ['--model', 'm', '--language', 'auto']);
 
   // R6: failures by how they happened.
   assert.equal(describeWhisperFailure({ spawnErrorCode: 'ENOENT' }), 'missing');

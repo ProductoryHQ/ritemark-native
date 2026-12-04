@@ -26,6 +26,16 @@ export interface TranscriptionResult {
   error?: string;
   /** Sprint 129 R6: why the engine could not run, when it could not. */
   failure?: Exclude<WhisperReadiness, 'ready'>;
+  /** Sprint 182 PR 2c: the language whisper-cli heard, when it was asked to hear it (`auto`). */
+  language?: string;
+}
+
+/** Sprint 182 PR 2c: the language value that asks whisper-cli to hear the language itself. */
+export const AUTO_LANGUAGE = 'auto';
+
+/** The language whisper-cli says it heard ("auto-detected language: et (p = 0.98)" on stderr), or undefined. */
+export function heardLanguage(stderr: string): string | undefined {
+  return /auto-detected language:\s*([a-z]{2,3})\b/.exec(stderr)?.[1];
 }
 
 /** Sprint 129 R3/R6: whether the bundled engine can run on this computer. */
@@ -246,7 +256,8 @@ export function dictationArgs(options: {
     options.audioPath
   ];
 
-  // Only specify language if explicitly provided, otherwise let Whisper auto-detect
+  // whisper-cli takes English when no language is given; `auto` asks it to hear the language (the prompt box, Sprint
+  // 182 PR 2c), any other code names it (the editor's picker)
   if (options.language) {
     args.splice(2, 0, '--language', options.language);
   }
@@ -313,6 +324,9 @@ export async function transcribeWav(
       let stdout = '';
       let stderr = '';
       let timedOut = false;
+      // The heard language is read as stderr arrives: the kept tail (4000 characters) can miss its line
+      let heard: string | undefined;
+      let stderrCarry = '';
 
       const timer = setTimeout(() => {
         timedOut = true;
@@ -324,7 +338,12 @@ export async function transcribeWav(
       });
 
       whisperProc.stderr?.on('data', (data: Buffer) => {
-        stderr = (stderr + data.toString('utf-8')).slice(-4000);
+        const chunk = data.toString('utf-8');
+        stderr = (stderr + chunk).slice(-4000);
+        if (options.language === AUTO_LANGUAGE && !heard) {
+          heard = heardLanguage(stderrCarry + chunk);
+          stderrCarry = (stderrCarry + chunk).slice(-200);
+        }
       });
 
       whisperProc.on('error', (error: NodeJS.ErrnoException) => {
@@ -342,7 +361,7 @@ export async function transcribeWav(
       whisperProc.on('close', (code: number | null, signal: NodeJS.Signals | null) => {
         clearTimeout(timer);
         if (code === 0) {
-          resolve({ text: parseDictationStdout(stdout), success: true });
+          resolve({ text: parseDictationStdout(stdout), success: true, ...(heard ? { language: heard } : {}) });
           return;
         }
         resolve({
