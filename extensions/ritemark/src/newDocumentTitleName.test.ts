@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as path from 'node:path';
 import { followDeckMoves, type DeckFolderFiles } from './decks/deckFolderFollow';
-import { folderOf } from './decks/deckLibraryFormat';
+import { folderOf, newTopicText, partText } from './decks/deckLibraryFormat';
 import { emptyDeckText } from './decks/newDeck';
 import { nameFromTitle, namesFile, renameAfterTitle, titleOf, untitledEnding, type TitleNameSteps } from './newDocumentTitleName';
 
@@ -116,6 +116,18 @@ test('a new deck takes its title slide\'s title; the words it starts with are no
   // An older deck keeps its ending
   const legacy = folder({ 'Untitled 2.deck.md': titled });
   assert.equal(await renameAfterTitle('Untitled 2.deck.md', titled, legacy.steps('Untitled 2.deck.md')), 'Kickoff.deck.md');
+});
+
+test('a deck of block slides (deck: 2, as New → Deck saves once edited) takes its first slide\'s title', async () => {
+  const block = (markdown: string) => newTopicText('themes/x.json', partText('', `---\nid: s1\n---\n${markdown}`, ''), true);
+  const titled = block('# Kickoff\n\nThe first words');
+  assert.equal(titleOf(titled, '.rtms'), 'Kickoff');
+  const { steps, renames } = folder({ 'Untitled.rtms': titled });
+  assert.equal(await renameAfterTitle('Untitled.rtms', titled, steps('Untitled.rtms')), 'Kickoff.rtms');
+  assert.deepEqual(renames, ['Untitled.rtms -> Kickoff.rtms']);
+  // The words a new deck starts with, and a first slide with no heading, are no title
+  assert.equal(titleOf(block("# The deck's title"), '.rtms'), null);
+  assert.equal(titleOf(block('Only words'), '.rtms'), null);
 });
 
 test('a deck\'s name is taken by a deck of either ending, or by its folder\'s name', async () => {

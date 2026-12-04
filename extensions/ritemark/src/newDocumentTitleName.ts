@@ -14,7 +14,7 @@
  * Pure: no `vscode`, so the test runs the same rules and steps the host uses.
  */
 
-import { EMPTY_DECK_TITLE, parseDeck, slideDataOf } from './decks/deckFormat';
+import { blockTitleOf, EMPTY_DECK_TITLE, isBlockSlide, parseDeck, slideDataOf, splitBlockSlide } from './decks/deckFormat';
 import { deckPictureFolderName, LEGACY_DECK_EXTENSION, nameSafeForFile } from './decks/deckFileName';
 
 /** The endings Ritemark's New makes an Untitled file with, a document's and a deck's (and an older deck's). */
@@ -66,11 +66,17 @@ function documentTitle(text: string): string | null {
   return null;
 }
 
-/** A deck's title: its title slide's, unless it is still the words a new deck starts with; null when it has none. */
+/**
+ * A deck's title: its title slide's; in a deck of block slides (`deck: 2`, which New → Deck writes once the deck is
+ * edited), its first slide's title (`blockTitleOf`). Null when it has none, or while it is still the words a new deck
+ * starts with.
+ */
 function deckTitle(text: string): string | null {
-  const slide = parseDeck(text).slides.find(candidate => candidate.kind === 'title');
-  if (!slide) return null;
-  const title = slideDataOf(slide.kind, slide.body).title;
+  const slides = parseDeck(text).slides;
+  const titleSlide = slides.find(candidate => candidate.kind === 'title');
+  let title: unknown;
+  if (titleSlide) title = slideDataOf(titleSlide.kind, titleSlide.body).title;
+  else if (slides[0] && isBlockSlide(slides[0].kind)) title = blockTitleOf(splitBlockSlide(slides[0].body).markdown);
   const words = typeof title === 'string' ? plainWords(title) : '';
   return words && words !== EMPTY_DECK_TITLE ? words : null;
 }
