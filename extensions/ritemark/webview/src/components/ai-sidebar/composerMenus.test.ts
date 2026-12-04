@@ -95,8 +95,8 @@ const breakpoints = [
 ].sort((a, b) => b - a);
 assert.deepEqual(
   breakpoints,
-  [531, 298, 238],
-  'The footer has three steps: compact up to a 531 px webview, folded up to 298 px, two rows up to 238 px',
+  [531, 298, 271],
+  'The footer has three steps: compact up to a 531 px webview, folded up to 298 px, two rows up to 271 px (238 px before the microphone, Sprint 182 PR 2b)',
 );
 assert.deepEqual(
   [...new Set([...effortControl.matchAll(/max-\[(\d+)px\]:/g)].map((match) => Number(match[1])))],
@@ -145,15 +145,15 @@ assert.ok(moreMenu.includes('collisionBoundary={menuBoundary}'), 'The "…" menu
 // letters, so "…" and Send take a second row in the same corner, and the
 // model, mode and effort keep the first.
 const footerRow = classesNear('<div className="flex items-center gap-1.5 px-2 py-1.5 border-t', 'the footer row');
-assert.ok(footerRow.includes('max-[238px]:flex-wrap'), 'Below a 240 px side bar the footer may take a second row');
+assert.ok(footerRow.includes('max-[271px]:flex-wrap'), 'Below a 272 px sheet the footer may take a second row (the model keeps "Son…" at the least)');
 const actionGroup = classesNear('<div className="ml-auto flex items-center', 'the footer action group');
 assert.ok(
-  actionGroup.includes('max-[238px]:basis-full') && actionGroup.includes('max-[238px]:justify-end'),
+  actionGroup.includes('max-[271px]:basis-full') && actionGroup.includes('max-[271px]:justify-end'),
   'On two rows, "…" and Send fill the second row from its right end, where Send always is',
 );
 const modelButton = chatInput.match(/<SelectTrigger\s+className="([^"]*)"\s+title=\{runtimeFooterLabel\}/)?.[1].split(' ') ?? [];
 assert.ok(
-  ['max-[238px]:basis-0', 'max-[238px]:grow', 'max-[238px]:max-w-max'].every((name) => modelButton.includes(name)),
+  ['max-[271px]:basis-0', 'max-[271px]:grow', 'max-[271px]:max-w-max'].every((name) => modelButton.includes(name)),
   'On two rows the model button takes the first row\'s free room, up to the length of its name, so the mode and effort icons stay beside it',
 );
 assert.ok(modelButton.includes('max-[531px]:w-auto'), 'The compact model button is as wide as the model name');

@@ -107,4 +107,9 @@ assert.equal(dictationStateCopy('listening', 'live', 'Estonian').label, 'Stop')
 assert.equal(dictationStateCopy('idle', 'deferred', 'Estonian').label, null, 'idle shows the language')
 assert.match(dictationStateCopy('listening', 'deferred', 'Estonian').tooltip, /Estonian/, 'the language stays in the tooltip')
 
+// Sprint 182 PR 2b (the Experience lead): live mode's tooltip in the same pattern as speak-then-text's, editor and prompt box
+assert.equal(dictationStateCopy('listening', 'live', 'English').tooltip, 'Dictating in English. Click to stop.')
+assert.equal(dictationStateCopy('processing', 'live', 'English').tooltip, 'Dictating in English. Click to stop.')
+assert.equal(dictationStateCopy('listening', 'deferred', 'English').tooltip, 'Recording in English. Click to stop and get your text.')
+
 console.log('dictationProblems.test.ts: R12/R13 and Windows-test additions passed')
