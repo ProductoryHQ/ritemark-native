@@ -175,9 +175,11 @@ jobs:
 
   # The engines committed under extensions/ritemark/binaries/ — what the app
   # actually ships — on each platform. darwin-arm64 runs on macOS 15, the oldest
-  # Apple silicon runner GitHub has left (macos-14 was retired in December 2026).
-  # R11 (it must start on macOS 12+) is held by the contract test's --min-macos
-  # 12.0 check, which reads the minimum macOS from the binary itself.
+  # Apple silicon runner GitHub has left (the macos-14 label stopped running jobs
+  # by 22 November 2026). R11 (it must start on macOS 12+) is held by the
+  # contract test's --min-macos 12.0 check, which reads the minimum macOS from the
+  # binary itself. Not covered: a newer API used without an availability guard,
+  # which fails only when run on macOS 12-14. No CI runner can show that now.
   committed:
     name: committed ${{ matrix.target }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
