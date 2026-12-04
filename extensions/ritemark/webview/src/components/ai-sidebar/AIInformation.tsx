@@ -118,31 +118,6 @@ export function AIFirstUseDisclosure({ identity, onOpen, onDismiss }: AIFirstUse
  * tooltip's wrapper (the composer hides it where the entry folds into its
  * "…" menu); `buttonClassName` sizes the button to the row it sits in.
  */
-export function AIInformationButton({
-  onOpen,
-  className,
-  buttonClassName,
-}: {
-  onOpen: () => void;
-  className?: string;
-  buttonClassName?: string;
-}) {
-  return (
-    <Tooltip label="AI information" side="top" className={className}>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        className={`size-7 rounded p-0 text-[var(--r-ink-muted)] ${buttonClassName ?? ''}`}
-        aria-label="AI information"
-        onClick={onOpen}
-      >
-        <Icon name="info" size={14} className="size-3.5" />
-      </Button>
-    </Tooltip>
-  );
-}
-
 export function AIInformationDialog({
   identity,
   context,
