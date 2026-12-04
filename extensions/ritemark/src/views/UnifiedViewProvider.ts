@@ -1697,7 +1697,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
                   bindingGeneration,
                   runtimeId: agentId as AgentId,
                   turnId: conversationTurnId,
-                  text: streamedResponseText,
+                  // Sprint 180 PR 5 (review of #1200): a failure the agent wrote as the turn's text isn't kept as its
+                  // answer, so a restored chat shows the card alone, as the live one does
+                  text: status === 'failed' && rawText && streamedResponseText.trim() === rawText ? '' : streamedResponseText,
                   status,
                   error,
                   ...(status === 'failed' && errorKind ? { errorKind } : {}),

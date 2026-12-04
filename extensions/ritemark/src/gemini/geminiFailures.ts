@@ -45,10 +45,18 @@ export function geminiFailureReason(text: string | undefined): GeminiFailureReas
 /**
  * The error a Gemini turn ended with, when it ended as a failure the protocol didn't call one: Google's own text, as the
  * raw error (the classifier gives the sentence, and the text goes to the turn's details). Undefined for an answer.
+ *
+ * A `refusal` is ACP's "the agent refuses to continue": a used-up quota ends that way (the spike's sources), but so can
+ * a model's safety block, and that was never checked live (the Development manager's review of #1200). So a refusal
+ * with no words is the quota's; one with Google's quota text is too; one with other short words is a failure in those
+ * words (the provider card, with Google's sentence); one with a longer reply is that reply, shown as the answer.
  */
 export function geminiTurnFailure(stopReason: string | undefined, lastAgentMessage: string | undefined): string | undefined {
   const said = lastAgentMessage?.trim();
-  if (stopReason === 'refusal') return said && said.length <= MAX_FAILURE_CHARS ? said : GEMINI_QUOTA_TEXT;
+  if (stopReason === 'refusal') {
+    if (!said) return GEMINI_QUOTA_TEXT;
+    return said.length <= MAX_FAILURE_CHARS ? said : undefined;
+  }
   if (!said || said.length > MAX_FAILURE_CHARS) return undefined;
   if (geminiFailureReason(said) || GENERIC_FAILURE.test(said)) return said;
   return undefined;

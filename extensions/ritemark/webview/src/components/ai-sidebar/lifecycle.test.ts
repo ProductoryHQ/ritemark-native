@@ -350,6 +350,19 @@ function testPlanModeResultWithoutStructuredUpdateStillRequiresReview() {
     errorKind: 'model',
     errorDetail: { model: 'gpt-5.4-mini' },
   });
+
+  // Sprint 180 PR 5 (review of #1200): a failure the agent wrote as the turn's text streamed in as an answer first;
+  // once the turn is a failure, those words are the error's (in the details), not an answer above the card
+  const googleText = 'Your AI credits balance is too low to continue.';
+  const streamedFailure = finalizeCodexTurnResult(makeTurn({ runtime: 'gemini', isRunning: true, streamingText: `${googleText}\n` }), {
+    status: 'error', error: 'Your Google AI credits have run out. …', errorKind: 'limit', rawError: googleText,
+  });
+  assert.equal(streamedFailure.streamingText, '', "Google's text is folded out of the answer");
+  assert.equal(streamedFailure.activities.at(-1)?.message, googleText, 'and kept in the details');
+  const answerThenFailure = finalizeCodexTurnResult(makeTurn({ runtime: 'gemini', isRunning: true, streamingText: 'Here is half of it.' }), {
+    status: 'error', error: 'x', errorKind: 'limit', rawError: googleText,
+  });
+  assert.equal(answerThenFailure.streamingText, 'Here is half of it.', "words that aren't the error stay");
 }
 
 function testOpenCodeFailureClearsApproval() {

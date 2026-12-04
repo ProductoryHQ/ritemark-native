@@ -98,8 +98,12 @@ export function finalizeCodexTurnResult(
     && displayPlanText
   );
 
+  // Sprint 180 PR 5 (the Development manager's review of #1200): a failure the agent wrote as the turn's text (Gemini)
+  // streamed in as an answer first; once the turn is a failure those words are the error's, kept in the details only
+  const streamedTheError = Boolean(result.rawError && turn.streamingText?.trim() === result.rawError.trim());
   return {
     ...turn,
+    ...(streamedTheError ? { streamingText: '' } : {}),
     ...(result.rawError
       ? { activities: [...turn.activities, { type: 'error' as const, message: result.rawError, timestamp: Date.now() }] }
       : {}),

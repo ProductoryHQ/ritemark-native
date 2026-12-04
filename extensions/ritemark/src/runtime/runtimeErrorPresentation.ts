@@ -444,12 +444,14 @@ export function classifyRuntimeError(
     }
   }
 
-  // Sprint 180 PR 5 (R7): Gemini. agy's -32000 is a sign-in; a refusal, or Google's own text for the whole turn,
-  // names the failure (set sentences on today's kinds). Google's link for an appeal or a verification is kept only on
+  // Sprint 180 PR 5 (R7): Gemini. agy's -32000 is a sign-in; Google's own text for the whole turn names the failure
+  // (set sentences on today's kinds). A refusal is read by its text like any other ending: a wordless one arrives as
+  // Google's quota text (`geminiTurnFailure`), and one with other words is the provider card in those words, never the
+  // quota card (the Development manager's review of #1200). Google's link for an appeal or a verification is kept only on
   // google.com. Anything else falls through to the kinds every AI shares.
   if (agentId === 'gemini') {
     if (code === 'auth_required') return finish(agentId, 'sign-in', providerSentence, hints);
-    const reason = code === 'refusal' ? 'quota' : geminiFailureReason(raw);
+    const reason = geminiFailureReason(raw);
     if (reason === 'quota') return finish(agentId, 'limit', providerSentence, hints, { limit: 'plan', reason });
     if (reason === 'credits') return finish(agentId, 'limit', providerSentence, hints, { limit: 'credits', reason });
     if (reason) {

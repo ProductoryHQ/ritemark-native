@@ -25,7 +25,9 @@ assert.equal(geminiFailureReason(''), undefined);
 // A turn ended as a refusal is the quota's, in Google's words when it gave some
 assert.equal(geminiTurnFailure('refusal', undefined), GEMINI_QUOTA_TEXT);
 assert.equal(geminiTurnFailure('refusal', 'You have exhausted your quota on this model.'), 'You have exhausted your quota on this model.');
-assert.equal(geminiTurnFailure('refusal', 'x'.repeat(500)), GEMINI_QUOTA_TEXT, 'a long text is never the error');
+// The Development manager's review of #1200: a refusal isn't only the quota's (a model's safety block ends that way too)
+assert.equal(geminiTurnFailure('refusal', "I can't help with that request."), "I can't help with that request.", 'short words: a failure in those words');
+assert.equal(geminiTurnFailure('refusal', 'x'.repeat(500)), undefined, 'a longer reply is the answer, never the quota card');
 // A turn that ended normally with one of Google's failure texts, or agy's generic one, is a failure
 assert.equal(geminiTurnFailure('end_turn', 'Your AI credits balance is too low to continue.'), 'Your AI credits balance is too low to continue.');
 assert.equal(geminiTurnFailure('end_turn', 'Agent execution terminated due to error.'), 'Agent execution terminated due to error.');
