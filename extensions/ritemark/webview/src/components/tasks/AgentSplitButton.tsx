@@ -19,7 +19,7 @@ import { DropdownMenuItem } from '../ui/dropdown-menu'
 import { Icon } from '../ui/Icon'
 import { SplitButton } from '../ui/split-button'
 
-const FULL_NAMES: Record<AgentId, string> = { 'claude-code': 'Claude Code', codex: 'ChatGPT', opencode: 'OpenCode' }
+const FULL_NAMES: Record<AgentId, string> = { 'claude-code': 'Claude Code', codex: 'ChatGPT', opencode: 'OpenCode', gemini: 'Gemini' }
 
 /** The short reason an agent cannot take work, for its menu row. */
 function unavailableWords(runtime: BoardRuntimeView): string {

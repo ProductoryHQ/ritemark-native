@@ -12,6 +12,7 @@
 import { SIGN_IN_FROM, type ReadyCardKind, type SignInFrom } from '../analytics/events';
 import type { AgentId } from '../agent/types';
 import { RUNTIME_ORDER } from '../runtime/registry';
+import { capabilitiesFor } from '../runtime/capabilities';
 
 export type HomePlatform = 'darwin' | 'win32' | 'linux';
 export type AiName = 'Claude' | 'ChatGPT' | 'OpenCode';
@@ -233,7 +234,8 @@ function exactKeys(message: Record<string, unknown>, allowed: readonly string[])
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length <= MAX_TEXT;
-const HOME_AI_IDS: readonly HomeAiId[] = RUNTIME_ORDER;
+/** The AIs Home offers: the placed ones (Gemini from Sprint 180 PR 6). */
+const HOME_AI_IDS: readonly HomeAiId[] = RUNTIME_ORDER.filter((id) => capabilitiesFor(id).placed);
 const HOME_AI_LIST = `${HOME_AI_IDS.slice(0, -1).join(', ')} or ${HOME_AI_IDS[HOME_AI_IDS.length - 1]}`;
 const HOME_KEY_NAMES: readonly HomeKeyName[] = ['google-ai-key', 'openai-api-key', 'anthropic-api-key', 'openrouter-api-key'];
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[a-z]+:[A-Za-z0-9_-]{1,128}$/.test(value);

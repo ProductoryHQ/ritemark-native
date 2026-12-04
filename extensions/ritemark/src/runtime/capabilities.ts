@@ -44,12 +44,21 @@ export interface RuntimeCapabilities {
    * the board and the chat sheet are interactive and do not read it.
    */
   unattendedRun: boolean;
+  /**
+   * Sprint 180 PR 3: the runtime is shown where a person picks or signs in to an AI (the board's Give split button,
+   * Home's cards, the sheet's starting places). Gemini's is false until its sign-in (PR 4) and placement (PR 6) are
+   * in; lists that only decode, store or probe an id take every runtime.
+   */
+  placed: boolean;
 }
 
 export const RUNTIME_CAPABILITIES: Record<AgentId, RuntimeCapabilities> = {
-  'claude-code': { planFirst: true, liveModeSwitch: true, structuredPlanSteps: false, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: true, unattendedRun: true },
-  'codex': { planFirst: true, liveModeSwitch: false, structuredPlanSteps: true, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: false, unattendedRun: true },
-  'opencode': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: true },
+  'claude-code': { planFirst: true, liveModeSwitch: true, structuredPlanSteps: false, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: true, unattendedRun: true, placed: true },
+  'codex': { planFirst: true, liveModeSwitch: false, structuredPlanSteps: true, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: false, unattendedRun: true, placed: true },
+  'opencode': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: true, placed: true },
+  // Sprint 180: Google's agent (agy) over ACP. No unattended run (its terms and sign-in are the person's), no browser
+  // context (as OpenCode), and not placed until PR 6.
+  'gemini': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: false, placed: false },
 };
 
 export function capabilitiesFor(agentId: AgentId): RuntimeCapabilities {
@@ -61,5 +70,6 @@ export function capabilitiesFor(agentId: AgentId): RuntimeCapabilities {
     browserContext: false,
     backgroundWork: false,
     unattendedRun: false,
+    placed: false,
   };
 }

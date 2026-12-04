@@ -16,7 +16,7 @@
 import * as crypto from 'crypto';
 import { AcpManager } from './acpManager';
 import { traceAcp } from './acpTrace';
-import { findBundledAgentRuntime, findBundledOpenCodePathEntries, readBundledRuntimeVersion } from '../utils/bundledAgentRuntime';
+import { findBundledAgentRuntime, readBundledRuntimeVersion } from '../utils/bundledAgentRuntime';
 import { RitemarkIpcServer } from '../runtime/RitemarkIpcServer';
 import type { RitemarkIpcRequest, RitemarkIpcResult } from '../runtime/RitemarkIpcServer';
 import { RitemarkToolsInjector } from '../runtime/RitemarkToolsInjector';
@@ -47,7 +47,8 @@ import {
 import type { ExplicitThinkingEffort } from '../runtime/thinkingEffort';
 import { thinkingEffortLabel } from '../runtime/thinkingEffort';
 import { ACP_QUIET_STREAM_ERROR, acpTurnErrorCode } from '../runtime/runtimeErrorPresentation';
-import { getByokProviderModels, noteOpenCodeModels, onUpdate as onModelCatalogUpdate } from '../ai/modelCatalog';
+import { getByokProviderModels, onUpdate as onModelCatalogUpdate } from '../ai/modelCatalog';
+import { OPENCODE_PROFILE, type AcpAgentProfile } from './acpProfile';
 import { onByokKeysChanged, readByokFlags } from './acpReadiness';
 import { readinessOfFailedRead, readinessOfOpenCode, type Readiness } from '../runtime/readiness';
 import { ReadinessRecheck, ReadinessTracker } from '../runtime/readinessTracker';
@@ -69,6 +70,14 @@ export const ANOTHER_OPENCODE_CONVERSATION_ERROR =
  */
 export const ENDED_OPENCODE_TURN_ERROR =
   'An OpenCode turn that timed out is still stopping. Nothing was done in the browser. Try again in a moment.';
+
+/** The two browser refusals in an agent's own name (Sprint 180: Google's agent shares them). */
+function anotherConversationError(name: string): string {
+  return ANOTHER_OPENCODE_CONVERSATION_ERROR.replace('OpenCode', name);
+}
+function endedTurnError(name: string): string {
+  return ENDED_OPENCODE_TURN_ERROR.replace('OpenCode', name);
+}
 
 /**
  * #658: how long a timed-out turn's browser calls are refused at most, when its prompt never settles after the cancel
@@ -136,7 +145,10 @@ export function buildAcpPromptText(
  * One conversation's OpenCode session (an ACP `ses_…` on the shared connection).
  */
 export class AcpSession implements RuntimeSession {
-  readonly agentId: AgentId = 'opencode';
+  /** The runtime's agent (OpenCode, or Google's agent; Sprint 180). */
+  get agentId(): AgentId { return this._runtime.profile.id; }
+  private get agentProfileId(): AgentId { return this._runtime.profile.id; }
+  private get agentName(): string { return this._runtime.profile.name; }
 
   private _config: RuntimeSessionConfig;
 
@@ -186,7 +198,7 @@ export class AcpSession implements RuntimeSession {
 
   applyConfig(config: RuntimeSessionConfig): void {
     this._config = config;
-    const continuation = resolveRuntimeContinuation('opencode', config.continuation);
+    const continuation = resolveRuntimeContinuation(this.agentProfileId, config.continuation);
     this._continuationContext = continuation.kind === 'native'
       ? config.continuation?.nativeDelta
       : config.continuation?.fallbackContext;
@@ -202,7 +214,7 @@ export class AcpSession implements RuntimeSession {
     const config = this._config;
     this._dispatchAccepted = false;
 
-    config.onProgress({ type: 'init', message: 'Starting OpenCode…', timestamp: Date.now() });
+    config.onProgress({ type: 'init', message: `Starting ${this.agentName}…`, timestamp: Date.now() });
 
     const ceilingMinutes = turn.timeoutMinutes ?? this._turnCeilingMs / 60_000;
     const ceilingMs = turn.timeoutMinutes === undefined ? this._turnCeilingMs : ceilingMinutes * 60_000;
@@ -224,12 +236,12 @@ export class AcpSession implements RuntimeSession {
       clearTimeout(quietTimer);
       if (finished || abort.signal.aborted || approvals > 0 || toolsRunning) return;
       quietTimer = setTimeout(() => {
-        stop(Object.assign(new Error('OpenCode did not respond'), { code: ACP_QUIET_STREAM_ERROR }));
+        stop(Object.assign(new Error(`${this.agentName} did not respond`), { code: ACP_QUIET_STREAM_ERROR }));
       }, this._quietStreamMs);
     };
 
     const ceilingTimer = setTimeout(() => {
-      stop(new Error(`OpenCode did not respond within ${ceilingMinutes} minutes. The selected model or provider may be unavailable or rate-limited — try again, or pick a different model.`));
+      stop(new Error(`${this.agentName} did not respond within ${ceilingMinutes} minutes. The selected model or provider may be unavailable or rate-limited — try again, or pick a different model.`));
     }, ceilingMs);
     onActivity();
     let stoppedByUser = false;
@@ -237,7 +249,7 @@ export class AcpSession implements RuntimeSession {
     let cancelWriteTimer: ReturnType<typeof setTimeout> | undefined;
     this._stopPreparation = () => {
       stoppedByUser = true;
-      stop(new Error('OpenCode preparation stopped'));
+      stop(new Error(`${this.agentName} preparation stopped`));
     };
     const prepare = async <T>(step: Promise<T>): Promise<T> => {
       const result = await Promise.race([step, failed]);
@@ -277,15 +289,20 @@ export class AcpSession implements RuntimeSession {
         this._capabilityContextInjected = true;
       }
       if (imageAttachmentCount > 0) {
-        config.onProgress({ type: 'text', message: `Note: ${imageAttachmentCount} image attachment(s) converted to text (OpenCode BYOK does not support inline multimodal in this version).`, timestamp: Date.now() });
+        config.onProgress({ type: 'text', message: `Note: ${imageAttachmentCount} image attachment(s) converted to text (${this.agentName === 'OpenCode' ? 'OpenCode BYOK does not support inline multimodal in this version' : `${this.agentName} does not take pictures in Ritemark in this version`}).`, timestamp: Date.now() });
       }
 
       // Apply model for this turn (strip 'opencode:' composite prefix if present).
       // Must be inside try/catch — setModel throws if the model ID is invalid.
       if (config.model) {
-        const providerModel = config.model.startsWith('opencode:')
-          ? config.model.slice('opencode:'.length)
+        const prefix = this._runtime.profile.modelPrefix;
+        const providerModel = config.model.startsWith(prefix)
+          ? config.model.slice(prefix.length)
           : config.model;
+        const accepts = this._runtime.profile.acceptsModel;
+        if (accepts && !accepts(providerModel)) {
+          throw new Error(`${providerModel} isn’t a model Ritemark offers for ${this.agentName}. Pick one in the model selector below the message box.`);
+        }
         await prepare(manager.setModel(this.acpSessionId, providerModel));
         config.onThinkingEffortCapability?.(manager.getThinkingEffortCapability(this.acpSessionId));
       }
@@ -311,7 +328,7 @@ export class AcpSession implements RuntimeSession {
           });
           config.onProgress({
             type: 'text',
-            message: `${thinkingEffortLabel(requestedThinkingEffort)} isn’t available for this OpenCode session. Using Auto.`,
+            message: `${thinkingEffortLabel(requestedThinkingEffort)} isn’t available for this ${this.agentName} session. Using Auto.`,
             timestamp: Date.now(),
           });
         }
@@ -388,7 +405,7 @@ export class AcpSession implements RuntimeSession {
       const raw = err instanceof Error ? err.message : String(err);
       const errorCode = acpTurnErrorCode(err);
       config.onCodexComplete?.({
-        status: 'error', error: describeAcpTurnError(raw),
+        status: 'error', error: describeAcpTurnError(raw, this.agentName),
         ...(errorCode ? { errorCode } : {}),
       });
     } finally {
@@ -463,15 +480,22 @@ export class AcpSession implements RuntimeSession {
  * its empty-turn soft error. The bump turned a silent failure into a loud one,
  * which is an improvement — but the raw message says nothing about what to do.
  */
-export function describeAcpTurnError(raw: string): string {
+export function describeAcpTurnError(raw: string, agentName = 'OpenCode'): string {
   if (/no provider available/i.test(raw)) {
-    return 'No model is selected for OpenCode. Pick one in the model selector below the message box, then try again.';
+    return `No model is selected for ${agentName}. Pick one in the model selector below the message box, then try again.`;
   }
   return raw;
 }
 
 export class AcpRuntime implements AgentRuntime {
-  readonly id: AgentId = 'opencode';
+  readonly id: AgentId;
+
+  /** Sprint 180: which ACP agent this runtime drives; OpenCode by default. */
+  constructor(readonly profile: AcpAgentProfile = OPENCODE_PROFILE) {
+    this.id = profile.id;
+  }
+
+  private get agentProfileId(): AgentId { return this.profile.id; }
 
   /** ONE manager / ONE OpenCode subprocess shared by every conversation (D1). */
   private _manager: AcpManager | null = null;
@@ -492,7 +516,7 @@ export class AcpRuntime implements AgentRuntime {
   async createSession(conversationId: string, config: RuntimeSessionConfig): Promise<RuntimeSession> {
     const existing = this._sessions.get(conversationId);
     if (existing) {
-      const continuation = resolveRuntimeContinuation('opencode', config.continuation);
+      const continuation = resolveRuntimeContinuation(this.agentProfileId, config.continuation);
       if (continuation.kind === 'native' || !config.continuation?.fallbackContext) {
         existing.applyConfig(config);
         return existing;
@@ -501,7 +525,7 @@ export class AcpRuntime implements AgentRuntime {
     }
 
     await this._ensureManager(config);
-    const continuation = resolveRuntimeContinuation('opencode', config.continuation);
+    const continuation = resolveRuntimeContinuation(this.agentProfileId, config.continuation);
     let acpSessionId: string | null = null;
     let useNativeContext = false;
     if (continuation.kind === 'native') {
@@ -658,7 +682,7 @@ export class AcpRuntime implements AgentRuntime {
   _replaceSessionId(session: AcpSession, previousId: string, nextId: string, manager: AcpManager): void {
     if (this._manager !== manager || this._sessions.get(session.conversationId) !== session) {
       manager.closeSession(nextId);
-      throw new Error('OpenCode conversation was closed while restarting its session.');
+      throw new Error(`${this.profile.name} conversation was closed while restarting its session.`);
     }
     this._sessionsByAcpId.delete(previousId);
     this._sessionsByAcpId.set(nextId, session);
@@ -738,18 +762,18 @@ export class AcpRuntime implements AgentRuntime {
   /** #658: an adapter's request, the browser's refused while another conversation's turn holds a different page. */
   async handleToolRequest(req: RitemarkIpcRequest): Promise<RitemarkIpcResult> {
     if (req.op === 'call' && req.group === 'browser' && this._endedTurns.size) {
-      return { text: ENDED_OPENCODE_TURN_ERROR, isError: true };
+      return { text: endedTurnError(this.profile.name), isError: true };
     }
     if (req.op === 'call' && req.group === 'browser' && this.browserContested()) {
-      return { text: ANOTHER_OPENCODE_CONVERSATION_ERROR, isError: true };
+      return { text: anotherConversationError(this.profile.name), isError: true };
     }
     // Sprint 162 PR 5: a theme write is recorded under its chat and, in Ask mode, asks there first; with two OpenCode
     // chats mid-turn, which one asked can't be told, so the writing theme tools are refused as the browser's are
     if (req.op === 'call' && (this.chatsContested() || this._endedTurns.size > 0)
       && toolGroupById(req.group)?.tools.some(tool => tool.name === req.tool && tool.requiresConversation)) {
-      return { text: 'Another OpenCode conversation is working right now, so Ritemark cannot tell which chat this theme change belongs to. Nothing was written: try again when it has finished.', isError: true };
+      return { text: `Another ${this.profile.name} conversation is working right now, so Ritemark cannot tell which chat this theme change belongs to. Nothing was written: try again when it has finished.`, isError: true };
     }
-    return _toolsInjector.handleIpc(req, 'opencode', this._browserPage);
+    return _toolsInjector.handleIpc(req, this.profile.id, this._browserPage);
   }
 
   /**
@@ -759,12 +783,8 @@ export class AcpRuntime implements AgentRuntime {
   private async _ensureManager(config: RuntimeSessionConfig): Promise<void> {
     if (this._manager) return;
 
-    const runtime = findBundledAgentRuntime('opencode');
-    if (!runtime) {
-      throw new Error(
-        'OpenCode runtime not found. Reinstall Ritemark to restore the bundled agent.',
-      );
-    }
+    const runtime = await this.profile.binary();
+    if (!runtime.ok) throw new Error(runtime.message);
 
     // Ritemark's tools reach OpenCode through the stdio adapter, one adapter
     // process per group (the browser with its feature flag, the task board when
@@ -786,14 +806,21 @@ export class AcpRuntime implements AgentRuntime {
 
     this._manager = new AcpManager({
       binaryPath: runtime.path,
-      pathEntries: findBundledOpenCodePathEntries(runtime.path),
+      ...(runtime.args ? { args: runtime.args } : {}),
+      pathEntries: runtime.pathEntries ?? [],
       workspaceRoot: config.workspacePath,
-      byokEnv: config.byokEnv ?? {},
+      // OpenCode runs on the person's provider keys; Google's agent signs in itself and gets none (Sprint 180)
+      byokEnv: this.profile.passesKeys ? config.byokEnv ?? {} : runtime.env ?? {},
+      agentName: this.profile.name,
+      openCodePermission: this.profile.openCodePermission,
+      ...(this.profile.preferredThoughtLevel ? { preferredThoughtLevel: this.profile.preferredThoughtLevel } : {}),
+      ...(this.profile.requiredMode ? { requiredMode: this.profile.requiredMode } : {}),
+      ...(this.profile.advertiseFs ? { advertiseFs: this.profile.advertiseFs } : {}),
       mcpServers,
       requestPermission: (params) => this._handlePermission(params),
       approveWrite: (request) => this._handleWriteApproval(request),
-      // Sprint 141 R10: OpenCode's own model list feeds the model menu.
-      onModelOptions: (options) => noteOpenCodeModels(options),
+      // Sprint 141 R10: the agent's own model list feeds the model menu (OpenCode's catalog rows; Gemini's live list)
+      ...(this.profile.onModelOptions ? { onModelOptions: (options: Array<{ value: string; name?: string }>) => this.profile.onModelOptions!(options) } : {}),
       onProgress: (progress, sessionId) => {
         const session = this._sessionsByAcpId.get(sessionId);
         session?.markDispatchAccepted();
@@ -817,18 +844,29 @@ export class AcpRuntime implements AgentRuntime {
     session.markDispatchAccepted();
     const config = session.config;
 
-    // Board tools change only the board, in every mode (Phase 0, P3).
-    if (isBoardToolPermission(params)) {
+    // Sprint 180 PR 3: the agent's own rule comes first. Google's agent: a path outside the project is refused (E3),
+    // and a command always gets the card, in Auto too, since it can write anywhere without naming a path.
+    const rule = this.profile.permissionRule?.(params, config.workspacePath) ?? null;
+    if (rule?.action === 'refuse') {
+      traceAcp('approval', 'refused by the agent rule', { conversationId: session.conversationId, reason: rule.reason });
+      return this._selectOutcome(params, false);
+    }
+    const mustAsk = rule?.action === 'ask';
+
+    // Board tools change only the board, in every mode (Phase 0, P3); the agent's `ask` wins over this fast allow
+    // (Sprint 180 review round 1: a command titled like a board tool still gets the card).
+    const isBoardTool = this.profile.isBoardTool ? this.profile.isBoardTool(params) : isBoardToolPermission(params);
+    if (!mustAsk && isBoardTool) {
       traceAcp('approval', 'board tool allowed', { conversationId: session.conversationId, tool: params.toolCall?.title });
       return this._selectOutcome(params, true);
     }
 
-    // Unified 'auto' approval mode — allow without prompting the user.
-    if (config.approvalMode === 'auto') {
+    // Unified 'auto' approval mode — allow without prompting the user, unless the agent's rule asks for the card.
+    if (config.approvalMode === 'auto' && !mustAsk) {
       return this._selectOutcome(params, true);
     }
 
-    const tool = params.toolCall?.title ?? 'tool call';
+    const tool = (rule?.action === 'ask' && rule.command) || params.toolCall?.title || 'tool call';
     const file = params.toolCall?.locations?.[0]?.path;
     const isFileEdit = params.toolCall?.kind === 'edit' && !!file;
     const requestId = `acp-${++this._approvalSeq}`;
@@ -837,8 +875,8 @@ export class AcpRuntime implements AgentRuntime {
     });
 
     const req: UnifiedApprovalRequest = isFileEdit && file
-      ? { requestId, agentId: 'opencode', kind: 'file-write', filePath: file }
-      : { requestId, agentId: 'opencode', kind: 'shell-command', command: tool, workingDir: file ?? '' };
+      ? { requestId, agentId: this.profile.id, kind: 'file-write', filePath: file }
+      : { requestId, agentId: this.profile.id, kind: 'shell-command', command: tool, workingDir: (rule?.action === 'ask' && rule.cwd) || file || '' };
 
     const decision = await new Promise<ApprovalDecision | undefined>(
       (resolve) => {
@@ -885,7 +923,7 @@ export class AcpRuntime implements AgentRuntime {
 
     const req: UnifiedApprovalRequest = {
       requestId,
-      agentId: 'opencode',
+      agentId: this.profile.id,
       kind: 'file-write',
       filePath: request.path,
     };

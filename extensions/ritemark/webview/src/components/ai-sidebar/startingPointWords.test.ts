@@ -42,6 +42,7 @@ const passed = {
   'claude-code': { darwin: true, win32: false },
   codex: { darwin: false, win32: false },
   opencode: { darwin: false, win32: false },
+  gemini: { darwin: false, win32: false },
 } satisfies typeof READ_KINDS_PASSED
 const word = { viewType: 'ritemark.docxViewer', fileName: 'Tender.docx' }
 const pdf = { viewType: 'ritemark.pdfViewer', fileName: 'Tender.pdf' }

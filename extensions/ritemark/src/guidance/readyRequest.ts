@@ -6,6 +6,7 @@
 
 import type { AgentId } from '../agent/types';
 import { RUNTIME_ORDER } from '../runtime/registry';
+import { capabilitiesFor } from '../runtime/capabilities';
 import type { ReadyCardKind } from '../analytics/events';
 
 /** A folder with files (not empty, not the sample), an empty project, or the sample (`READY_CARD_KIND`, #926). */
@@ -20,9 +21,17 @@ export type AiName = 'Claude' | 'ChatGPT' | 'OpenCode';
 export const SAMPLE_CARD_ID = 'm4d7r2';
 
 /** The order the card falls back through when the sheet's AI is not ready (R4). */
-export const AI_ORDER: readonly AgentId[] = RUNTIME_ORDER;
+export const AI_ORDER: readonly AgentId[] = RUNTIME_ORDER.filter((id) => capabilitiesFor(id).placed);
 
-export const AI_NAMES: Record<AgentId, AiName> = { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode' };
+/** Home's names for its AIs. Gemini is not on Home before its placement (Sprint 180 PR 6), so it has none yet. */
+export const AI_NAMES: Record<AgentId, AiName | null> = { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode', gemini: null };
+
+/** Home's name for an AI that is on Home (every id in `AI_ORDER` is); refuses one that isn't. */
+export function homeAiName(id: AgentId): AiName {
+  const name = AI_NAMES[id];
+  if (!name) throw new Error(`${id} is not one of Home's AIs`);
+  return name;
+}
 
 /** What the folder's request sends at once, and what the empty project's puts in the box (R5). */
 /** The empty project's request: the person's sentence goes where the cursor waits, after "This project is for ". */

@@ -33,6 +33,7 @@ export const READ_KINDS_PASSED: ReadingGate = {
   // Sprint 173 G1: 3 of 3 on the Mac on 7960b92b (research/reading-test.md, ChatGPT on Mac, set 5).
   codex: { darwin: true, win32: false },
   opencode: { darwin: false, win32: false },
+  gemini: { darwin: false, win32: false },
 };
 
 export interface FrontEditor {
@@ -85,6 +86,7 @@ export function startingPlacesForAgents(
     'claude-code': startingPlaceOf(front, project, 'claude-code', platform, passed),
     codex: startingPlaceOf(front, project, 'codex', platform, passed),
     opencode: startingPlaceOf(front, project, 'opencode', platform, passed),
+    gemini: startingPlaceOf(front, project, 'gemini', platform, passed),
   };
 }
 

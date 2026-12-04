@@ -3,6 +3,7 @@ import type { AgentRuntime } from './AgentRuntime';
 import { ClaudeCodeRuntime } from '../agent/ClaudeCodeRuntime';
 import { CodexRuntime } from '../codex/CodexRuntime';
 import { AcpRuntime } from '../acp/AcpRuntime';
+import { GeminiRuntime } from '../gemini/GeminiRuntime';
 
 /**
  * Construct a FRESH AgentRuntime instance for the given agent id.
@@ -28,6 +29,8 @@ export function createRuntime(id: AgentId): AgentRuntime {
       return new CodexRuntime();
     case 'opencode':
       return new AcpRuntime();
+    case 'gemini':
+      return new GeminiRuntime();
     default: {
       const exhaustive: never = id;
       throw new Error(`Unknown agent runtime: ${String(exhaustive)}`);

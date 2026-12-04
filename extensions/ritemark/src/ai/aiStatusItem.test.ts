@@ -216,7 +216,8 @@ async function main(): Promise<void> {
   mock.timers.tick(15_000);
   for (const l of openChatListeners) l();
   await settle();
-  assert.deepEqual(probes, ['claude-code', 'opencode', 'codex'], 'the target, then the others cheapest first');
+  // Gemini last: not placed, its answer is `disabled` and asking never starts agy (Sprint 180 PR 3)
+  assert.deepEqual(probes, ['claude-code', 'opencode', 'codex', 'gemini'], 'the target, then the others cheapest first');
 
   // The internet goes: Offline comes first; and back.
   internet.online = false;

@@ -4,7 +4,7 @@ Track: SDD (auto-detected: more than three user-facing requirements; a flow acro
 Release: v2.5.0 (delivery 1 of the agents roadmap; Jarmo's word of 25 November 2026 that 2.5's focus is this)
 Release tier: extension (see "What would break the extension tier" below)
 Branch: sprint-180-gemini-runtime (plan documents only; no code before Jarmo's yes)
-Status: APPROVED by Jarmo on 3 December 2026, Phase 3 (BUILD). PRs 1 and 2 merged; PR 3a (one runtime registry) in build from 4 December. Number 180 assigned by the Development manager on 2 December. A row goes into the v2.5.0 release plan tracker when the Development manager writes that plan. The deck's three calls were answered on 4 December; live checks E1–E7 still gate PRs 3 to 5.
+Status: APPROVED by Jarmo on 3 December 2026, Phase 3 (BUILD). PRs 1 and 2 merged; PR 3a (one runtime registry) in build from 4 December. Number 180 assigned by the Development manager on 2 December. A row goes into the v2.5.0 release plan tracker when the Development manager writes that plan. The deck's three calls were answered on 4 December. Live checks E1–E7 ran on 4 December at the Mac mini with Jarmo's own Google sign-in (Google AI Pro); results and the Chief of Staff's decisions on them are in `research/live-checks.md`. PR 3 is High tier for the path gate (E3). No Workspace claim in 2.5 (no account to try).
 
 ## SDD Artifacts
 
@@ -48,7 +48,7 @@ One new runtime, `gemini`, in six PRs (detail in technical-plan.md):
 
 ## Entry gate: the live half of the spike
 
-Checks 2 (Keychain prompts, logout), 3, 4, 5, 6, 7 and 9 need Jarmo's own Google sign-in at the Mac. They are not assumed here. What each one gates is in spec.md "Entry gate". PRs 1 and 2 need no sign-in and can start as soon as the sprint is approved. PRs 3 to 5 do not start until the check that shapes them is recorded in `research/live-checks.md` (created when the checks are run).
+Checks 2 (Keychain prompts, logout), 3, 4, 5, 6, 7 and 9 need Jarmo's own Google sign-in at the Mac. They are not assumed here. What each one gates is in spec.md "Entry gate". PRs 1 and 2 need no sign-in and can start as soon as the sprint is approved. PRs 3 to 5 do not start until the check that shapes them is recorded in `research/live-checks.md` (created when the checks are run). **Recorded 4 December:** E3, E4 and E6 in full; E1, E2 and E5 in part (no Keychain read, no logout, no free or Workspace account, no reachable error texts); E7 open.
 
 ## Calls for Jarmo, in the 2.5 roadmap deck
 

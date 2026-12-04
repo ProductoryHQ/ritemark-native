@@ -16,6 +16,7 @@ const base: RuntimeAvailabilityInput = {
     'claude-code': readyProbe,
     codex: readyProbe,
     opencode: readyProbe,
+    gemini: readyProbe,
   },
   setupStatus: {
     cliInstalled: true,

@@ -4,6 +4,7 @@ const runtimeLabels: Record<ConversationContinuationNotice['runtimeId'], string>
   'claude-code': 'Claude',
   codex: 'ChatGPT',
   opencode: 'OpenCode',
+  gemini: 'Gemini',
 };
 
 export interface ContinuationPresentation {

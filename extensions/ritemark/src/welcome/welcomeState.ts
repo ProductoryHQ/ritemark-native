@@ -85,7 +85,7 @@ function updateRowOrder(id: WelcomeProviderId): number {
 }
 
 /** The provider people know each runtime by on the welcome; null for a runtime the welcome doesn't offer. A table, so a new runtime must say. */
-const PROVIDER_OF_RUNTIME: Record<AgentId, WelcomeProviderId | null> = { 'claude-code': 'claude', codex: 'chatgpt', opencode: 'opencode' };
+const PROVIDER_OF_RUNTIME: Record<AgentId, WelcomeProviderId | null> = { 'claude-code': 'claude', codex: 'chatgpt', opencode: 'opencode', gemini: null };
 
 /** Map a runtime to the provider people know it by. */
 export function providerOfRuntime(runtimeId: string): WelcomeProviderId | null {

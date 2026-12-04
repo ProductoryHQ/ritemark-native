@@ -34,8 +34,8 @@ function AiMark({ id }: { id: HomeAiId }) {
   return <Icon name={id === 'codex' ? 'open-ai-logo' : 'cube'} size={14} tone="inherit" />
 }
 
-/** The welcome's ids for the AIs, for its words (`welcomeCopy.ts`). */
-const WELCOME_ID: Record<HomeAiId, WelcomeProviderId> = { 'claude-code': 'claude', codex: 'chatgpt', opencode: 'opencode' }
+/** The welcome's ids for the AIs, for its words (`welcomeCopy.ts`). Gemini has no card until it is placed (Sprint 180 PR 6). */
+const WELCOME_ID: Record<HomeAiId, WelcomeProviderId | null> = { 'claude-code': 'claude', codex: 'chatgpt', opencode: 'opencode', gemini: null }
 
 /** An AI signing in: Ask with's row, and the card's main part while it waits (Sprint 156). */
 const SIGNING_IN = COPY.signingIn
@@ -91,8 +91,10 @@ export function ReadyRequestCard({ card, keysResult, onKeysClosed }: { card: Rea
   const busy = pressing ? card.busy ?? null : null
   // Sprint 156: Home's sign-in runs; once its page is open, the card has frame 2's Cancel, note and line
   const signing = card.signingIn !== null
-  const waiting = card.signingIn === 'waiting'
   const provider = WELCOME_ID[card.ai]
+  /** The AI whose sign-in page is open, for the words while it waits. */
+  const waitingFor = card.signingIn === 'waiting' ? provider : null
+  const waiting = waitingFor !== null
   const splitRef = useRef<HTMLSpanElement>(null)
   const [menuOffset, setMenuOffset] = useState(0)
   const openMenu = (open: boolean) => {
@@ -167,16 +169,16 @@ export function ReadyRequestCard({ card, keysResult, onKeysClosed }: { card: Rea
             ),
           }}
         />
-        {waiting && (
-          <Tooltip label={stopWaitingTip(provider)}>
+        {waitingFor && (
+          <Tooltip label={stopWaitingTip(waitingFor)}>
             <Button variant="ghost" size="compact" className="rh-quiet" onClick={() => send({ type: 'home/cancel-sign-in' })}>{COPY.cancel}</Button>
           </Tooltip>
         )}
-        <span className="rh-guide-note" role={busy || waiting ? 'status' : undefined}>{waiting ? browserOpened(provider) : busy ? busy.note : card.note}</span>
+        <span className="rh-guide-note" role={busy || waiting ? 'status' : undefined}>{waitingFor ? browserOpened(waitingFor) : busy ? busy.note : card.note}</span>
       </div>
-      {waiting && (
+      {waitingFor && (
         <div className="rh-guide-go">
-          <Tooltip label={reopenTip(provider)}>
+          <Tooltip label={reopenTip(waitingFor)}>
             <Button variant="ghost" size="compact" className="rh-quiet" onClick={() => send({ type: 'home/reopen-sign-in' })}>{COPY.reopen}</Button>
           </Tooltip>
         </div>

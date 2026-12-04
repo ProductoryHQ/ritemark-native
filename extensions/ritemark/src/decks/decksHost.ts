@@ -21,7 +21,7 @@ import { workspaceDeckPictures } from './workspaceDeckPictures';
 import { copyEarlierDeck, earlierDecks, makeEmptyDeck } from './newDeck';
 import { freshDeckMarks, sendDraft, type StartCardState } from './startCard';
 import { folderOf, movedTarget, placeAfterMoves, rewriteDeckPictures, slidesOfText } from './deckLibraryFormat';
-import { AI_NAMES, AI_ORDER } from '../guidance/readyRequest';
+import { AI_NAMES, homeAiName, AI_ORDER } from '../guidance/readyRequest';
 import { sheetAi } from '../guidance/GuidanceHost';
 import type { AgentId } from '../agent/types';
 import type { RuntimeAvailability } from '../runtime/availability';
@@ -385,7 +385,7 @@ async function draftingAi(options: DecksHostOptions): Promise<{ id: AgentId; nam
   const sheet = sheetAi();
   for (const id of sheet ? [sheet, ...AI_ORDER.filter(other => other !== sheet)] : AI_ORDER) {
     const availability = await options.runtimeAvailability(id).catch(() => null);
-    if (availability?.usable) return { id, name: AI_NAMES[id] };
+    if (availability?.usable) return { id, name: homeAiName(id) };
   }
   return null;
 }

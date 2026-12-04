@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { AgentId } from '../agent/types';
 import { isAgentId } from '../runtime/registry';
+import { capabilitiesFor } from '../runtime/capabilities';
 import { testChannelRequested } from '../analytics/consent';
 import { isConversationId } from '../conversations/types';
 import type { AnswerFeedbackTarget, AnswerReaction, StoredAnswerReaction } from '../feedback/answerFeedbackProtocol';
@@ -389,7 +390,8 @@ export const TEST_LAST_READY_AI_ENV = 'RITEMARK_TEST_LAST_READY_AI';
 /** The AI last seen ready; anything else stored is ignored. */
 export function readLastReadyAi(memento: MementoLike): AgentId | undefined {
   const value = memento.get<unknown>(LAST_READY_AI_KEY);
-  return isAgentId(value) ? value : undefined;
+  // Only an AI Home offers: one not placed yet (Gemini until Sprint 180 PR 6) is never handed to Home's names
+  return isAgentId(value) && capabilitiesFor(value).placed ? value : undefined;
 }
 
 /** An AI was seen usable (the status bar's AI, a sign-in from Home, the welcome): remember it, writing only a change. */

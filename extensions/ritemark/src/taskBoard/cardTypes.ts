@@ -16,13 +16,14 @@ export type CardStage = (typeof CARD_STAGES)[number];
 
 /** Who did something. `you` is the user; the board is single-user (a shared
  *  folder shows everyone as "You", a stated limit). */
-export const CARD_ACTORS = ['you', 'claude', 'codex', 'opencode'] as const;
+export const CARD_ACTORS = ['you', 'claude', 'codex', 'opencode', 'gemini'] as const;
 export type CardActor = (typeof CARD_ACTORS)[number];
 
 export const ACTOR_OF_RUNTIME: Record<AgentId, Exclude<CardActor, 'you'>> = {
   'claude-code': 'claude',
   codex: 'codex',
   opencode: 'opencode',
+  gemini: 'gemini',
 };
 
 export function runtimeOfActor(actor: unknown): AgentId | undefined {
