@@ -28,7 +28,9 @@ import { changedFilesOfCodexItem, madePictureOfCodexItem, pictureFailureOfCodexI
 import { workspaceFilesOnly } from '../runtime/turnFiles';
 import { routeApprovalRequest, threadIdOf } from './codexApproval';
 import { traceCodex } from './codexTrace';
-import { CODEX_LOGIN_POLL_ATTEMPTS, CODEX_LOGIN_POLL_MS, emitCodexStatusInvalidated, type LoginPollEnd } from './codexStatusEvents';
+import { CODEX_LOGIN_POLL_ATTEMPTS, CODEX_LOGIN_POLL_MS, emitCodexStatusInvalidated, onCodexStatusInvalidated, type LoginPollEnd } from './codexStatusEvents';
+import { readinessOfCodex, readinessOfFailedRead, type Readiness } from '../runtime/readiness';
+import { ReadinessRecheck, ReadinessTracker } from '../runtime/readinessTracker';
 import { CODEX_MODEL_IDS } from '../ai/modelConfig';
 import { isEnabled } from '../features';
 import type { AgentId } from '../agent/types';
@@ -551,6 +553,10 @@ export class CodexRuntime implements AgentRuntime {
    */
   private _pendingLogin: { appServer: CodexAppServer; page: Promise<string>; url: string | null } | null = null;
   private _loginPoll: ReturnType<typeof setInterval> | null = null;
+  // Sprint 181: ChatGPT's readiness answer, and its re-read after a change signal.
+  private readonly _readiness = new ReadinessTracker();
+  private readonly _recheck = new ReadinessRecheck(this._readiness, () => this.readiness());
+  private _unhookReadiness: (() => void) | null = null;
   /** Sprint 156 (#694): who hears the sign-in's polls until it stops, whoever (re)starts the poll (`listenToLoginPoll`). */
   private readonly _loginPollListeners = new Set<{ onStatus(status: CodexSidebarStatus): void; onEnd?(end: LoginPollEnd): void }>();
 
@@ -766,7 +772,30 @@ export class CodexRuntime implements AgentRuntime {
     this.resetSession();
   }
 
+  /** ChatGPT's status. Every answer is noted for its readiness (Sprint 181), whoever asked. */
   async getCodexSidebarStatus(): Promise<CodexSidebarStatus> {
+    const status = await this._readCodexSidebarStatus();
+    this._readiness.note(readinessOfCodex(status));
+    return status;
+  }
+
+  async readiness(): Promise<Readiness> {
+    try {
+      return readinessOfCodex(await this.getCodexSidebarStatus());
+    } catch (error) {
+      const answer = readinessOfFailedRead(error);
+      this._readiness.note(answer);
+      return answer;
+    }
+  }
+
+  onDidChangeReadiness(listener: (answer: Readiness) => void): () => void {
+    // A sign-in, a sign-out or a repair changed something: read again (joined with the first listener).
+    this._unhookReadiness ??= onCodexStatusInvalidated(() => this._recheck.schedule());
+    return this._readiness.onDidChange(listener);
+  }
+
+  private async _readCodexSidebarStatus(): Promise<CodexSidebarStatus> {
     if (!isEnabled('codex-integration')) {
       return { enabled: false, state: 'disabled', version: null, authMethod: null, email: null, plan: null, error: null, diagnostics: [], repairCommand: null, binaryPath: null, compatibility: null };
     }
@@ -823,6 +852,10 @@ export class CodexRuntime implements AgentRuntime {
   }
 
   dispose(): void {
+    this._unhookReadiness?.();
+    this._unhookReadiness = null;
+    this._recheck.dispose();
+    this._readiness.dispose();
     this.stopLoginPolling();
     for (const session of this._sessions.values()) session.dispose();
     this._sessions.clear();

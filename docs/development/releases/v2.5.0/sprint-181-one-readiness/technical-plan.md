@@ -31,14 +31,14 @@ No visible change. Everything below is in `extensions/ritemark/src`.
 **4. The adapters.**
 - **Claude (`ClaudeCodeRuntime`).** `agent/setup.ts` gains `onSetupStatusRead(listener)`: every completed, current probe publishes its status, `refresh` included (the hook #747 lacks). The runtime turns each into a `Readiness` and notes it. On its own change signals (`onClaudeStatusInvalidated`, and `anthropicKeyChanged`'s cache drop through a new no-event hook) it reads again once, after 250 ms, and only while it has listeners. This is a new event, not a `ClaudeStatusInvalidationReason`, so sign-in polls are left alone (#747's open question: which event).
 - **ChatGPT (`CodexRuntime`).** `readiness()` wraps `getCodexSidebarStatus()`; every call of that method notes its answer; on `onCodexStatusInvalidated` it reads again the same way.
-- **OpenCode (`AcpRuntime`).** `readiness()` from `isEnabled('opencode-integration')`, the provider-key flags and `modelCatalog.getByokProviderModels()`. The keys come through `registerByokKeyReader` in `acp/acpReadiness.ts`, registered in `extension.ts` beside Claude's key reader (only booleans leave it). It reads again on a provider key's `secrets.onDidChange` (wired in `extension.ts`) and on a model-list change.
+- **OpenCode (`AcpRuntime`).** `readiness()` from `isEnabled('opencode-integration')`, the provider-key flags and `modelCatalog.getByokProviderModels()`. The keys come through `registerByokFlagsReader` in `acp/acpReadiness.ts`, registered in `extension.ts` beside Claude's key reader (only booleans leave it). It reads again on a provider key's `secrets.onDidChange` (wired in `extension.ts`) and on a model-list change.
 
 **5. `runtime/readinessHub.ts` (new).** `ReadinessHub` over the interactive registry: `read(id, options)`, `last(id)`, and one `onDidChange(({ ai, readiness }) => …)` gathering the three adapters' events. `UnifiedViewProvider` builds it with its registry and exposes it. `runtimeAvailability(id)` becomes `hub.read(id)`, and `_probeRuntimeAvailability` goes.
 
 **Tests (in the `npm test` chain):**
 - `readiness.test.ts`: each function for each state, with `how`; `sameReadiness` for each field.
 - `readinessTracker.test.ts`: fires on the first answer and on a change, never twice for the same answer; a listener's error doesn't stop the others.
-- `readinessHub.test.ts`: fake runtimes; one event per change with its AI; a read that throws gives `error`.
+- The hub, in `readinessTracker.test.ts`: fake runtimes; one event per change with its AI; a read that throws gives `error`; the runtimes let go when it goes.
 - `setup.test.ts`: a refreshed probe publishes its status, and a probe overtaken by an invalidation doesn't (#747's test: a refreshed answer that differs reaches the event).
 - `registry.test.ts`'s guard still passes: no new hand-kept list of runtimes.
 

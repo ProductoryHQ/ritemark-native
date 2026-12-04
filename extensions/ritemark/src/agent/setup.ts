@@ -40,9 +40,41 @@ let claudePendingReloadDiagnostics: string[] = [];
 let statusEpoch = 0;
 let inflightStatus: { epoch: number; promise: Promise<SetupStatus> } | null = null;
 
+// Sprint 181 (#747): who hears Claude's checks. Not `claudeStatusEvents`: its reasons end or restart sign-in polls,
+// and these two only say that a check finished or that the cached answer was dropped.
+const statusReadListeners = new Set<(status: SetupStatus) => void>();
+const statusDroppedListeners = new Set<() => void>();
+
 function invalidateStatus(): void {
   cachedStatus = null;
   statusEpoch += 1;
+  for (const listener of [...statusDroppedListeners]) listener();
+}
+
+/**
+ * Every check that finishes and is still current publishes its status here, a refreshed one included, so a check
+ * that changes Claude's answer reaches `ClaudeCodeRuntime.onDidChangeReadiness` (#747). A check overtaken by an
+ * invalidation publishes nothing, as it caches nothing.
+ */
+export function onSetupStatusRead(listener: (status: SetupStatus) => void): () => void {
+  statusReadListeners.add(listener);
+  return () => { statusReadListeners.delete(listener); };
+}
+
+/** The cached status was dropped (a sign-in, a key change, an invalidation), so the next check may answer otherwise. */
+export function onSetupStatusDropped(listener: () => void): () => void {
+  statusDroppedListeners.add(listener);
+  return () => { statusDroppedListeners.delete(listener); };
+}
+
+function publishStatusRead(status: SetupStatus): void {
+  for (const listener of [...statusReadListeners]) {
+    try {
+      listener(status);
+    } catch (error) {
+      console.error('[ritemark] A Claude status listener failed:', error);
+    }
+  }
 }
 
 /**
@@ -677,6 +709,7 @@ function startSetupStatusProbe(): Promise<SetupStatus> {
     // A probe that started before an invalidation must not replace newer state.
     if (epoch === statusEpoch) {
       cachedStatus = status;
+      publishStatusRead(status);
     }
     return status;
   });

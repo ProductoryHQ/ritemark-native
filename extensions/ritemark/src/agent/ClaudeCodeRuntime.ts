@@ -12,7 +12,9 @@
  */
 
 import { AgentSession } from './AgentRunner';
-import { getSetupStatus } from './setup';
+import { getSetupStatus, onSetupStatusDropped, onSetupStatusRead } from './setup';
+import { readinessOfClaude, readinessOfFailedRead, type Readiness } from '../runtime/readiness';
+import { ReadinessRecheck, ReadinessTracker } from '../runtime/readinessTracker';
 import type {
   AgentId,
   AgentQuestion,
@@ -300,6 +302,12 @@ export class ClaudeCodeRuntime implements AgentRuntime {
 
   private readonly _sessions = new Map<string, ClaudeCodeSession>();
 
+  // Sprint 181: Claude's readiness answer. The check's hooks are joined with the first listener, so an instance
+  // nobody listens to (a scheduled run's own) holds none.
+  private readonly _readiness = new ReadinessTracker();
+  private readonly _recheck = new ReadinessRecheck(this._readiness, () => this.readiness());
+  private _unhook: (() => void) | null = null;
+
   async createSession(conversationId: string, config: RuntimeSessionConfig): Promise<RuntimeSession> {
     // Verify Claude Code is ready before creating a session
     const status = await getSetupStatus();
@@ -369,11 +377,36 @@ export class ClaudeCodeRuntime implements AgentRuntime {
     }
   }
 
+  async readiness(options?: { refresh?: boolean }): Promise<Readiness> {
+    let answer: Readiness;
+    try {
+      answer = readinessOfClaude(await getSetupStatus(options));
+    } catch (error) {
+      answer = readinessOfFailedRead(error);
+    }
+    this._readiness.note(answer);
+    return answer;
+  }
+
+  onDidChangeReadiness(listener: (answer: Readiness) => void): () => void {
+    if (!this._unhook) {
+      // Every finished check is noted, wherever it was asked for (#747); a dropped answer is read again.
+      const offRead = onSetupStatusRead((status) => { this._readiness.note(readinessOfClaude(status)); });
+      const offDropped = onSetupStatusDropped(() => this._recheck.schedule());
+      this._unhook = () => { offRead(); offDropped(); };
+    }
+    return this._readiness.onDidChange(listener);
+  }
+
   dispose(): void {
     for (const session of this._sessions.values()) {
       session.dispose();
     }
     this._sessions.clear();
+    this._unhook?.();
+    this._unhook = null;
+    this._recheck.dispose();
+    this._readiness.dispose();
   }
 }
 

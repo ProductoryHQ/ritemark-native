@@ -1,15 +1,15 @@
 # Sprint 181: tasks
 
 ## Phase 1: one answer and one event, PR 1 (#747's test)
-- [ ] `runtime/readiness.ts`: `Readiness` with `how`, the three per-runtime functions moved from `availability.ts`, `sameReadiness`
-- [ ] `runtime/readinessTracker.ts`: last answer per runtime, listeners only on a change
-- [ ] `AgentRuntime.readiness()` and `onDidChangeReadiness`
-- [ ] Claude: `setup.ts`'s `onSetupStatusRead`; the runtime notes every read and reads again after its change signals
-- [ ] ChatGPT: `readiness()` over `getCodexSidebarStatus()`, every read noted
-- [ ] OpenCode: `readiness()` from its flag, key flags and model lists; `registerByokKeyReader` in `extension.ts`
-- [ ] `runtime/readinessHub.ts`; `UnifiedViewProvider.runtimeAvailability` reads it; `_probeRuntimeAvailability` goes
-- [ ] Tests: readiness, tracker, hub, `setup.test.ts`'s refreshed probe
-- [ ] `architecture.md`: one readiness answer
+- [x] `runtime/readiness.ts`: `Readiness` with `how`, the three per-runtime functions moved from `availability.ts`, `sameReadiness`
+- [x] `runtime/readinessTracker.ts`: last answer per runtime, listeners only on a change
+- [x] `AgentRuntime.readiness()` and `onDidChangeReadiness`
+- [x] Claude: `setup.ts`'s `onSetupStatusRead`; the runtime notes every read and reads again after its change signals
+- [x] ChatGPT: `readiness()` over `getCodexSidebarStatus()`, every read noted
+- [x] OpenCode: `readiness()` from its flag, key flags and model lists; `registerByokFlagsReader` in `extension.ts`
+- [x] `runtime/readinessHub.ts`; `UnifiedViewProvider.runtimeAvailability` reads it; `_probeRuntimeAvailability` goes
+- [x] Tests: `readiness.test.ts`, `readinessTracker.test.ts` (tracker, re-read, hub), `setup.test.ts`'s refreshed probe (#747)
+- [x] `architecture.md`: one readiness answer
 
 ## Phase 2: every place reads it, PR 2 (#747, #746)
 - [ ] The words for #746 from the Experience lead

@@ -47,7 +47,10 @@ import {
 import type { ExplicitThinkingEffort } from '../runtime/thinkingEffort';
 import { thinkingEffortLabel } from '../runtime/thinkingEffort';
 import { ACP_QUIET_STREAM_ERROR, acpTurnErrorCode } from '../runtime/runtimeErrorPresentation';
-import { noteOpenCodeModels } from '../ai/modelCatalog';
+import { getByokProviderModels, noteOpenCodeModels, onUpdate as onModelCatalogUpdate } from '../ai/modelCatalog';
+import { onByokKeysChanged, readByokFlags } from './acpReadiness';
+import { readinessOfFailedRead, readinessOfOpenCode, type Readiness } from '../runtime/readiness';
+import { ReadinessRecheck, ReadinessTracker } from '../runtime/readinessTracker';
 import { workspaceFilesOnly } from '../runtime/turnFiles';
 import { activeFileLines } from '../decks/currentSlide';
 
@@ -479,6 +482,11 @@ export class AcpRuntime implements AgentRuntime {
   /** Reverse index — ACP notifications and fs requests carry `sessionId`. */
   private readonly _sessionsByAcpId = new Map<string, AcpSession>();
 
+  // Sprint 181: OpenCode's readiness answer, read again when a provider key or the model lists change.
+  private readonly _readiness = new ReadinessTracker();
+  private readonly _recheck = new ReadinessRecheck(this._readiness, () => this.readiness());
+  private _unhookReadiness: (() => void) | null = null;
+
   async createSession(conversationId: string, config: RuntimeSessionConfig): Promise<RuntimeSession> {
     const existing = this._sessions.get(conversationId);
     if (existing) {
@@ -575,7 +583,37 @@ export class AcpRuntime implements AgentRuntime {
     };
   }
 
+  /** Ready once the integration is on and a saved provider key gives at least one model (the BYOK rule, R3a). */
+  async readiness(): Promise<Readiness> {
+    let answer: Readiness;
+    try {
+      const enabled = isEnabled('opencode-integration');
+      answer = readinessOfOpenCode({
+        enabled,
+        providers: enabled ? await readByokFlags() : {},
+        providerModels: enabled ? getByokProviderModels() : undefined,
+      });
+    } catch (error) {
+      answer = readinessOfFailedRead(error);
+    }
+    this._readiness.note(answer);
+    return answer;
+  }
+
+  onDidChangeReadiness(listener: (answer: Readiness) => void): () => void {
+    if (!this._unhookReadiness) {
+      const offKeys = onByokKeysChanged(() => this._recheck.schedule());
+      const offModels = onModelCatalogUpdate(() => this._recheck.schedule());
+      this._unhookReadiness = () => { offKeys(); offModels.dispose(); };
+    }
+    return this._readiness.onDidChange(listener);
+  }
+
   dispose(): void {
+    this._unhookReadiness?.();
+    this._unhookReadiness = null;
+    this._recheck.dispose();
+    this._readiness.dispose();
     for (const session of [...this._sessions.values()]) {
       session.rejectPendingApprovals();
       session.recentlyPermissionedWrites.clear();

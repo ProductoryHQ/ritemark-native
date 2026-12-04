@@ -12,6 +12,7 @@ import type {
   ThinkingEffortCapability,
 } from './thinkingEffort';
 import type { RuntimeFailureKind } from './runtimeErrorPresentation';
+import type { Readiness } from './readiness';
 import type { DynamicToolDefinition, MadePicture } from '../codex/codexProtocol';
 import type { BrowserTurnPage } from '../browser/BrowserActionTools';
 
@@ -69,6 +70,19 @@ export interface AgentRuntime {
    * of any one conversation.
    */
   getStatus(): Promise<RuntimeStatus>;
+
+  /**
+   * Sprint 181: whether this runtime is signed in and ready, and how it is connected, in the one shape every place
+   * reads (`runtime/readiness.ts`). Never rejects: a read that fails is `error`. `refresh` checks again instead of
+   * using a cached answer, where the runtime keeps one.
+   */
+  readiness(options?: { refresh?: boolean }): Promise<Readiness>;
+
+  /**
+   * Sprint 181 (#747): heard when this runtime's answer changes, whoever's read found it (a surface, a sign-in's poll,
+   * a refreshed check), and never for an answer that stayed the same. Returns the unsubscribe.
+   */
+  onDidChangeReadiness(listener: (answer: Readiness) => void): () => void;
 
   /** Tear down every session and any shared process. */
   dispose(): void;
