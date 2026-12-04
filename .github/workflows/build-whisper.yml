@@ -174,8 +174,10 @@ jobs:
           if-no-files-found: warn
 
   # The engines committed under extensions/ritemark/binaries/ — what the app
-  # actually ships — on each platform. darwin-arm64 runs on macOS 14 (R11:
-  # it must start on macOS 12+; GitHub has no 12 or 13 runner).
+  # actually ships — on each platform. darwin-arm64 runs on macOS 15, the oldest
+  # Apple silicon runner GitHub has left (macos-14 was retired in December 2026).
+  # R11 (it must start on macOS 12+) is held by the contract test's --min-macos
+  # 12.0 check, which reads the minimum macOS from the binary itself.
   committed:
     name: committed ${{ matrix.target }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
@@ -192,7 +194,7 @@ jobs:
             arch: x64
             binary: whisper-cli
           - target: darwin-arm64
-            runner: macos-14
+            runner: macos-15
             arch: arm64
             binary: whisper-cli
     steps:
@@ -290,50 +292,3 @@ jobs:
           path: bench-audio-et/
           if-no-files-found: error
 
-  # The Apple silicon build asks for macOS 12.0; this runs it on an older macOS
-  # than the one it was built on. (GitHub has no macOS 12 or 13 runner left.)
-  darwin-arm64-on-macos-14:
-    name: darwin-arm64 on macOS 14
-    needs: darwin
-    runs-on: macos-14
-    steps:
-      - name: Checkout Ritemark
-        uses: actions/checkout@v4
-        with:
-          path: r
-
-      - name: Checkout whisper.cpp sample
-        uses: actions/checkout@v4
-        with:
-          repository: ggml-org/whisper.cpp
-          ref: ${{ env.WHISPER_CPP_COMMIT }}
-          path: whisper.cpp
-          sparse-checkout: samples
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: Download the darwin-arm64 build
-        uses: actions/download-artifact@v4
-        with:
-          name: whisper-darwin-arm64
-          path: out
-
-      - name: Cache test model
-        uses: actions/cache@v4
-        with:
-          path: model-cache
-          key: ${{ env.MODEL_CACHE_KEY }}
-
-      - name: Contract test
-        run: |
-          chmod +x out/darwin-arm64/whisper-cli   # artifacts drop the executable bit
-          sw_vers
-          npx --yes ${{ env.TSX }} r/scripts/qa/whisper-contract-test.mjs \
-            --binary out/darwin-arm64/whisper-cli \
-            --sample whisper.cpp/samples/jfk.wav \
-            --model-cache model-cache \
-            --arch arm64 \
-            --min-macos 12.0
