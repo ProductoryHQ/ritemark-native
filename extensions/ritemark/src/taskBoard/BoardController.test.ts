@@ -87,6 +87,8 @@ function setup(options: { codex?: 'ready' | 'needs-auth'; reviewer?: { review(in
     'claude-code': READY,
     codex: options.codex === 'ready' ? READY : { state: 'needs-auth', usable: false, detail: null },
     opencode: READY,
+    // Sprint 180 PR 6: Gemini is placed, so the board asks about it too
+    gemini: { state: 'needs-auth', usable: false, detail: null },
   };
   const controller = new BoardController({
     store,
