@@ -39,7 +39,7 @@ import { connectivityChanged, hasInternetAnswered, internetAnswered, isOnline, w
 import { describeAiStatus, type AiStatusView } from './aiStatusPolicy';
 
 /** How dear each AI's readiness probe is (ChatGPT's starts its app server); a table, so a new runtime must be costed. */
-const PROBE_COST: Record<AgentId, number> = { opencode: 0, 'claude-code': 1, codex: 2 };
+const PROBE_COST: Record<AgentId, number> = { opencode: 0, 'claude-code': 1, codex: 2, gemini: 3 };
 /** The order the other AIs are probed in, cheapest first. */
 const BY_PROBE_COST: readonly AgentId[] = [...RUNTIME_ORDER].sort((a, b) => PROBE_COST[a] - PROBE_COST[b]);
 const REUSE_MS = 15_000;
@@ -62,6 +62,8 @@ const KEY_OWNER: Record<AgentId, { company: string; heldBy: 'ritemark' | 'codex'
   'claude-code': { company: 'Anthropic', heldBy: 'ritemark' },
   codex: { company: 'OpenAI', heldBy: 'codex' },
   opencode: null,
+  // Gemini signs in with Google; no key of its own
+  gemini: null,
 };
 
 export interface AiStatusSources {

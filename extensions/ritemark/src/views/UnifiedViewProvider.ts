@@ -338,6 +338,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     'claude-code': 0,
     codex: 0,
     opencode: 0,
+    gemini: 0,
     discovery: 0,
   };
   /**
@@ -4863,15 +4864,19 @@ function isCancelledError(error: string | undefined): boolean {
 function modelNamesFor(runtimeId: AgentId): { label(modelId: string): string | undefined } {
   const provider = catalogProviderOf(runtimeId);
   return {
-    label: (modelId) => modelCatalog.getModel(provider, modelId)?.label
+    label: (modelId) => (provider ? modelCatalog.getModel(provider, modelId)?.label : undefined)
       ?? (provider === 'opencode' ? modelCatalog.getModels('opencode').find((entry) => entry.id.endsWith(`/${modelId}`))?.label : undefined),
   };
 }
 
-/** The model catalog's provider key per runtime; a table, so a new runtime must name its own. */
-const CATALOG_PROVIDER: Record<AgentId, 'anthropic' | 'codex' | 'opencode'> = { 'claude-code': 'anthropic', codex: 'codex', opencode: 'opencode' };
+/**
+ * The model catalog's provider key per runtime; a table, so a new runtime must name its own. Gemini has none: Google's
+ * agent decides which models a plan gets, so its list comes live from its session (Sprint 180 PR 3), and the catalog's
+ * `gemini` provider is Flows' Gemini API, not this.
+ */
+const CATALOG_PROVIDER: Record<AgentId, 'anthropic' | 'codex' | 'opencode' | null> = { 'claude-code': 'anthropic', codex: 'codex', opencode: 'opencode', gemini: null };
 
-function catalogProviderOf(runtimeId: AgentId): 'anthropic' | 'codex' | 'opencode' {
+function catalogProviderOf(runtimeId: AgentId): 'anthropic' | 'codex' | 'opencode' | null {
   return CATALOG_PROVIDER[runtimeId];
 }
 
@@ -4887,7 +4892,7 @@ function turnModelSubstitution(
     runtimeId,
     chatSavedModel,
     turnModel,
-    catalog: { idOf: (id) => modelCatalog.getModel(provider, id)?.id },
+    catalog: { idOf: (id) => (provider ? modelCatalog.getModel(provider, id)?.id : undefined) },
     appWideSubstitution: () => modelCatalog.substitutionForTurn('anthropic', appWideClaudeModel, turnModel),
   });
 }
@@ -4895,6 +4900,6 @@ function turnModelSubstitution(
 /** Sprint 127 R6: one transcript line naming the requested and the used model. */
 function modelSubstitutionNotice(runtimeId: AgentId, requested: string, usedId: string): string {
   const provider = catalogProviderOf(runtimeId);
-  const used = modelCatalog.getModel(provider, usedId)?.label ?? usedId;
+  const used = (provider ? modelCatalog.getModel(provider, usedId)?.label : undefined) ?? usedId;
   return `${requested} isn't available right now — using ${used}.`;
 }

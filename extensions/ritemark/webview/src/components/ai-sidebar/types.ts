@@ -48,6 +48,8 @@ export interface RuntimeCapabilityFlags {
   backgroundWork: boolean;
   /** Sprint 180 PR 3a: may run in a Flow or a scheduled agent. Read by the host only; mirrored so the map matches. */
   unattendedRun: boolean;
+  /** Sprint 180 PR 3: offered to a person (Gemini not until PR 6). Mirrored so the map matches. */
+  placed: boolean;
 }
 
 export interface AgentInfo {
@@ -420,7 +422,7 @@ export interface CodexConversationTurn {
    * rendering path, so this marks provenance for the header label. Absent =
    * Codex (backward compatible with saved conversations).
    */
-  runtime?: 'codex' | 'opencode';
+  runtime?: 'codex' | 'opencode' | 'gemini';
   userPrompt: string;
   thinkingEffort?: ThinkingEffort;
   requestedPlanMode?: boolean;

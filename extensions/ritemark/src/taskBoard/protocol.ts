@@ -14,13 +14,17 @@
 
 import type { AgentId } from '../agent/types';
 import { RUNTIME_ORDER } from '../runtime/registry';
+import { capabilitiesFor } from '../runtime/capabilities';
 import type { RuntimeAvailabilityRecovery, RuntimeAvailabilityState } from '../runtime/availability';
 import { CARD_STAGES, type CardAsk, type CardHistoryEntry, type CardResult, type CardReview, type CardStage } from './cardTypes';
 
 export type { CardStage } from './cardTypes';
 
-/** Every runtime: giving a card to an agent is a person's choice, not an unattended run. */
-export const BOARD_AGENTS: readonly AgentId[] = RUNTIME_ORDER;
+/**
+ * Every placed runtime: giving a card to an agent is a person's choice, not an unattended run. An AI not yet placed
+ * (Gemini until Sprint 180 PR 6) is not offered, and a card naming it is refused like any unknown agent.
+ */
+export const BOARD_AGENTS: readonly AgentId[] = RUNTIME_ORDER.filter((id) => capabilitiesFor(id).placed);
 
 /** Largest inbound message the host will parse. A description is text; anything
  *  near this is a bug. */

@@ -868,6 +868,16 @@ export function toolGroupsFor(options: { browser: boolean }): RitemarkToolGroup[
   ];
 }
 
+/** Every group Ritemark can offer, whether or not this window offers it now (for recognising its tools by name). */
+export function allRitemarkToolGroups(): RitemarkToolGroup[] {
+  return [BROWSER_TOOL_GROUP, BOARD_TOOL_GROUP, DECK_TOOL_GROUP, DOCUMENT_TOOL_GROUP];
+}
+
+/** The name Google's agent gives one of Ritemark's tools: `mcp_<server>_<tool>` (Sprint 180, run 04). */
+export function agyToolName(group: RitemarkToolGroup, tool: string): string {
+  return `mcp_${group.server}_${tool}`;
+}
+
 export function toolGroupById(id: string): RitemarkToolGroup | null {
   if (id === BROWSER_TOOL_GROUP.id) return BROWSER_TOOL_GROUP;
   if (id === BOARD_TOOL_GROUP.id) return BOARD_TOOL_GROUP;

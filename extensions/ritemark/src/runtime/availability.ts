@@ -73,6 +73,11 @@ export interface RuntimeAvailabilityInput {
   opencodeEnabled: boolean;
   acpProviders: AcpProviderAvailabilityFlags;
   byokProviderModels?: Record<string, readonly { id: string }[]>;
+  /**
+   * Sprint 180 PR 3: Gemini's answer, when the sheet has one. Until the sheet reads one answer per AI (Sprint 181 PR 2c)
+   * and Gemini is placed (Sprint 180 PR 6), it has none, and Gemini reads disabled there.
+   */
+  geminiAvailability?: RuntimeAvailability;
 }
 
 export type RuntimeAvailabilities = Record<AgentId, RuntimeAvailability>;
@@ -127,6 +132,7 @@ export function deriveRuntimeAvailabilities(
     'claude-code': deriveClaude(input),
     codex: deriveCodex(input),
     opencode: deriveOpenCode(input),
+    gemini: input.geminiAvailability ?? availability('disabled'),
   };
 }
 
@@ -143,6 +149,7 @@ export const RUNTIME_LABELS: Record<AgentId, string> = {
   'claude-code': 'Claude',
   codex: 'ChatGPT',
   opencode: 'OpenCode',
+  gemini: 'Gemini',
 };
 
 /**
