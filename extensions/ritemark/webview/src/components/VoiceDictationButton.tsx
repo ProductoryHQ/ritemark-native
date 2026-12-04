@@ -209,7 +209,8 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
         }
       case 'listening':
         return {
-          icon: <Icon name="microphone" size={16} />,
+          // The icon takes the button's red: below about 390 px the prompt box shows it alone (Sprint 182 PR 2b)
+          icon: <Icon name="microphone" size={16} tone="inherit" />,
           color: 'var(--r-error)',
           title: dictationStateCopy('listening', mode, language).tooltip
         }
