@@ -43,6 +43,7 @@ function setup(extra: Partial<ConstructorParameters<typeof GeminiSetup>[0]> = {}
     check: async () => ({ ok: true, version: resolution.location?.path.includes('1.6.0') ? '1.6.0' : '1.5.24' }),
     fetchManifest: async () => { manifests++; return { version: '1.6.0', url: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/x', sha512: 'x' }; },
     download: async () => { resolution = { location: { path: '/data/agy/1.6.0/agy', source: 'downloaded' } }; return '/data/agy/1.6.0/agy'; },
+    stat: async () => ({ size: 1, mtimeMs: 1 }),
     now: () => 0,
     ...extra,
   });
@@ -101,6 +102,21 @@ void (async () => {
     const install = (await s.status()).install;
     assert.equal(install.state, 'refused');
     assert.match(install.state === 'refused' ? install.message : '', /does not carry Google's signature/);
+  }
+
+  // Review of #1189: a copy is checked once; opening Settings uses the hour's list, Check again asks anew
+  {
+    let checks = 0;
+    const { s, manifests } = setup({ check: async () => { checks++; return { ok: true, version: '1.5.24' }; } });
+    await s.status();
+    await s.status();
+    await s.refresh(false);
+    await s.publish();
+    assert.equal(checks, 1, 'an unchanged copy starts agy once, not on every status');
+    assert.equal(manifests(), 1, "opening Settings again doesn't ask Google's list within the hour");
+    await s.refresh(true);
+    assert.equal(checks, 2, 'Check again checks the copy anew');
+    assert.equal(manifests(), 2, "and asks Google's list anew");
   }
 
   // Get Google's agent: getting, then installed and checked; a failure says the design's sentence

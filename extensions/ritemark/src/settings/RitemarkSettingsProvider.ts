@@ -401,7 +401,8 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
           this.pendingSection = undefined;
         }
         this.startOpenProbes(webview);
-        void this.gemini()?.refresh();
+        // Opening Settings: the hour's release list and the copy's last check
+        void this.gemini()?.refresh(false);
         break;
 
       // Sprint 147, PR 3 (decision 2, Jarmo): the saved-key eye. The one message that carries a key's value, for the
@@ -569,7 +570,8 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
 
       // Sprint 180 PR 4b: Gemini's row and Details sheet
       case 'gemini:refreshStatus':
-        void this.gemini()?.refresh();
+        // The person's Check again: Google's release list and the copy's check, anew
+        void this.gemini()?.refresh(true);
         break;
 
       case 'gemini:getAgent':

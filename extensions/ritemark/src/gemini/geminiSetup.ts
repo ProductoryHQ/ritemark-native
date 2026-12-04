@@ -4,7 +4,8 @@
  *
  * - **Status:** where Google's agent is (`resolveAgy`'s order: the setting, PATH, Google's install folder, Ritemark's
  *   copy), whether it passed `checkAgy`, its version, whether Ritemark's copy has an update (Google's release list,
- *   asked at most once an hour and only for Ritemark's own copy), the sign-in (`GeminiAuth`), and the notice.
+ *   asked at most once an hour, or when the person presses Check again, and only for Ritemark's own copy), the
+ *   sign-in (`GeminiAuth`), and the notice. A copy is checked once; the same path, size and time reuse the answer.
  * - **Get Google's agent / Update:** Google's release list, then `downloadAgy`, which checks hash, signature and
  *   handshake before anything is installed. Only into Ritemark's own folder; a person's own agy is never touched.
  * - **Sign in:** only after the notice. The page sends the notice version the person accepted; a version that isn't
@@ -17,13 +18,15 @@ import type { GeminiAuth, GeminiSignOutResult } from './geminiAuth';
 import { agyIncompatibleMessage, checkStagedAgy, resolveAgy, checkAgy, type AgyLocation, type AgyResolution } from './agyBinary';
 import { compareVersions, downloadAgy, fetchAgyManifest, type AgyManifestEntry } from './agyRelease';
 import { agyMissingMessage } from './geminiProfile';
+import { testChannelRequested } from '../analytics/consent';
+import * as fs from 'fs/promises';
 
 export type { GeminiInstall, GeminiSettingsStatus } from './geminiSettingsTypes';
 
 /** Gemini's row shows once Gemini is placed (PR 6); before that, only in a test-channel launch asked for it (the review's shots). */
 export function geminiRowShown(placed: boolean, env: Record<string, string | undefined> = {}): boolean {
   if (placed) return true;
-  return env.RITEMARK_BUILD_CHANNEL?.trim().toLowerCase() === 'test' && env.RITEMARK_QA_SHOW_GEMINI === '1';
+  return testChannelRequested(env) && env.RITEMARK_QA_SHOW_GEMINI === '1';
 }
 
 export interface GeminiSetupOptions {
@@ -39,6 +42,8 @@ export interface GeminiSetupOptions {
   check?: (location: AgyLocation) => Promise<{ ok: true; version: string } | { ok: false; reason: string; version?: string; detail?: string }>;
   fetchManifest?: () => Promise<AgyManifestEntry>;
   download?: (entry: AgyManifestEntry, root: string, onProgress: (received: number, total: number | null) => void) => Promise<string>;
+  /** Size and time of a copy, so an unchanged copy is not checked again (review of #1189). */
+  stat?: (file: string) => Promise<{ size: number; mtimeMs: number }>;
   now?: () => number;
 }
 
@@ -48,6 +53,8 @@ export class GeminiSetup {
   private _getting: Extract<GeminiInstall, { state: 'getting' }> | null = null;
   private _lastFailure: Extract<GeminiInstall, { state: 'check-failed' }> | null = null;
   private _latest: { entry: AgyManifestEntry; at: number } | null = null;
+  /** The last copy checked and its answer: `checkAgy` starts agy, so an unchanged copy is checked once (review of #1189). */
+  private _checked: { path: string; size: number; mtimeMs: number; result: Awaited<ReturnType<NonNullable<GeminiSetupOptions['check']>>> } | null = null;
   private readonly _off: () => void;
 
   constructor(private readonly options: GeminiSetupOptions) {
@@ -68,8 +75,7 @@ export class GeminiSetup {
       const settingPath = this.options.settingPath()?.trim();
       return { state: 'missing', message: agyMissingMessage(resolution), ...(settingPath ? { settingPath } : {}) };
     }
-    const check = this.options.check ?? ((location: AgyLocation) => checkAgy(location));
-    const result = await check(resolution.location);
+    const result = await this.checked(resolution.location);
     if (!result.ok) {
       const message = agyIncompatibleMessage(result as Parameters<typeof agyIncompatibleMessage>[0]);
       return { state: 'refused', message, source: resolution.location.source, path: resolution.location.path };
@@ -80,6 +86,22 @@ export class GeminiSetup {
       if (latest && compareVersions(latest.version, result.version) > 0) installed.update = latest.version;
     }
     return installed;
+  }
+
+  /** `checkAgy` on a copy, once per copy: the same path, size and time reuse the last answer. */
+  private async checked(location: AgyLocation): Promise<Awaited<ReturnType<NonNullable<GeminiSetupOptions['check']>>>> {
+    const check = this.options.check ?? ((l: AgyLocation) => checkAgy(l));
+    let identity: { size: number; mtimeMs: number } | null = null;
+    try {
+      identity = await (this.options.stat ?? (async (file: string) => { const info = await fs.stat(file); return { size: info.size, mtimeMs: info.mtimeMs }; }))(location.path);
+    } catch {
+      identity = null;
+    }
+    const known = this._checked;
+    if (identity && known && known.path === location.path && known.size === identity.size && known.mtimeMs === identity.mtimeMs) return known.result;
+    const result = await check(location);
+    this._checked = identity ? { path: location.path, ...identity, result } : null;
+    return result;
   }
 
   /** Google's newest release for this computer, asked at most once an hour (or now, when `fresh`); null if unreachable. */
@@ -110,9 +132,15 @@ export class GeminiSetup {
     return status;
   }
 
-  /** Check again: the copy, Google's release list for Ritemark's copy, and the sign-in. */
-  async refresh(): Promise<GeminiSettingsStatus> {
-    this._latest = null;
+  /**
+   * The copy, the update for Ritemark's copy, and the sign-in. Opening Settings uses the hour's release list
+   * (`fresh` false); the person's Check again asks Google's list and checks the copy anew (`fresh` true).
+   */
+  async refresh(fresh = false): Promise<GeminiSettingsStatus> {
+    if (fresh) {
+      this._latest = null;
+      this._checked = null;
+    }
     const install = await this.install();
     if (install.state === 'installed') await this.options.auth.check();
     return this.publish();
