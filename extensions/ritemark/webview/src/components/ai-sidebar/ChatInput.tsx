@@ -1518,11 +1518,14 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           )}
           <Select value={runtimeSelectValue} onValueChange={handleRuntimeChange}>
             <SelectTrigger
-              className="h-6 w-36 max-w-[42vw] min-w-0 shrink gap-1 min-w-[2.5rem] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-0.5 max-[531px]:[&>svg]:hidden max-[265px]:basis-0 max-[265px]:grow max-[265px]:max-w-max"
+              className="h-6 w-36 max-w-[42vw] shrink gap-1 min-w-[2.5rem] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-0.5 max-[531px]:[&>svg]:hidden max-[265px]:basis-0 max-[265px]:grow max-[265px]:max-w-max"
               title={runtimeFooterLabel}
               data-model-value={runtimeSelectValue}
             >
-              <div className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left">
+              {/* leading-none: the label's line box is its own 11 px, so the name sits on the row's centre line with
+                  +, the chevron and the icons (Jarmo, 4 December 2026: "Text Sonnet 5.5 is not properly middle aligned";
+                  its ink was 0.9 px high in the 16.5 px line box) */}
+              <div className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left leading-none">
                 <span className="max-[531px]:hidden">{runtimeFooterLabel}</span>
                 <span className="hidden max-[531px]:inline">{runtimeModelLabel}</span>
               </div>
@@ -1799,13 +1802,14 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         <span className="max-[259px]:hidden">
           {aiLineName} can make mistakes.<span className="max-[359px]:hidden"> Check its work.</span>
         </span>
-        <button
+        <Button
           type="button"
-          className="rm-focus-ring rounded-sm bg-transparent p-0 text-[var(--r-ink-muted)] underline decoration-[var(--r-hairline-strong)] underline-offset-2 hover:text-[var(--r-ink-strong)]"
+          variant="link"
+          className="h-auto rounded-sm p-0 text-[10px] font-normal text-[var(--r-ink-muted)] underline decoration-[var(--r-hairline-strong)] underline-offset-2 hover:text-[var(--r-ink-strong)]"
           onClick={() => aiInformation.setOpen(true)}
         >
           AI info
-        </button>
+        </Button>
       </p>
       <AIInformationDialog
         identity={aiIdentity}

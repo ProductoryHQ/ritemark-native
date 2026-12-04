@@ -148,6 +148,9 @@ const line = chatInput.slice(lineAt - 200, lineAt + 700);
 assert.ok(line.includes('<span className="max-[259px]:hidden">'), 'Below 260 px the line is its link alone');
 assert.ok(line.includes('<span className="max-[359px]:hidden"> Check its work.</span>'), 'Below 360 px the line drops "Check its work."');
 assert.ok(line.includes('onClick={() => aiInformation.setOpen(true)}') && line.includes('AI info'), 'AI info opens the AI information panel');
+assert.ok(line.includes('<Button') && line.includes('variant="link"'), 'AI info is the shared Button, as a link (no hand-rolled button)');
+const modelLabel = chatInput.slice(chatInput.indexOf('title={runtimeFooterLabel}'), chatInput.indexOf('{runtimeFooterLabel}</span>'));
+assert.ok(modelLabel.includes('leading-none'), "The model's name sits on the row's centre line (its line box is its own height)");
 assert.ok(chatInput.includes("const aiLineName = isAgentMode ? runtimeLabel : 'Claude';"), "The line names the chat's AI");
 
 // The document chip reads by name, not "Active: …" (experience 4: documents by name).
