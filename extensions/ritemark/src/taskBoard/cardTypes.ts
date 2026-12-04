@@ -2,8 +2,11 @@
  * cardTypes — the task-board card model, without any parsing (Sprint 130, #119).
  *
  * Kept apart from `cardFile.ts` so the board webviews can import the types and
- * constants without bundling a YAML parser. No imports, no Node built-ins.
+ * constants without bundling a YAML parser. No Node built-ins.
  */
+
+import type { AgentId } from '../agent/types';
+import { RUNTIME_ORDER } from '../runtime/registry';
 
 export const CARD_FORMAT = 'task/1';
 export const CARD_FOLDER = '.ritemark/tasks';
@@ -15,6 +18,16 @@ export type CardStage = (typeof CARD_STAGES)[number];
  *  folder shows everyone as "You", a stated limit). */
 export const CARD_ACTORS = ['you', 'claude', 'codex', 'opencode'] as const;
 export type CardActor = (typeof CARD_ACTORS)[number];
+
+export const ACTOR_OF_RUNTIME: Record<AgentId, Exclude<CardActor, 'you'>> = {
+  'claude-code': 'claude',
+  codex: 'codex',
+  opencode: 'opencode',
+};
+
+export function runtimeOfActor(actor: unknown): AgentId | undefined {
+  return RUNTIME_ORDER.find((id) => ACTOR_OF_RUNTIME[id] === actor);
+}
 
 export const REVIEW_VERDICTS = ['ready', 'unclear', 'already-on-board', 'not-a-task'] as const;
 export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];

@@ -9,6 +9,7 @@
 
 import type { AgentId } from '../../../../src/agent/types'
 import { RUNTIME_LABELS } from '../../../../src/runtime/availability'
+import { runtimeOfActor } from '../../../../src/taskBoard/cardTypes'
 import type { BoardCardView, CallKind, NeedsKind } from '../../../../src/taskBoard/protocol'
 import type { PhosphorIconName } from '../ui/Icon'
 
@@ -71,7 +72,7 @@ export function agentName(id: AgentId): string {
 
 /** Sprint 140 (R9): the AI as people know it, for the empty places' sentences. */
 export function aiPeopleName(id: AgentId): string {
-  return id === 'codex' ? 'ChatGPT' : id === 'opencode' ? 'OpenCode' : 'Claude'
+  return RUNTIME_LABELS[id]
 }
 
 /**
@@ -281,8 +282,8 @@ export function presentCard(card: BoardCardView, context: { now: Date; titleOf: 
 /** "Claude finished in 4m 12s" for a result, when the turn's length is known. */
 export function finishedLine(card: BoardCardView): string | null {
   if (!card.result) return null
-  const by = card.result.by
-  const agent = by === 'claude' ? 'Claude' : by === 'codex' ? 'ChatGPT' : by === 'opencode' ? 'OpenCode' : 'The agent'
+  const runtime = runtimeOfActor(card.result.by)
+  const agent = runtime ? RUNTIME_LABELS[runtime] : 'The agent'
   return card.result.seconds !== undefined ? `${agent} finished in ${duration(card.result.seconds)}` : `${agent} finished`
 }
 

@@ -1,4 +1,6 @@
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { RUNTIME_LABELS } from '../../../../src/runtime/availability';
+import { isAgentId } from '../../../../src/runtime/registry';
 import type { ConversationSummaryV1 } from '../../../../src/conversations/types';
 import { Icon, type PhosphorIconName } from '../ui/Icon';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '../ui/context-menu';
@@ -212,7 +214,7 @@ export function ConversationsPanel() {
   const moveEarlier = useAISidebarStore((state) => state.moveEarlierConversation);
   const toggle = useAISidebarStore((state) => state.toggleHistoryPanel);
   const selectedAgent = useActiveConversation().selectedAgent;
-  const aiName = selectedAgent === 'codex' ? 'ChatGPT' : selectedAgent === 'opencode' ? 'OpenCode' : 'Claude';
+  const aiName = isAgentId(selectedAgent) ? RUNTIME_LABELS[selectedAgent] : 'Claude';
   const notice = useAISidebarStore((state) => state.conversationStoreNotice);
   const documents = useAISidebarStore((state) => state.chatDocuments);
   const front = useAISidebarStore((state) => state.frontDocumentPath);

@@ -5,6 +5,7 @@
  */
 
 import { useState } from 'react'
+import { runtimeOfActor } from '../../../../src/taskBoard/cardTypes'
 import type { BoardCardView, BoardSnapshot } from '../../../../src/taskBoard/protocol'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
@@ -123,7 +124,7 @@ function IdeaCard({ card, snapshot, p, now }: { card: BoardCardView; snapshot: B
       </>
     )
   }
-  const by: AgentId = review?.by === 'codex' ? 'codex' : review?.by === 'opencode' ? 'opencode' : 'claude-code'
+  const by: AgentId = runtimeOfActor(review?.by) ?? 'claude-code'
   const status =
     card.dropped || card.reviewing || card.reviewFailure || !review
       ? p.row

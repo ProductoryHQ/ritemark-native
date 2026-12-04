@@ -1,11 +1,12 @@
 import type { ConversationProjectionV1 } from '../../../../src/conversations/protocol';
 import type { RuntimeId } from '../../../../src/conversations/types';
 import { createConversationState, type ConversationState } from './conversationState';
+import { isAgentId } from '../../../../src/runtime/registry';
 import { unwrapProviderMessage } from '../../../../src/runtime/runtimeErrorPresentation';
 import type { AcpProviderFlags, AgentConversationTurn, AgentId, ByokModelOption, CodexConversationTurn, ModelOption } from './types';
 
 function runtimeAgent(runtime: RuntimeId | undefined): AgentId {
-  return runtime === 'codex' || runtime === 'opencode' ? runtime : 'claude-code';
+  return isAgentId(runtime) ? runtime : 'claude-code';
 }
 
 type TerminalEvent = Extract<ConversationProjectionV1['events'][number], { kind: 'assistant-message' | 'boundary' }>;

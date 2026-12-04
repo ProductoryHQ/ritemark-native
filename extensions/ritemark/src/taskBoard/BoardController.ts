@@ -28,6 +28,7 @@ import {
   type RuntimeAvailabilities,
   type RuntimeAvailability,
 } from '../runtime/availability';
+import { ACTOR_OF_RUNTIME, runtimeOfActor, type CardActor } from './cardTypes';
 import { BoardStoreError, TrashRefusedError, type BoardEntry, type BoardStore } from './BoardStore';
 import { REVIEW_FAILED, type IdeaReviewInput, type ReviewFields } from './ideaReview';
 import {
@@ -61,19 +62,8 @@ import {
 } from './protocol';
 
 /** Who is acting: the user through the board, or an agent through its tools. */
-export type BoardActor = 'you' | 'claude' | 'codex' | 'opencode';
-
-export const ACTOR_OF_RUNTIME: Record<AgentId, BoardActor> = {
-  'claude-code': 'claude',
-  codex: 'codex',
-  opencode: 'opencode',
-};
-
-const RUNTIME_OF_ACTOR: Partial<Record<string, AgentId>> = {
-  claude: 'claude-code',
-  codex: 'codex',
-  opencode: 'opencode',
-};
+export type BoardActor = CardActor;
+export { ACTOR_OF_RUNTIME } from './cardTypes';
 
 export interface StartTurn {
   card: Card;
@@ -869,7 +859,7 @@ export class BoardController {
     if (!card) return answerError('not-found', 'That card is no longer on the board.');
     if (!words) return answerError('invalid', card.ask ? 'Write your answer first.' : 'Write what the agent should change.');
     if (card.ask) {
-      const runtime = runtimeId ?? RUNTIME_OF_ACTOR[card.ask.by] ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
+      const runtime = runtimeId ?? runtimeOfActor(card.ask.by) ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
       return this.answerWith(card, runtime, words);
     }
     if (this.isLocked(cardId)) return answerError('busy', 'The agent is still working on this card.');
@@ -887,7 +877,7 @@ export class BoardController {
     if (!card.ask) return answerError('invalid', 'There is no decision waiting on this card.');
     const option = card.ask.options[optionIndex];
     if (option === undefined) return answerError('invalid', 'That option is not on the card.');
-    const runtime = RUNTIME_OF_ACTOR[card.ask.by] ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
+    const runtime = runtimeOfActor(card.ask.by) ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
     return this.answerWith(card, runtime, option);
   }
 
