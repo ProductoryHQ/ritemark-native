@@ -19,7 +19,7 @@ export type AcpAgentBinary =
  * A rule an agent's permission requests pass before Ritemark's usual ones (the board's tools, Auto, the card):
  * refuse the call outright, or always show the card even in Auto (with the command to show, if any).
  */
-export type AcpPermissionRule = { action: 'refuse'; reason: string } | { action: 'ask'; command?: string } | null;
+export type AcpPermissionRule = { action: 'refuse'; reason: string } | { action: 'ask'; command?: string; cwd?: string } | null;
 
 export interface AcpAgentProfile {
   id: AgentId;
@@ -41,6 +41,13 @@ export interface AcpAgentProfile {
   preferredThoughtLevel?: string;
   /** Whether Ritemark offers this model for the agent; a model it doesn't is refused before the turn. */
   acceptsModel?(model: string): boolean;
+  /**
+   * The agent's own permission mode, set on every new and resumed session before it is used; a session whose agent
+   * doesn't offer it or won't take it fails (Gemini: `mode` = `default`, so agy asks and Ritemark's rule sees the asks).
+   */
+  requiredMode?: { configId: string; value: string };
+  /** Whether a permission request is one of the board's own tools; default: OpenCode's title rule (`isBoardToolPermission`). */
+  isBoardTool?(params: RequestPermissionRequest): boolean;
   /** Before the usual approval rules; null lets them decide. */
   permissionRule?(params: RequestPermissionRequest, workspaceRoot: string): AcpPermissionRule;
 }

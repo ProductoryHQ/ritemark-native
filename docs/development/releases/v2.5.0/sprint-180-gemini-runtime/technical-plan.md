@@ -77,6 +77,12 @@ New `gemini/GeminiRuntime.ts` implementing `AgentRuntime` and `RuntimeSession`, 
 - **Only Gemini models (Jarmo's word).** `noteGeminiModels()` keeps the `model` option's Gemini 4 Neon, Carbon and Hydrogen and drops the Orchestrators and the Claude models; the thinking control maps Low, Medium, High, Extra to `low | medium | high | xhigh`, Medium by default.
 - **Shared, not copied.** `AcpManager` takes the agent's name for its messages, its advertised file calls, and whether OpenCode's `OPENCODE_PERMISSION` lever is set; `GeminiRuntime` reuses it with Google's agent (`gemini/agyBinary.ts` finds it) and `advertiseFs` off. OpenCode's tests stay green unchanged.
 - **As built (4 December).** One `AcpRuntime`, an `AcpAgentProfile` per agent (`acp/acpProfile.ts`; OpenCode's is the default), and `GeminiRuntime` is `AcpRuntime` on Google's profile (`gemini/geminiProfile.ts`) rather than a sibling class: the profile carries the name, the model prefix, finding and checking agy (`checkAgy` on every copy, remembered by path, size and time), the env (no keys), the file calls (none), the permission rule (`gemini/geminiPermission.ts`), the models Ritemark offers and Medium to start. Three findings changed the build: agy names Ritemark's tools `mcp_<server>_<tool>` with the title `Run …` (run 04), so `isBoardToolPermission` recognises that form; a command's `Cwd` counts as a path for the gate; and agy resets thinking to High on a model change, so Medium is applied again after one. The catalog `gemini` key is not added in PR 3: `noteGeminiModels()` keeps the live list in `gemini/geminiModels.ts`, and the picker reads it when Gemini is placed (PR 6). Readiness is `disabled` until PR 4. Usage events stay as they are (Gemini's turns not counted) until the sprint decides, High tier.
+- **Review round 1 (the Development manager, High, 4 December).** Six Important findings and the nits, all fixed in one commit:
+  - The agent's `ask` now wins over the board's fast allow. Gemini's board tools are matched by exact name only, never by a title, a command or a change.
+  - The path gate walks the whole raw input, follows dangling symlinks, refuses `~`/`$`/`%` and anything it can't resolve, and a change naming no path asks.
+  - agy's `mode` is pinned to `default`.
+  - The card shows a command's folder, and array commands keep their quoting.
+  - What agy does with reads and modes was checked live (`research/live-checks.md`).
 
 ## Workstream 4: Sign-in, sign-out and the notice (R3, R9), PR 4
 

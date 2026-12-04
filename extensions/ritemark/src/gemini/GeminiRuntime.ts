@@ -16,6 +16,7 @@ import type { AcpAgentBinary } from '../acp/acpProfile';
 import type { RuntimeStatus } from '../runtime/AgentRuntime';
 import type { Readiness } from '../runtime/readiness';
 import { ReadinessTracker } from '../runtime/readinessTracker';
+import { BOARD_TOOL_GROUP, agyToolName, allRitemarkToolGroups } from '../runtime/ritemarkTools';
 import { createAgyLocator, geminiProfile, type GeminiLocateOptions } from './geminiProfile';
 
 let downloadRoot: string | undefined;
@@ -23,6 +24,16 @@ let downloadRoot: string | undefined;
 /** Where Ritemark keeps the agy it downloads: `<global storage>/agy` (technical plan, Workstream 2). Set at activation. */
 export function setGeminiStorage(globalStoragePath: string): void {
   downloadRoot = path.join(globalStoragePath, 'agy');
+}
+
+/** One of Ritemark's own tools as agy names it, exactly (`mcp_ritemark_board_list_cards`); never a prefix match. */
+function isRitemarkToolName(name: string): boolean {
+  return allRitemarkToolGroups().some((group) => group.tools.some((tool) => agyToolName(group, tool.name) === name));
+}
+
+/** The board's own tools as agy names them; the board's fast allow matches only these, exactly. */
+function boardToolNames(): Set<string> {
+  return new Set(BOARD_TOOL_GROUP.tools.map((tool) => agyToolName(BOARD_TOOL_GROUP, tool.name)));
 }
 
 const NOT_PLACED: Readiness = { state: 'disabled', usable: false, detail: null, how: null };
@@ -37,7 +48,7 @@ export class GeminiRuntime extends AcpRuntime {
       downloadRoot: () => downloadRoot,
       ...options,
     });
-    super(geminiProfile(locate));
+    super(geminiProfile(locate, { isRitemarkTool: isRitemarkToolName, boardToolNames: boardToolNames() }));
     this._locate = locate;
   }
 

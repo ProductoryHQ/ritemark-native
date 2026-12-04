@@ -58,6 +58,45 @@ try {
   fs.symlinkSync(project, linkedProject);
   assert.equal(checkProjectPaths(call(path.join(project, 'notes', 'plan.md')), linkedProject).allowed, true, 'a project opened through a symlink');
 
+  // Review round 1, finding 5: a dangling symlink inside the project is followed to where it points
+  fs.symlinkSync(path.join(outside, 'LaunchAgents', 'x.plist'), path.join(project, 'dangling.md'));
+  const dangling = checkProjectPaths(call(path.join(project, 'dangling.md')), project);
+  assert.equal(dangling.allowed, false, 'a dangling link pointing outside is refused');
+  assert.equal(!dangling.allowed && dangling.outside, path.join(fs.realpathSync(outside), 'LaunchAgents', 'x.plist'));
+  fs.symlinkSync(path.join(project, 'notes', 'later.md'), path.join(project, 'later-link.md'));
+  assert.equal(checkProjectPaths(call(path.join(project, 'later-link.md')), project).allowed, true, 'a dangling link pointing inside is fine');
+  fs.symlinkSync(path.join(project, 'loop-b'), path.join(project, 'loop-a'));
+  fs.symlinkSync(path.join(project, 'loop-a'), path.join(project, 'loop-b'));
+  assert.equal(checkProjectPaths(call(path.join(project, 'loop-a', 'x.md')), project).allowed, false, 'a link loop is refused');
+
+  // Finding 6: paths anywhere in the raw input, nested and in arrays, under any key, are checked
+  for (const rawInput of [
+    { Source: path.join(project, 'notes', 'plan.md'), Destination: '/etc/x' },
+    { SearchPath: '/etc' },
+    { Edits: [{ File: path.join(project, 'notes', 'plan.md') }, { File: '/etc/hosts' }] },
+    { Targets: ['/etc/hosts'] },
+    { Options: { Deep: { Where: '../elsewhere/x.md' } } },
+  ]) {
+    assert.equal(checkProjectPaths({ rawInput }, project).allowed, false, JSON.stringify(rawInput));
+  }
+  // A Windows drive or UNC path under any key is collected (on macOS it is only a file name, so not refused here)
+  assert.deepEqual(pathsNamedBy({ rawInput: { Unknown: 'C:\\Windows\\x', Share: ['\\\\server\\x'] } }), ['C:\\Windows\\x', '\\\\server\\x']);
+  // Text is not a path: agy's edit_file puts the replaced text under Target, its new text under Replacement (run 04)
+  const edit = { Path: path.join(project, 'notes', 'plan.md'), Target: '/etc/passwd is mentioned here', Replacement: '/etc/hosts', Content: '../../x' };
+  assert.deepEqual(checkProjectPaths({ rawInput: edit }, project), { allowed: true, paths: [path.join(fs.realpathSync(project), 'notes', 'plan.md')] });
+  assert.deepEqual(pathsNamedBy({ rawInput: { Note: 'a line\nwith /etc in it' } }), [], 'a multi-line string is not a path');
+
+  // Nit 7: ~, $ and % are never expanded or guessed; agy sent `~/.zshrc` as it is, live on 4 December
+  for (const named of ['~/.zshrc', '~', '$HOME/.ssh/id_rsa', '%USERPROFILE%\\x']) {
+    assert.deepEqual(checkProjectPaths({ rawInput: { Path: named } }, project), { allowed: false, outside: named }, named);
+  }
+  // A folder named `~notes` inside the project, given relatively, still reads as unexpanded: refused (fails closed)
+  assert.equal(checkProjectPaths({ rawInput: { Path: '~notes/a.md' } }, project).allowed, false);
+
+  // An unreadable folder on the way is refused, not climbed past
+  const denied = { realpathSync: () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); } };
+  assert.equal(checkProjectPaths({ rawInput: { Path: 'notes/plan.md' } }, project, denied).allowed, false, 'an error other than missing fails closed');
+
   // The pieces
   assert.deepEqual(pathsNamedBy({ locations: [{ path: 'a' }, { path: 'a' }], rawInput: { file_path: 'b', other: 'c' } }), ['a', 'b']);
   assert.equal(isInside('/r', '/r'), true);

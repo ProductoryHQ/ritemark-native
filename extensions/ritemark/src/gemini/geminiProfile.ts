@@ -10,6 +10,7 @@
  * - **Files:** neither `readTextFile` nor `writeTextFile` is offered; agy reads and writes the disk itself, inside the
  *   project, which the permission rule keeps it to.
  * - **Models:** only Gemini 4 Neon, Carbon and Hydrogen; Medium thinking to start.
+ * - **Mode:** agy's own permission mode pinned to Default on every session, so it asks and the rule sees every ask.
  */
 
 import * as fs from 'fs/promises';
@@ -25,7 +26,7 @@ import {
   type AgyResolution,
 } from './agyBinary';
 import { GEMINI_DEFAULT_THOUGHT_LEVEL, GEMINI_MODEL_PREFIX, isOfferedGeminiModel, noteGeminiModels } from './geminiModels';
-import { geminiPermissionRule } from './geminiPermission';
+import { geminiPermissionRule, isAgyBoardTool } from './geminiPermission';
 
 export const GEMINI_AGENT_NAME = 'Gemini';
 
@@ -93,7 +94,21 @@ export function createAgyLocator(options: GeminiLocateOptions = {}): () => Promi
   };
 }
 
-export function geminiProfile(locate: () => Promise<AcpAgentBinary>): AcpAgentProfile {
+/** agy's permission mode Ritemark requires: Default asks before edits and commands (run 03), so the rule sees them. */
+export const AGY_REQUIRED_MODE = { configId: 'mode', value: 'default' } as const;
+
+export interface GeminiToolNames {
+  /** Whether a call's name is one of Ritemark's own tools as agy names it, exactly. */
+  isRitemarkTool?: (name: string) => boolean;
+  /** The board's own tools as agy names them (`mcp_ritemark_board_<tool>`). */
+  boardToolNames?: ReadonlySet<string>;
+}
+
+export function geminiProfile(
+  locate: () => Promise<AcpAgentBinary>,
+  tools: GeminiToolNames = {},
+): AcpAgentProfile {
+  const boardToolNames = tools.boardToolNames ?? new Set<string>();
   return {
     id: 'gemini',
     name: GEMINI_AGENT_NAME,
@@ -105,6 +120,8 @@ export function geminiProfile(locate: () => Promise<AcpAgentBinary>): AcpAgentPr
     onModelOptions: (options) => noteGeminiModels(options),
     preferredThoughtLevel: GEMINI_DEFAULT_THOUGHT_LEVEL,
     acceptsModel: isOfferedGeminiModel,
-    permissionRule: (params, workspaceRoot) => geminiPermissionRule(params, workspaceRoot),
+    requiredMode: AGY_REQUIRED_MODE,
+    isBoardTool: (params) => isAgyBoardTool(params, boardToolNames),
+    permissionRule: (params, workspaceRoot) => geminiPermissionRule(params, workspaceRoot, { isRitemarkTool: tools.isRitemarkTool }),
   };
 }

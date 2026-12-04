@@ -92,13 +92,10 @@ export const ENDED_OPENCODE_TURN_HOLD_MS = 60_000;
  * three identical calls in a row. Edits and shell commands keep asking.
  */
 export function isBoardToolPermission(params: RequestPermissionRequest): boolean {
-  const call = params.toolCall as { title?: unknown; rawInput?: unknown; name?: unknown } | undefined;
+  const call = params.toolCall as { title?: unknown; rawInput?: unknown } | undefined;
   const title = typeof call?.title === 'string' ? call.title : '';
   const prefix = `${BOARD_TOOL_GROUP.server}_`;
   if (title.startsWith(prefix)) return true;
-  // Google's agent names an MCP tool `mcp_<server>_<tool>` and titles it `Run mcp_<server>_<tool>` (Sprint 180, run 04)
-  const agyPrefix = `mcp_${prefix}`;
-  if (typeof call?.name === 'string' && call.name.startsWith(agyPrefix) && (title === '' || title === `Run ${call.name}`)) return true;
   if (title === 'doom_loop') {
     const raw = call?.rawInput as { tool?: unknown } | undefined;
     return typeof raw?.tool === 'string' && raw.tool.startsWith(prefix);
@@ -817,6 +814,7 @@ export class AcpRuntime implements AgentRuntime {
       agentName: this.profile.name,
       openCodePermission: this.profile.openCodePermission,
       ...(this.profile.preferredThoughtLevel ? { preferredThoughtLevel: this.profile.preferredThoughtLevel } : {}),
+      ...(this.profile.requiredMode ? { requiredMode: this.profile.requiredMode } : {}),
       ...(this.profile.advertiseFs ? { advertiseFs: this.profile.advertiseFs } : {}),
       mcpServers,
       requestPermission: (params) => this._handlePermission(params),
@@ -855,8 +853,10 @@ export class AcpRuntime implements AgentRuntime {
     }
     const mustAsk = rule?.action === 'ask';
 
-    // Board tools change only the board, in every mode (Phase 0, P3).
-    if (isBoardToolPermission(params)) {
+    // Board tools change only the board, in every mode (Phase 0, P3); the agent's `ask` wins over this fast allow
+    // (Sprint 180 review round 1: a command titled like a board tool still gets the card).
+    const isBoardTool = this.profile.isBoardTool ? this.profile.isBoardTool(params) : isBoardToolPermission(params);
+    if (!mustAsk && isBoardTool) {
       traceAcp('approval', 'board tool allowed', { conversationId: session.conversationId, tool: params.toolCall?.title });
       return this._selectOutcome(params, true);
     }
@@ -876,7 +876,7 @@ export class AcpRuntime implements AgentRuntime {
 
     const req: UnifiedApprovalRequest = isFileEdit && file
       ? { requestId, agentId: this.profile.id, kind: 'file-write', filePath: file }
-      : { requestId, agentId: this.profile.id, kind: 'shell-command', command: tool, workingDir: file ?? '' };
+      : { requestId, agentId: this.profile.id, kind: 'shell-command', command: tool, workingDir: (rule?.action === 'ask' && rule.cwd) || file || '' };
 
     const decision = await new Promise<ApprovalDecision | undefined>(
       (resolve) => {

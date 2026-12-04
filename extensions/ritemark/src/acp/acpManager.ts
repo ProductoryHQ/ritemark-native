@@ -64,6 +64,11 @@ export interface AcpManagerConfig {
   workspaceRoot: string;
   /** The thinking level a session starts at (and returns to after a model change), when the agent offers it. */
   preferredThoughtLevel?: string;
+  /**
+   * The agent's permission mode, pinned on every new and resumed session, before every prompt, and again if the agent
+   * changes it (Sprint 180 review round 1, finding 4). A session whose agent doesn't offer it or won't take it fails.
+   */
+  requiredMode?: { configId: string; value: string };
   /** Agent args (defaults to ['acp']). */
   args?: string[];
   /** Provider/BYOK env vars injected at spawn (merged over process.env). */
@@ -233,6 +238,7 @@ export class AcpManager {
     signal?.throwIfAborted();
     const session = await client.newSession(this.config.workspaceRoot, this.config.mcpServers);
     signal?.throwIfAborted();
+    session.configOptions = await this.pinRequiredMode(client, session.sessionId, session.configOptions ?? []);
     this.sessions.set(session.sessionId, {
       sessionId: session.sessionId,
       sawContentThisTurn: false,
@@ -256,6 +262,8 @@ export class AcpManager {
   async resume(sessionId: string): Promise<void> {
     const client = await this.ensureClient();
     const session = await client.resumeSession(sessionId, this.config.workspaceRoot, this.config.mcpServers);
+    // Pinned before the session is registered: anything agy sends meanwhile is still dropped as unknown (E6)
+    session.configOptions = await this.pinRequiredMode(client, sessionId, session.configOptions ?? []);
     this.sessions.set(sessionId, {
       sessionId,
       sawContentThisTurn: false,
@@ -272,6 +280,37 @@ export class AcpManager {
     await this.applyPreferredThoughtLevel(client, this.sessions.get(sessionId)!);
     this.emit(sessionId, 'init', `Resuming ${this.agentName} session…`);
     traceAcp('manager', 'resumed', { liveSessions: this.sessions.size });
+  }
+
+  /**
+   * Sprint 180 review round 1 (finding 4): the agent's permission mode, set to the required value. Ritemark's permission
+   * rule sees only what the agent asks; an agent in its own Auto or Accept-edits mode asks nothing. Throws when the agent
+   * doesn't offer the mode or won't take it, so the session is never used unpinned.
+   */
+  private async pinRequiredMode(
+    client: AcpClient,
+    sessionId: string,
+    configOptions: SessionConfigOption[],
+  ): Promise<SessionConfigOption[]> {
+    const required = this.config.requiredMode;
+    if (!required) return configOptions;
+    const find = (options: SessionConfigOption[]) => options.find((option) => option.id === required.configId);
+    const refused = () => new Error(
+      `${this.agentName} would not ask before it changes files or runs commands, so Ritemark stopped. Try again, or update ${this.agentName}.`,
+    );
+    const option = find(configOptions);
+    if (!option || option.type !== 'select' || !optionValues(option).includes(required.value)) throw refused();
+    if (option.currentValue === required.value) return configOptions;
+    let result: Awaited<ReturnType<AcpClient['setSessionConfigOption']>>;
+    try {
+      result = await client.setSessionConfigOption(sessionId, option.id, required.value);
+    } catch (error) {
+      traceAcp('manager', 'required mode refused', { error: error instanceof Error ? error.message : String(error) });
+      throw refused();
+    }
+    if (find(result.configOptions)?.currentValue !== required.value) throw refused();
+    traceAcp('manager', 'required mode pinned', { configId: required.configId, value: required.value });
+    return result.configOptions;
   }
 
   /**
@@ -468,7 +507,16 @@ export class AcpManager {
     state.toolSteps.clear();
     state.runningToolCalls.clear();
 
-    const turn: AcpTurn = { observer, response: client.prompt(sessionId, text), cancelled: false };
+    // The turn exists from this line, so a cancel always finds it. With a required permission mode (Sprint 180), the
+    // mode is checked again inside the turn before the prompt is sent; without one, the prompt is sent at once, as before.
+    const turn: AcpTurn = { observer, response: Promise.resolve({ stopReason: 'cancelled' }), cancelled: false };
+    turn.response = (async (): Promise<PromptResponse> => {
+      if (this.config.requiredMode) {
+        state.configOptions = await this.pinRequiredMode(client, sessionId, state.configOptions);
+        if (turn.cancelled) return { stopReason: 'cancelled' };
+      }
+      return client.prompt(sessionId, text);
+    })();
     state.turn = turn;
     let result: PromptResponse;
     try {
@@ -639,6 +687,15 @@ export class AcpManager {
       }
       case 'config_option_update': {
         state.configOptions = update.configOptions;
+        // The agent moved its own permission mode (Sprint 180): set it back at once; the next prompt checks again.
+        const required = this.config.requiredMode;
+        const mode = required ? update.configOptions.find((option) => option.id === required.configId) : undefined;
+        if (required && this.client && mode?.currentValue !== required.value) {
+          traceAcp('manager', 'agent changed its permission mode; pinning it again', { sessionId });
+          void this.pinRequiredMode(this.client, sessionId, update.configOptions)
+            .then((options) => { const current = this.sessions.get(sessionId); if (current) current.configOptions = options; })
+            .catch(() => { /* the next prompt pins again, or fails the turn */ });
+        }
         this.config.onThinkingEffortCapability?.(
           this.getThinkingEffortCapability(sessionId),
           sessionId,
