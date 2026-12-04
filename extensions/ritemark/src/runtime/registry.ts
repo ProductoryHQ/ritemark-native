@@ -1,7 +1,7 @@
 /**
  * Sprint 180 PR 3a: THE list of agent runtimes, in the order people see them.
  *
- * Every list of runtimes in the extension host derives from this one: an
+ * Every list of runtimes in the extension host and webview derives from this one: an
  * array becomes `RUNTIME_ORDER`, a membership check `isAgentId`, a hand-written
  * union `AgentId`, and a runtime-to-something mapping a `Record<AgentId, …>`
  * table (labels, capabilities, probe cost, catalog provider, welcome provider).
@@ -11,8 +11,6 @@
  * which a new runtime enters only when its sprint says so. Whether a runtime may run without a person watching
  * (Flows, scheduled agents) is `unattendedRun` in `capabilities.ts`, never a
  * list of its own.
- *
- * The webview keeps its own copies of the list until Sprint 180 PR 6.
  */
 import type { AgentId } from '../agent/types';
 

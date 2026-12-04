@@ -8,6 +8,8 @@
  * (question 1), one row per kind (question 4), 5 rows then Show all
  * (question 5), and the chosen row with Enter (question 6).
  */
+import { RUNTIME_LABELS } from '../../../../src/runtime/availability'
+import { isAgentId } from '../../../../src/runtime/registry'
 import {
   DEFAULT_SEARCH_LIMITS,
   DEFAULT_SEARCH_OPTIONS,
@@ -214,18 +216,8 @@ export function detailOf(result: SearchResult, now: number): string | null {
 
 /** Who said a chat's message, as the AI's sheet names them. */
 export function speakerWords(speaker: string | undefined): string {
-  switch (speaker) {
-    case 'you':
-      return 'You'
-    case 'claude-code':
-      return 'Claude'
-    case 'codex':
-      return 'ChatGPT'
-    case 'opencode':
-      return 'OpenCode'
-    default:
-      return 'AI'
-  }
+  if (speaker === 'you') return 'You'
+  return isAgentId(speaker) ? RUNTIME_LABELS[speaker] : 'AI'
 }
 
 export interface MarkedText {

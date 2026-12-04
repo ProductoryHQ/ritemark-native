@@ -1,4 +1,4 @@
-import type { ModelOption } from './types';
+import type { AgentId, ModelOption } from './types';
 import { modelDisplayName } from './modelPresentation';
 
 export const AI_DISCLOSURE_STORAGE_KEY = 'ritemark.ai-disclosure.acknowledged.v1';
@@ -7,7 +7,7 @@ export const AI_INFORMATION_URL = 'https://ritemark.app/en/support/guides/ai-inf
 export const RITEMARK_PRIVACY_URL = 'https://ritemark.app/en/privacy/';
 export const RITEMARK_TERMS_URL = 'https://ritemark.app/en/terms/';
 
-export type DisclosureRuntimeId = 'claude-code' | 'codex' | 'opencode';
+export type DisclosureRuntimeId = AgentId;
 
 export interface AIIdentity {
   runtimeId: DisclosureRuntimeId;

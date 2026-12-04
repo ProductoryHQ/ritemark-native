@@ -14,6 +14,8 @@
 import { create } from 'zustand';
 import { answerFeedbackStore } from './answerFeedbackState';
 import { defaultCodexModelId } from './modelPresentation';
+import { RUNTIME_LABELS } from '../../../../src/runtime/availability';
+import { isAgentId, RUNTIME_ORDER } from '../../../../src/runtime/registry';
 import { resolveAvailableRuntimeModel } from './runtimeAvailability';
 import { vscode } from '../../lib/vscode';
 import {
@@ -152,12 +154,6 @@ function nextId(): string {
   return `msg-${++msgCounter}-${Date.now()}`;
 }
 
-const RUNTIME_LABELS: Record<'claude-code' | 'codex' | 'opencode', string> = {
-  'claude-code': 'Claude',
-  codex: 'ChatGPT',
-  opencode: 'OpenCode',
-};
-
 /**
  * Add the immediate visual copy of the host-owned runtime boundary. The host
  * persists the same boundary atomically with the accepted turn; a later
@@ -167,7 +163,7 @@ const RUNTIME_LABELS: Record<'claude-code' | 'codex' | 'opencode', string> = {
  */
 function withRuntimeSwitchBoundary(
   conversation: ConversationState,
-  runtimeId: 'claude-code' | 'codex' | 'opencode',
+  runtimeId: AgentId,
   turnId: string,
   timestamp: number,
 ): ConversationState['transcriptBoundaries'] {
@@ -276,7 +272,7 @@ interface AISidebarState {
   ready: boolean;
   bootstrapGeneration: number;
   bootstrapError: string | null;
-  sidebarStatusRevisions: Record<'claude-code' | 'codex' | 'opencode' | 'discovery', number>;
+  sidebarStatusRevisions: Record<AgentId | 'discovery', number>;
   /**
    * Sprint 108: `phase` is the LAST KNOWN answer for a runtime — it only
    * moves to 'checking' when nothing has been learned yet (genuine first
@@ -2900,10 +2896,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           const newCodexModels = message.codexModels || [];
           const newClaudeModels = message.models || [];
           const incomingAgent = (message.selectedAgent as AgentId) || 'claude-code';
-          const incomingRuntimeId: 'claude-code' | 'codex' | 'opencode' =
-            incomingAgent === 'codex' ? 'codex'
-            : incomingAgent === 'opencode' ? 'opencode'
-            : 'claude-code';
+          const incomingRuntimeId: AgentId = isAgentId(incomingAgent) ? incomingAgent : 'claude-code';
           const incomingCodexStatus = legacyConfig?.codexStatus ?? get().codexStatus;
           const opencodeEnabled = message.opencodeEnabled ?? get().opencodeEnabled;
           const acpProviders = legacyConfig?.acpProviders ?? get().acpProviders;
@@ -3243,7 +3236,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
 
         case 'chat/start': {
           // Sprint 140 (R5): the host's one path for a visible chat with a request (Home's ready request).
-          const runtimeId = message.runtimeId === 'codex' || message.runtimeId === 'opencode' || message.runtimeId === 'claude-code' ? message.runtimeId : null;
+          const runtimeId = isAgentId(message.runtimeId) ? message.runtimeId : null;
           if (!runtimeId || typeof message.text !== 'string') break;
           get().startChatFromHost({
             runtimeId,
@@ -3289,11 +3282,13 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         }
 
         case 'starting-place': {
-          const claude = STARTING_PLACES.find((place) => place === message.places?.['claude-code']);
-          const codex = STARTING_PLACES.find((place) => place === message.places?.codex);
-          const opencode = STARTING_PLACES.find((place) => place === message.places?.opencode);
-          if (claude && codex && opencode) {
-            set({ startingPlace: { places: { 'claude-code': claude, codex, opencode }, hasAbout: message.hasAbout === true } });
+          const places = {} as Record<AgentId, StartingPlace>;
+          for (const id of RUNTIME_ORDER) {
+            const place = STARTING_PLACES.find((value) => value === message.places?.[id]);
+            if (place) places[id] = place;
+          }
+          if (RUNTIME_ORDER.every((id) => places[id] !== undefined)) {
+            set({ startingPlace: { places, hasAbout: message.hasAbout === true } });
           }
           break;
         }

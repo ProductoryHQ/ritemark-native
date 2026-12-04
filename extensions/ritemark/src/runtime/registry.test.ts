@@ -11,7 +11,9 @@ import * as path from 'node:path';
 import { RUNTIME_ORDER, isAgentId } from './registry';
 import { RUNTIME_CAPABILITIES, capabilitiesFor } from './capabilities';
 import { RUNTIME_LABELS, listReadyAlternatives, type RuntimeAvailabilities } from './availability';
-import { BOARD_AGENTS } from '../taskBoard/protocol';
+import { BOARD_AGENTS, type BoardCardView } from '../taskBoard/protocol';
+import { ACTOR_OF_RUNTIME, runtimeOfActor } from '../taskBoard/cardTypes';
+import { aiPeopleName, finishedLine } from '../../webview/src/components/tasks/taskCopy';
 import { AI_ORDER, AI_NAMES } from '../guidance/readyRequest';
 import { readLastReadyAi } from '../guidance/guidanceStore';
 import { decodeHomeRequest } from '../projects/protocol';
@@ -35,6 +37,14 @@ for (const other of ['gemini', 'legacy-ritemark', 'Claude', '', null, undefined,
 // ── Labels and capabilities, unchanged ──────────────────────────────────────
 
 assert.deepEqual(RUNTIME_LABELS, { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode' });
+assert.deepEqual(RUNTIME_ORDER.map(aiPeopleName), ['Claude', 'ChatGPT', 'OpenCode']);
+assert.deepEqual(ACTOR_OF_RUNTIME, { 'claude-code': 'claude', codex: 'codex', opencode: 'opencode' });
+assert.deepEqual(['claude', 'codex', 'opencode', 'you', 'gemini'].map(runtimeOfActor), [...TODAY, undefined, undefined]);
+for (const [by, label] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['opencode', 'OpenCode'], ['you', 'The agent']]) {
+  const card = { result: { by, at: '', summary: '', files: [], check: [] } } satisfies Pick<BoardCardView, 'result'>;
+  assert.equal(finishedLine(card as BoardCardView), `${label} finished`, by);
+}
+assert.match(source('../webview/src/components/ai-sidebar/conversationProjection.ts'), /return isAgentId\(runtime\) \? runtime : 'claude-code';/);
 assert.deepEqual(AI_NAMES, { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode' });
 assert.deepEqual(Object.keys(RUNTIME_CAPABILITIES), TODAY);
 assert.deepEqual(RUNTIME_CAPABILITIES, {
@@ -87,7 +97,7 @@ assert.deepEqual(TODAY.map(agentFamily), ['claude', 'chatgpt', 'opencode']);
 assert.equal(agentFamily('gemini'), null);
 assert.match(source('analytics/events.ts'), /ai: 'claude-code' \| 'codex' \| 'opencode';/);
 
-// No host file keeps a list of its own: an array of the three ids, a union of exactly them, or a line comparing a
+// Neither host nor webview files keep lists of their own: an array of the three ids, a union of exactly them, or a line comparing a
 // value against all three. The exceptions are the registry, `AgentId` itself, and the usage-event allow-list above.
 const IDS = ['claude-code', 'codex', 'opencode'];
 const ID = `'(?:${IDS.join('|')})'`;
@@ -95,15 +105,16 @@ const arrayOfThree = (line: string) => line.includes('[') && IDS.every((id) => l
 const unionOfThree = (line: string) => new RegExp(`(?<![|\\w'])\\s*${ID}\\s*\\|\\s*${ID}\\s*\\|\\s*${ID}(?:\\s*\\|\\s*(?:null|undefined))*\\s*(?![|\\w'])`).test(line)
   && IDS.every((id) => line.includes(`'${id}'`));
 const comparesAll = (line: string) => IDS.every((id) => new RegExp(`[=!]==\\s*'${id}'`).test(line));
-const hostFiles = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+const sourceFiles = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
   const full = path.join(dir, entry.name);
-  if (entry.isDirectory()) return hostFiles(full);
-  return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [full] : [];
+  if (entry.isDirectory()) return sourceFiles(full);
+  return /\.tsx?$/.test(entry.name) && !entry.name.includes('.test.') ? [full] : [];
 });
 const src = path.join(__dirname, '..');
 const ALLOWED = new Set(['runtime/registry.ts:arrayOfThree', 'agent/types.ts:unionOfThree', 'analytics/events.ts:unionOfThree', 'analytics/turnCounts.ts:comparesAll']);
 const handKept: string[] = [];
-for (const file of hostFiles(src)) {
+const webviewSrc = path.join(src, '..', 'webview', 'src');
+for (const file of [...sourceFiles(src), ...sourceFiles(webviewSrc)]) {
   const rel = path.relative(src, file).split(path.sep).join('/');
   fs.readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
     for (const [name, test] of [['arrayOfThree', arrayOfThree], ['unionOfThree', unionOfThree], ['comparesAll', comparesAll]] as const) {
@@ -117,6 +128,7 @@ assert.equal(arrayOfThree("const X = ['opencode', 'claude-code', 'codex'];"), tr
 assert.equal(unionOfThree("  runtimeId: 'claude-code' | 'codex' | 'opencode';"), true);
 assert.equal(unionOfThree("export type Surface = 'claude-code' | 'flow-llm' | 'codex' | 'opencode';"), false);
 assert.equal(comparesAll("if (x !== 'claude-code' && x !== 'codex' && x !== 'opencode') return null;"), true);
+assert.equal(comparesAll("<Picker visible={id === 'claude-code' || id === 'codex' || id === 'opencode'} />"), true);
 assert.equal(comparesAll("if (agentId === 'opencode' || agentId === 'claude-code') {"), false);
 
 // ── Unattended paths ────────────────────────────────────────────────────────

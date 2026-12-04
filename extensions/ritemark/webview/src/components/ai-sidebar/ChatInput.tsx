@@ -37,6 +37,7 @@ import { composerBounds, forgetComposerHeight, rememberComposerHeight, remembere
 import { ComposerResizeHandle } from './ComposerResizeHandle';
 import { dragCeiling } from './composerResize';
 import { ThinkingEffortControl } from './ThinkingEffortControl';
+import { isAgentId } from '../../../../src/runtime/registry';
 import { deriveRuntimeAvailabilities, RUNTIME_LABELS } from './runtimeAvailability';
 import { AgentMentionPopup, type AgentMentionPopupHandle } from './AgentMentionPopup';
 import { SlashCommandPopup, type SlashCommandPopupHandle } from './SlashCommandPopup';
@@ -266,7 +267,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const isClaudeCode = pendingRuntime.runtimeId === 'claude-code';
   const isCodex = pendingRuntime.runtimeId === 'codex';
   const isOpenCode = (pendingRuntime.runtimeId as string) === 'opencode';
-  const isAgentMode = isClaudeCode || isCodex || isOpenCode;
+  const isAgentMode = isAgentId(pendingRuntime.runtimeId);
   const runtimeAvailabilities = deriveRuntimeAvailabilities({
     runtimeHydration,
     setupStatus,
@@ -1102,7 +1103,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     : pendingRuntime.runtimeId === 'codex'
       ? modelDisplayName(currentCodexModel) || codexSelectedModel || 'Model'
       : modelDisplayName(currentClaudeModel, true) || selectedModel || 'Model';
-  const runtimeFooterLabel = `${isOpenCode ? 'OpenCode' : pendingRuntime.runtimeId === 'codex' ? 'ChatGPT' : 'Claude'} · ${runtimeModelLabel}`;
+  const runtimeFooterLabel = `${isAgentMode ? runtimeLabel : 'Claude'} · ${runtimeModelLabel}`;
   // 2026-08-05 Jarmo: no "N context" here — the context chips above the
   // composer already show exactly what's included; counting them again is noise.
   const contextSummary = [
@@ -1682,7 +1683,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
 
           {composerThinkingEffortEnabled ? (
             <ThinkingEffortControl
-              runtimeLabel={pendingRuntime.runtimeId === 'codex' ? 'ChatGPT' : pendingRuntime.runtimeId === 'opencode' ? 'OpenCode' : 'Claude'}
+              runtimeLabel={isAgentMode ? runtimeLabel : 'Claude'}
               modelLabel={pendingRuntime.runtimeId === 'codex'
                 ? currentCodexModel?.label ?? 'Model'
                 : pendingRuntime.runtimeId === 'opencode'

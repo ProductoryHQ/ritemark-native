@@ -27,7 +27,7 @@ import type { LegacyRitemarkConversationRun } from './conversationModel';
 
 /** Per-run runtime draft selection (runtime + model + policy). */
 export interface PendingRuntimeSelection {
-  runtimeId: 'claude-code' | 'codex' | 'opencode';
+  runtimeId: AgentId;
   modelId: string;
   /**
    * Autonomy policy (Sprint 103 R1/R8): 'auto' or 'ask'. The value 'plan'

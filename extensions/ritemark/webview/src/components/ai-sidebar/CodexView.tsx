@@ -24,6 +24,7 @@ import { ThemeChangeActions } from './ThemeChangeActions';
 import { TurnFailureCard } from './TurnFailureCard';
 import type { CodexConversationTurn, AgentProgress, CodexSidebarStatus } from './types';
 import { Tooltip } from '../ui/tooltip';
+import { RUNTIME_LABELS } from './runtimeAvailability';
 
 export function CodexView() {
   const { agentConversation, codexConversation } = useActiveConversation();
@@ -167,7 +168,7 @@ export function CodexTurn({
   const shouldHideStreamingBubble = codexPlanReplacesStreamingAnswer(turn);
 
   // OpenCode reuses this Codex turn shape/rendering — label by provenance.
-  const runtimeLabel = turn.runtime === 'opencode' ? 'OpenCode' : 'ChatGPT';
+  const runtimeLabel = RUNTIME_LABELS[turn.runtime ?? 'codex'];
 
   return (
     <div className="space-y-2">

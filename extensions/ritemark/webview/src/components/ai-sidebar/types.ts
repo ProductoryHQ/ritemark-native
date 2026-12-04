@@ -5,6 +5,7 @@ import type { AnswerFeedbackResult, AnswerReactionResult, AnswerReactionsMessage
  * Mirrors the message protocol used between UnifiedViewProvider and the webview.
  */
 
+import type { AgentId } from '../../../../src/agent/types';
 import type { StartingPlacesByAgent } from '../../../../src/guidance/startingPlace';
 import type { ToolStep } from '../../../../src/runtime/toolStep';
 import type { AgentSidebarProtocolMessage, SheetSignInAttentionMessage, SheetSignInMessage } from '../../../../src/views/agentSidebarProtocol';
@@ -20,7 +21,7 @@ export type { RuntimeErrorDetail, RuntimeErrorKind } from '../../../../src/runti
 
 // ── Agent types (mirrored from extension src/agent/types.ts) ──
 
-export type AgentId = 'claude-code' | 'codex' | 'opencode';
+export type { AgentId } from '../../../../src/agent/types';
 export type RuntimeFailureKind = 'authentication' | 'api-key-authentication';
 export type ThinkingEffort = 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
 export type ExplicitThinkingEffort = Exclude<ThinkingEffort, 'auto'>;
@@ -513,7 +514,7 @@ export type ExtensionMessage =
   // an accepted comment task. This replaced Sprint 94's `comment:submit`, where
   // the editor relayed a prompt and the sidebar picked a thread of its own
   // (audit F20). The sidebar answers with `comment-task/enqueue-result`.
-  | { type: 'comment-task/enqueue'; taskId: string; conversationId: string; conversationTurnId: string; runtimeId: 'claude-code' | 'codex' | 'opencode'; prompt: string; displayText: string; modelId: string | null; autonomy: 'auto' | 'ask'; thinkingEffort: string; sourceDisplayPath: string; slideAtSend?: SlideAtSend }
+  | { type: 'comment-task/enqueue'; taskId: string; conversationId: string; conversationTurnId: string; runtimeId: AgentId; prompt: string; displayText: string; modelId: string | null; autonomy: 'auto' | 'ask'; thinkingEffort: string; sourceDisplayPath: string; slideAtSend?: SlideAtSend }
   // Sprint 130 (W13): a card stopped while its prompt still waits in a queue.
   // The sidebar drops it, so a later Give does not run the old prompt too.
   | { type: 'comment-task/drop'; taskId: string }

@@ -15,7 +15,7 @@
 
 import type { SlideAtSend } from '../../../../src/decks/currentSlide';
 import type { ConversationActivityState } from './activityState';
-import type { FileAttachment, ThinkingEffort } from './types';
+import type { AgentId, FileAttachment, ThinkingEffort } from './types';
 
 export const QUEUE_CAP = 10;
 
@@ -23,7 +23,7 @@ export interface QueueItem {
   id: string;
   /** Immutable target conversation — never the "currently visible" one. */
   conversationId: string;
-  runtimeId: 'claude-code' | 'codex' | 'opencode';
+  runtimeId: AgentId;
   autonomy: 'auto' | 'ask';
   planFirst: boolean;
   modelId?: string;
