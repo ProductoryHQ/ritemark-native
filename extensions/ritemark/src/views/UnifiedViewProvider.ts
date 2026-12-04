@@ -1,3 +1,5 @@
+import { DictationRouting } from '../voiceDictation/dictationRouting';
+import { openMicrophoneSettings } from '../utils/openExternal';
 import type { DeckPublisher } from '../decks/deckPublish';
 import { trackLiveDeckTurn } from './liveDeckTurn';
 import type { LiveDeckStep } from '../conversations/types';
@@ -451,6 +453,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     private readonly guidanceStore: GuidanceStore,
     /** Sprint 156: the profile's global state, where a sign-out from the sheet forgets the AI last seen ready. */
     private readonly _globalState?: MementoLike,
+    private readonly _dictationContext?: vscode.ExtensionContext,
   ) {
     this._disposeCodexStatusListener = onCodexStatusInvalidated((event) => {
       if (event.reason === 'login-started') this._followSheetSignIn('chatgpt');
@@ -574,8 +577,19 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       this._endViewResolve = { generation: viewGeneration, end };
     });
 
+    // Sprint 182: the prompt box's dictation, on the editor's engine; made on the first dictation message
+    let dictationRouting: DictationRouting | undefined;
     // Handle messages from the webview
     webviewView.webview.onDidReceiveMessage(async (message) => {
+      if (message.type === 'voice:availability') {
+        void webviewView.webview.postMessage({ type: 'voice:availability', available: isEnabled('voice-dictation') });
+        return;
+      }
+      if (message.type === 'system:openMicSettings') { openMicrophoneSettings(); return; }
+      if (typeof message?.type === 'string' && message.type.startsWith('dictation:')) {
+        dictationRouting ??= new DictationRouting(this._dictationContext ?? { extensionPath: this._extensionUri.fsPath });
+        if (dictationRouting.route(webviewView.webview, message)) return;
+      }
       if (isConversationRequestMessage(message)) {
         await this._turnsLeftByRestart;
         const response = await this._conversationController.handle(message);
@@ -2162,6 +2176,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       if (webviewView.visible) modelCatalog.pollFeedIfStale();
     });
     webviewView.onDidDispose(() => {
+      dictationRouting?.dispose(webviewView.webview);
       if (this._endViewResolve?.generation === viewGeneration) this._endViewResolve.end();
       for (const listener of activeFileListeners) listener.dispose();
       if (this._activeFileTimer) {

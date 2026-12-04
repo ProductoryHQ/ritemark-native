@@ -14,8 +14,7 @@ import type { UnifiedViewProvider } from './views/UnifiedViewProvider';
 import { exportToPDFV2 } from './export/v2/pdfHtmlExporter';
 import { exportToWordV2 } from './export/v2/wordHtmlExporter';
 import { saveAsMarkdownHandler, type SaveAsMarkdownPayload } from './export/saveAsMarkdown';
-import { DictationController, dictationProblemFor } from './voiceDictation/controller';
-import { dictationModeFor } from './voiceDictation/whisperCpp';
+import { DictationRouting } from './voiceDictation/dictationRouting';
 import { isEnabled } from './features';
 import { isAppInstalled, openInExternalApp, openCsvInExcelWithHints, getSpreadsheetAppName, openMicrophoneSettings } from './utils/openExternal';
 import { writeImageRelativeTo, parseImageDataUrl } from './utils/imageWriter';
@@ -197,7 +196,7 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
 
   // Voice dictation controller
   // One per editor webview: each tab dictates into its own document (Sprint 129).
-  private readonly dictationControllers = new Map<vscode.Webview, DictationController>();
+  private readonly dictationRouting = new DictationRouting(this.context);
 
   public static register(
     context: vscode.ExtensionContext,
@@ -962,15 +961,10 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
           return;
         }
 
-        // Gate all dictation messages with a single check
-        if (message.type.startsWith('dictation:') && !isEnabled('voice-dictation')) {
-          // Don't respond to stop/cancel with error - prevents infinite loop
-          if (message.type === 'dictation:stop') {
-            return;
-          }
-          webview.postMessage({ type: 'dictation:error', error: 'Voice dictation is not available' });
-          return;
-        }
+        if (this.dictationRouting.route(webview, message, () => {
+          void countVoiceCapture('dictation');
+          void rememberVoiceNote(document.uri, 'dictation');
+        })) return;
 
         switch (message.type) {
           case 'ready':
@@ -1062,60 +1056,6 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
               );
             }
             return;
-
-          // ===== Voice Dictation Handlers =====
-          case 'dictation:prepare':
-            // Check if model is downloaded, show download dialog if not
-            this.handlePrepareDictation(webview, message.language as string);
-            return;
-
-          case 'dictation:start':
-            // Start voice dictation
-            {
-              let controller = this.dictationControllers.get(webview);
-              if (!controller) {
-                controller = new DictationController(webview, this.context, {
-                  // Sprint 139 (R10): count the capture, and watch this document, on this computer only, for a
-                  // change on a later day. No text, audio, name or path leaves the computer.
-                  onCaptured: () => {
-                    void countVoiceCapture('dictation');
-                    void rememberVoiceNote(document.uri, 'dictation');
-                  },
-                });
-                this.dictationControllers.set(webview, controller);
-              }
-              controller.startDictation(message.language as string || 'en');
-            }
-            return;
-
-          case 'dictation:audioChunk':
-            // Handle incoming audio chunk (base64 WAV)
-            void this.dictationControllers.get(webview)?.handleAudioChunk(message.audio as string);
-            return;
-
-          case 'dictation:stop':
-            // Stop voice dictation and get transcription
-            if (this.dictationControllers.has(webview)) {
-              void this.dictationControllers.get(webview)!.stopDictation();
-            } else {
-              // Nothing started here: answer anyway, so the button never waits.
-              webview.postMessage({ type: 'dictation:status', status: 'idle' });
-            }
-            return;
-
-          case 'dictation:getMode':
-            // Sprint 129 R12: live text, or "speak, then text" on computers without Apple's GPU.
-            webview.postMessage({ type: 'dictation:mode', mode: dictationModeFor() });
-            return;
-
-          case 'dictation:getModelStatus':
-            this.getModelStatus(webview);
-            return;
-
-          case 'dictation:removeModel':
-            this.removeModel(webview);
-            return;
-          // ===== End Voice Dictation =====
 
           case 'system:openMicSettings':
             openMicrophoneSettings();
@@ -1287,8 +1227,7 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
       themePage?.dispose();
       cardTabWatcher?.dispose();
       this.documentSync.disposeView(document, webview);
-      this.dictationControllers.get(webview)?.cleanup();
-      this.dictationControllers.delete(webview);
+      this.dictationRouting.dispose(webview);
 
       RitemarkEditorProvider._wordCounts.delete(webviewPanel);
       RitemarkEditorProvider._equationCounts.delete(webviewPanel);
@@ -1736,50 +1675,6 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
   }
 
   /**
-   * Handle dictation preparation - check model and download if needed
-   */
-  private async handlePrepareDictation(webview: vscode.Webview, language: string): Promise<void> {
-    try {
-      // Sprint 129 R3: never offer the 1.5 GB model on a computer where the
-      // engine cannot run; say why instead.
-      const { getWhisperBinaryPath, probeWhisper } = await import('./voiceDictation/whisperCpp');
-      // fresh: every mic click asks again, so a restored engine works at once (bug E)
-      const engine = await probeWhisper(getWhisperBinaryPath(this.context), { fresh: true });
-      if (engine !== 'ready') {
-        webview.postMessage({ type: 'dictation:problem', problem: dictationProblemFor(engine) });
-        return;
-      }
-
-      const { isModelDownloaded, ensureModelDownloaded } = await import('./voiceDictation/modelManager');
-
-      // Check if model needs download
-      const wasAlreadyDownloaded = isModelDownloaded();
-
-      // This will show download dialog if needed
-      const result = await ensureModelDownloaded();
-
-      if (result.success) {
-        if (wasAlreadyDownloaded) {
-          // Model was already there, ready to go
-          webview.postMessage({ type: 'dictation:ready' });
-        } else {
-          // Model was just downloaded - reset to idle, user should click again
-          webview.postMessage({ type: 'dictation:cancelled' });
-        }
-      } else {
-        // User cancelled or download failed
-        webview.postMessage({ type: 'dictation:cancelled' });
-      }
-    } catch (error) {
-      console.error('[Ritemark] Dictation prepare error:', error);
-      webview.postMessage({
-        type: 'dictation:error',
-        error: 'Failed to prepare voice dictation'
-      });
-    }
-  }
-
-  /**
    * Check if Microsoft Excel is installed
    */
   private async checkExcelInstalled(): Promise<boolean> {
@@ -1812,94 +1707,5 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
   /**
    * Get model download status and send to webview
    */
-  private async getModelStatus(webview: vscode.Webview): Promise<void> {
-    try {
-      const { isModelDownloaded, getModelPath, AVAILABLE_MODELS } = await import('./voiceDictation/modelManager');
-      const modelPath = getModelPath();
-      const downloaded = isModelDownloaded();
 
-      // Get model filename from path
-      const modelFilename = path.basename(modelPath);
-      const modelInfo = AVAILABLE_MODELS[modelFilename];
-
-      let sizeBytes = 0;
-      if (downloaded) {
-        try {
-          const stats = fs.statSync(modelPath);
-          sizeBytes = stats.size;
-        } catch {
-          // Ignore errors getting size
-        }
-      }
-
-      // Check if dictation is currently active
-      const isDictationActive = [...this.dictationControllers.values()].some(controller => controller.isActive());
-
-      webview.postMessage({
-        type: 'dictation:modelStatus',
-        status: {
-          downloaded,
-          sizeBytes,
-          path: modelPath,
-          modelName: modelInfo?.name || modelFilename.replace('ggml-', '').replace('.bin', ''),
-          modelSizeDisplay: modelInfo?.sizeDisplay || '',
-          isDictationActive
-        }
-      });
-    } catch (error) {
-      console.error('[Ritemark] Failed to get model status:', error);
-      webview.postMessage({
-        type: 'dictation:modelStatus',
-        status: {
-          downloaded: false,
-          sizeBytes: 0,
-          path: '',
-          modelName: 'unknown',
-          modelSizeDisplay: '',
-          isDictationActive: false
-        }
-      });
-    }
-  }
-
-  /**
-   * Remove downloaded model and notify webview
-   */
-  private async removeModel(webview: vscode.Webview): Promise<void> {
-    try {
-      const { AVAILABLE_MODELS, getModelPath, withFileRetry } = await import('./voiceDictation/whisperCpp');
-
-      // Every speech model Ritemark downloads, not only this computer's
-      // default: an Intel Mac that downloaded the 1.5 GB model before R13
-      // would otherwise keep it forever, out of sight (Sprint 129).
-      let removed = false;
-      for (const name of Object.keys(AVAILABLE_MODELS)) {
-        const modelPath = getModelPath(name);
-        for (const file of [modelPath, modelPath + '.partial']) {
-          if (fs.existsSync(file)) {
-            // Windows refuses to delete a file another process (antivirus) holds
-            await withFileRetry(() => fs.unlinkSync(file));
-            removed ||= file === modelPath;
-          }
-        }
-      }
-      if (removed) {
-        vscode.window.showInformationMessage('Voice model removed successfully.');
-      }
-
-      webview.postMessage({
-        type: 'dictation:modelRemoved',
-        success: true
-      });
-    } catch (error) {
-      console.error('[Ritemark] Failed to remove model:', error);
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      vscode.window.showErrorMessage(`Failed to remove model: ${errorMessage}`);
-      webview.postMessage({
-        type: 'dictation:modelRemoved',
-        success: false,
-        error: errorMessage
-      });
-    }
-  }
 }
