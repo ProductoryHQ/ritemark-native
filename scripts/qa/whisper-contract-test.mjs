@@ -240,6 +240,10 @@ async function main() {
   const dictate = run(binary, dictation.dictationArgs({ modelPath: model, audioPath: sample, language: 'en' }));
   check('dictation flags: text on stdout', dictate.status === 0 && EXPECTED_PHRASE.test(dictate.stdout),
     `exit ${dictate.status}, ${dictate.ms} ms`);
+  // Sprint 182 PR 2c: the prompt box asks Whisper to hear the language itself.
+  const detect = run(binary, dictation.dictationArgs({ modelPath: model, audioPath: sample, language: 'auto' }));
+  check('dictation flags: the language heard (auto)', detect.status === 0 && EXPECTED_PHRASE.test(detect.stdout)
+    && /auto-detected language:\s*en\b/.test(detect.stderr), `exit ${detect.status}, ${detect.ms} ms`);
 
   // Exit codes the engine maps to messages.
   const missing = run(binary, engine.transcribeArgs({ modelPath: model, audioPath: path.join(work, 'nope.wav'), outBase }));

@@ -28,3 +28,19 @@ export function defaultDictationLanguage(known: readonly string[]): string {
 export function defaultRecentLanguages(known: readonly string[]): string[] {
   return [...new Set([defaultDictationLanguage(known), 'en'])]
 }
+
+/**
+ * Sprint 182 PR 2c (Jarmo, 4 December 2026: "auto-detect, as claude does"): the prompt box has no language picker.
+ * It asks Whisper to hear the language itself (`whisper-cli --language auto`); the editor keeps its picker.
+ */
+export const AUTO_DICTATION_LANGUAGE = 'auto'
+
+/** The language a dictation starts with: the prompt box lets Whisper hear it, the editor uses the one picked there. */
+export function dictationStartLanguage(inPromptBox: boolean, pickedLanguage: string): string {
+  return inPromptBox ? AUTO_DICTATION_LANGUAGE : pickedLanguage
+}
+
+/** Whether the microphone has the language caret and menu: the editor's does, the prompt box's stands alone. */
+export function hasLanguagePicker(inPromptBox: boolean): boolean {
+  return !inPromptBox
+}
