@@ -358,7 +358,7 @@ function testPlanModeResultWithoutStructuredUpdateStillRequiresReview() {
     status: 'error', error: 'Your Google AI credits have run out. …', errorKind: 'limit', rawError: googleText,
   });
   assert.equal(streamedFailure.streamingText, '', "Google's text is folded out of the answer");
-  assert.equal(streamedFailure.activities.at(-1)?.message, googleText, 'and kept in the details');
+  assert.equal(streamedFailure.activities[streamedFailure.activities.length - 1]?.message, googleText, 'and kept in the details');
   const answerThenFailure = finalizeCodexTurnResult(makeTurn({ runtime: 'gemini', isRunning: true, streamingText: 'Here is half of it.' }), {
     status: 'error', error: 'x', errorKind: 'limit', rawError: googleText,
   });
