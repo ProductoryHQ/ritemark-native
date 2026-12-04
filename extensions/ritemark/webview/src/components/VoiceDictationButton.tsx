@@ -284,7 +284,7 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
       </Tooltip>
 
       {/* Dropdown trigger */}
-      <Tooltip label={isActive ? 'Stop dictation to change the language' : onText ? `Dictation language: ${getLanguageName(lastLanguage)}` : 'Select language'}>
+      <Tooltip suppressed={showDropdown} label={isActive ? 'Stop dictation to change the language' : onText ? `Dictation language: ${getLanguageName(lastLanguage)}` : 'Select language'}>
         <button
           ref={dropdownTriggerRef}
           className="dictation-dropdown-trigger rm-focus-ring"
