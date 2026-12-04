@@ -12,7 +12,9 @@
  */
 
 import { AgentSession } from './AgentRunner';
-import { getSetupStatus } from './setup';
+import { getSetupStatus, isCurrentSetupStatus, onSetupStatusDropped, onSetupStatusRead } from './setup';
+import { readinessOfClaude, readinessOfFailedRead, type Readiness } from '../runtime/readiness';
+import { ReadinessRecheck, ReadinessTracker } from '../runtime/readinessTracker';
 import type {
   AgentId,
   AgentQuestion,
@@ -295,10 +297,19 @@ export class ClaudeCodeSession implements RuntimeSession {
   }
 }
 
+/** How many times `readiness()` asks again when its check was overtaken. */
+const CURRENT_READ_TRIES = 3;
+
 export class ClaudeCodeRuntime implements AgentRuntime {
   readonly id: AgentId = 'claude-code';
 
   private readonly _sessions = new Map<string, ClaudeCodeSession>();
+
+  // Sprint 181: Claude's readiness answer. The check's hooks are joined with the first listener, so an instance
+  // nobody listens to (a scheduled run's own) holds none.
+  private readonly _readiness = new ReadinessTracker();
+  private readonly _recheck = new ReadinessRecheck(this._readiness, () => this.readiness());
+  private _unhook: (() => void) | null = null;
 
   async createSession(conversationId: string, config: RuntimeSessionConfig): Promise<RuntimeSession> {
     // Verify Claude Code is ready before creating a session
@@ -369,11 +380,48 @@ export class ClaudeCodeRuntime implements AgentRuntime {
     }
   }
 
+  /**
+   * Claude's current answer. A check overtaken while it ran (a sign-out, a key change) is asked again, up to three
+   * times, so the caller gets what is true now; only a current answer is noted, so an overtaken one is never announced
+   * (Sprint 181 review). A read that fails is returned, never noted.
+   */
+  async readiness(options?: { refresh?: boolean }): Promise<Readiness> {
+    try {
+      let status = await getSetupStatus(options);
+      for (let again = 0; again < CURRENT_READ_TRIES && !isCurrentSetupStatus(status); again += 1) {
+        status = await getSetupStatus();
+      }
+      const answer = readinessOfClaude(status);
+      if (isCurrentSetupStatus(status)) this._readiness.note(answer);
+      return answer;
+    } catch (error) {
+      return readinessOfFailedRead(error);
+    }
+  }
+
+  lastReadiness(): Readiness | null {
+    return this._readiness.last;
+  }
+
+  onDidChangeReadiness(listener: (answer: Readiness) => void): () => void {
+    if (!this._unhook) {
+      // Every finished check is noted, wherever it was asked for (#747); a dropped answer is read again.
+      const offRead = onSetupStatusRead((status) => { this._readiness.note(readinessOfClaude(status)); });
+      const offDropped = onSetupStatusDropped(() => this._recheck.schedule());
+      this._unhook = () => { offRead(); offDropped(); };
+    }
+    return this._readiness.onDidChange(listener);
+  }
+
   dispose(): void {
     for (const session of this._sessions.values()) {
       session.dispose();
     }
     this._sessions.clear();
+    this._unhook?.();
+    this._unhook = null;
+    this._recheck.dispose();
+    this._readiness.dispose();
   }
 }
 

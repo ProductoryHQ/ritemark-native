@@ -253,9 +253,11 @@ import {
   getOnboardingStatus,
   getSetupStatus,
   anthropicKeyChanged,
+  onSetupStatusRead,
   registerAnthropicKeyReader,
   setClaudePendingReload,
 } from './setup';
+import { ClaudeCodeRuntime } from './ClaudeCodeRuntime';
 import { onClaudeStatusInvalidated } from './claudeStatusEvents';
 
 // A placeholder, not a credential: the tests check it never leaves setup.ts.
@@ -532,6 +534,53 @@ async function testSetupStatusProbe() {
     assert.strictEqual(fresh.state, 'ready');
     assert.strictEqual((await stale).state, 'needs-auth');
     assert.strictEqual(await getSetupStatus(), fresh);
+
+    // ── Sprint 181 (#747): every current check is published, a refreshed one included, and Claude's runtime is heard
+    // only when its answer changes. A check overtaken by an invalidation publishes nothing.
+    {
+      const published: string[] = [];
+      const offRead = onSetupStatusRead((status) => { published.push(status.state); });
+      const runtime = new ClaudeCodeRuntime();
+      const heard: string[] = [];
+      const offHeard = runtime.onDidChangeReadiness((answer) => { heard.push(`${answer.state}/${answer.how}`); });
+      try {
+        set({ auth: loggedIn, 'auth-delay': '0', 'version-delay': '0', calls: '' });
+        await getSetupStatus({ refresh: true });
+        await getSetupStatus({ refresh: true });
+        set({ auth: loggedOut });
+        await getSetupStatus({ refresh: true });
+        assert.deepStrictEqual(published, ['ready', 'ready', 'needs-auth']);
+        assert.deepStrictEqual(heard, ['ready/plan', 'needs-auth/null'], 'a refreshed check that changed the answer was not heard, or a same answer was');
+
+        set({ auth: loggedIn, 'auth-delay': '0.8', calls: '' });
+        const overtakenRead = getSetupStatus({ refresh: true });
+        await waitFor(() => calls().includes('auth status --json'), 'the overtaken auth check never started');
+        set({ auth: loggedOut, 'auth-delay': '0' });
+        clearSetupCache();
+        assert.strictEqual((await getSetupStatus()).state, 'needs-auth');
+        assert.strictEqual((await overtakenRead).state, 'ready');
+        assert.deepStrictEqual(published.slice(3), ['needs-auth'], 'the overtaken check published its answer');
+        assert.deepStrictEqual(heard, ['ready/plan', 'needs-auth/null']);
+
+        // Through the runtime itself (review round 1): a slow `ready` check overtaken by a sign-out. readiness() asks
+        // again and answers what is true now, and the stale `ready` is never noted or heard.
+        set({ auth: loggedOut, 'auth-delay': '0' });
+        await runtime.readiness({ refresh: true });
+        heard.length = 0;
+        set({ auth: loggedIn, 'auth-delay': '0.8', calls: '' });
+        const overtakenAnswer = runtime.readiness({ refresh: true });
+        await waitFor(() => calls().includes('auth status --json'), 'the runtime\'s auth check never started');
+        set({ auth: loggedOut, 'auth-delay': '0' });
+        clearSetupCache(); // the sign-out
+        assert.strictEqual((await overtakenAnswer).state, 'needs-auth', 'readiness() answered with an overtaken check');
+        assert.strictEqual(runtime.lastReadiness()?.state, 'needs-auth', 'the overtaken answer was noted');
+        assert.deepStrictEqual(heard, [], 'the overtaken ready was announced');
+      } finally {
+        offRead();
+        offHeard();
+        runtime.dispose();
+      }
+    }
 
     // Nor does it clear a pending reload set while it ran — e.g. an install that
     // needs a reload finished during a slow cold-start version check.

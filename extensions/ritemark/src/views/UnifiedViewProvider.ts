@@ -100,11 +100,13 @@ import { CAPABILITY_CONTEXT_VERSION, renderCapabilityContext, capabilityDescript
 import { UnifiedApprovalGate } from '../runtime/UnifiedApprovalGate';
 import { RUNTIME_CAPABILITIES, capabilitiesFor } from '../runtime/capabilities';
 import {
-  deriveRuntimeAvailabilities,
   messageForRuntimeAvailability,
   recoveryForRuntimeAvailability,
+  RUNTIME_LABELS,
   type RuntimeAvailability,
 } from '../runtime/availability';
+import { availabilityOf } from '../runtime/readiness';
+import { ReadinessHub } from '../runtime/readinessHub';
 import type {
   CommentTaskAvailability,
   CommentTaskController,
@@ -422,6 +424,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   private _agentDiscoveryTimer: ReturnType<typeof setTimeout> | undefined;
 
   private _runtimeRegistry: RuntimeRegistry;
+  /** Sprint 181: the one readiness answer for every AI, over the interactive runtimes. */
+  private readonly _readinessHub: ReadinessHub;
   private _approvalGate: UnifiedApprovalGate;
   private readonly _conversationController: ConversationController;
   private readonly _answerFeedback: AnswerFeedbackHost;
@@ -467,6 +471,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     this._runtimeRegistry = new RuntimeRegistry(new Map<AgentId, AgentRuntime>(
       RUNTIME_ORDER.map((id): [AgentId, AgentRuntime] => [id, createRuntime(id)]),
     ));
+    this._readinessHub = new ReadinessHub((id) => this._runtimeRegistry.get(id));
     this._approvalGate = new UnifiedApprovalGate((req) => {
       this._view?.webview.postMessage({ type: 'agent-approval-request', ...req });
     });
@@ -2927,12 +2932,11 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
    * runtime boundary (audit F19).
    */
   private async _checkRuntimeAvailability(runtimeId: AgentId): Promise<CommentTaskAvailability> {
-    const probe = await this._probeRuntimeAvailability(runtimeId);
-    if (!probe.ok) {
-      // A probe that throws is an unknown state, never a usable one.
-      return { usable: false, message: probe.message, recovery: 'retry' };
+    const result = await this._readinessHub.read(runtimeId);
+    if (result.state === 'error') {
+      // A read that failed is an unknown state, never a usable one.
+      return { usable: false, message: result.detail ?? `Ritemark could not check whether ${RUNTIME_LABELS[runtimeId]} is ready.`, recovery: 'retry' };
     }
-    const result = probe.availability;
     if (result.usable) return { usable: true };
     return {
       usable: false,
@@ -2947,8 +2951,12 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
    * reads as `error`, never as usable.
    */
   public async runtimeAvailability(runtimeId: AgentId): Promise<RuntimeAvailability> {
-    const probe = await this._probeRuntimeAvailability(runtimeId);
-    return probe.ok ? probe.availability : { state: 'error', usable: false, detail: probe.message };
+    return availabilityOf(await this._readinessHub.read(runtimeId));
+  }
+
+  /** Sprint 181: the one readiness answer for every AI, and its one change event. */
+  public get readinessHub(): ReadinessHub {
+    return this._readinessHub;
   }
 
   /**
@@ -2975,44 +2983,6 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     } catch {
       return null;
     }
-  }
-
-  private async _probeRuntimeAvailability(
-    runtimeId: AgentId,
-  ): Promise<{ ok: true; availability: RuntimeAvailability } | { ok: false; message: string }> {
-    const codexEnabled = isEnabled('codex-integration');
-    const opencodeEnabled = isEnabled('opencode-integration');
-    let setupStatus: SetupStatus | null = null;
-    let codexStatus: CodexSidebarStatus | { state: 'disabled'; error: null } = { state: 'disabled', error: null };
-    let acpProviders: ByokProviderFlags = { google: false, openai: false, anthropic: false, openrouter: false };
-
-    try {
-      if (runtimeId === 'claude-code') {
-        setupStatus = await getSetupStatus();
-      } else if (runtimeId === 'codex' && codexEnabled) {
-        codexStatus = await (this._runtimeRegistry.get('codex') as CodexRuntime).getCodexSidebarStatus();
-      } else if (runtimeId === 'opencode' && opencodeEnabled) {
-        acpProviders = byokProviderFlags(await this._readByokKeys());
-      }
-    } catch (error) {
-      return { ok: false, message: error instanceof Error ? error.message : String(error) };
-    }
-
-    const availabilities = deriveRuntimeAvailabilities({
-      runtimeHydration: {
-        // The host reads the authoritative status synchronously above, so there
-        // is no in-flight probe to report here.
-        'claude-code': { phase: 'ready', error: null },
-        codex: { phase: 'ready', error: null },
-        opencode: { phase: 'ready', error: null },
-      },
-      setupStatus,
-      codexStatus,
-      opencodeEnabled,
-      acpProviders,
-      byokProviderModels: opencodeEnabled ? modelCatalog.getByokProviderModels() : undefined,
-    });
-    return { ok: true, availability: availabilities[runtimeId] };
   }
 
   /**
@@ -3187,6 +3157,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     this._secretsChangeListener?.dispose();
     for (const watcher of this._agentFileWatchers.splice(0)) watcher.dispose();
     if (this._agentDiscoveryTimer) clearTimeout(this._agentDiscoveryTimer);
+    this._readinessHub.dispose();
     this._runtimeRegistry.dispose(); // Sprint 79
     if (this._browserContextPoll) {
       clearInterval(this._browserContextPoll);

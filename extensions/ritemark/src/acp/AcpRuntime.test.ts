@@ -1095,7 +1095,35 @@ async function run() {
     console.log('✓ Test 19: a timed-out OpenCode turn\'s late browser calls are refused until its prompt settles');
   }
 
-  console.log('\nAll 19 AcpRuntime tests passed!');
+  // ── Test 20: Sprint 181 review: an out-of-order OpenCode answer is returned but never noted as current ──
+  {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { registerByokFlagsReader } = require('./acpReadiness') as typeof import('./acpReadiness');
+    const noKeys = { google: false, openai: false, anthropic: false, openrouter: false };
+    const pending: Array<(flags: typeof noKeys) => void> = [];
+    registerByokFlagsReader(() => new Promise((resolve) => pending.push(resolve)));
+    const rt = new AcpRuntime();
+    const heard: string[] = [];
+    const off = rt.onDidChangeReadiness((answer) => heard.push(`${answer.state}/${answer.how}`));
+    try {
+      const slow = rt.readiness();
+      const fast = rt.readiness();
+      await delay(0);
+      pending[1](noKeys); // the later read: the key was removed
+      assert.strictEqual((await fast).state, 'needs-configuration');
+      pending[0]({ ...noKeys, google: true }); // the earlier read's stale answer lands last
+      await slow;
+      assert.deepStrictEqual(heard, ['needs-configuration/null'], 'the stale answer was announced');
+      assert.strictEqual(rt.lastReadiness()?.how, null, 'the stale answer became the last one');
+    } finally {
+      off();
+      rt.dispose();
+      registerByokFlagsReader(null);
+    }
+    console.log('✓ Test 20: an out-of-order OpenCode answer is never noted as current');
+  }
+
+  console.log('\nAll 20 AcpRuntime tests passed!');
 }
 
 run().then(

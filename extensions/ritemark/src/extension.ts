@@ -80,7 +80,9 @@ import { openPublishSheetHarnessIfAsked } from './publish/devSheetHarness';
 import { registerProjectHeadCommands } from './views/projectHeadCommands';
 import { prepareWelcome, registerWelcome } from './welcome/welcomeHost';
 import { newDocumentFolder, nextUntitledPath } from './newDocumentLocation';
-import { readProviderKey, snapshotTestKeys } from './ai/providerKeys';
+import { readByokKeys, readProviderKey, snapshotTestKeys } from './ai/providerKeys';
+import { byokProviderFlags } from './acp/acpKeyEnv';
+import { byokKeyChanged, registerByokFlagsReader } from './acp/acpReadiness';
 // Feature flags: view visibility controlled by 'when' clauses in package.json
 
 // Export unified view provider for editor access
@@ -295,8 +297,12 @@ export function activate(context: vscode.ExtensionContext) {
   const readAnthropicKey = () => readProviderKey(context.secrets, 'anthropic-api-key');
   registerAnthropicKeyReader(readAnthropicKey);
   setClaudeCodeNodeKeyReader(readAnthropicKey);
+  // Sprint 181: OpenCode's readiness reads which provider keys are saved through one reader (booleans only), and hears
+  // when one changes, from this window or another.
+  registerByokFlagsReader(async () => byokProviderFlags(await readByokKeys(context.secrets)));
   context.subscriptions.push(context.secrets.onDidChange((event) => {
     if (event.key === 'anthropic-api-key') anthropicKeyChanged();
+    byokKeyChanged(event.key);
   }));
 
   // === Theme & branding: fresh install, version upgrade, or design-foundation migration ===

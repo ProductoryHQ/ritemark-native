@@ -21,6 +21,7 @@
 
 import type { AgentId } from '../agent/types';
 import { RUNTIME_ORDER } from './registry';
+import { availabilityOf, readinessOfClaude, readinessOfCodex, readinessOfOpenCode } from './readiness';
 
 export type RuntimeAvailabilityState =
   | 'checking'
@@ -79,8 +80,6 @@ export type RuntimeAvailabilities = Record<AgentId, RuntimeAvailability>;
 /** Mirrors `CommentTaskRecovery` minus the document-only `save-document`. */
 export type RuntimeAvailabilityRecovery = 'none' | 'retry' | 'sign-in' | 'configure' | 'install';
 
-const ACP_PROVIDER_KEYS = ['google', 'openai', 'anthropic', 'openrouter'] as const;
-
 function availability(
   state: RuntimeAvailabilityState,
   detail: string | null = null,
@@ -96,45 +95,24 @@ function probeOverride(
   return null;
 }
 
-function deriveClaude(input: RuntimeAvailabilityInput): RuntimeAvailability {
-  const probe = probeOverride(input.runtimeHydration['claude-code']);
-  if (probe) return probe;
-  if (!input.setupStatus) return availability('checking');
+// The per-runtime rules live in `readiness.ts` (Sprint 181), shared with each adapter's `readiness()`. Here they are
+// read through the webview's probe phases, and only the availability part leaves.
 
-  switch (input.setupStatus.state) {
-    case 'ready': return availability('ready');
-    case 'needs-auth': return availability('needs-auth', input.setupStatus.error);
-    case 'auth-in-progress': return availability('auth-in-progress');
-    case 'not-installed': return availability('not-installed', input.setupStatus.error);
-    case 'broken-install': return availability('broken', input.setupStatus.error);
-  }
+function deriveClaude(input: RuntimeAvailabilityInput): RuntimeAvailability {
+  return probeOverride(input.runtimeHydration['claude-code']) ?? availabilityOf(readinessOfClaude(input.setupStatus));
 }
 
 function deriveCodex(input: RuntimeAvailabilityInput): RuntimeAvailability {
-  const probe = probeOverride(input.runtimeHydration.codex);
-  if (probe) return probe;
-
-  switch (input.codexStatus.state) {
-    case 'ready': return availability('ready');
-    case 'needs-auth': return availability('needs-auth', input.codexStatus.error);
-    case 'auth-in-progress': return availability('auth-in-progress');
-    case 'broken-install': return availability('broken', input.codexStatus.error);
-    case 'disabled': return availability('disabled');
-    case 'checking': return availability('checking');
-  }
+  return probeOverride(input.runtimeHydration.codex) ?? availabilityOf(readinessOfCodex(input.codexStatus));
 }
 
 function deriveOpenCode(input: RuntimeAvailabilityInput): RuntimeAvailability {
   if (!input.opencodeEnabled) return availability('disabled');
-  const probe = probeOverride(input.runtimeHydration.opencode);
-  if (probe) return probe;
-  const configured = ACP_PROVIDER_KEYS.some((provider) => input.acpProviders[provider] === true);
-  if (!configured) return availability('needs-configuration');
-  const hasConfiguredModel = ACP_PROVIDER_KEYS.some((provider) => (
-    input.acpProviders[provider] === true
-    && (input.byokProviderModels?.[provider]?.length ?? 0) > 0
-  ));
-  return hasConfiguredModel ? availability('ready') : availability('needs-configuration');
+  return probeOverride(input.runtimeHydration.opencode) ?? availabilityOf(readinessOfOpenCode({
+    enabled: true,
+    providers: input.acpProviders,
+    providerModels: input.byokProviderModels,
+  }));
 }
 
 /**
