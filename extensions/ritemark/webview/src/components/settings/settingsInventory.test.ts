@@ -16,7 +16,8 @@ const read = (path: string): string => readFileSync(path, 'utf8')
 
 /**
  * The 28 message types the page sent before the new Settings (spec R1; `RitemarkSettingsProvider.ts`'s `handleMessage`),
- * and PR 3's one more: `apiKey:reveal`, the saved-key eye asking for its one key (decision 2).
+ * and PR 3's one more: `apiKey:reveal`, the saved-key eye asking for its one key (decision 2). Sprint 180 PR 4b adds
+ * Gemini's five.
  */
 export const PAGE_MESSAGES = [
   'ready', 'openExternal', 'setSetting', 'usageData:set', 'theme:set', 'setApiKey', 'testApiKey',
@@ -26,6 +27,8 @@ export const PAGE_MESSAGES = [
   'codex:startLogin', 'codex:logout', 'codex:refreshStatus', 'codex:cancelLogin', 'codex:repair',
   'updates:checkNow', 'updates:install', 'updates:skipVersion', 'updates:pause', 'updates:resume', 'updates:reload',
   'apiKey:reveal',
+  // Sprint 180 PR 4b: Gemini's row and Details sheet
+  'gemini:refreshStatus', 'gemini:getAgent', 'gemini:signIn', 'gemini:cancelSignIn', 'gemini:signOut',
 ] as const
 /**
  * What the host sends the page (PR 3): `settings` (no probe), each probe's `settings:part`, the eye's one answer, and
@@ -34,6 +37,8 @@ export const PAGE_MESSAGES = [
 export const HOST_MESSAGES = [
   'settings', 'settings:part', 'apiKey:revealed', 'codex:authStatus', 'codex:loginStarting', 'testResult',
   'google-docs/settings', 'settings:focus-section', 'settings:hidden', 'publish:settings',
+  // Sprint 180 PR 4b
+  'gemini:status',
 ] as const
 /** The parts the host's probes post, each one the page composes (`settingsParts.ts`). */
 export const PROBE_PARTS = ['claudeCode', 'codex', 'environment', 'transcriptionStorageBytes', 'updateCenter'] as const
@@ -78,8 +83,11 @@ export function pageSource(dir = HERE): string {
  */
 export const OWNERS: Readonly<Record<string, readonly string[]>> = {
   'AiAccountsSection.tsx': ['claude:install', 'claude:repair', 'claude:reload', 'claude:login', 'claude:cancelLogin', 'codex:repair', 'codex:startLogin', 'codex:cancelLogin'],
-  'AiDetailsSheet.tsx': ['claude:install', 'claude:repair', 'claude:reload', 'claude:login', 'claude:refreshStatus', 'claude:cancelLogin', 'claude:enterApiKey', 'claude:logout', 'codex:repair', 'codex:refreshStatus', 'codex:startLogin', 'codex:cancelLogin', 'codex:logout', 'updates:reload'],
-  'RitemarkSettings.tsx': ['setApiKey', 'testApiKey'],
+  'AiDetailsSheet.tsx': ['claude:install', 'claude:repair', 'claude:reload', 'claude:login', 'claude:refreshStatus', 'claude:cancelLogin', 'claude:enterApiKey', 'claude:logout', 'codex:repair', 'codex:refreshStatus', 'codex:startLogin', 'codex:cancelLogin', 'codex:logout', 'updates:reload',
+    // Sprint 180 PR 4b: Gemini's sheet keeps every action its row has
+    'gemini:refreshStatus', 'gemini:getAgent', 'gemini:signIn', 'gemini:cancelSignIn', 'gemini:signOut'],
+  'RitemarkSettings.tsx': ['setApiKey', 'testApiKey', 'gemini:signIn'],
+
   'AdvancedSection.tsx': ['claude:install', 'claude:repair', 'claude:reload', 'claude:login', 'claude:refreshStatus', 'codex:repair', 'codex:refreshStatus', 'codex:startLogin'],
   'UpdatesSection.tsx': ['updates:checkNow', 'updates:install', 'updates:skipVersion', 'updates:pause', 'updates:resume', 'updates:reload'],
 }
@@ -93,7 +101,7 @@ export function ownerGaps(sources: Record<string, string>): string[] {
 
 /** Where a page sends a message type: a posted `type`, an action helper's argument, or a named message constant. */
 export function sends(source: string, type: string): boolean {
-  return new RegExp(`(type:\\s*|message:\\s*|\\b(?:\\w*Action|send|onClaude|onCodex)\\(\\s*)'${escape(type)}'`).test(source)
+  return new RegExp(`(type:\\s*|message:\\s*|\\b(?:\\w*Action|send|onClaude|onCodex|onGemini)(?:\\?\\.)?\\(\\s*)'${escape(type)}'`).test(source)
 }
 export function writesSetting(source: string, key: string): boolean {
   return new RegExp(`(handleSettingChange|handleToggle|onSetting)\\(\\s*'${escape(key)}'`).test(source)
@@ -178,7 +186,7 @@ const googleDocsProtocol = read(join(HERE, '../../../../src/googleDocs/protocol.
 const keysSource = read(join(HERE, '../../../../src/settings/settingsKeys.ts'))
 const partsSource = withoutComments(read(join(HERE, 'settingsParts.ts')))
 
-assert.equal(PAGE_MESSAGES.length, 29, "the 28 message types, and PR 3's apiKey:reveal")
+assert.equal(PAGE_MESSAGES.length, 34, "the 28 message types, PR 3's apiKey:reveal and Sprint 180 PR 4b's five for Gemini")
 assert.deepEqual(hostMessageGaps(page, host, partsSource), [], 'every host message is sent and handled; every part probed and composed')
 assert.deepEqual(keyHandlingGaps(host, keysSource), [], 'no key value in settings; every key message held to the five names')
 // E1 for PR 3: each check fails when its line goes

@@ -63,6 +63,37 @@ function boardToolNames(): Set<string> {
 
 const NOT_PLACED: Readiness = { state: 'disabled', usable: false, detail: null, how: null };
 
+/** The setting a person who keeps their own agy points at it with. */
+function settingPath(): string | undefined {
+  return vscode.workspace.getConfiguration('ritemark.gemini').get<string>('agentPath');
+}
+
+let sharedAuth: GeminiAuth | null = null;
+const restarts = new Set<() => void>();
+
+/**
+ * The window's one Gemini sign-in, shared by the chat's runtime and Settings (PR 4b): both show the same state, and a
+ * sign-in or sign-out from either restarts every Gemini agent the window runs.
+ */
+export function geminiAuth(): GeminiAuth {
+  if (!sharedAuth) {
+    sharedAuth = new GeminiAuth({
+      locate: createAgyLocator({ settingPath, downloadRoot: () => downloadRoot }),
+      acceptedNotice: () => acceptedNotice(),
+      clientInfo: clientInfo(),
+      onSignInChange: () => { for (const restart of [...restarts]) restart(); },
+    });
+  }
+  return sharedAuth;
+}
+
+/** Where Ritemark keeps the agy it downloads, once activation has said (undefined before). */
+export function geminiDownloadRoot(): string | undefined {
+  return downloadRoot;
+}
+
+export { settingPath as geminiSettingPath };
+
 /** How Ritemark names itself to Google's agent (spec R3). */
 function clientInfo(): { name: string; version: string } {
   return { name: 'Ritemark', version: ritemarkVersion };
@@ -76,22 +107,19 @@ export class GeminiRuntime extends AcpRuntime {
   private readonly _offAuth: () => void;
 
   constructor(options: GeminiLocateOptions = {}) {
-    const locate = createAgyLocator({
-      settingPath: () => vscode.workspace.getConfiguration('ritemark.gemini').get<string>('agentPath'),
-      downloadRoot: () => downloadRoot,
-      ...options,
-    });
+    const locate = createAgyLocator({ settingPath, downloadRoot: () => downloadRoot, ...options });
     super({ ...geminiProfile(locate, { isRitemarkTool: isRitemarkToolName, boardToolNames: boardToolNames() }), clientInfo: clientInfo() });
     this._locate = locate;
-    this.auth = new GeminiAuth({
-      locate,
-      acceptedNotice: () => acceptedNotice(),
-      clientInfo: clientInfo(),
-      onSignInChange: () => this.restartAgent(),
-    });
-    this._offAuth = this.auth.onDidChange((sign) => {
+    // The window's shared sign-in; a runtime made with its own finder (a test) gets its own
+    const restart = () => this.restartAgent();
+    this.auth = Object.keys(options).length === 0
+      ? geminiAuth()
+      : new GeminiAuth({ locate, acceptedNotice: () => acceptedNotice(), clientInfo: clientInfo(), onSignInChange: restart });
+    restarts.add(restart);
+    const offSign = this.auth.onDidChange((sign) => {
       if (capabilitiesFor('gemini').placed) this._geminiReadiness.note(readinessOfGemini(sign));
     });
+    this._offAuth = () => { offSign(); restarts.delete(restart); };
   }
 
   /** The checked copy of agy, or why there is none, and the last sign-in state Ritemark heard from it. */
@@ -132,7 +160,7 @@ export class GeminiRuntime extends AcpRuntime {
 
   dispose(): void {
     this._offAuth();
-    this.auth.dispose();
+    if (this.auth !== sharedAuth) this.auth.dispose();
     this._geminiReadiness.dispose();
     super.dispose();
   }
