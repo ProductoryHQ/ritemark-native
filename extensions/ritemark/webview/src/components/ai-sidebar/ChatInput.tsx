@@ -1493,10 +1493,12 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               144 px model button).
             - Narrower: compact — the model name, with mode and effort as icons — so no label is cut short.
             Sprint 182 PR 2d (the Experience lead's decluttered composer, 4 December 2026, for Jarmo's "declutter the
-            composer area"): nothing folds and nothing takes a second row. Attach is the + at the row's left, AI
-            information is the line under the box, the language chip went with auto-detect (PR 2c), and the model name
-            shortens first, to "Son…" at the least. */}
-        <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent max-[531px]:gap-[3px] max-[531px]:px-1">
+            composer area"): nothing folds into a menu. Attach is the + at the row's left, AI information is the line
+            under the box, the language chip went with auto-detect (PR 2c), and the model name shortens first, to "Son…"
+            at the least. One row holds down to a 266 px webview: the row needs about 183 px (+, the model at "Son…",
+            ⚡, ✦, the microphone, Send) and the box is the webview less 82 px. Below that the microphone and Send take a
+            second row at its right end, and +, the model, ⚡ and ✦ keep the first (the Experience lead, (a)). */}
+        <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent max-[531px]:gap-[3px] max-[531px]:px-1 max-[265px]:flex-wrap max-[265px]:gap-y-1">
           {/* Attach, as the + at the row's left (borrowed: Claude and ChatGPT put it there). Without an agent there is
               nothing to attach. */}
           {isAgentMode && (
@@ -1516,7 +1518,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           )}
           <Select value={runtimeSelectValue} onValueChange={handleRuntimeChange}>
             <SelectTrigger
-              className="h-6 w-36 max-w-[42vw] min-w-0 shrink gap-1 min-w-[2.5rem] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-0.5 max-[531px]:[&>svg]:hidden"
+              className="h-6 w-36 max-w-[42vw] min-w-0 shrink gap-1 min-w-[2.5rem] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-0.5 max-[531px]:[&>svg]:hidden max-[265px]:basis-0 max-[265px]:grow max-[265px]:max-w-max"
               title={runtimeFooterLabel}
               data-model-value={runtimeSelectValue}
             >
@@ -1742,7 +1744,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             </span>
           )}
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 max-[531px]:gap-[3px]">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 max-[531px]:gap-[3px] max-[265px]:basis-full max-[265px]:justify-end">
             {voiceAvailable && <VoiceDictationButton onText={insertDictation} focusRef={textareaRef} onActiveChange={setDictating} />}
             {isLoading ? (
               <Tooltip label="Stop" side="top">
