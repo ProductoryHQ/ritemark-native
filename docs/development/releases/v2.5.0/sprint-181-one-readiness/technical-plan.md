@@ -49,7 +49,12 @@ No visible change. Everything below is in `extensions/ritemark/src`.
 - The welcome (`welcomeHost`), Home (`GuidanceHost`), the status bar (`aiStatusItem`) and Settings listen to `hub.onDidChange` in place of the three signals; each keeps the signals it uses for sign-in progress (`login-started`, the poll ends), which are not readiness.
 - The sheet: one `agent:readiness {ai, readiness}` message; `deriveRuntimeAvailabilities`' three inputs leave the webview's store, but the webview's own probe phases (`checking`) stay.
 - The conversation's runtime binding reads `readiness()` in place of `getStatus()`; `getStatus()` and `RuntimeStatus` go if nothing else reads them.
-- #746: the welcome reads `how` ("ready with your API key"); a rejected key's status item points to the key in Settings. Words from the Experience lead before code.
+- #746: the welcome reads `how`; a rejected key's status item points to the key in Settings. The Experience lead's words (4 December 2026), with the rule behind them: on an API key, never "sign in", only "ready with your API key" or "check your API key".
+  - The welcome, once the check says ready on a key: "Claude is ready with your API key" in place of "Signed in to Claude"; the same for any AI whose `how` is `api-key` ("ChatGPT is ready with your API key"). An account sign-in keeps "Signed in to Claude" / "Signed in to ChatGPT".
+  - The status bar's ready item (`aiStatusPolicy.ts`): its text stays "Claude ready"; its tooltip, `Signed in to ${label}` today, becomes "Claude is ready with your API key" on a key.
+  - The status bar after Claude's key is refused: text "Claude: check API key"; tooltip "Anthropic didn't accept the API key. Check it in AI Settings."; a click opens the key in AI Settings (the chat card's "Open AI Settings" place), not the AI's sheet.
+  - ChatGPT on a refused OpenAI key: text "ChatGPT: check API key", tooltip "OpenAI didn't accept the API key." plus a second sentence still to come. ChatGPT's key is held by Codex's own login, not by Ritemark's AI Settings (that key reaches Codex only in an isolated test home), so the click stays on the AI's sheet; the Experience lead gives the sentence once told what the sheet offers.
+  - The Experience lead sees before-and-after shots of the welcome's step 2 line and the status item (text and tooltip) before PR 2 merges.
 
 ## PR 3: one way to sign in and out (outline)
 
