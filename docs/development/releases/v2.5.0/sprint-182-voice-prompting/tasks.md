@@ -15,10 +15,10 @@
 
 ## Phase 3: the fast engine, PR 2 (opt-in)
 - [ ] The Experience lead's five points from #1183, in this order:
-  1. The listening state shown in the prompt box ("Transcribe now" while recording, as in the editor), with a shot
-  2. Sentence case in the shared microphone-problem dialog ("Ritemark heard nothing", "Try again", "Open microphone settings"), the editor's too (Team A's dialog: the Development manager reviews)
-  3. Text typed in the box survives the dialog's × and Try again, proved
-  4. The Windows tooltip says "hold Ctrl+Alt", with a shot or a test
+  1. The listening state shown in the prompt box ("Transcribe now" while recording, as in the editor), with a shot — done in PR 2a, proof in `research/proof/pr-2`
+  2. Sentence case in the shared microphone-problem dialog ("Ritemark heard nothing", "Try again", "Open microphone settings"), the editor's too (Team A's dialog: the Development manager reviews) — done in PR 2a, proof in `research/proof/pr-2`
+  3. Text typed in the box survives the dialog's × and Try again, proved — done in PR 2a, proof in `research/proof/pr-2`
+  4. The Windows tooltip says "hold Ctrl+Alt", with a shot or a test — done in PR 2a, proof in `research/proof/pr-2`
   5. One run with a real microphone and a real speaker, in English and Estonian, before Gate 1
 - [ ] The transcript stays editable before Send, never sent by itself (Team A's research, 4 December: raw spoken prompts do worse than typed ones until the transcript is edited); weigh a cue marking newly spoken text until it is edited
 - [ ] The streaming engine on the host, the key never in the webview
