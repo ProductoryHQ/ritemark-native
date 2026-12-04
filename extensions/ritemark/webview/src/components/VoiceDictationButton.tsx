@@ -250,6 +250,7 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
       // Sprint 182 PR 2b (the Experience lead): in the prompt box, while the microphone is busy, the language chip
       // folds away (it can't change mid-recording) and the gap tightens, so the row keeps every other item and Send
       data-compact-busy={onText && isActive ? '' : undefined}
+      data-prompt={onText ? '' : undefined}
       aria-busy={finishing || undefined}
     >
       {/* Primary button - start/stop dictation */}
@@ -267,7 +268,7 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
       </Tooltip>
 
       {/* Dropdown trigger */}
-      <Tooltip label={isActive ? 'Stop dictation to change the language' : 'Select language'}>
+      <Tooltip label={isActive ? 'Stop dictation to change the language' : onText ? `Dictation language: ${getLanguageName(lastLanguage)}` : 'Select language'}>
         <button
           ref={dropdownTriggerRef}
           className="dictation-dropdown-trigger"
@@ -392,6 +393,21 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
         }
         .dictation-split-btn[data-compact-busy] .dictation-primary {
           gap: 2px;
+          padding: 6px 8px;
+        }
+        /* Sprint 182 PR 2b (the Experience lead): the compact prompt box's language chip is its caret alone; the
+           language stays in the caret's tooltip and at the top of its menu */
+        @media (max-width: 531px) {
+          .dictation-split-btn[data-prompt] .dictation-dropdown-trigger .dictation-label {
+            display: none;
+          }
+        }
+        /* Below about 390 px, the busy microphone is its icon alone: red while recording, the turning mark while
+           transcribing; its accessible name and tooltip say the state and what a click does */
+        @media (max-width: 389px) {
+          .dictation-split-btn[data-compact-busy] .dictation-primary .dictation-label {
+            display: none;
+          }
         }
         .dictation-split-btn[data-busy] {
           opacity: 0.5;
