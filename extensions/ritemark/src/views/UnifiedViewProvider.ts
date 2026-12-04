@@ -136,6 +136,7 @@ import type { OneShotSettings } from '../runtime/oneShotTurn';
 import { presentRuntimeError, type RuntimeErrorHints } from '../runtime/runtimeErrorPresentation';
 import { failureSentence, trustedBillingUrl, turnOutcome } from '../runtime/turnFailureCopy';
 import { appendStreamedText, type ActiveFileContext } from '../agent/types';
+import { RUNTIME_ORDER } from '../runtime/registry';
 import { slideAtSendOf, withSlideAtSend, type CurrentSlide } from '../decks/currentSlide';
 import { modelSubstitutionForTurn } from '../runtime/modelSubstitution';
 import {
@@ -463,11 +464,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     });
     this._watchAgentFiles();
 
-    this._runtimeRegistry = new RuntimeRegistry(new Map<AgentId, AgentRuntime>([
-      ['claude-code', createRuntime('claude-code')],
-      ['codex', createRuntime('codex')],
-      ['opencode', createRuntime('opencode')],
-    ]));
+    this._runtimeRegistry = new RuntimeRegistry(new Map<AgentId, AgentRuntime>(
+      RUNTIME_ORDER.map((id): [AgentId, AgentRuntime] => [id, createRuntime(id)]),
+    ));
     this._approvalGate = new UnifiedApprovalGate((req) => {
       this._view?.webview.postMessage({ type: 'agent-approval-request', ...req });
     });

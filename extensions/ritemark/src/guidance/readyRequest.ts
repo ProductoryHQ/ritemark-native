@@ -5,6 +5,7 @@
  */
 
 import type { AgentId } from '../agent/types';
+import { RUNTIME_ORDER } from '../runtime/registry';
 import type { ReadyCardKind } from '../analytics/events';
 
 /** A folder with files (not empty, not the sample), an empty project, or the sample (`READY_CARD_KIND`, #926). */
@@ -19,7 +20,7 @@ export type AiName = 'Claude' | 'ChatGPT' | 'OpenCode';
 export const SAMPLE_CARD_ID = 'm4d7r2';
 
 /** The order the card falls back through when the sheet's AI is not ready (R4). */
-export const AI_ORDER: readonly AgentId[] = ['claude-code', 'codex', 'opencode'];
+export const AI_ORDER: readonly AgentId[] = RUNTIME_ORDER;
 
 export const AI_NAMES: Record<AgentId, AiName> = { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode' };
 

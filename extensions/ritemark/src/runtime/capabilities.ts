@@ -36,12 +36,20 @@ export interface RuntimeCapabilities {
    * may open a turn of its own when that work finishes. Claude Code only.
    */
   backgroundWork: boolean;
+  /**
+   * Sprint 180 PR 3a: the runtime may run with no person watching: a Flow's
+   * agent step or a scheduled agent. Read by `countedAgentStep` (Flows) and
+   * `AgentTaskHandler` (scheduled agents), which refuse a runtime without it.
+   * True for the three runtimes that existed before Gemini; the conversations,
+   * the board and the chat sheet are interactive and do not read it.
+   */
+  unattendedRun: boolean;
 }
 
 export const RUNTIME_CAPABILITIES: Record<AgentId, RuntimeCapabilities> = {
-  'claude-code': { planFirst: true, liveModeSwitch: true, structuredPlanSteps: false, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: true },
-  'codex': { planFirst: true, liveModeSwitch: false, structuredPlanSteps: true, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: false },
-  'opencode': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false },
+  'claude-code': { planFirst: true, liveModeSwitch: true, structuredPlanSteps: false, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: true, unattendedRun: true },
+  'codex': { planFirst: true, liveModeSwitch: false, structuredPlanSteps: true, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: false, unattendedRun: true },
+  'opencode': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: true },
 };
 
 export function capabilitiesFor(agentId: AgentId): RuntimeCapabilities {
@@ -52,5 +60,6 @@ export function capabilitiesFor(agentId: AgentId): RuntimeCapabilities {
     thinkingEffortSource: 'runtime-live',
     browserContext: false,
     backgroundWork: false,
+    unattendedRun: false,
   };
 }

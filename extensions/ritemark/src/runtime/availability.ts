@@ -20,6 +20,7 @@
  */
 
 import type { AgentId } from '../agent/types';
+import { RUNTIME_ORDER } from './registry';
 
 export type RuntimeAvailabilityState =
   | 'checking'
@@ -77,8 +78,6 @@ export type RuntimeAvailabilities = Record<AgentId, RuntimeAvailability>;
 
 /** Mirrors `CommentTaskRecovery` minus the document-only `save-document`. */
 export type RuntimeAvailabilityRecovery = 'none' | 'retry' | 'sign-in' | 'configure' | 'install';
-
-const RUNTIME_ORDER: readonly AgentId[] = ['claude-code', 'codex', 'opencode'];
 
 const ACP_PROVIDER_KEYS = ['google', 'openai', 'anthropic', 'openrouter'] as const;
 

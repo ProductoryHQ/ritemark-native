@@ -28,6 +28,7 @@
 
 import * as vscode from 'vscode';
 import type { AgentId } from '../agent/types';
+import { RUNTIME_ORDER, isAgentId } from '../runtime/registry';
 import { onClaudeStatusInvalidated } from '../agent/claudeStatusEvents';
 import { onCodexStatusInvalidated } from '../codex/codexStatusEvents';
 import { RUNTIME_LABELS, type RuntimeAvailability } from '../runtime/availability';
@@ -35,9 +36,10 @@ import { noteLastReadyAi } from '../guidance/guidanceStore';
 import { connectivityChanged, hasInternetAnswered, internetAnswered, isOnline, whenFirstConnectivityRound } from './connectivity';
 import { describeAiStatus, type AiStatusView } from './aiStatusPolicy';
 
-const AGENT_IDS: readonly AgentId[] = ['claude-code', 'codex', 'opencode'];
-/** The order the other AIs are probed in, cheapest first (ChatGPT's probe starts its app server). */
-const BY_PROBE_COST: readonly AgentId[] = ['opencode', 'claude-code', 'codex'];
+/** How dear each AI's readiness probe is (ChatGPT's starts its app server); a table, so a new runtime must be costed. */
+const PROBE_COST: Record<AgentId, number> = { opencode: 0, 'claude-code': 1, codex: 2 };
+/** The order the other AIs are probed in, cheapest first. */
+const BY_PROBE_COST: readonly AgentId[] = [...RUNTIME_ORDER].sort((a, b) => PROBE_COST[a] - PROBE_COST[b]);
 const REUSE_MS = 15_000;
 const DEBOUNCE_MS = 300;
 
@@ -80,7 +82,7 @@ const CONNECTIVITY: InternetSource = {
 };
 
 function asAgentId(value: unknown): AgentId {
-  return AGENT_IDS.includes(value as AgentId) ? (value as AgentId) : 'claude-code';
+  return isAgentId(value) ? value : 'claude-code';
 }
 
 function defaultAgent(): AgentId {

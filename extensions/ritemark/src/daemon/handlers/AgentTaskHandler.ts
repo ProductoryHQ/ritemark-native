@@ -4,6 +4,7 @@ import type { ScheduledTask, TaskContext, TaskResult, TaskRunOptions, ScheduleCo
 import { DEFAULT_HEADLESS_POLICY } from '../ScheduledTask';
 import type { AgentId } from '../../agent/types';
 import { createRuntime } from '../../runtime/runtimeFactory';
+import { capabilitiesFor } from '../../runtime/capabilities';
 import type { UnifiedApprovalRequest, RuntimeTurnResult, RuntimeSession } from '../../runtime/AgentRuntime';
 
 /**
@@ -19,6 +20,8 @@ import type { UnifiedApprovalRequest, RuntimeTurnResult, RuntimeSession } from '
  * interface, so headless execution is runtime-agnostic by construction.
  * `runtimeId` defaults to 'claude-code' (the verified headless path); pointing
  * a scheduled task at another runtime is a constructor argument, not a rewrite.
+ * Sprint 180 PR 3a: only a runtime with `unattendedRun` may be that argument;
+ * the constructor refuses any other, so no scheduled run can start on it.
  *
  * Approval policy: the runtime is started in 'ask' mode so the SDK surfaces an
  * approval callback for every Write/Edit/Bash. Reads proceed automatically. The
@@ -38,6 +41,9 @@ export class AgentTaskHandler implements ScheduledTask {
     this.id = id;
     this.schedule = schedule;
     this.filePath = filePath;
+    if (!capabilitiesFor(runtimeId).unattendedRun) {
+      throw new Error(`${runtimeId} does not run scheduled agents: it runs only with a person in the conversation`);
+    }
     this.runtimeId = runtimeId;
   }
 
