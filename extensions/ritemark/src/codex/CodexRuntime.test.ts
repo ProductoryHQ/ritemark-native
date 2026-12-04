@@ -1076,7 +1076,26 @@ async function run() {
     rt.dispose();
   }
   console.log('✓ Test 23: an out-of-order ChatGPT answer is never noted as current');
-  console.log('\nAll 23 CodexRuntime tests passed!');
+  // ── Test 24: Sprint 181 PR 2 (review minor): a lone read that started before a sign-out isn't noted ──
+  {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { emitCodexStatusInvalidated } = require('./codexStatusEvents') as typeof import('./codexStatusEvents');
+    const rt = new CodexRuntime();
+    const ready = {
+      enabled: true, state: 'ready' as const, version: null, authMethod: 'chatgpt' as const, email: null,
+      plan: null, error: null, diagnostics: [], repairCommand: null, binaryPath: null, compatibility: null,
+    };
+    let answer: ((value: typeof ready) => void) | undefined;
+    (rt as any)._readCodexSidebarStatus = () => new Promise((resolve) => { answer = resolve; });
+    const read = rt.readiness();
+    emitCodexStatusInvalidated('logout'); // the sign-out while the read runs
+    answer!(ready);
+    assert.strictEqual((await read).state, 'ready', 'its own caller still gets its answer');
+    assert.strictEqual(rt.lastReadiness(), null, 'a read that started before the sign-out was noted as current');
+    rt.dispose();
+  }
+  console.log('✓ Test 24: a ChatGPT read overtaken by a sign-out is never noted as current');
+  console.log('\nAll 24 CodexRuntime tests passed!');
 }
 
 run().then(

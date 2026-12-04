@@ -7,6 +7,7 @@ import type {
   RuntimeStatus,
   RuntimeTurnConfig,
 } from '../runtime/AgentRuntime';
+import type { Readiness } from '../runtime/readiness';
 
 class FakeRuntime implements AgentRuntime {
   readonly id = 'codex' as const;
@@ -32,6 +33,18 @@ class FakeRuntime implements AgentRuntime {
 
   async getStatus(): Promise<RuntimeStatus> {
     return { ready: true, authState: 'authenticated', diagnostics: [] };
+  }
+
+  async readiness(): Promise<Readiness> {
+    return { state: 'ready', usable: true, detail: null, how: 'plan' };
+  }
+
+  onDidChangeReadiness(): () => void {
+    return () => undefined;
+  }
+
+  lastReadiness(): Readiness | null {
+    return null;
   }
 
   dispose(): void {

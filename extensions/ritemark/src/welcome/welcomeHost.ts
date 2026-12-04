@@ -19,16 +19,16 @@ import * as fsp from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import type { RuntimeAvailability } from '../runtime/availability';
+import { availabilityOf, readinessOfFailedRead, type Readiness } from '../runtime/readiness';
+import type { ReadinessChange } from '../runtime/readinessHub';
 import type { AgentId } from '../agent/types';
 import type { CodexSidebarStatus } from '../codex/CodexRuntime';
 import { beginClaudeLogin, cancelClaudeLogin } from '../agent/claudeLogin';
 import { getAgentEnvironmentStatus, getSetupStatus } from '../agent/setup';
-import { emitClaudeStatusInvalidated, onClaudeStatusInvalidated } from '../agent/claudeStatusEvents';
-import { onCodexStatusInvalidated } from '../codex';
+import { emitClaudeStatusInvalidated } from '../agent/claudeStatusEvents';
 import { waitForCodexSignIn, type CodexSignInWait, type LoginPollEnd } from '../codex/codexStatusEvents';
 import { connectivityChanged, isOnline } from '../ai/connectivity';
 import { isEnabled } from '../features';
-import * as modelCatalog from '../ai/modelCatalog';
 import { runProcess } from '../utils/runProcess';
 import {
   ANSWER_KEY,
@@ -62,6 +62,7 @@ import {
   aiFoundReady,
   initialMemory,
   providerView,
+  providerOfRuntime,
   runtimeOfProvider,
   selectedAgentOnLeave,
   type ProviderMemory,
@@ -103,9 +104,18 @@ export async function saveAiForNewChats(agent: AgentId): Promise<void> {
   }
 }
 
+/** How a ready AI is connected, in the welcome's terms (Sprint 181, #746). OpenCode always runs on keys. */
+export function methodOf(id: WelcomeProviderId, answer: Readiness): 'account' | 'api_key' {
+  if (id === 'opencode' || answer.how === 'api-key') return 'api_key';
+  return 'account';
+}
+
 /** The AI sheet's host, as far as the welcome needs it. */
 export interface WelcomeAiSheet {
-  runtimeAvailability(runtimeId: AgentId): Promise<RuntimeAvailability>;
+  /** Sprint 181: the AI's readiness answer, how it is connected included. Never rejects. */
+  readiness(runtimeId: AgentId): Promise<Readiness>;
+  /** Sprint 181: heard when any AI's answer changes, never for one that stayed the same. */
+  onDidChangeReadiness(listener: (change: ReadinessChange) => void): vscode.Disposable;
   startCodexSignIn(onStatus: (state: CodexSidebarStatus['state']) => void, onEnd?: (end: LoginPollEnd) => void): Promise<string | null>;
   stopCodexSignIn(): Promise<void>;
   /** Whether ChatGPT's sign-in works as a turn will use it, beyond what auth.json says. */
@@ -243,19 +253,18 @@ class WelcomeController implements vscode.Disposable {
     this.kind = welcomeKind(profileKind, context.globalState.get(WELCOME_FINISHED_KEY));
     const dispose = (fn: () => void) => ({ dispose: fn });
     this.disposables.push(
-      dispose(onClaudeStatusInvalidated((event) => {
-        if (event.reason !== 'login-started') this.recheck('claude');
-      })),
-      dispose(onCodexStatusInvalidated((event) => {
-        if (event.reason !== 'login-started') this.recheck('chatgpt');
-      })),
+      // Sprint 181: one event for every AI, heard only when its answer changes (a sign-in's end, a sign-out, a key, a
+      // model list). A sign-in that has only started changes nothing the card shows yet, as before.
+      aiSheet.onDidChangeReadiness(({ ai, readiness }) => {
+        const provider = providerOfRuntime(ai);
+        if (provider && readiness.state !== 'auth-in-progress') this.recheck(provider);
+      }),
       connectivityChanged.event(({ isOnline: online }) => {
         const wasOffline = this.offline;
         this.offline = !online;
         if (wasOffline && online) this.checkAll();
         else if (!online) this.markOffline();
       }),
-      modelCatalog.onUpdate(() => this.recheck('opencode')),
       vscode.window.tabGroups.onDidChangeTabs((event) => this.onTabsChanged(event)),
     );
   }
@@ -556,12 +565,13 @@ class WelcomeController implements vscode.Disposable {
       this.countPendingSkip();
     }, CHECK_TIMEOUT_MS);
     void (async () => {
-      let availability: RuntimeAvailability;
+      let answer: Readiness;
       try {
-        availability = await this.aiSheet.runtimeAvailability(runtimeOfProvider(id));
+        answer = await this.aiSheet.readiness(runtimeOfProvider(id));
       } catch (error) {
-        availability = { state: 'error', usable: false, detail: error instanceof Error ? error.message : String(error) };
+        answer = readinessOfFailedRead(error);
       }
+      let availability: RuntimeAvailability = availabilityOf(answer);
       // ChatGPT: a sign-in auth.json still holds can have ended; an older Codex says ready until a request fails
       // (the Windows round, this computer's Codex). Check it as a turn will use it before the welcome promises it.
       if (id === 'chatgpt' && availability.state === 'ready' && !memory.signingIn) {
@@ -571,7 +581,8 @@ class WelcomeController implements vscode.Disposable {
       clearTimeout(timer);
       // A later check owns the answer; an answer after the 20 s still shows the real state (S15).
       if (this.checkTokens[id] !== token) return;
-      const method = availability.state === 'ready' ? await this.methodOf(id) : null;
+      // How it is connected, from the same answer (Sprint 181, #746): ChatGPT on Codex's API key is `api_key` too
+      const method = availability.state === 'ready' ? methodOf(id, answer) : null;
       const signInEnded = availability.state === 'needs-auth' && id === 'chatgpt' && codexSignInWasThere();
       memory.check = { kind: 'answered', availability, method, signInEnded };
       this.checkEnded(id, token);
@@ -586,13 +597,6 @@ class WelcomeController implements vscode.Disposable {
       }
       this.push();
     })();
-  }
-
-  private async methodOf(id: WelcomeProviderId): Promise<'account' | 'api_key'> {
-    if (id === 'opencode') return 'api_key';
-    if (id === 'chatgpt') return 'account';
-    const status = await getSetupStatus();
-    return status.authMethod === 'api-key' ? 'api_key' : 'account';
   }
 
   /** A provider became ready from the welcome: the event (held until the answer), and step 2 (R3). */

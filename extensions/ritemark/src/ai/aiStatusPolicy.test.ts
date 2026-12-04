@@ -62,4 +62,23 @@ for (const input of inputs) {
   assert.deepEqual(Object.keys(view).sort(), ['state', 'text', 'tooltip']);
 }
 
+// Sprint 181 (#746): on an API key the item never says "sign in" (the Experience lead, 4 December 2026)
+const claudeKey = { company: 'Anthropic', heldBy: 'ritemark' as const };
+const chatgptKey = { company: 'OpenAI', heldBy: 'codex' as const };
+const online = { online: true, internetAnswered: true, planRefused: false, anyUsable: true };
+assert.deepEqual(describeAiStatus({ ...online, label: 'Claude', usable: true, signInEnded: false, onApiKey: true }), {
+  state: 'ready', text: 'Claude ready', tooltip: 'Claude is ready with your API key',
+});
+assert.equal(describeAiStatus({ ...online, label: 'Claude', usable: true, signInEnded: false }).tooltip, 'Signed in to Claude');
+assert.deepEqual(describeAiStatus({ ...online, label: 'Claude', usable: false, signInEnded: true, keyRefused: claudeKey }), {
+  state: 'check-key', text: 'Claude: check API key', tooltip: "Anthropic didn't accept the API key. Check it in AI Settings.",
+});
+assert.deepEqual(describeAiStatus({ ...online, label: 'ChatGPT', usable: false, signInEnded: true, keyRefused: chatgptKey }), {
+  state: 'check-key',
+  text: 'ChatGPT: check API key',
+  tooltip: "OpenAI didn't accept the API key Codex uses. Sign in with your ChatGPT account instead, or fix the key in Codex.",
+});
+assert.equal(describeAiStatus({ ...online, label: 'Claude', usable: false, signInEnded: true, keyRefused: null }).state, 'sign-in-again', 'an account sign-in that ended');
+assert.equal(describeAiStatus({ ...online, online: false, label: 'Claude', usable: false, signInEnded: true, keyRefused: claudeKey }).state, 'offline', 'Offline still comes first');
+
 console.log('aiStatusPolicy.test.ts passed');

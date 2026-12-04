@@ -5,7 +5,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { COPY, OPENCODE_SET_UP_TIP, PLAN_LINES, PROVIDER_NAMES, browserOpened, reopenTip, stopWaitingTip } from './welcomeCopy'
+import { COPY, OPENCODE_SET_UP_TIP, PLAN_LINES, PROVIDER_NAMES, browserOpened, readyLine, reopenTip, stopWaitingTip } from './welcomeCopy'
 
 assert.deepEqual(PLAN_LINES, {
   chatgpt: 'Any plan works, free included.',
@@ -30,5 +30,13 @@ assert.equal(OPENCODE_SET_UP_TIP, 'Add an API key of your own for OpenCode')
 
 const everyWord = JSON.stringify({ COPY, PLAN_LINES, PROVIDER_NAMES, tips: [stopWaitingTip('chatgpt'), reopenTip('chatgpt'), OPENCODE_SET_UP_TIP] })
 assert.doesNotMatch(everyWord, /codex/i, "people's names only: ChatGPT, never Codex")
+
+// Sprint 181 (#746): on an API key the AI isn't signed in, so step 2's line never says it
+assert.equal(readyLine('claude', 'api_key'), 'Claude is ready with your API key')
+assert.equal(readyLine('chatgpt', 'api_key'), 'ChatGPT is ready with your API key')
+assert.equal(readyLine('claude', 'account'), 'Signed in to Claude')
+assert.equal(readyLine('chatgpt', 'account'), 'Signed in to ChatGPT')
+assert.equal(readyLine('chatgpt'), 'Signed in to ChatGPT', 'no method known: as before')
+assert.equal(readyLine('opencode', 'api_key'), 'OpenCode is set up')
 
 console.log('welcomeCopy.test.ts: all tests passed')

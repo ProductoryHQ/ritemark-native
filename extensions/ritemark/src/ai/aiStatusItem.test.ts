@@ -79,16 +79,17 @@ async function settle(): Promise<void> {
 async function main(): Promise<void> {
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
   const { initAiStatusItem } = await import('./aiStatusItem');
-  const { emitClaudeStatusInvalidated } = await import('../agent/claudeStatusEvents');
-  const { emitCodexStatusInvalidated } = await import('../codex/codexStatusEvents');
-
   const usable: Record<string, boolean> = { 'claude-code': true, codex: true, opencode: false };
+  // Sprint 181: how each AI is connected, and the hub's one change event
+  const how: Record<string, 'plan' | 'api-key' | null> = { 'claude-code': 'plan', codex: 'plan', opencode: 'api-key' };
+  const answerOf = (id: string) => ({ state: usable[id] ? 'ready' as const : 'needs-auth' as const, usable: usable[id], detail: null, how: how[id] });
+  const readinessListeners: Array<(change: { ai: 'claude-code' | 'codex' | 'opencode'; readiness: ReturnType<typeof answerOf> }) => void> = [];
+  const changed = (ai: 'claude-code' | 'codex' | 'opencode') => { for (const l of readinessListeners) l({ ai, readiness: answerOf(ai) }); };
   // A probe can be held open, to answer after a newer request has started (Codex P2 on #694)
   const gates: Record<string, Promise<void> | undefined> = {};
   const probes: string[] = [];
-  let openChat: { agentId: 'claude-code' | 'codex' | 'opencode'; signInEnded: boolean } | null = null;
+  let openChat: { agentId: 'claude-code' | 'codex' | 'opencode'; signInEnded: boolean; keyRefused?: boolean } | null = null;
   const openChatListeners: Array<() => void> = [];
-  const modelListeners: Array<() => void> = [];
   const internetListeners: Array<() => void> = [];
   const internet = { online: true, answered: false };
   const internetChanged = () => { for (const l of internetListeners) l(); };
@@ -100,14 +101,14 @@ async function main(): Promise<void> {
   initAiStatusItem(
     { subscriptions: [], globalState, secrets: { onDidChange: (l: Listener<unknown>) => { secretListeners.push(l); return { dispose() {} }; } } } as never,
     {
-      runtimeAvailability: async (id) => {
+      readiness: async (id) => {
         probes.push(id);
         await gates[id];
-        return { state: usable[id] ? 'ready' : 'needs-auth', usable: usable[id], detail: null };
+        return answerOf(id);
       },
+      onDidChangeReadiness: (listener) => { readinessListeners.push(listener as never); return { dispose() {} }; },
       openChat: () => openChat,
       onDidChangeOpenChat: (listener) => { openChatListeners.push(listener); return { dispose() {} }; },
-      onDidUpdateModels: (listener) => { modelListeners.push(listener); return { dispose() {} }; },
       internet: {
         isOnline: () => internet.online,
         hasAnswered: () => internet.answered,
@@ -169,13 +170,25 @@ async function main(): Promise<void> {
   await click(['ritemark.showAIPanel']);
   assert.equal(words.tooltip, 'Your ChatGPT sign-in has ended\nOpen the AI column to sign in');
 
-  // A ChatGPT sign-in or repair that has only started re-reads nothing.
-  probes.length = 0;
-  mock.timers.tick(15_000); // past the reuse window, so any re-read would probe
-  emitCodexStatusInvalidated('login-started');
-  emitCodexStatusInvalidated('repair-started');
+  // Sprint 181 (#746): the failure was ChatGPT's API key refused. ChatGPT's key is Codex's own, so the item says what
+  // to do, never "sign in again", and opens the AI column, where ChatGPT can sign in with its account instead.
+  openChat = { agentId: 'codex', signInEnded: true, keyRefused: true };
+  for (const l of openChatListeners) l();
   await settle();
-  assert.deepEqual(probes, [], 'login-started and repair-started are not re-read');
+  assert.equal(words.text, 'ChatGPT: check API key');
+  assert.equal(words.tooltip, "OpenAI didn't accept the API key Codex uses. Sign in with your ChatGPT account instead, or fix the key in Codex.\nOpen the AI column to sign in");
+  await click(['ritemark.showAIPanel']);
+
+  // An announced answer is the answer: kept as is, with no probe of its own.
+  openChat = { agentId: 'codex', signInEnded: false };
+  for (const l of openChatListeners) l();
+  await settle();
+  probes.length = 0;
+  mock.timers.tick(15_000); // past the reuse window, so a re-read would probe
+  changed('codex');
+  await settle();
+  assert.deepEqual(probes, [], 'the announced answer is used, not read again');
+  assert.equal(words.text, 'ChatGPT ready');
 
   // Claude, still the default, signs out while ChatGPT is ready: "Claude: sign in", not "again". The others are
   // probed cheapest first (OpenCode, then ChatGPT), stopping at the first that can take a turn.
@@ -183,21 +196,27 @@ async function main(): Promise<void> {
   usable['claude-code'] = false;
   state.delete('ritemark.guidance.lastReadyAi');
   for (const l of openChatListeners) l();
-  emitClaudeStatusInvalidated('logout');
+  changed('claude-code');
   await settle();
   assert.equal(words.text, 'Claude: sign in');
   assert.equal(words.tooltip, 'Sign in to Claude to work with it here\nOpen the AI column to sign in');
-  assert.deepEqual(probes, ['claude-code', 'opencode', 'codex'], 'the target, then the others cheapest first');
+  assert.deepEqual(probes, ['opencode'], 'Claude\'s and ChatGPT\'s answers were just announced, so only OpenCode is probed; cheapest first, ChatGPT ready stops it');
   assert.equal(lastReady(), undefined, 'Sprint 156: an AI that can\'t take a turn is never stored, and ChatGPT found ready by the others\' probe isn\'t either');
 
   // ChatGPT signs out too: nothing is ready.
   usable.codex = false;
-  emitCodexStatusInvalidated('logout');
+  changed('codex');
   await settle();
   assert.equal(words.text, 'No AI yet');
   assert.equal(words.tooltip, 'Sign in to an AI to work with it here\nOpen the AI column to sign in');
   await click(['ritemark.showAIPanel']);
   assert.equal(lastReady(), undefined, 'Sprint 156: nothing usable, nothing stored');
+  // Unread for 15 s, they're probed again: the target, then the others cheapest first
+  probes.length = 0;
+  mock.timers.tick(15_000);
+  for (const l of openChatListeners) l();
+  await settle();
+  assert.deepEqual(probes, ['claude-code', 'opencode', 'codex'], 'the target, then the others cheapest first');
 
   // The internet goes: Offline comes first; and back.
   internet.online = false;
@@ -212,21 +231,46 @@ async function main(): Promise<void> {
   // An OpenCode key is saved and OpenCode becomes the default.
   usable.opencode = true;
   selectedAgent = 'opencode';
-  for (const l of secretListeners) l({ key: 'byok' });
+  changed('opencode');
   for (const l of configListeners) l({ affectsConfiguration: (key) => key === 'ritemark.ai.selectedAgent' });
   await settle();
   assert.equal(words.text, 'OpenCode ready');
+  assert.equal(words.tooltip, 'OpenCode is ready with your API key\nStart a new chat with OpenCode', '#746: on keys, never "Signed in"');
   assert.equal(lastReady(), 'opencode');
 
-  // OpenCode's model list changes: OpenCode is probed again, once even when two changes arrive together.
+  // OpenCode's model list empties: its runtime announces the change, which the item takes as it is.
   usable.opencode = false;
-  probes.length = 0;
-  for (const l of modelListeners) l();
-  for (const l of modelListeners) l();
+  changed('opencode');
   await settle();
-  assert.equal(words.text, 'No AI yet', 'the new list is read');
-  assert.equal(probes.filter((id) => id === 'opencode').length, 1, 'one probe for one burst');
+  assert.equal(words.text, 'No AI yet', 'the announced answer is shown');
   assert.equal(lastReady(), 'opencode', 'Sprint 156: OpenCode no longer usable stays the last seen ready');
+
+  // Sprint 181 (#746): Claude on an API key. Ready says so; a refused key says what to do and opens AI Settings,
+  // where Claude's key is, as the chat card's "Open AI Settings" does.
+  selectedAgent = 'claude-code';
+  usable['claude-code'] = true;
+  how['claude-code'] = 'api-key';
+  changed('claude-code');
+  for (const l of configListeners) l({ affectsConfiguration: (key) => key === 'ritemark.ai.selectedAgent' });
+  await settle();
+  assert.equal(words.text, 'Claude ready');
+  assert.equal(words.tooltip, 'Claude is ready with your API key\nStart a new chat with Claude');
+  openChat = { agentId: 'claude-code', signInEnded: true, keyRefused: true };
+  for (const l of openChatListeners) l();
+  await settle();
+  assert.equal(words.text, 'Claude: check API key');
+  assert.equal(words.tooltip, "Anthropic didn't accept the API key. Check it in AI Settings.\nOpen AI Settings");
+  const keyCommand = words.command;
+  assert.ok(keyCommand && typeof keyCommand !== 'string');
+  assert.equal(keyCommand.command, 'ritemark.aiSettings', 'the item opens the key in AI Settings');
+  // A Claude.ai sign-in that ended still says "sign in again"
+  how['claude-code'] = 'plan';
+  openChat = { agentId: 'claude-code', signInEnded: true, keyRefused: false };
+  for (const l of openChatListeners) l();
+  await settle();
+  assert.equal(words.text, 'Claude: sign in again');
+  selectedAgent = 'opencode';
+  for (const l of configListeners) l({ affectsConfiguration: (key) => key === 'ritemark.ai.selectedAgent' });
 
   // Codex P2 on #694: an older probe that answers after a newer request started never records its AI. Claude is
   // the open chat's AI and its probe is held; the open chat moves to ChatGPT, which answers at once and is
@@ -236,14 +280,13 @@ async function main(): Promise<void> {
   usable['claude-code'] = true;
   usable.codex = true;
   state.delete('ritemark.guidance.lastReadyAi');
+  mock.timers.tick(15_000); // past the reuse window: both AIs are probed
   openChat = { agentId: 'claude-code', signInEnded: false };
   for (const l of openChatListeners) l();
-  emitClaudeStatusInvalidated('logout');
   await settle();
   assert.equal(lastReady(), undefined, 'Claude\'s probe is still out');
   openChat = { agentId: 'codex', signInEnded: false };
   for (const l of openChatListeners) l();
-  emitCodexStatusInvalidated('logout');
   await settle();
   assert.equal(lastReady(), 'codex', 'the newer request records ChatGPT');
   releaseClaude();

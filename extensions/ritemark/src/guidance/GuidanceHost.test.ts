@@ -114,7 +114,8 @@ async function main(): Promise<void> {
   const { localDay } = await import('./guidanceState');
   const { CodexRuntime } = await import('../codex/CodexRuntime');
   const { emitCodexStatusInvalidated } = await import('../codex/codexStatusEvents');
-  const { emitClaudeStatusInvalidated } = await import('../agent/claudeStatusEvents');
+  const { emitClaudeStatusInvalidated, onClaudeStatusInvalidated } = await import('../agent/claudeStatusEvents');
+  const { onCodexStatusInvalidated } = await import('../codex/codexStatusEvents');
   const { readLastReadyAi, noteLastReadyAi } = await import('./guidanceStore');
 
   // The AIs: ready or not; OpenCode with no key
@@ -124,6 +125,18 @@ async function main(): Promise<void> {
     usable: usable[id],
     detail: null,
   });
+
+  // Sprint 181: the hub's one event, as the runtimes give it. Each AI reads again after its own status signal (a
+  // sign-in's start changes nothing yet) and announces its answer; Home hears only that.
+  const onDidChangeReadiness = (listener: (change: { ai: Ai; readiness: unknown }) => void) => {
+    const announce = (ai: Ai) => (event: { reason: string }) => {
+      if (event.reason === 'login-started') return;
+      void availability(ai).then((answer) => listener({ ai, readiness: { ...answer, how: null } }));
+    };
+    const offClaude = onClaudeStatusInvalidated(announce('claude-code'));
+    const offCodex = onCodexStatusInvalidated(announce('codex'));
+    return { dispose: () => { offClaude(); offCodex(); } };
+  };
 
   // ChatGPT's login, the way the AI's sheet runs it (`UnifiedViewProvider.startCodexSignIn`), on the real poller
   const codex = new CodexRuntime();
@@ -175,6 +188,7 @@ async function main(): Promise<void> {
     } as never,
     folder: undefined,
     runtimeAvailability: availability as never,
+    onDidChangeReadiness: onDidChangeReadiness as never,
     startChat: async (request) => { chats.push(request); },
     startCodexSignIn,
     stopCodexSignIn,
@@ -538,7 +552,7 @@ async function main(): Promise<void> {
   const reloaded = new GuidanceHost({
     store: new GuidanceStore(globalState, '2.3.0'),
     context: { extension: { packageJSON: { version: '2.3.0' } }, globalState, secrets: { onDidChange: none, get: async () => undefined } } as never,
-    folder: undefined, runtimeAvailability: availability as never, startChat: async () => {}, startCodexSignIn, stopCodexSignIn,
+    folder: undefined, runtimeAvailability: availability as never, onDidChangeReadiness: onDidChangeReadiness as never, startChat: async () => {}, startCodexSignIn, stopCodexSignIn,
     give: async () => null, hasWorkingTurn: () => false, setStartingPlace: () => {}, onTurnAccepted: none, onChatOrigin: none, claudeSignIn,
   });
   await reloaded.readyCardShown(input.folderUri, shown);

@@ -67,7 +67,16 @@ export function waitForCodexSignIn(settle: (outcome: CodexSignInOutcome) => void
   };
 }
 
+// Sprint 181: how many times ChatGPT's status has been invalidated. A read that started before the latest one (a
+// sign-out while it ran) isn't noted as ChatGPT's current answer (`CodexRuntime.getCodexSidebarStatus`).
+let invalidations = 0;
+
+export function codexStatusInvalidations(): number {
+  return invalidations;
+}
+
 export function emitCodexStatusInvalidated(reason: CodexStatusInvalidationReason): void {
+  invalidations += 1;
   codexStatusEvents.emit('invalidate', { reason } satisfies CodexStatusInvalidationEvent);
 }
 

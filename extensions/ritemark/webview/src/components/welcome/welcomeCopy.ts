@@ -96,9 +96,13 @@ export function reopenTip(id: WelcomeProviderId): string {
 /** OpenCode's Set up, which opens the key sheet (step 1's card, the update sheet's row, Home's card). */
 export const OPENCODE_SET_UP_TIP = 'Add an API key of your own for OpenCode'
 
-/** The line above step 2's question. */
-export function readyLine(id: WelcomeProviderId): string {
-  return id === 'opencode' ? 'OpenCode is set up' : `Signed in to ${PROVIDER_NAMES[id]}`
+/**
+ * The line above step 2's question. On an API key the AI isn't signed in, so the line never says it (#746, the
+ * Experience lead, 4 December 2026): "Claude is ready with your API key"; an account sign-in keeps "Signed in to …".
+ */
+export function readyLine(id: WelcomeProviderId, method: 'account' | 'api_key' | null = null): string {
+  if (id === 'opencode') return 'OpenCode is set up'
+  return method === 'api_key' ? `${PROVIDER_NAMES[id]} is ready with your API key` : `Signed in to ${PROVIDER_NAMES[id]}`
 }
 
 /** The missing Git or Node.js line (R5; the Experience lead, 18 October). */
