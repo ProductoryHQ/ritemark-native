@@ -61,11 +61,11 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 - [x] Tests listed in technical-plan.md workstream 3, including the "no token or keychain read" source test
 
 ## Phase 4: Sign-in, sign-out, notice (R3, R9), PR 4; needs E1 and E7 (the deck answered call 2 and approved the notice text on 4 December; Workspace ships only if E1 and E2 show it works)
-- [ ] `gemini/geminiAuth.ts`: `signIn`, `signOut`, state machine
-- [ ] Settings block and runtime-row readiness
-- [ ] `gemini/notice.ts` in Jarmo's words, versioned; acceptance stored
-- [ ] Inline mark or text, no image file under `extensions/ritemark/`
-- [ ] Tests: cancelled, already signed in through own agy, notice re-show
+- [x] `gemini/geminiAuth.ts`: `signIn`, `signOut`, state machine (PR 4a)
+- [x] Settings block and runtime-row readiness (PR 4b: the Experience lead's row, notice dialog and Details sheet; proof in `research/proof/pr-4b`)
+- [x] `gemini/notice.ts` in Jarmo's words, versioned (PR 4a); acceptance read from globalState, written by PR 4b's dialog
+- [x] Inline mark or text, no image file under `extensions/ritemark/` (Phosphor's `google-logo` in the icon set)
+- [x] Tests: cancelled, already signed in through own agy, notice version (PR 4a); the dialog's re-show with PR 4b
 
 ## Phase 5: Failures (R7), PR 5; needs E5 (the notice text, with its overage wording, was approved in the deck on 4 December)
 - [ ] Classifications in `runtime/runtimeErrorPresentation.ts` from recorded texts
@@ -75,6 +75,8 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 - [ ] Tests for each recorded text and the unknown-text fallback
 
 ## Phase 6: Placement and guardrails (R1, R8, R10), PR 6
+- [ ] A failed Update says so: the Ready row keeps the working copy and adds one line, in words the Experience lead sets (the Development manager's review of #1189, 4 December)
+- [ ] The status bar and the AI sheet count Gemini once it is placed: with only Gemini ready, the status bar must not read "No AI yet", and the sheet's "Almost there!" lists Gemini beside Claude and ChatGPT; shots of both, with only Gemini ready, for the Experience lead (her review of #1189, 4 December)
 - [ ] Gemini in every interactive runtime split button (chat sheet, Give to agent, Home's guidance cards, any other); not in the Flow or scheduled ones
 - [ ] The webview's own runtime lists (sidebar store, types, conversation state, prompt queue, AI disclosure) take Gemini; the host's readers of `unattendedRun` are in PR 3a
 - [ ] No feature flag (Jarmo, 4 December): one line in `architecture.md` says why

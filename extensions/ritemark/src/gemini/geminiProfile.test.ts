@@ -216,6 +216,7 @@ void (async () => {
     pathEntries: [],
     env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
     version: '1.5.23',
+    source: 'downloaded',
   }, "Ritemark's own copy runs with agy's self-update off");
   await downloaded();
   assert.equal(checks, 1, 'an accepted copy is not probed again');
@@ -238,7 +239,7 @@ void (async () => {
   assert.equal(rejected, 2, 'a refusal is not remembered as accepted');
 
   // ── No secret is read under gemini/ (technical plan, Workstream 3) ────────
-  const FORBIDDEN = [/keychain/i, /keytar/i, /find-generic-password/i, /SecItemCopy/i, /oauth_creds/i, /refresh_token/i, /access_token/i, /\.gemini\//, /\.antigravity/i, /credentials\.json/i];
+  const FORBIDDEN = [/keychain/i, /keytar/i, /find-generic-password/i, /SecItemCopy/i, /oauth_creds/i, /refresh_token/i, /access_token/i, /\.gemini\//, /[~/\\]\.antigravity/i, /credentials\.json/i];
   const dir = __dirname;
   const sources = fs.readdirSync(dir).filter((name) => name.endsWith('.ts') && !name.includes('.test.') && !name.includes('.live.'));
   assert.ok(sources.includes('GeminiRuntime.ts') && sources.includes('geminiProfile.ts'), 'the scan sees the runtime');

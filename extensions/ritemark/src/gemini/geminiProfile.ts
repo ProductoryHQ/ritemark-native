@@ -90,7 +90,7 @@ export function createAgyLocator(options: GeminiLocateOptions = {}): () => Promi
     for (const [key, value] of Object.entries(agyEnv(location, {}))) {
       if (typeof value === 'string') env[key] = value;
     }
-    return { ok: true, path: location.path, args: [...AGY_ACP_ARGS], pathEntries: [], env, version };
+    return { ok: true, path: location.path, args: [...AGY_ACP_ARGS], pathEntries: [], env, version, source: location.source };
   };
 }
 

@@ -12,7 +12,7 @@ import { noteOpenCodeModels } from '../ai/modelCatalog';
 
 /** The agent's program, found and checked; or why it can't run. */
 export type AcpAgentBinary =
-  | { ok: true; path: string; args?: string[]; pathEntries?: string[]; env?: Record<string, string>; version?: string }
+  | { ok: true; path: string; args?: string[]; pathEntries?: string[]; env?: Record<string, string>; version?: string; source?: string }
   | { ok: false; message: string };
 
 /**
@@ -31,6 +31,8 @@ export interface AcpAgentProfile {
   binary(): Promise<AcpAgentBinary>;
   /** OpenCode's own `OPENCODE_PERMISSION` lever; another agent gets no such variable. */
   openCodePermission: boolean;
+  /** How Ritemark names itself at `initialize`; default OpenCode's unchanged payload. */
+  clientInfo?: { name: string; version: string };
   /** The file calls offered at `initialize`; default both (OpenCode). */
   advertiseFs?: AcpAdvertisedFs;
   /** The person's provider keys go to the agent's process (OpenCode's BYOK); Google's agent signs in itself. */
