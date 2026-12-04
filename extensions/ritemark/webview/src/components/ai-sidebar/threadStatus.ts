@@ -48,6 +48,8 @@ export function runtimeOfConversation(conversation: ConversationState): ThreadRu
   const pending = conversation.pendingRuntime.runtimeId;
   if (pending === 'codex') return 'codex';
   if (pending === 'opencode') return 'opencode';
+  // Sprint 180 PR 6 (review of #1201): an empty Gemini thread is Gemini's
+  if (pending === 'gemini') return 'gemini';
   return 'claude';
 }
 

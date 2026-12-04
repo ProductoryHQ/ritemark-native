@@ -46,6 +46,7 @@ export function useReadyAlternative(runtimeId: AgentId): { runtimeId: AgentId; m
   const opencodeEnabled = useAISidebarStore((s) => s.opencodeEnabled);
   const acpProviders = useAISidebarStore((s) => s.acpProviders);
   const byokProviderModels = useAISidebarStore((s) => s.byokProviderModels);
+  const geminiModels = useAISidebarStore((s) => s.geminiModels);
   const models = useAISidebarStore((s) => s.models);
   const codexModels = useAISidebarStore((s) => s.codexModels);
   const conversation = useActiveConversation();
@@ -64,11 +65,13 @@ export function useReadyAlternative(runtimeId: AgentId): { runtimeId: AgentId; m
     claude: conversation.selectedModel,
     codex: conversation.codexSelectedModel,
     opencode: conversation.opencodeSelectedModel,
+    gemini: conversation.geminiSelectedModel,
   }, {
     claude: models,
     codex: codexModels,
     opencode: byokProviderModels,
     acpProviders,
+    gemini: geminiModels,
   });
   return modelId ? { runtimeId: candidate, modelId } : null;
 }

@@ -59,6 +59,8 @@ export interface RuntimeModelSelection {
   claude: string;
   codex: string;
   opencode: string;
+  /** Sprint 180 PR 6: the chat's Gemini model, bare. */
+  gemini?: string;
 }
 
 export interface RuntimeModelCatalogs {
@@ -66,6 +68,8 @@ export interface RuntimeModelCatalogs {
   codex: ModelOption[];
   opencode?: Record<string, ByokModelOption[]>;
   acpProviders: AcpProviderFlags;
+  /** Sprint 180 PR 6: the Gemini models agy offers (the model menu's Gemini group). */
+  gemini?: ReadonlyArray<{ value: string }>;
 }
 
 /**
@@ -109,6 +113,13 @@ export function resolveAvailableRuntimeModel(
   if (runtimeId === 'codex') {
     return catalogs.codex.find((model) => model.id === selection.codex)?.id
       ?? catalogs.codex[0]?.id
+      ?? null;
+  }
+
+  // Sprint 180 PR 6 (review of #1201): Gemini's own pick, else the first model agy offers; never OpenCode's path
+  if (runtimeId === 'gemini') {
+    return catalogs.gemini?.find((model) => model.value === selection.gemini)?.value
+      ?? catalogs.gemini?.[0]?.value
       ?? null;
   }
 

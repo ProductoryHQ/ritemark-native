@@ -188,3 +188,12 @@ const catalogs = {
 }
 
 console.log('runtimeAvailability tests passed.')
+
+// Sprint 180 PR 6 (review of #1201): Gemini's model is its own pick, else agy's first; never OpenCode's path
+{
+  const catalogs = { claude: [], codex: [], opencode: {}, acpProviders: {} as never, gemini: [{ value: 'gemini-4-neon' }, { value: 'gemini-4-carbon' }] }
+  assert.equal(resolveAvailableRuntimeModel('gemini', { claude: '', codex: '', opencode: '', gemini: 'gemini-4-carbon' }, catalogs), 'gemini-4-carbon')
+  assert.equal(resolveAvailableRuntimeModel('gemini', { claude: '', codex: '', opencode: 'opencode:google/x', gemini: '' }, catalogs), 'gemini-4-neon')
+  assert.equal(resolveAvailableRuntimeModel('gemini', { claude: '', codex: '', opencode: '' }, { ...catalogs, gemini: [] }), null)
+  console.log('runtimeAvailability: Gemini model resolution passes')
+}

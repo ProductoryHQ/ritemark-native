@@ -28,10 +28,10 @@ type ReadyRequest = Extract<HomeGuidance, { card: 'ready-request' }>
 /** Sprint 156 (PR B): where OpenCode's key sheet was opened, the card's main part or Ask with; its save says so. */
 type KeySheetFrom = Extract<HomeRequest, { type: 'home/save-keys' }>['from']
 
-/** Experience 19's AI icons: Claude's C, ChatGPT's logo, OpenCode's cube. */
+/** Experience 19's AI icons: Claude's C, ChatGPT's logo, OpenCode's cube; Gemini's Google mark (as its Settings row). */
 function AiMark({ id }: { id: HomeAiId }) {
   if (id === 'claude-code') return <span className="rh-ai-c" aria-hidden="true">C</span>
-  return <Icon name={id === 'codex' ? 'open-ai-logo' : 'cube'} size={14} tone="inherit" />
+  return <Icon name={id === 'codex' ? 'open-ai-logo' : id === 'gemini' ? 'google-logo' : 'cube'} size={14} tone="inherit" />
 }
 
 /** The welcome's ids for the AIs, for its words (`welcomeCopy.ts`). Gemini has no card until it is placed (Sprint 180 PR 6). */

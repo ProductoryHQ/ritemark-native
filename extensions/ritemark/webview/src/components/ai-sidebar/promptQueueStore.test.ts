@@ -156,6 +156,18 @@ function enqueue(conversationId: string, text: string, over: Record<string, unkn
   assert.equal(posted.find((m) => m.type === 'agent-execute')!.slideAtSend, null, 'removed from this message: no slide');
 }
 
+// Sprint 180 PR 6 (review of #1201): a queued Gemini prompt is Gemini's turn, never drawn as ChatGPT's
+{
+  resetAll();
+  seed('gem-1');
+  enqueue('gem-1', 'gemini queued', { runtimeId: 'gemini', modelId: 'gemini-4-neon' });
+  const exec = posted.find((m) => m.type === 'agent-execute');
+  assert.equal(exec?.agentId, 'gemini');
+  const turns = useAISidebarStore.getState().conversations['gem-1'].codexConversation;
+  const last = turns[turns.length - 1];
+  assert.equal(last?.runtime, 'gemini', 'the turn is drawn as Gemini\'s');
+}
+
 // ── 4. Captured runtime is used at dispatch, not the composer's ──
 {
   resetAll();

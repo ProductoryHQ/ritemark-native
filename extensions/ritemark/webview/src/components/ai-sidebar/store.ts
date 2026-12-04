@@ -936,7 +936,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           conversationId: item.conversationId,
           userPrompt: item.displayText,
           thinkingEffort: item.thinkingEffort,
-          runtime: item.runtimeId === 'opencode' ? 'opencode' : 'codex',
+          // Sprint 180 PR 6 (review of #1201): a queued Gemini prompt is drawn as Gemini's turn
+          runtime: item.runtimeId === 'opencode' || item.runtimeId === 'gemini' ? item.runtimeId : 'codex',
           requestedPlanMode: item.planFirst,
           activeFilePath: item.sourceDisplayPath,
           attachments: item.attachments,
@@ -2443,11 +2444,13 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           claude: conversation.selectedModel,
           codex: conversation.codexSelectedModel,
           opencode: conversation.opencodeSelectedModel,
+          gemini: conversation.geminiSelectedModel,
         }, {
           claude: state.models,
           codex: state.codexModels,
           opencode: state.byokProviderModels,
           acpProviders: state.acpProviders,
+          gemini: state.geminiModels,
         });
         if (!modelId) {
           // Not known yet: the next host message may bring it. Sprint 143 (#551, R2): ChatGPT's and Claude's
@@ -2472,6 +2475,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         if (start.origin) vscode.postMessage({ type: 'guidance/origin', conversationId: conversation.id, readyRequest: start.origin });
         if (start.runtimeId === 'codex') get().sendCodexMessage(start.text);
         else if (start.runtimeId === 'opencode') get().sendOpenCodeMessage(start.text);
+        // Sprint 180 PR 6 (review of #1201): Home's Ask Gemini goes as a Gemini turn, never Claude's
+        else if (start.runtimeId === 'gemini') get().sendGeminiMessage(start.text);
         else get().sendAgentMessage(start.text);
         return;
       }
@@ -2987,7 +2992,10 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
               ? codexSelectedModel
               : incomingRuntimeId === 'opencode'
                 ? opencodeSelectedModel.replace(/^opencode:/, '')
-                : selectedModel;
+                : incomingRuntimeId === 'gemini'
+                  // Sprint 180 PR 6 (review of #1201): Gemini's own model, never Claude's
+                  ? (conversation.geminiSelectedModel || get().geminiModels[0]?.value || '')
+                  : selectedModel;
             conversations[conversation.id] = {
               ...conversation,
               selectedModel,

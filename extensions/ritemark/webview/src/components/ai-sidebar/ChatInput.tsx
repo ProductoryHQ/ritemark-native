@@ -384,7 +384,10 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           ? 'Ask ChatGPT... (type / for commands)'
           : isOpenCode
             ? 'Ask OpenCode... (type / for commands)'
-            : 'Ask anything... (type / for commands)';
+            // Sprint 180 PR 6 (the Experience lead): each AI's box names it
+            : isGemini
+              ? 'Ask Gemini... (type / for commands)'
+              : 'Ask anything... (type / for commands)';
   const hasSelectedContext = !selection.isEmpty && !!selection.text;
 
   const [queueFullNotice, setQueueFullNotice] = useState(false);
@@ -404,7 +407,10 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         ? codexSelectedModel
         : pendingRuntime.runtimeId === 'opencode'
           ? opencodeSelectedModel
-          : (pendingRuntime.modelId ?? selectedModel),
+          : pendingRuntime.runtimeId === 'gemini'
+            // Sprint 180 PR 6 (review of #1201): a fresh Gemini chat has no pick yet: agy's first model
+            ? (geminiSelectedModel || pendingRuntime.modelId || geminiModels[0]?.value || '')
+            : (pendingRuntime.modelId ?? selectedModel),
       thinkingEffort: composerThinkingEffort,
       prompt,
       displayText,
@@ -1770,7 +1776,10 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                 ? currentCodexModel?.label ?? 'Model'
                 : pendingRuntime.runtimeId === 'opencode'
                   ? currentOpenCodeEntry?.label ?? 'Model'
-                  : currentClaudeModel?.label ?? 'Model'}
+                  // Sprint 180 PR 6 (review of #1201): Gemini's model, never Claude's
+                  : pendingRuntime.runtimeId === 'gemini'
+                    ? currentGeminiModel?.name ?? 'Model'
+                    : currentClaudeModel?.label ?? 'Model'}
               capability={effortCapability}
               value={composerThinkingEffort}
               onChange={setThinkingEffort}
