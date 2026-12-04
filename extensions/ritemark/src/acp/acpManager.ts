@@ -69,6 +69,8 @@ export interface AcpManagerConfig {
    * changes it (Sprint 180 review round 1, finding 4). A session whose agent doesn't offer it or won't take it fails.
    */
   requiredMode?: { configId: string; value: string };
+  /** How Ritemark names itself to the agent at `initialize` (default: OpenCode's unchanged payload). */
+  clientInfo?: { name: string; version: string };
   /** Agent args (defaults to ['acp']). */
   args?: string[];
   /** Provider/BYOK env vars injected at spawn (merged over process.env). */
@@ -375,6 +377,7 @@ export class AcpManager {
       cwd: this.config.workspaceRoot,
       env: this.buildSpawnEnv(),
       ...(this.config.advertiseFs ? { advertiseFs: this.config.advertiseFs } : {}),
+      ...(this.config.clientInfo ? { clientInfo: this.config.clientInfo } : {}),
       handlers,
       onExit: (code, signal) => this.handleExit(code, signal),
       onStderr: (line) => traceAcp('manager', 'stderr', line),

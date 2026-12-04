@@ -85,6 +85,7 @@ import { readByokKeys, readProviderKey, snapshotTestKeys } from './ai/providerKe
 import { byokProviderFlags } from './acp/acpKeyEnv';
 import { byokKeyChanged, registerByokFlagsReader } from './acp/acpReadiness';
 import { setGeminiStorage } from './gemini/GeminiRuntime';
+import { GEMINI_NOTICE_STATE_KEY } from './gemini/notice';
 // Feature flags: view visibility controlled by 'when' clauses in package.json
 
 // Export unified view provider for editor access
@@ -327,7 +328,7 @@ export function activate(context: vscode.ExtensionContext) {
   // documented limitation on load-time (syntax error) failures.
   const activationIntegrity = new ActivationIntegrityTracker(context.globalState);
   // Sprint 180: where Ritemark keeps the copy of Google's agent it downloads
-  setGeminiStorage(context.globalStorageUri.fsPath);
+  setGeminiStorage(context.globalStorageUri.fsPath, currentVersion, () => context.globalState.get(GEMINI_NOTICE_STATE_KEY));
   const guidanceStore = new GuidanceStore(context.globalState, currentVersion, getCurrentAppVersion(), context.globalStorageUri.fsPath);
   // The Electron main PID is inherited by each local extension host and survives window reloads.
   void guidanceStore.initializeAppRun(process.env.VSCODE_PID, Boolean(activationIntegrity.getLastConfirmedVersion()))

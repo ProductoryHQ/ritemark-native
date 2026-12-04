@@ -69,6 +69,12 @@ New `gemini/GeminiRuntime.ts` implementing `AgentRuntime` and `RuntimeSession`, 
 - **Env.** Process environment is the person's own plus, for a downloaded copy, the update switch. No fake variables. The OpenCode key environment (`acpKeyEnv.ts`) is not passed to agy.
 - Tests: a fake ACP agent (extend the existing one) for session, permission mapping, no `writeTextFile`, tool servers in `session/new`, thought level, resume, crash restart; `capabilities` test; an architecture-invariant test that no file under `gemini/` reads a keychain or a token path (a grep-style test on the source, listing the forbidden strings).
 
+### PR 4 build notes (4 December 2026)
+
+- **Split in two.** PR 4a is the host: `gemini/geminiAuth.ts` (check, sign in, cancel, sign out), `gemini/notice.ts` (Jarmo's words from the 2.5 deck's notice slide, version 1, without "Ritemark turns it off for you." until E7), readiness from the sign-in once Gemini is placed, a restart of the agent after a sign-in or sign-out, and `clientInfo` "Ritemark" for agy (OpenCode's `initialize` payload is pinned unchanged). PR 4b is the Settings row, the notice dialog and the Details sheet, to the Experience lead's design of 4 December (`product/design/experience/experiences/settings/README.md`, "Gemini's row").
+- **Signed in or not** is agy's answer to a throwaway `session/new` (-32000 is signed out), on a short-lived agy started from the same checked copy; the plan's name comes from `authenticate`'s `_meta.antigravity.tier.name`. A check never starts a sign-in, and a check overtaken by a sign-in changes nothing.
+- **Sign-out** sends agy's `logout` only when agy advertises it; otherwise nothing is sent and the Details sheet says to sign out in Google's Antigravity app. Not verified live (Jarmo's no).
+
 ### PR 3 build notes (4 December 2026, after the live checks)
 
 - **Hidden until placed.** `AgentId` gains `gemini`, and with it every `RUNTIME_ORDER` list (PR 3a/6a). Several lists a person sees show every runtime: the board's Give split button (`BOARD_AGENTS`), Home's sign-in cards (`HOME_AI_IDS`, `AI_ORDER`), the sheet's starting places (`store.ts` waits for every id). Gemini must not appear there before its sign-in (PR 4) and placement (PR 6). So `RUNTIME_CAPABILITIES` gains `placed: boolean` (true for the three, false for `gemini`); every list a person sees filters by it, and PR 6 sets it to true. The registry test pins which lists filter; lists that only decode or store an id (conversations, the readiness hub, the status item's probe order) take every runtime.

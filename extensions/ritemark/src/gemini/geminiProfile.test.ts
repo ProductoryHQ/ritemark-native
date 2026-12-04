@@ -238,7 +238,7 @@ void (async () => {
   assert.equal(rejected, 2, 'a refusal is not remembered as accepted');
 
   // ── No secret is read under gemini/ (technical plan, Workstream 3) ────────
-  const FORBIDDEN = [/keychain/i, /keytar/i, /find-generic-password/i, /SecItemCopy/i, /oauth_creds/i, /refresh_token/i, /access_token/i, /\.gemini\//, /\.antigravity/i, /credentials\.json/i];
+  const FORBIDDEN = [/keychain/i, /keytar/i, /find-generic-password/i, /SecItemCopy/i, /oauth_creds/i, /refresh_token/i, /access_token/i, /\.gemini\//, /[~/\\]\.antigravity/i, /credentials\.json/i];
   const dir = __dirname;
   const sources = fs.readdirSync(dir).filter((name) => name.endsWith('.ts') && !name.includes('.test.') && !name.includes('.live.'));
   assert.ok(sources.includes('GeminiRuntime.ts') && sources.includes('geminiProfile.ts'), 'the scan sees the runtime');

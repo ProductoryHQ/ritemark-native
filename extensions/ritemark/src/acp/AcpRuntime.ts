@@ -587,6 +587,17 @@ export class AcpRuntime implements AgentRuntime {
     this._sessions.get(conversationId)?.dispose();
   }
 
+  /**
+   * Sprint 180 PR 4: stop the agent so the next turn starts it afresh, after a sign-in or sign-out changed what a
+   * running agent knows. Each live conversation's session is closed (its turn cancelled, its approvals refused); the
+   * sheet's next turn creates it again and resumes the agent's own session.
+   */
+  restartAgent(): void {
+    for (const session of [...this._sessions.values()]) session.dispose();
+    this._manager?.dispose();
+    this._manager = null;
+  }
+
   /** @internal — the shared manager, or null before the first session. */
   getManager(): AcpManager | null { return this._manager; }
 
@@ -815,6 +826,7 @@ export class AcpRuntime implements AgentRuntime {
       openCodePermission: this.profile.openCodePermission,
       ...(this.profile.preferredThoughtLevel ? { preferredThoughtLevel: this.profile.preferredThoughtLevel } : {}),
       ...(this.profile.requiredMode ? { requiredMode: this.profile.requiredMode } : {}),
+      ...(this.profile.clientInfo ? { clientInfo: this.profile.clientInfo } : {}),
       ...(this.profile.advertiseFs ? { advertiseFs: this.profile.advertiseFs } : {}),
       mcpServers,
       requestPermission: (params) => this._handlePermission(params),

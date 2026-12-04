@@ -1259,7 +1259,16 @@ src/gemini/GeminiRuntime.ts      → AcpRuntime on Google's profile (Sprint 180 
 - **Ritemark's tools.** Through `RitemarkToolsInjector.acpMcpServers` like OpenCode's; agy names them `mcp_<server>_<tool>` and titles them `Run mcp_<server>_<tool>` (run 04). The board's fast allow for Gemini is the profile's `isBoardTool` (`isAgyBoardTool`): the board's exact tool names only, a title that is `Run <name>` or none, never kind `execute`, `edit`, `delete` or `move`, and never by a title alone. OpenCode keeps its title rule (`isBoardToolPermission`).
 - **Models and thinking.** Only Gemini 4 Neon, Carbon and Hydrogen (`GEMINI_AGENT_MODEL_IDS` in `modelConfig.ts`; `gemini/geminiModels.ts` keeps them out of agy's `model` option, dropping the Orchestrators and the Claude models; a turn on any other model is refused before it starts). Values are `gemini:<model>`. A session starts at Medium (`preferredThoughtLevel`, applied after `session/new`, `session/resume` and a model change, and counted as the session's own level, so Auto returns to it); the levels are agy's `low | medium | high | xhigh`. The model catalog gains no `gemini` key yet (`CATALOG_PROVIDER.gemini` is `null`): the picker reads `lastGeminiModels()` when Gemini is placed (PR 6).
 - **Resume.** `session/resume`, never `session/load`. The manager registers a session only after `session/resume` returns, so anything agy replays meanwhile is dropped as an unknown session's update (E6). Live on 4 December, agy 1.5.24 sent no replay on `session/resume` in a new process and still remembered the earlier turn.
-- **Readiness.** `disabled` until PR 4 reads agy's sign-in; it never starts agy. `getStatus` finds and checks the copy.
+- **Signing in and out (PR 4).** `gemini/geminiAuth.ts`, one `GeminiAuth` on the runtime, each call on its own short-lived agy from the same checked copy.
+  - Signed in or not is agy's answer to a throwaway `session/new`: -32000 is signed out.
+  - Sign-in is `authenticate('oauth-personal')`: agy opens the browser itself, and Ritemark sees no link, code or token.
+    - It is refused until the person has accepted the notice's current version (`gemini/notice.ts`; globalState `ritemark.gemini.acceptedNotice`).
+    - It is cancelled by agy's -32800 or by `cancelSignIn`, and given up after ten minutes.
+    - The plan's name comes from `_meta.antigravity.tier.name`.
+  - Sign-out sends agy's `logout` only when agy advertises it.
+  - Either one restarts the agent (`AcpRuntime.restartAgent`), so the next turn resumes on a fresh agy.
+  - Ritemark names itself "Ritemark" in Gemini's `clientInfo`; OpenCode's payload is unchanged.
+- **Readiness.** `disabled` while Gemini is not placed, and it never starts agy. Once placed it is the sign-in state: `ready` (on the person's plan), `needs-auth`, `auth-in-progress`, `not-installed`, `checking` or `error`. `getStatus` finds and checks the copy.
 
 ### Bundled runtime package contract (Sprint 116)
 
