@@ -16,6 +16,8 @@ import { ExternalLink, TipButton } from './SettingsRow'
 import { opencodeRow, type AiId, type ClaudeAction, type CodexAction } from './AiAccountsSection'
 import type { CodexAuthStatus, SettingsData, TestResult } from './RitemarkSettings'
 import { WaitingMark } from '../ui/turning-mark'
+import type { GeminiAction, GeminiSettingsStatus } from '../../../../src/gemini/geminiSettingsTypes'
+import { GEMINI_PLAN_LINE, GEMINI_SIGN_OUT_ELSEWHERE, geminiSourceWords } from './geminiRow'
 
 export interface AiDetailsProps {
   ai: AiId
@@ -28,9 +30,16 @@ export interface AiDetailsProps {
   onKeys: () => void
   /** A sheet-closing action's after-step (Done). */
   onDone: () => void
+  /** Sprint 180 PR 4b: Gemini's status, its actions, and Read the notice. */
+  gemini?: GeminiSettingsStatus | null
+  onGemini?: (action: GeminiAction) => void
+  onReadNotice?: () => void
 }
 
-const NAMES: Record<AiId, string> = { claude: 'Claude', chatgpt: 'ChatGPT', opencode: 'OpenCode' }
+const NAMES: Record<AiId, string> = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', opencode: 'OpenCode' }
+
+/** Google's page about its agent, for Learn more. */
+const GEMINI_LEARN_MORE = 'https://antigravity.google/docs'
 
 function DetailRow({ label, children, action, row }: { label: string; children: ReactNode; action?: ReactNode; row?: string }) {
   return (
@@ -180,6 +189,62 @@ function ChatgptDetails({ settings, codexAuth, codexSigningIn, onCodex }: Pick<A
   )
 }
 
+function geminiSourceLine(status: GeminiSettingsStatus | null | undefined): string {
+  const install = status?.install
+  if (!install || install.state !== 'installed') return ''
+  return install.source === 'downloaded' ? "Ritemark's own copy" : install.source === 'setting' ? 'Your own, from Settings' : 'Your own, on this computer'
+}
+
+function GeminiDetails({ gemini, onGemini, onReadNotice }: Pick<AiDetailsProps, 'gemini' | 'onGemini' | 'onReadNotice'>) {
+  const send = (action: GeminiAction) => onGemini?.(action)
+  const sign = gemini?.sign
+  const install = gemini?.install
+  const signedIn = sign?.state === 'signed-in' ? (
+    <DetailRow row="G4" label="Signed in">
+      Signed in with Google
+      {sign.plan ? <Sub>{sign.plan}</Sub> : null}
+    </DetailRow>
+  ) : sign?.state === 'signing-in' ? (
+    <DetailRow row="G3" label="Signed in" action={<TipButton tip="Stops waiting for Google's sign-in" variant="outline" size="sm" onClick={() => send('gemini:cancelSignIn')}>Cancel sign-in</TipButton>}>
+      Signing in
+      <Sub>Finish signing in in your browser.</Sub>
+    </DetailRow>
+  ) : (
+    <DetailRow row="G2 G6" label="Signed in" action={install?.state === 'installed'
+      ? <TipButton tip="Opens Google’s sign-in in your browser, after a short notice" size="sm" onClick={() => send('gemini:signIn')}>Sign in with Google</TipButton>
+      : undefined}>
+      Not signed in
+      <Sub>{GEMINI_PLAN_LINE}</Sub>
+      {sign?.state === 'failed' ? <Sub>{sign.message}</Sub> : null}
+    </DetailRow>
+  )
+  const version = install?.state === 'installed' ? `Google's agent ${install.version}` : "Google's agent"
+  return (
+    <>
+      {signedIn}
+      <DetailRow row="G7" label="Version" action={
+        <>
+          <TipButton tip="Asks Google's agent for its state again" variant="ghost" size="sm" onClick={() => send('gemini:refreshStatus')}>Check again</TipButton>
+          {install?.state === 'installed' && install.update ? <TipButton tip={`Gets Google's agent ${install.update} from Google, and checks it`} variant="ghost" size="sm" onClick={() => send('gemini:getAgent')}>Update</TipButton> : null}
+        </>
+      }>
+        {version}
+        {geminiSourceLine(gemini) ? <Sub>{geminiSourceLine(gemini)}{sign?.state === 'signed-in' ? ', ready' : ''}</Sub> : null}
+      </DetailRow>
+      <DetailRow label="Used for" action={<ExternalLink url={GEMINI_LEARN_MORE} tip="Opens Google's page about its agent in your browser">Learn more</ExternalLink>}>
+        Chats
+      </DetailRow>
+      <DetailRow row="G8" label="Your data" action={<TipButton tip="Shows the notice you saw before signing in" variant="ghost" size="sm" onClick={() => onReadNotice?.()}>Read the notice</TipButton>}>
+        What Google may do with your data
+      </DetailRow>
+      <Technical lines={geminiSourceWords(gemini ?? null)} />
+      {sign?.state === 'signed-in' && gemini?.canSignOut === false ? (
+        <div data-settings-row="G9" className="border-t border-hairline py-3 text-[12px] leading-4 text-ink-muted">{GEMINI_SIGN_OUT_ELSEWHERE}</div>
+      ) : null}
+    </>
+  )
+}
+
 function OpencodeDetails({ settings, testResults, onKeys }: Pick<AiDetailsProps, 'settings' | 'testResults' | 'onKeys'>) {
   const state = opencodeRow(settings, testResults)
   return (
@@ -201,6 +266,9 @@ export function detailsLede(ai: AiId, settings: SettingsData, codexAuth: CodexAu
     if (claude.state === 'ready') return 'Signed in with your Claude account. Claude uses your plan’s limits.'
     return 'Claude works through your Claude plan or an Anthropic API key.'
   }
+  if (ai === 'gemini') {
+    return 'Gemini works through Google’s own agent on this computer, with your Google account.'
+  }
   if (ai === 'chatgpt') {
     return codexAuth.authenticated
       ? 'Signed in with your ChatGPT account. ChatGPT uses your plan’s limits.'
@@ -216,17 +284,20 @@ export function AiDetailsRows(props: AiDetailsProps) {
   }
   return props.ai === 'claude' ? <ClaudeDetails {...props} />
     : props.ai === 'chatgpt' ? <ChatgptDetails {...props} />
+    : props.ai === 'gemini' ? <GeminiDetails {...props} />
     : <OpencodeDetails {...props} />
 }
 
 /** The foot: Sign out at the left, quiet; Repair and Done at the right (frame 8). */
-export function AiDetailsFoot({ ai, settings, codexAuth, onClaude, onCodex, onDone }: AiDetailsProps) {
+export function AiDetailsFoot({ ai, settings, codexAuth, onClaude, onCodex, onDone, gemini, onGemini }: AiDetailsProps) {
   const claude = settings.componentStatus.claudeCode
   const signOut = ai === 'claude' && claude.state === 'ready' && claude.authMethod === 'claude-oauth'
     ? <TipButton tip="Signs Claude out of your Claude.ai account here" variant="ghost" size="sm" onClick={() => onClaude('claude:logout')}>Sign out</TipButton>
     : ai === 'chatgpt' && codexAuth.authenticated
       ? <TipButton tip="Signs ChatGPT out here" variant="ghost" size="sm" onClick={() => onCodex('codex:logout')}>Sign out</TipButton>
-      : null
+      : ai === 'gemini' && gemini?.sign.state === 'signed-in' && gemini.canSignOut === true
+        ? <TipButton tip="Signs Gemini out of your Google account here" variant="ghost" size="sm" onClick={() => onGemini?.('gemini:signOut')}>Sign out</TipButton>
+        : null
   const repair = ai === 'claude'
     ? <TipButton tip="Repairs Claude's runtime" variant="ghost" size="sm" onClick={() => onClaude('claude:repair')}>Repair Claude</TipButton>
     : ai === 'chatgpt'

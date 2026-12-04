@@ -62,9 +62,9 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 
 ## Phase 4: Sign-in, sign-out, notice (R3, R9), PR 4; needs E1 and E7 (the deck answered call 2 and approved the notice text on 4 December; Workspace ships only if E1 and E2 show it works)
 - [x] `gemini/geminiAuth.ts`: `signIn`, `signOut`, state machine (PR 4a)
-- [ ] Settings block and runtime-row readiness
+- [x] Settings block and runtime-row readiness (PR 4b: the Experience lead's row, notice dialog and Details sheet; proof in `research/proof/pr-4b`)
 - [x] `gemini/notice.ts` in Jarmo's words, versioned (PR 4a); acceptance read from globalState, written by PR 4b's dialog
-- [ ] Inline mark or text, no image file under `extensions/ritemark/`
+- [x] Inline mark or text, no image file under `extensions/ritemark/` (Phosphor's `google-logo` in the icon set)
 - [x] Tests: cancelled, already signed in through own agy, notice version (PR 4a); the dialog's re-show with PR 4b
 
 ## Phase 5: Failures (R7), PR 5; needs E5 (the notice text, with its overage wording, was approved in the deck on 4 December)

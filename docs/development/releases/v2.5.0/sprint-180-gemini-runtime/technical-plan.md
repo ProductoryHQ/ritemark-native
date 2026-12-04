@@ -74,6 +74,12 @@ New `gemini/GeminiRuntime.ts` implementing `AgentRuntime` and `RuntimeSession`, 
 - **Split in two.** PR 4a is the host: `gemini/geminiAuth.ts` (check, sign in, cancel, sign out), `gemini/notice.ts` (Jarmo's words from the 2.5 deck's notice slide, version 1, without "Ritemark turns it off for you." until E7), readiness from the sign-in once Gemini is placed, a restart of the agent after a sign-in or sign-out, and `clientInfo` "Ritemark" for agy (OpenCode's `initialize` payload is pinned unchanged). PR 4b is the Settings row, the notice dialog and the Details sheet, to the Experience lead's design of 4 December (`product/design/experience/experiences/settings/README.md`, "Gemini's row").
 - **Signed in or not** is agy's answer to a throwaway `session/new` (-32000 is signed out), on a short-lived agy started from the same checked copy; the plan's name comes from `authenticate`'s `_meta.antigravity.tier.name`. A check never starts a sign-in, and a check overtaken by a sign-in changes nothing.
 - **Sign-out** sends agy's `logout` only when agy advertises it; otherwise nothing is sent and the Details sheet says to sign out in Google's Antigravity app. Not verified live (Jarmo's no).
+- **PR 4b (4 December).** The window has one `GeminiAuth`, shared by the chat's runtime and Settings, and a sign-in change restarts every Gemini agent the window runs.
+  - `gemini/geminiSetup.ts` gives Settings its status: where agy is and whether it passed `checkAgy`, an update for Ritemark's own copy (Google's list, asked at most once an hour), the sign-in and the notice.
+  - It runs Get Google's agent and Update through `downloadAgy`.
+  - Sign-in comes only after the notice: the page sends the version accepted, and the host stores its own constant.
+  - The page side is `settings/geminiRow.ts` (the row's words, every state tested), `GeminiNoticeDialog.tsx`, and Gemini's rows in `AiDetailsSheet.tsx`.
+  - The row shows once Gemini is placed, or in a test-channel launch with `RITEMARK_QA_SHOW_GEMINI=1`.
 
 ### PR 3 build notes (4 December 2026, after the live checks)
 

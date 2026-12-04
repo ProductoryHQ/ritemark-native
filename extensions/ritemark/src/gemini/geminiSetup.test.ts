@@ -1,0 +1,148 @@
+/**
+ * Settings' side of Gemini (Sprint 180 PR 4b): the notice gate (the host stores its own constant, never the page's
+ * value), Get Google's agent and Update, an update offered only for Ritemark's own copy, and when the row shows.
+ *
+ * Run: npx tsx src/gemini/geminiSetup.test.ts
+ */
+
+import assert from 'node:assert/strict';
+import { GeminiSetup, geminiRowShown, type GeminiSettingsStatus } from './geminiSetup';
+import { GEMINI_NOTICE_VERSION } from './notice';
+import type { GeminiAuth } from './geminiAuth';
+import type { AgyResolution } from './agyBinary';
+
+function fakeAuth() {
+  const calls: string[] = [];
+  let listener: (() => void) | null = null;
+  const auth = {
+    state: () => ({ state: 'signed-out' as const }),
+    canSignOut: () => true,
+    onDidChange: (l: () => void) => { listener = l; return () => { listener = null; }; },
+    check: async () => { calls.push('check'); return { state: 'signed-out' as const }; },
+    signIn: async () => { calls.push('signIn'); return { state: 'signed-in' as const }; },
+    cancelSignIn: () => { calls.push('cancel'); },
+    signOut: async () => { calls.push('signOut'); return { ok: true as const }; },
+  };
+  return { auth: auth as unknown as GeminiAuth, calls, fire: () => listener?.() };
+}
+
+function setup(extra: Partial<ConstructorParameters<typeof GeminiSetup>[0]> = {}) {
+  const f = fakeAuth();
+  const emitted: GeminiSettingsStatus[] = [];
+  let stored: unknown;
+  let resolution: AgyResolution = { location: { path: '/data/agy/1.5.24/agy', source: 'downloaded' } };
+  let manifests = 0;
+  const s = new GeminiSetup({
+    auth: f.auth,
+    settingPath: () => undefined,
+    downloadRoot: () => '/data/agy',
+    acceptedNotice: () => stored,
+    storeAcceptedNotice: async (version) => { stored = version; },
+    emit: (status) => emitted.push(status),
+    resolve: async () => resolution,
+    check: async () => ({ ok: true, version: resolution.location?.path.includes('1.6.0') ? '1.6.0' : '1.5.24' }),
+    fetchManifest: async () => { manifests++; return { version: '1.6.0', url: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/x', sha512: 'x' }; },
+    download: async () => { resolution = { location: { path: '/data/agy/1.6.0/agy', source: 'downloaded' } }; return '/data/agy/1.6.0/agy'; },
+    now: () => 0,
+    ...extra,
+  });
+  return { s, f, emitted, stored: () => stored, setResolution: (r: AgyResolution) => { resolution = r; }, manifests: () => manifests };
+}
+
+void (async () => {
+  // When the row shows: placed, or a test-channel launch that asks for it
+  assert.equal(geminiRowShown(true, {}), true);
+  assert.equal(geminiRowShown(false, {}), false);
+  assert.equal(geminiRowShown(false, { RITEMARK_QA_SHOW_GEMINI: '1' }), false, 'not outside the test channel');
+  assert.equal(geminiRowShown(false, { RITEMARK_BUILD_CHANNEL: 'test' }), false, 'not unasked');
+  assert.equal(geminiRowShown(false, { RITEMARK_BUILD_CHANNEL: 'test', RITEMARK_QA_SHOW_GEMINI: '1' }), true);
+
+  // The notice gate: a version that isn't today's opens nothing; today's is stored as the host's own constant
+  {
+    const { s, f, stored } = setup();
+    await s.signIn(GEMINI_NOTICE_VERSION + 1);
+    await s.signIn('1');
+    await s.signIn(undefined);
+    assert.deepEqual(f.calls, [], 'an old or forged notice version starts no sign-in');
+    assert.equal(stored(), undefined);
+    await s.signIn(GEMINI_NOTICE_VERSION);
+    assert.deepEqual(f.calls, ['signIn']);
+    assert.equal(stored(), GEMINI_NOTICE_VERSION, "the host's constant is stored");
+  }
+
+  // Status: Ritemark's copy, with the update Google offers; asked of Google at most once an hour
+  {
+    const { s, manifests } = setup();
+    const first = await s.status();
+    assert.deepEqual(first.install, { state: 'installed', source: 'downloaded', path: '/data/agy/1.5.24/agy', version: '1.5.24', update: '1.6.0' });
+    assert.equal(first.noticeAccepted, false);
+    assert.equal(first.canSignOut, true);
+    await s.status();
+    assert.equal(manifests(), 1, "Google's list is asked once an hour, not on every look");
+  }
+  {
+    // A person's own agy: never an update from Ritemark, and Google isn't asked
+    const { s, setResolution, manifests } = setup();
+    setResolution({ location: { path: '/usr/local/bin/agy', source: 'path' } });
+    const status = await s.status();
+    assert.deepEqual(status.install, { state: 'installed', source: 'path', path: '/usr/local/bin/agy', version: '1.5.24' });
+    assert.equal(manifests(), 0);
+  }
+  {
+    const { s, setResolution } = setup();
+    setResolution({ location: null });
+    assert.deepEqual((await s.status()).install, { state: 'missing', message: "Google's agent isn't on this computer yet." });
+    setResolution({ location: null, settingProblem: 'not-found' });
+    assert.equal((await s.status()).install.state, 'missing');
+  }
+  {
+    // A copy that fails Ritemark's check is refused, in Ritemark's words
+    const { s } = setup({ check: async () => ({ ok: false, reason: 'signature', detail: 'not signed' }) });
+    const install = (await s.status()).install;
+    assert.equal(install.state, 'refused');
+    assert.match(install.state === 'refused' ? install.message : '', /does not carry Google's signature/);
+  }
+
+  // Get Google's agent: getting, then installed and checked; a failure says the design's sentence
+  {
+    const { s, f, emitted } = setup();
+    await s.getAgent();
+    assert.equal(emitted[0].install.state, 'getting', 'the row shows Getting… at once');
+    const last = emitted[emitted.length - 1];
+    assert.equal(last.install.state === 'installed' && last.install.version, '1.6.0');
+    assert.ok(f.calls.includes('check'), 'the sign-in is asked again on the new copy');
+  }
+  {
+    // A first Get that fails: the design's sentence (agy's text never shown)
+    const { s, emitted, setResolution } = setup({ download: async () => { throw new Error('hash mismatch for https://storage.googleapis.com/x'); } });
+    setResolution({ location: null });
+    await s.getAgent();
+    assert.deepEqual(emitted[emitted.length - 1].install, { state: 'check-failed', message: "Google's agent didn't pass Ritemark's check, so it wasn't installed." });
+  }
+  {
+    // An Update that fails leaves the copy that works in place
+    const { s, emitted } = setup({ download: async () => { throw new Error('hash mismatch'); } });
+    await s.getAgent();
+    const last = emitted[emitted.length - 1].install;
+    assert.equal(last.state === 'installed' && last.version, '1.5.24', 'the working copy stays');
+  }
+  {
+    // Before activation said where Ritemark's copies live, nothing is downloaded
+    let downloads = 0;
+    const { s } = setup({ downloadRoot: () => undefined, download: async () => { downloads++; return ''; } });
+    await s.getAgent();
+    assert.equal(downloads, 0);
+  }
+
+  // A sign-in change reaches the page by itself
+  {
+    const { s, f, emitted } = setup();
+    f.fire();
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    assert.ok(emitted.length >= 1, 'the page hears a sign-in change');
+    s.dispose();
+  }
+
+  console.log('geminiSetup: all checks passed');
+})().catch((error) => { console.error(error); process.exit(1); });

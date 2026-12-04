@@ -35,6 +35,10 @@ import { SETTINGS_KEY_NAMES, applyApiKeyMessage, isSettingsKeyName, settingsKeyA
 import { keysFromTestEnvironment, readProviderKey, redactTestKey } from '../ai/providerKeys';
 import { PUBLISH_PREFIX } from '../publish/settingsProtocol';
 import { clearLastReadyAi } from '../guidance/guidanceStore';
+import { GeminiSetup, geminiRowShown } from '../gemini/geminiSetup';
+import { geminiAuth, geminiDownloadRoot, geminiSettingPath } from '../gemini/GeminiRuntime';
+import { GEMINI_NOTICE_STATE_KEY } from '../gemini/notice';
+import { capabilitiesFor } from '../runtime/capabilities';
 import {
   ALL_PARTS,
   RECHECK_PARTS,
@@ -183,6 +187,8 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
   private pendingSection: SettingsSection | undefined;
   private codexAppServer: CodexAppServer | null = null;
   private codexAuth: CodexAuth | null = null;
+  /** Sprint 180 PR 4b: Gemini's row (made when the page is opened and the row is shown). */
+  private geminiSetup: GeminiSetup | null = null;
   private disposeClaudeStatusListener: (() => void) | null = null;
   private disposeCodexStatusListener: (() => void) | null = null;
   private claudeLoginPoll: ReturnType<typeof setInterval> | null = null;
@@ -336,6 +342,27 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
   /**
    * Handle messages from webview
    */
+  /** Whether Settings shows Gemini's row (Sprint 180 PR 4b): once placed, or in a test-channel launch that asks for it. */
+  private geminiShown(): boolean {
+    return geminiRowShown(capabilitiesFor('gemini').placed, process.env);
+  }
+
+  /** Gemini's row's host side, made once per open page; null while the row isn't shown. */
+  private gemini(): GeminiSetup | null {
+    if (!this.geminiShown()) return null;
+    if (!this.geminiSetup) {
+      this.geminiSetup = new GeminiSetup({
+        auth: geminiAuth(),
+        settingPath: geminiSettingPath,
+        downloadRoot: geminiDownloadRoot,
+        acceptedNotice: () => this.context.globalState.get(GEMINI_NOTICE_STATE_KEY),
+        storeAcceptedNotice: async (version) => { await this.context.globalState.update(GEMINI_NOTICE_STATE_KEY, version); },
+        emit: (status) => { void RitemarkSettingsProvider.panel?.webview.postMessage({ type: 'gemini:status', data: status }).then(undefined, () => false); },
+      });
+    }
+    return this.geminiSetup;
+  }
+
   private async handleMessage(
     message: { type: string; key?: string; value?: unknown; url?: unknown; on?: unknown; requestId?: unknown },
     webview: vscode.Webview
@@ -374,6 +401,7 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
           this.pendingSection = undefined;
         }
         this.startOpenProbes(webview);
+        void this.gemini()?.refresh();
         break;
 
       // Sprint 147, PR 3 (decision 2, Jarmo): the saved-key eye. The one message that carries a key's value, for the
@@ -539,6 +567,29 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
         );
         break;
 
+      // Sprint 180 PR 4b: Gemini's row and Details sheet
+      case 'gemini:refreshStatus':
+        void this.gemini()?.refresh();
+        break;
+
+      case 'gemini:getAgent':
+        void this.gemini()?.getAgent();
+        break;
+
+      case 'gemini:signIn':
+        // The page says which notice the person accepted; only today's opens the sign-in, and the host stores its own
+        // constant, never a value from the page (review of #1187)
+        void this.gemini()?.signIn((message as { noticeVersion?: unknown }).noticeVersion);
+        break;
+
+      case 'gemini:cancelSignIn':
+        this.gemini()?.cancelSignIn();
+        break;
+
+      case 'gemini:signOut':
+        void this.gemini()?.signOut();
+        break;
+
       case 'codex:repair':
         await this.openCodexRepairTerminal();
         this.queueParts(codexEventParts());
@@ -680,6 +731,8 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
         this.lastParts.clear();
         this.lastCodexAuth = null;
         this.clearQueue();
+        this.geminiSetup?.dispose();
+        this.geminiSetup = null;
       }
       this.stopClaudeLoginPolling();
     });
@@ -830,6 +883,8 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
         // Settings webview whether the "Used for:" lines mention OpenCode.
         // `openrouterEnabled` tells it whether to render the OpenRouter card.
         opencodeEnabled: flags.opencode,
+        // Sprint 180 PR 4b: Gemini's row, once Gemini is placed (or a test-channel launch asked for it)
+        geminiShown: this.geminiShown(),
         openrouterEnabled: flags.opencode,
         openrouterKeyConfigured: saved['openrouter-api-key'],
         // Sprint 108 R4/R12: the ElevenLabs card and the transcription-data row

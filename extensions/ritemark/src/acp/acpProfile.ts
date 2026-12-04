@@ -12,7 +12,7 @@ import { noteOpenCodeModels } from '../ai/modelCatalog';
 
 /** The agent's program, found and checked; or why it can't run. */
 export type AcpAgentBinary =
-  | { ok: true; path: string; args?: string[]; pathEntries?: string[]; env?: Record<string, string>; version?: string }
+  | { ok: true; path: string; args?: string[]; pathEntries?: string[]; env?: Record<string, string>; version?: string; source?: string }
   | { ok: false; message: string };
 
 /**
