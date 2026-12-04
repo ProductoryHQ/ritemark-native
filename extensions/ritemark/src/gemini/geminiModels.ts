@@ -61,7 +61,7 @@ export function onGeminiModels(listener: (choices: GeminiModelChoice[]) => void)
 
 /**
  * Sprint 180 PR 6: the model menu's Gemini list. agy's own list (its names) once a session has told it; until then the
- * three Ritemark offers, named from their ids ("gemini-4-neon" → "Gemini 4 Neon"), so Gemini can be picked at all.
+ * three Ritemark offers, named from their ids (each id's words, capitalised: "Gemini 4 Neon"), so Gemini can be picked at all.
  */
 export function geminiMenuModels(): GeminiModelChoice[] {
   if (latest.length > 0) return latest;

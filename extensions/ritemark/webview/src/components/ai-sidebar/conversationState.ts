@@ -101,7 +101,7 @@ export interface ConversationState {
   codexSelectedModel: string;
   /** Full composite value: "opencode:<provider>/<model>". */
   opencodeSelectedModel: string;
-  /** Sprint 180 PR 6: Gemini's model, bare ("gemini-4-neon"); empty until picked (the first offered one is used). */
+  /** Sprint 180 PR 6: Gemini's model, bare (an id from GEMINI_AGENT_MODEL_IDS); empty until picked (the first offered one is used). */
   geminiSelectedModel: string;
   pendingRuntime: PendingRuntimeSelection;
   /** Draft preference is isolated by runtime inside this conversation. */
