@@ -19,7 +19,7 @@ A microphone in the AI's prompt box: hold a key or press the button, speak, let 
 ## MVP Scope
 
 1. **PR 1, the microphone in the prompt box (on-computer engine).** The AI sheet's host routes the dictation messages to the same `voiceDictation` controller the editor uses; `ChatInput.tsx` gets the microphone button and a hold-to-talk shortcut; the words go into the prompt box and are never sent by themselves. Team A reviews the changes in its folders.
-2. **The blind test** (`research/blind-test-protocol.md`): 24 real prompts, Estonian and English; ElevenLabs Scribe v2 Realtime, Soniox, local Whisper large-v3-turbo and TalTech whisper-large-et; word errors and the time to final text. Its result decides PR 2's engine.
+2. **The blind test** (`research/blind-test-protocol.md`): 24 real prompts, Estonian and English; ElevenLabs Scribe v2 Realtime (the one cloud engine, Jarmo's "ElevenLabs only") against local Whisper large-v3-turbo and TalTech whisper-large-et; word errors and the time to final text. Its result decides whether PR 2 ships on ElevenLabs.
 3. **PR 2, the fast engine (opt-in).** A streaming engine on the host (the key never reaches the webview), partial words in the prompt box while speaking, one switch in Settings beside the key, off by default; a dropped connection falls back to the on-computer engine for that prompt and says so. Team A reviews.
 
 ## Out of Scope
@@ -35,6 +35,7 @@ Voice answers, wake words, turn-taking voice mode; dictation in cards or comment
 ## Product Decisions
 
 - **2026-12-04, Jarmo** (through the Chief of Staff, logged in ritemark-dev `decisions/log.md`, d767159): "Yes, 2.5" to the draft (ritemark-dev `agents-team/drafts/2026-12-04-voice-prompting.md`). His ask that started it: "mul on hädasti vaja Writemarki ka promptimist, täpselt sellise kiirusega voice prompting nagu siinsamas tekstis võimalik on ... fast and accurate kõikides keeltes, eriti inglise ja eesti keeles".
+- **2026-12-04, Jarmo** (in the Chief of Staff's session), asked which cloud engines his test recordings may go to: "ElevenLabs only". Soniox is out of the test and gets no account; no second cloud engine in 2.5.
 - **2026-12-04, the Chief of Staff:** Gemini first, then readiness, then this, filling waits; the recordings are asked of Jarmo through the Chief of Staff once the protocol is ready; Team A reviews the engine side (the Chief of Staff until the Development manager's Mac mini session is up).
 
 ## Approval

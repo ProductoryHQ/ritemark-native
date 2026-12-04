@@ -9,8 +9,9 @@
 
 ## Phase 2: the blind test (`research/blind-test-protocol.md`)
 - [x] The protocol
-- [ ] The recordings asked of Jarmo through the Chief of Staff (24 prompts, his yes to ElevenLabs and Soniox)
-- [ ] The run script (streaming at real speed, engines A–D), scored blind
+- [x] The recordings asked of Jarmo through the Chief of Staff (24 prompts; his yes: "ElevenLabs only", so no Soniox)
+- [ ] The recordings in `~/Documents/Ritemark voice test/` (the Chief of Staff says when)
+- [ ] The run script (streaming at real speed, engines A–C), scored blind
 - [ ] The table and the decision written here
 
 ## Phase 3: the fast engine, PR 2 (opt-in)

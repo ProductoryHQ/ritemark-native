@@ -13,14 +13,13 @@
 
 ## Where the recordings go
 
-The recordings are sent, for this test only, to **ElevenLabs** (Scribe v2 Realtime, on the ElevenLabs test key) and **Soniox** (its realtime API, which needs an account and a key: Jarmo's to make, or skipped). The two on-computer engines run on the Mac and send nothing. Each speaker says yes to this before recording.
+The recordings are sent, for this test only, to **ElevenLabs** (Scribe v2 Realtime, on the ElevenLabs test key), and to no other cloud engine: Jarmo, 4 December, asked which cloud engines his recordings may go to, "ElevenLabs only". Soniox is therefore out of the test and gets no account. The two on-computer engines run on the Mac and send nothing. Each speaker says yes to this before recording.
 
 ## The engines
 
 | Engine | Where it runs | How it is fed |
 | --- | --- | --- |
 | ElevenLabs Scribe v2 Realtime | ElevenLabs, over its realtime WebSocket | The recording streamed at real speed in 100 ms chunks, as the microphone would |
-| Soniox realtime | Soniox, over its realtime WebSocket | The same |
 | Whisper large-v3-turbo (today's) | The Mac, whisper.cpp as Ritemark runs it | The whole recording, as Ritemark's "speak, then text" does |
 | TalTech whisper-large-et | The Mac, whisper.cpp (ggml conversion) | The same; Estonian prompts only |
 
@@ -34,10 +33,10 @@ Each engine is told the prompt's language (Estonian or English), as Ritemark's l
 
 ## Blind
 
-A script runs every engine and writes the texts under neutral names (engine A–D). The scores are computed by the script, not read by eye. Which letter is which engine is opened only after the table is written. The scripts and the table go into this folder; the recordings do not.
+A script runs every engine and writes the texts under neutral names (engine A–C). The scores are computed by the script, not read by eye. Which letter is which engine is opened only after the table is written. The scripts and the table go into this folder; the recordings do not.
 
 ## How it decides
 
-- **PR 2's engine:** the streaming engine with the lower Estonian WER, unless its time to final text is over 1 s (median), in which case the other one.
-- **A second opt-in engine:** only if the loser is within 1 point of the winner in Estonian WER and cheaper per hour; otherwise one fast engine.
+- **PR 2's engine:** ElevenLabs Scribe v2 Realtime, the one cloud engine in the test, if it meets the sprint's bar (Estonian under 8% and English under 5% word errors, the final text under 1 s after stopping, median). If it doesn't, PR 2 waits and the result goes to Jarmo with the numbers.
+- **A second opt-in engine:** none in 2.5 ("ElevenLabs only"); another cloud engine is a new question for Jarmo.
 - **The on-computer default:** if TalTech large-et beats large-v3-turbo in Estonian by more than 3 points at a similar wait, it becomes an optional download for Estonian (a later PR); the default stays large-v3-turbo.
