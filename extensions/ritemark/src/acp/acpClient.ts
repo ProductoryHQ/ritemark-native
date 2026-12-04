@@ -82,6 +82,8 @@ export interface AcpClientConfig {
    * `session/request_permission` is the only gate before a write.
    */
   advertiseFs?: AcpAdvertisedFs;
+  /** How Ritemark names itself at `initialize`; OpenCode's payload stays as it always was (Sprint 180 R3: Gemini's is "Ritemark"). */
+  clientInfo?: { name: string; version: string };
   /** Agent → client handlers. */
   handlers: AcpClientHandlers;
   /** Invoked when the process exits/crashes (after pending work is rejected). */
@@ -173,7 +175,7 @@ export class AcpClient {
 
     const result = await this.connection.initialize({
       protocolVersion: acp.PROTOCOL_VERSION,
-      clientInfo: { name: 'ritemark-native', version: '1.7.2' },
+      clientInfo: this.config.clientInfo ?? { name: 'ritemark-native', version: '1.7.2' },
       clientCapabilities: {
         fs: { ...this.advertisedFs() },
       },

@@ -40,7 +40,7 @@ const { AcpRuntime, AcpSession } = require('../acp/AcpRuntime') as typeof import
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { AcpManager } = require('../acp/acpManager') as typeof import('../acp/acpManager');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { GeminiRuntime } = require('./GeminiRuntime') as typeof import('./GeminiRuntime');
+const { GeminiRuntime, readinessOfGemini } = require('./GeminiRuntime') as typeof import('./GeminiRuntime');
 import { lastGeminiModels, noteGeminiModels } from './geminiModels';
 type AcpRuntimeT = import('../acp/AcpRuntime').AcpRuntime;
 
@@ -192,7 +192,17 @@ async function readiness(): Promise<void> {
   assert.equal(runtime.id, 'gemini');
   const status = await runtime.getStatus();
   assert.deepEqual(status, { ready: false, authState: 'not-installed', diagnostics: ["Google's agent isn't on this computer yet."] });
+  assert.deepEqual(runtime.profile.clientInfo, { name: 'Ritemark', version: 'unknown' }, 'Ritemark names itself to agy (R3)');
+  assert.deepEqual(runtime.auth.state(), { state: 'checking' }, 'the runtime carries its sign-in');
   runtime.dispose();
+  // PR 4: once placed, readiness is the sign-in state
+  assert.deepEqual(readinessOfGemini({ state: 'signed-in', plan: 'Google AI Pro' }), { state: 'ready', usable: true, detail: null, how: 'plan' });
+  assert.deepEqual(readinessOfGemini({ state: 'signed-out' }), { state: 'needs-auth', usable: false, detail: null, how: null });
+  assert.deepEqual(readinessOfGemini({ state: 'cancelled' }), { state: 'needs-auth', usable: false, detail: null, how: null });
+  assert.deepEqual(readinessOfGemini({ state: 'signing-in' }), { state: 'auth-in-progress', usable: false, detail: null, how: null });
+  assert.deepEqual(readinessOfGemini({ state: 'checking' }), { state: 'checking', usable: false, detail: null, how: null });
+  assert.equal(readinessOfGemini({ state: 'not-installed', message: 'x' }).state, 'not-installed');
+  assert.deepEqual(readinessOfGemini({ state: 'failed', message: 'why' }), { state: 'error', usable: false, detail: 'why', how: null });
   console.log('✓ not placed: readiness is disabled without starting agy');
 }
 
@@ -394,7 +404,34 @@ async function resumeAndThinking(): Promise<void> {
   console.log('✓ a resumed session shows its replay once (dropped), and sessions start at Medium');
 }
 
+// Review round 1 (PR 4a), finding 4: a restart while a session is still starting stops it plainly, never a TypeError
+async function restartWhileStarting(): Promise<void> {
+  const runtime = gemini();
+  let finishStart: (id: string) => void = () => {};
+  let disposed = 0;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (runtime as any)._manager = {
+    start: () => new Promise<string>((resolve) => { finishStart = resolve; }),
+    getThinkingEffortCapability: () => ({ selectable: [], source: 'runtime-live', supportsAppliedValue: true }),
+    dispose: () => { disposed++; },
+  };
+  let stoppedIpc = 0;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (runtime as any)._ipcServer = { stop: () => { stoppedIpc++; } };
+  const pending = runtime.createSession('conv-r', { workspacePath: project, onProgress: () => {}, onApprovalRequest: () => {} });
+  await new Promise((r) => setImmediate(r));
+  runtime.restartAgent();
+  finishStart('ses-late');
+  await assert.rejects(pending, /Gemini restarted after a sign-in change\. Send your message again\./);
+  assert.equal(disposed, 1, 'the old agent is stopped');
+  assert.equal(stoppedIpc, 1, "the tools' socket goes with it");
+  assert.equal(runtime.getSession('conv-r'), undefined, 'no session on an agent that is gone');
+  runtime.dispose();
+  console.log('✓ a restart while a session starts stops it with a plain sentence');
+}
+
 void (async () => {
+  await restartWhileStarting();
   await permissions();
   await readiness();
   await resumeAndThinking();
