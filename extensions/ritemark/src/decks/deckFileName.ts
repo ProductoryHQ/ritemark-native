@@ -54,6 +54,15 @@ export function savedDeckPictureFolder(picturePath: string): string | undefined 
   return deckFileOfPictureFolder(folder) ? folder : undefined;
 }
 
+/**
+ * A name made safe for a file: each run of the characters no file name may hold on Mac or Windows (`\ / : * ? " < > |`)
+ * becomes a space, and the ends are trimmed. A new topic's file (Sprint 172) and a new document's name after its title
+ * (#744) both use it.
+ */
+export function nameSafeForFile(text: string): string {
+  return text.replace(/[\\/:*?"<>|]+/g, ' ').trim();
+}
+
 /** A new deck's file name: `<name>.rtms`. */
 export function deckFileName(name: string): string {
   return `${name}${DECK_EXTENSION}`;
