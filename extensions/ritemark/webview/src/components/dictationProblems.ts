@@ -7,7 +7,7 @@
  * failures are classified here from getUserMedia with the classifier Transcribe
  * Record uses. Wording reviewed with ux-expert on 2026-10-12: plain words, the
  * Windows switches named rather than a menu path (the button opens the page),
- * and "Try Again" wherever the user can fix it.
+ * and "Try again" wherever the user can fix it.
  */
 
 import type { CaptureFailureCode } from './transcribe/recording/capture'
@@ -63,7 +63,7 @@ export function problemFromCapture(code: CaptureFailureCode): DictationProblem {
 
 function openSettings(platform: WebviewPlatform): ProblemButton {
   return {
-    label: 'Open Microphone Settings',
+    label: 'Open microphone settings',
     tooltip: platform === 'win32'
       ? 'Opens Windows Settings at the microphone page'
       : 'Opens System Settings at the microphone page',
@@ -74,22 +74,22 @@ function openSettings(platform: WebviewPlatform): ProblemButton {
 const close: ProblemButton = { label: 'Close', tooltip: 'Close this message', action: 'close' }
 
 function retry(tooltip: string): ProblemButton {
-  return { label: 'Try Again', tooltip, action: 'retry' }
+  return { label: 'Try again', tooltip, action: 'retry' }
 }
 
 /**
  * When the problem came up. `transcribing`: speech was recorded and could not be
- * turned into text, so the dialog says "Dictation Stopped" rather than "Can't
+ * turned into text, so the dialog says "Dictation stopped" rather than "Can't
  * Start" (Windows test, bug D).
  */
 export type ProblemStage = 'starting' | 'transcribing'
 
 export function dictationProblemCopy(problem: DictationProblem, platform: WebviewPlatform, detail?: string, stage: ProblemStage = 'starting'): ProblemCopy {
   const copy = problemCopy(problem, platform, detail)
-  if (stage === 'transcribing' && copy.title === "Dictation Can't Start") {
+  if (stage === 'transcribing' && copy.title === "Dictation can't start") {
     return {
       ...copy,
-      title: 'Dictation Stopped',
+      title: 'Dictation stopped',
       body: [{ text: "Your recording couldn't be turned into text. " }, ...copy.body],
     }
   }
@@ -103,7 +103,7 @@ function problemCopy(problem: DictationProblem, platform: WebviewPlatform, detai
       // Windows test, bug C/B: a muted microphone (or one Windows blocks) sends
       // only zeros, and whisper invented words for them.
       return {
-        title: 'Ritemark Heard Nothing',
+        title: 'Ritemark heard nothing',
         body: [{
           text: windows
             ? 'Your microphone sent only silence. Check that it isn\'t muted (many laptops have a mute key) and that Windows lets desktop apps use it.'
@@ -116,9 +116,9 @@ function problemCopy(problem: DictationProblem, platform: WebviewPlatform, detai
     case 'mic-blocked':
       return windows
         ? {
-            title: 'Microphone Access Is Off',
+            title: 'Microphone access is off',
             body: [
-              { text: 'Windows is blocking your microphone. Open Microphone Settings and turn on ' },
+              { text: 'Windows is blocking your microphone. Open microphone settings and turn on ' },
               { text: 'Microphone access', strong: true },
               { text: ' and ' },
               { text: 'Let desktop apps access your microphone', strong: true },
@@ -129,9 +129,9 @@ function problemCopy(problem: DictationProblem, platform: WebviewPlatform, detai
             secondary: retry('Check again after changing the setting'),
           }
         : {
-            title: 'Microphone Access Is Off',
+            title: 'Microphone access is off',
             body: [
-              { text: 'macOS is blocking your microphone. Open Microphone Settings and turn on ' },
+              { text: 'macOS is blocking your microphone. Open microphone settings and turn on ' },
               { text: 'Ritemark', strong: true },
               { text: ' in the list.' },
             ],
@@ -141,7 +141,7 @@ function problemCopy(problem: DictationProblem, platform: WebviewPlatform, detai
           }
     case 'mic-missing':
       return {
-        title: 'No Microphone Found',
+        title: 'No microphone found',
         body: [{ text: "Ritemark can't find a microphone. Connect one, then try again." }],
         icon: 'microphone',
         primary: retry('Look for a microphone again and start dictating'),
@@ -149,21 +149,21 @@ function problemCopy(problem: DictationProblem, platform: WebviewPlatform, detai
     case 'mic-busy':
       return windows
         ? {
-            title: "Microphone Couldn't Start",
+            title: "Microphone couldn't start",
             body: [{ text: 'Another app may be using your microphone, or Windows may be blocking it. Close other apps that use it, or check the settings.' }],
             icon: 'microphone',
             primary: openSettings(platform),
             secondary: retry('Try the microphone again'),
           }
         : {
-            title: "Microphone Couldn't Start",
+            title: "Microphone couldn't start",
             body: [{ text: 'Another app may be using your microphone. Close other apps that use it, then try again.' }],
             icon: 'microphone',
             primary: retry('Try the microphone again'),
           }
     case 'mic-unexpected':
       return {
-        title: "Microphone Couldn't Start",
+        title: "Microphone couldn't start",
         body: [{ text: "Ritemark couldn't start the microphone. Please try again." }],
         icon: 'microphone',
         primary: retry('Try the microphone again'),
@@ -171,21 +171,21 @@ function problemCopy(problem: DictationProblem, platform: WebviewPlatform, detai
       }
     case 'mic-internal':
       return {
-        title: "Dictation Isn't Working",
+        title: "Dictation isn't working",
         body: [{ text: 'This version of Ritemark has a setup problem that stops dictation. Please update Ritemark.' }],
         icon: 'warning',
         primary: close,
       }
     case 'engine-missing':
       return {
-        title: "Dictation Can't Start",
+        title: "Dictation can't start",
         body: [{ text: 'A part of Ritemark that dictation needs is missing. Reinstalling Ritemark will restore it.' }],
         icon: 'warning',
         primary: close,
       }
     case 'engine-blocked':
       return {
-        title: "Dictation Can't Start",
+        title: "Dictation can't start",
         body: [{
           text: windows
             ? 'Windows Security or your antivirus stopped dictation from starting. Allow Ritemark in it, then try again.'
@@ -197,21 +197,21 @@ function problemCopy(problem: DictationProblem, platform: WebviewPlatform, detai
       }
     case 'engine-cpu':
       return {
-        title: "Dictation Can't Start",
+        title: "Dictation can't start",
         body: [{ text: 'Dictation needs a newer processor than this computer has.' }],
         icon: 'warning',
         primary: close,
       }
     case 'engine-unavailable':
       return {
-        title: "Dictation Can't Start",
+        title: "Dictation can't start",
         body: [{ text: "Dictation isn't available on this computer." }],
         icon: 'warning',
         primary: close,
       }
     case 'engine-failed':
       return {
-        title: 'Dictation Stopped',
+        title: 'Dictation stopped',
         body: [{ text: 'Dictation stopped unexpectedly. Please try again.' }],
         icon: 'warning',
         primary: retry('Start dictation again'),
@@ -219,15 +219,15 @@ function problemCopy(problem: DictationProblem, platform: WebviewPlatform, detai
       }
     case 'model-missing':
       return {
-        title: 'Speech Model Needed',
+        title: 'Speech model needed',
         body: [{ text: `Dictation needs its speech model, a one-time download${detail ? ` of about ${detail}` : ''}. It isn't on this computer right now.` }],
         icon: 'warning',
-        primary: { label: 'Download Speech Model', tooltip: 'Download once. Dictation works offline afterwards.', action: 'retry' },
+        primary: { label: 'Download speech model', tooltip: 'Download once. Dictation works offline afterwards.', action: 'retry' },
         secondary: close,
       }
     case 'generic':
       return {
-        title: 'Dictation Stopped',
+        title: 'Dictation stopped',
         body: [{ text: detail || 'Dictation stopped unexpectedly. Please try again.' }],
         icon: 'warning',
         primary: close,

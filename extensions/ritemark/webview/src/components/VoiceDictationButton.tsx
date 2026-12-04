@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { startsHoldToTalk } from './holdToTalk'
+import { speakPromptTooltip, startsHoldToTalk } from './holdToTalk'
 import { Icon } from './ui/Icon'
 import { useVoiceDictation, type DictationState } from '../hooks/useVoiceDictation'
 import { LanguagePickerModal, WHISPER_LANGUAGES } from './LanguagePickerModal'
@@ -89,7 +89,7 @@ export function VoiceDictationButton({ onText, focusRef }: { onText?: (text: str
   }, [])
 
   // Sprint 129 R5/R6: the problem dialog's buttons. Opening Settings keeps the
-  // dialog open, so the user can come back and press Try Again.
+  // dialog open, so the user can come back and press Try again.
   const handleProblemAction = (action: DictationAction) => {
     if (action === 'open-mic-settings') {
       sendToExtension('system:openMicSettings', {})
@@ -225,7 +225,9 @@ export function VoiceDictationButton({ onText, focusRef }: { onText?: (text: str
   }
 
   const { icon, color, title: stateTitle } = getStateStyles(state)
-  const title = onText ? `Speak your prompt (hold Ctrl+${webviewPlatform === 'darwin' ? 'Option' : 'Alt'})` : stateTitle
+  // The prompt box names its shortcut while it waits; once listening, it says what a click does, as the editor's button
+  // does ("Recording in Estonian. Click to stop and get your text."; Sprint 182 PR 2's point 1)
+  const title = onText && state === 'idle' ? speakPromptTooltip(webviewPlatform) : stateTitle
   const stateLabel = isActive ? dictationStateCopy(state, mode, '').label : null
   const shownLanguage = isActive ? (currentLanguage || lastLanguage) : lastLanguage
 

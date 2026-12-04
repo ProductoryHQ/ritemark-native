@@ -495,7 +495,7 @@ async function run(): Promise<void> {
     await stopped;
     const problem = h.messages.find(m => m.type === 'dictation:problem')!;
     assert.equal(problem.problem, 'engine-missing');
-    assert.equal(problem.stage, 'transcribing', 'the dialog says "Dictation Stopped"');
+    assert.equal(problem.stage, 'transcribing', 'the dialog says "Dictation stopped"');
   }
 
   // The running call counts only with what is left of it.

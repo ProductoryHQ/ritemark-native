@@ -66,14 +66,14 @@ Ritemark says what stopped it, in a dialog, with a button that helps:
 
 | What you see | What to do |
 | --- | --- |
-| **Microphone Access Is Off** (Mac) | **Open Microphone Settings**, turn on **Ritemark** in the list, then **Try Again** |
-| **Microphone Access Is Off** (Windows) | **Open Microphone Settings**, turn on both **Microphone access** and **Let desktop apps access your microphone**, then **Try Again** |
-| **No Microphone Found** | Connect a microphone, then try again |
-| **Microphone Couldn't Start** | Another app may be using the microphone. Close it and try again |
-| **Dictation Can't Start**: Windows Security or your antivirus stopped it | Allow Ritemark in Windows Security or your antivirus, then **Try Again**. See also [Windows Smart App Control](../windows-smart-app-control.md) |
-| **Dictation Can't Start**: needs a newer processor | The processor is too old for on-device speech recognition; dictation can't run on this computer |
-| **Speech Model Needed** | **Download Speech Model** downloads it again |
-| **Ritemark Heard Nothing** | The microphone sent only silence. Check that it isn't muted (many laptops have a mute key); on Windows, also that desktop apps may use it. Ritemark stops after a few seconds of total silence, so you don't talk into a muted microphone for long |
+| **Microphone access is off** (Mac) | **Open microphone settings**, turn on **Ritemark** in the list, then **Try again** |
+| **Microphone access is off** (Windows) | **Open microphone settings**, turn on both **Microphone access** and **Let desktop apps access your microphone**, then **Try again** |
+| **No microphone found** | Connect a microphone, then try again |
+| **Microphone couldn't start** | Another app may be using the microphone. Close it and try again |
+| **Dictation can't start**: Windows Security or your antivirus stopped it | Allow Ritemark in Windows Security or your antivirus, then **Try again**. See also [Windows Smart App Control](../windows-smart-app-control.md) |
+| **Dictation can't start**: needs a newer processor | The processor is too old for on-device speech recognition; dictation can't run on this computer |
+| **Speech model needed** | **Download speech model** downloads it again |
+| **Ritemark heard nothing** | The microphone sent only silence. Check that it isn't muted (many laptops have a mute key); on Windows, also that desktop apps may use it. Ritemark stops after a few seconds of total silence, so you don't talk into a muted microphone for long |
 
 Ritemark checks that dictation can run on your computer before it offers the download, so the model is never downloaded for nothing.
 

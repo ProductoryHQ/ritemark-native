@@ -11,7 +11,7 @@
 /** -80 dBFS. */
 export const MUTED_PEAK = 1e-4
 
-/** This long below MUTED_PEAK stops the recording ("Ritemark Heard Nothing"). */
+/** This long below MUTED_PEAK stops the recording ("Ritemark heard nothing"). */
 export const MUTED_SECONDS = 3
 
 /** Whether any sample reaches the level a microphone that is on always has. */
