@@ -40,8 +40,8 @@ assert.equal(readyLine('chatgpt'), 'Signed in to ChatGPT', 'no method known: as 
 assert.equal(readyLine('opencode', 'api_key'), 'OpenCode is set up')
 // and step 1's ready card says the same, on screen and to a screen reader
 const ready = (id: 'claude' | 'chatgpt' | 'opencode', method: 'account' | 'api_key' | null) => ({ id, phase: 'ready' as const, reason: null, retry: false, method })
-assert.equal(readyState(ready('claude', 'api_key')), 'Ready with your API key')
-assert.equal(readyState(ready('chatgpt', 'api_key')), 'Ready with your API key')
+assert.equal(readyState(ready('claude', 'api_key')), 'Ready')
+assert.equal(readyState(ready('chatgpt', 'api_key')), 'Ready')
 assert.equal(readyState(ready('claude', 'account')), 'Signed in')
 assert.equal(readyState(ready('opencode', 'api_key')), 'Set up')
 assert.equal(spokenState(ready('claude', 'api_key')), 'Claude: ready with your API key.')

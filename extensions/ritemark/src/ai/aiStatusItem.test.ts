@@ -259,7 +259,7 @@ async function main(): Promise<void> {
   for (const l of openChatListeners) l();
   await settle();
   assert.equal(words.text, 'Claude: check API key');
-  assert.equal(words.tooltip, "Anthropic didn't accept the API key. Check it in AI Settings.\nOpen AI Settings");
+  assert.equal(words.tooltip, "Claude didn't accept the saved API key. Update it in AI Settings.\nOpen AI Settings");
   const keyCommand = words.command;
   assert.ok(keyCommand && typeof keyCommand !== 'string');
   assert.equal(keyCommand.command, 'ritemark.aiSettings', 'the item opens the key in AI Settings');

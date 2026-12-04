@@ -77,7 +77,8 @@ export function describeAiStatus(input: AiStatusInput): AiStatusView {
       text: `${label}: check API key`,
       tooltip: heldBy === 'codex'
         ? `${company} didn't accept the API key Codex uses. Sign in with your ${label} account instead, or fix the key in Codex.`
-        : `${company} didn't accept the API key. Check it in AI Settings.`,
+        // the chat card's own words, so one screen names one AI for one problem (the Experience lead, 4 December)
+        : `${label} didn't accept the saved API key. Update it in AI Settings.`,
     };
   }
   if (input.signInEnded) {
