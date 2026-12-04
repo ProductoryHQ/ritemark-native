@@ -17,6 +17,8 @@ import { GoogleDocsSettingsCard, type GoogleDocsSettingsProjection } from './Goo
 import { WebPagesSettingsCard, type WebPagesSettingsProjection } from './WebPagesSettingsCard';
 import { AiAccountsSection, type AiId, type ClaudeAction, type CodexAction } from './AiAccountsSection';
 import { AiDetailsSheet } from './AiDetailsSheet';
+import { GeminiNoticeDialog } from './GeminiNoticeDialog';
+import type { GeminiAction, GeminiSettingsStatus } from '../../../../src/gemini/geminiSettingsTypes';
 import { API_KEY_ROWS, ApiKeysSheet, type ApiKeyRow } from './ApiKeysSheet';
 import { SettingsPage } from './SettingsPage';
 import { FIRST_SECTION, SETTINGS_SECTIONS, isKnownLanding, landingFor, type SettingsSectionId } from './settingsSections';
@@ -45,6 +47,8 @@ export interface SettingsData {
   googleKeyConfigured: boolean;
   anthropicKeyConfigured: boolean;
   opencodeEnabled: boolean;
+  /** Sprint 180 PR 4b: Gemini's row is shown (Gemini placed, or a test-channel launch asked for it). */
+  geminiShown?: boolean;
   opencodeAutoApprove: boolean;
   openrouterEnabled: boolean;
   openrouterKeyConfigured: boolean;
@@ -207,6 +211,9 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
   const [testResults, setTestResults] = useState<Record<string, TestResult>>({});
   const [codexAuth, setCodexAuth] = useState<CodexAuthStatus>(initial?.codexAuth ?? { enabled: false });
   const [codexLoading, setCodexLoading] = useState(false);
+  // Sprint 180 PR 4b: Gemini's status from the host, and the notice dialog (before signing in, or read again)
+  const [gemini, setGemini] = useState<GeminiSettingsStatus | null>(null);
+  const [geminiNotice, setGeminiNotice] = useState<'sign-in' | 'read' | null>(null);
   const [googleDocs, setGoogleDocs] = useState<GoogleDocsSettingsProjection | null>(initial?.settings?.googleDocs ?? null);
   const [webPages, setWebPages] = useState<WebPagesSettingsProjection | null>(initial?.settings?.webPages ?? null);
   // Sprint 147 (R2): one section at a time; AI accounts first (I62, I63)
@@ -252,6 +259,10 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
 
         case 'codex:loginStarting':
           setCodexLoading(true);
+          break;
+
+        case 'gemini:status':
+          setGemini(message.data ?? null);
           break;
 
         case 'google-docs/settings':
@@ -366,6 +377,19 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
     vscode.postMessage({ type });
   };
 
+  // Gemini's Sign in opens the notice first unless today's version was accepted; nothing reaches Google before it
+  const handleGeminiAction = (type: GeminiAction) => {
+    if (type === 'gemini:signIn') {
+      if (!gemini?.noticeAccepted) {
+        setGeminiNotice('sign-in');
+        return;
+      }
+      vscode.postMessage({ type, noticeVersion: gemini.notice.version });
+      return;
+    }
+    vscode.postMessage({ type });
+  };
+
   const openKeys = (focus: ApiKeyRow['name'] | null, forOpenCode: boolean) => setKeys({ open: true, focus, forOpenCode });
 
   /** Save, and Remove key with an empty value: today's `setApiKey`; the host stores or deletes the secret (I32–I37). */
@@ -410,9 +434,11 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
               settings={settings}
               codexAuth={codexAuth}
               codexSigningIn={codexLoading}
+              gemini={gemini}
               testResults={testResults}
               onClaude={handleClaudeAction}
               onCodex={handleCodexAction}
+              onGemini={handleGeminiAction}
               onDetails={setDetailsFor}
               onKeys={(opts) => openKeys(opts?.forOpenCode ? 'openrouter-api-key' : null, Boolean(opts?.forOpenCode))}
             />
@@ -422,12 +448,27 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
               settings={settings}
               codexAuth={codexAuth}
               codexSigningIn={codexLoading}
+              gemini={gemini}
               testResults={testResults}
               onClaude={handleClaudeAction}
               onCodex={handleCodexAction}
+              onGemini={handleGeminiAction}
+              onReadNotice={() => setGeminiNotice('read')}
               onKeys={() => { setDetailsFor(null); openKeys(null, detailsFor === 'opencode') }}
               onDone={() => setDetailsFor(null)}
             />
+            {gemini ? (
+              <GeminiNoticeDialog
+                notice={gemini.notice}
+                open={geminiNotice !== null}
+                mode={geminiNotice ?? 'read'}
+                onAccept={(version) => {
+                  setGeminiNotice(null);
+                  vscode.postMessage({ type: 'gemini:signIn', noticeVersion: version });
+                }}
+                onClose={() => setGeminiNotice(null)}
+              />
+            ) : null}
             <ApiKeysSheet
               open={keys.open}
               focus={keys.focus}
