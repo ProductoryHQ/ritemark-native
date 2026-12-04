@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { GEMINI_AUTH_WORDS, GeminiAuth, planOf, type AuthClient, type GeminiSignInState } from './geminiAuth';
+import { GEMINI_AUTH_WORDS, GeminiAuth, isAgyConversationId, planOf, type AuthClient, type GeminiSignInState } from './geminiAuth';
 import { GEMINI_NOTICE, GEMINI_NOTICE_VERSION, noticeAccepted } from './notice';
 
 const AUTH_REQUIRED = Object.assign(new Error('Authentication required'), { code: -32000 });
@@ -82,6 +82,12 @@ void (async () => {
     assert.ok(words.includes(part), part);
   }
   assert.ok(!/Ritemark turns it off/.test(words), 'not claimed until check E7 shows it');
+
+  // ── Only agy's own id shape goes to `conversations clean` (review round 2, nit a) ──
+  assert.equal(isAgyConversationId('c2b5bff9-2b71-4355-bc2a-db88ca0ff9ad'), true);
+  for (const id of ['--older-than=0s', '------------------------------------', 'c2b5bff9-2b71-4355-bc2a-db88ca0ff9a', 'c2b5bff92b714355bc2adb88ca0ff9ad', '../c2b5bff9-2b71-4355-bc2a-db88ca0ff9ad']) {
+    assert.equal(isAgyConversationId(id), false, id);
+  }
 
   // ── The plan's name (E1: _meta.antigravity.tier.name) ─────────────────────
   assert.equal(planOf(PRO as never), 'Google AI Pro');
@@ -213,6 +219,21 @@ void (async () => {
     a.dispose();
     assert.deepEqual(await pending, { state: 'checking' }, 'a disposed sign-in changes nothing');
     assert.ok(f.disposed() >= 1, 'dispose stops the check\'s agy');
+  }
+
+  // Review round 2, nit b: signing out during a sign-in ends signed out, never signed in by a late check
+  {
+    let reject: (error: Error) => void = () => {};
+    const f = fake({ signedIn: true, logout: true, authenticate: () => new Promise((_, r) => { reject = r; }) });
+    const { a } = auth(f);
+    const pending = a.signIn();
+    await new Promise((r) => setImmediate(r));
+    const out = a.signOut();
+    reject(new Error('connection closed'));
+    assert.deepEqual(await out, { ok: true });
+    await pending;
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(a.state(), { state: 'signed-out' }, 'signed out stays signed out');
   }
 
   // ── Signing out ───────────────────────────────────────────────────────────

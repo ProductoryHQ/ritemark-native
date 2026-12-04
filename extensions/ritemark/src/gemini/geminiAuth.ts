@@ -102,11 +102,17 @@ function within<T>(work: Promise<T>, ms: number, onTimeout: () => void): Promise
   ]).finally(() => { if (timer) clearTimeout(timer); });
 }
 
+/** An id shaped as agy's conversation ids (a UUID, 8-4-4-4-12): the only thing a check passes to `conversations clean`. */
+export function isAgyConversationId(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
+
 /** agy's own command for its saved conversations, for the one a check opened; never longer than 15 s. */
 function defaultForgetSession(binary: Extract<AcpAgentBinary, { ok: true }>, sessionId: string): Promise<void> {
-  if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return Promise.resolve();
+  // Only an id shaped as agy's own (a UUID), and after `--`, so nothing can read as a flag (review round 2, nit a)
+  if (!isAgyConversationId(sessionId)) return Promise.resolve();
   return new Promise((resolve) => {
-    execFile(binary.path, ['conversations', 'clean', '--yes', sessionId], {
+    execFile(binary.path, ['conversations', 'clean', '--yes', '--', sessionId], {
       cwd: os.tmpdir(),
       env: { ...process.env, ...(binary.env ?? {}) },
       timeout: 15_000,
@@ -147,11 +153,13 @@ export class GeminiAuth {
   private _plan: string | undefined;
   private readonly _listeners = new Set<(state: GeminiSignInState) => void>();
   /** The sign-in under way: claimed before its first await, so a second click joins it (finding 2). */
-  private _signIn: { client: AuthClient | null; cancelled: boolean; done: Promise<GeminiSignInState> } | null = null;
+  private _signIn: { client: AuthClient | null; cancelled: boolean; signOuts: number; done: Promise<GeminiSignInState> } | null = null;
   /** The one check under way, shared by every caller (finding 1). */
   private _check: { client: AuthClient | null; stopped: boolean; done: Promise<GeminiSignInState> } | null = null;
   private _checks = 0;
   private _disposed = false;
+  /** Goes up on each sign-out; a sign-in begun before it never runs its follow-up check (review round 2, nit b). */
+  private _signOuts = 0;
 
   constructor(private readonly options: GeminiAuthOptions) {}
 
@@ -240,18 +248,19 @@ export class GeminiAuth {
     }
     if (this._signIn) return this._signIn.done;
     // Claimed here, before any await: a second click gets this same sign-in (finding 2)
-    const attempt = { client: null as AuthClient | null, cancelled: false, done: Promise.resolve(this._state) };
+    const attempt = { client: null as AuthClient | null, cancelled: false, signOuts: this._signOuts, done: Promise.resolve(this._state) };
     this._signIn = attempt;
     this.stopCheck();
     this._checks++;
     attempt.done = this.runSignIn(attempt).then(async (result) => {
-      // A cancelled sign-in says nothing about the sign-in agy already had: ask it (finding 5)
-      return result.state === 'cancelled' && !this._disposed ? this.check() : result;
+      // A cancelled sign-in says nothing about the sign-in agy already had: ask it (finding 5), unless a sign-out came
+      if (result.state !== 'cancelled' || this._disposed || attempt.signOuts !== this._signOuts) return result;
+      return this.check();
     });
     return attempt.done;
   }
 
-  private async runSignIn(attempt: { client: AuthClient | null; cancelled: boolean }): Promise<GeminiSignInState> {
+  private async runSignIn(attempt: { client: AuthClient | null; cancelled: boolean; signOuts: number }): Promise<GeminiSignInState> {
     try {
       this.set({ state: 'signing-in' });
       const found = await this.client();
@@ -268,6 +277,8 @@ export class GeminiAuth {
       this.options.onSignInChange?.();
       return this.set({ state: 'signed-in', ...(this._plan ? { plan: this._plan } : {}) });
     } catch (error) {
+      // A sign-out stopped this sign-in: the sign-out's state stands
+      if (attempt.signOuts !== this._signOuts) return this._state;
       if (attempt.cancelled || acpErrorCode(error) === ACP_ERROR.authCancelled) return this.set({ state: 'cancelled' });
       return this.set({ state: 'failed', message: isTimeout(error) ? GEMINI_AUTH_WORDS.signInTimedOut : GEMINI_AUTH_WORDS.signInFailed });
     } finally {
@@ -286,7 +297,15 @@ export class GeminiAuth {
 
   /** Sign out through agy's own `logout`. When this agy offers none, nothing is sent and the person is told where to sign out. */
   async signOut(): Promise<GeminiSignOutResult> {
+    // A sign-out wins over a sign-in or check under way: neither may set its state after this (review round 2, nit b)
+    this._signOuts++;
     this.cancelSignIn();
+    this.stopCheck();
+    this._checks++;
+    return this.runSignOut();
+  }
+
+  private async runSignOut(): Promise<GeminiSignOutResult> {
     const found = await this.client();
     if ('problem' in found) return { ok: false, reason: 'failed', message: found.problem.state === 'not-installed' ? found.problem.message : GEMINI_AUTH_WORDS.signOutFailed };
     const { client } = found;
