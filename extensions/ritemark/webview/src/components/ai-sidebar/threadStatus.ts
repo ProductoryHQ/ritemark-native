@@ -15,13 +15,14 @@ import { isConversationRunning } from './conversationState';
 
 // ── Runtime identity (R9) ────────────────────────────────────────────────
 
-/** The three runtimes a thread can be bound to. */
-export type ThreadRuntime = 'claude' | 'codex' | 'opencode';
+/** The runtimes a thread can be bound to (Gemini from Sprint 180). */
+export type ThreadRuntime = 'claude' | 'codex' | 'opencode' | 'gemini';
 
 export const RUNTIME_LABEL: Record<ThreadRuntime, string> = {
   claude: 'Claude',
   codex: 'ChatGPT',
   opencode: 'OpenCode',
+  gemini: 'Gemini',
 };
 
 /**

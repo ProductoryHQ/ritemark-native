@@ -16,8 +16,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-/** The argument names agy's file tools use for a path (seen in E3: `Path`; the rest are ACP's and common names). */
-const PATH_KEYS = ['Path', 'path', 'file_path', 'filePath', 'TargetFile', 'target_file', 'AbsolutePath', 'Directory', 'directory'];
+/** The argument names agy's tools use for a path (seen in E3: `Path`, and a command's `Cwd`; the rest are ACP's and common names). */
+const PATH_KEYS = ['Path', 'path', 'file_path', 'filePath', 'TargetFile', 'target_file', 'AbsolutePath', 'Directory', 'directory', 'Cwd', 'cwd'];
 
 interface ToolCallLike {
   locations?: Array<{ path?: unknown }> | null;

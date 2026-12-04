@@ -1078,11 +1078,13 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     ready: false,
     bootstrapGeneration: 0,
     bootstrapError: null,
-    sidebarStatusRevisions: { 'claude-code': 0, codex: 0, opencode: 0, discovery: 0 },
+    sidebarStatusRevisions: { 'claude-code': 0, codex: 0, opencode: 0, gemini: 0, discovery: 0 },
     runtimeHydration: {
       'claude-code': { phase: 'checking', error: null, refreshing: false },
       codex: { phase: 'checking', error: null, refreshing: false },
       opencode: { phase: 'checking', error: null, refreshing: false },
+      // Sprint 180: nothing to wait for; Gemini reads disabled until its answer comes (Sprint 181 PR 2c, 180 PR 6)
+      gemini: { phase: 'ready', error: null, refreshing: false },
     },
 
     agenticEnabled: false,
@@ -1117,9 +1119,10 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
 
     // Mirrors src/runtime/capabilities.ts until the first agent:config arrives.
     runtimeCapabilities: {
-      'claude-code': { planFirst: true, liveModeSwitch: true, structuredPlanSteps: false, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: true, unattendedRun: true },
-      'codex': { planFirst: true, liveModeSwitch: false, structuredPlanSteps: true, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: false, unattendedRun: true },
-      'opencode': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: true },
+      'claude-code': { planFirst: true, liveModeSwitch: true, structuredPlanSteps: false, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: true, unattendedRun: true, placed: true },
+      'codex': { planFirst: true, liveModeSwitch: false, structuredPlanSteps: true, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: false, unattendedRun: true, placed: true },
+      'opencode': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: true, placed: true },
+      'gemini': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: false, placed: false },
     },
     composerThinkingEffortEnabled: true,
     thinkingEffortCapabilities: {},

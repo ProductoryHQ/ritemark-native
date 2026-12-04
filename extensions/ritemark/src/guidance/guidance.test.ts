@@ -143,7 +143,7 @@ for (const file of ['Brief.docx', 'CLAUDE.md', 'AGENTS.md', '.DS_Store', 'Sub/Pl
   assert.equal(READY_REQUEST_TEXT.empty, 'This project is for \nThen write About this project from it, and a first outline as a document.');
   assert.equal(READY_REQUEST_CURSOR_EMPTY, 'This project is for '.length);
   assert.deepEqual(EVENT_KIND, { files: 'what_is_here', empty: 'what_for', sample: 'module_4' });
-  assert.deepEqual(AI_NAMES, { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode' }, 'never Codex');
+  assert.deepEqual(AI_NAMES, { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode', gemini: null }, 'never Codex; Gemini has no Home name until it is placed');
 
   // ── When it shows, and when it goes (R6, S24–S29) ──
 
@@ -212,6 +212,7 @@ for (const file of ['Brief.docx', 'CLAUDE.md', 'AGENTS.md', '.DS_Store', 'Sub/Pl
     'claude-code': { darwin: true, win32: false },
     codex: { darwin: true, win32: false },
     opencode: { darwin: false, win32: false },
+    gemini: { darwin: false, win32: false },
   }, 'the shipped gate: Claude and ChatGPT on the Mac passed G1 (3 of 3); OpenCode and Windows stay closed');
   const placeOnMac = (front: Parameters<typeof startingPlaceOf>[0], project: ReadyKind) =>
     startingPlaceOf(front, project, 'claude-code', 'darwin');

@@ -14,7 +14,7 @@
  */
 import type { AgentId } from '../agent/types';
 
-export const RUNTIME_ORDER = ['claude-code', 'codex', 'opencode'] as const satisfies readonly AgentId[];
+export const RUNTIME_ORDER = ['claude-code', 'codex', 'opencode', 'gemini'] as const satisfies readonly AgentId[];
 
 /** Fails to compile when an `AgentId` is missing from `RUNTIME_ORDER`. */
 type Unlisted = Exclude<AgentId, (typeof RUNTIME_ORDER)[number]>;

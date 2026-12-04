@@ -106,6 +106,7 @@ const DESCRIPTORS: Record<AgentId, CapabilityDescriptor> = {
   'claude-code': CLAUDE_DESCRIPTOR,
   codex: CODEX_DESCRIPTOR,
   opencode: ACP_DESCRIPTOR,
+  gemini: ACP_DESCRIPTOR,
 };
 
 /**

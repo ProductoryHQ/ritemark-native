@@ -51,6 +51,7 @@ function availabilities(state: State) {
       'claude-code': { phase: phase(state.claude), error: state.claude === 'error' ? 'Claude could not be checked.' : null },
       codex: { phase: phase(state.codex), error: state.codex === 'error' ? 'ChatGPT could not be checked.' : null },
       opencode: { phase: phase(state.opencode), error: state.opencode === 'error' ? 'OpenCode could not be checked.' : null },
+      gemini: { phase: 'ready', error: null },
     },
     setupStatus: state.claude === 'checking' || state.claude === 'error' ? null : { state: state.claude === 'ready' ? 'ready' : 'needs-auth', error: null },
     codexStatus: { state: state.codex === 'ready' ? 'ready' : state.codex === 'needs-auth' ? 'needs-auth' : 'checking', error: null },

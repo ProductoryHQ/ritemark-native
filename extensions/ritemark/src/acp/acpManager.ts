@@ -32,6 +32,7 @@ import type {
   SessionConfigOption,
 } from '@agentclientprotocol/sdk';
 import { AcpClient, type AcpClientHandlers } from './acpClient';
+import type { AcpAdvertisedFs } from './acpClient';
 import { AcpFsProxy, type AcpFsBackend, type AcpWriteApproval } from './acpFsProxy';
 import { traceAcp } from './acpTrace';
 import { AcpTurnChanges } from './acpTurnChanges';
@@ -50,8 +51,19 @@ export const OPENCODE_PERMISSION = '{"edit":"ask","bash":"ask","webfetch":"ask"}
 export interface AcpManagerConfig {
   /** Absolute path to the resolved agent binary (Phase 2 wires discovery). */
   binaryPath: string;
+  /**
+   * Sprint 180 PR 3: which ACP agent this manager drives. The name is the one its messages use ("Starting OpenCode
+   * session…"); `openCodePermission` sets OpenCode's own `OPENCODE_PERMISSION` lever (another agent gets no such
+   * variable); `advertiseFs` is the file calls offered at `initialize` (`AcpClientConfig.advertiseFs`). OpenCode's are
+   * the defaults, so an OpenCode manager is unchanged.
+   */
+  agentName?: string;
+  openCodePermission?: boolean;
+  advertiseFs?: AcpAdvertisedFs;
   /** Workspace root — session cwd and fs-proxy boundary. */
   workspaceRoot: string;
+  /** The thinking level a session starts at (and returns to after a model change), when the agent offers it. */
+  preferredThoughtLevel?: string;
   /** Agent args (defaults to ['acp']). */
   args?: string[];
   /** Provider/BYOK env vars injected at spawn (merged over process.env). */
@@ -176,6 +188,11 @@ export class AcpManager {
   private client: AcpClient | null = null;
   private readonly sessions = new Map<string, AcpSessionState>();
 
+  /** The agent's name in this manager's messages; OpenCode's unless the config names another (Sprint 180). */
+  private get agentName(): string {
+    return this.config.agentName ?? 'OpenCode';
+  }
+
   constructor(config: AcpManagerConfig, private readonly cancelledPromptDrainMs = ACP_CANCELLED_PROMPT_DRAIN_MS) {
     this.config = config;
   }
@@ -229,7 +246,8 @@ export class AcpManager {
       currentModel: null,
     });
     this.reportModelOptions(session.configOptions ?? []);
-    this.emit(session.sessionId, 'init', 'Starting OpenCode session…');
+    await this.applyPreferredThoughtLevel(client, this.sessions.get(session.sessionId)!);
+    this.emit(session.sessionId, 'init', `Starting ${this.agentName} session…`);
     traceAcp('manager', 'started', { sessionId: session.sessionId, liveSessions: this.sessions.size });
     return session.sessionId;
   }
@@ -251,8 +269,31 @@ export class AcpManager {
       currentModel: null,
     });
     this.reportModelOptions(session.configOptions ?? []);
-    this.emit(sessionId, 'init', 'Resuming OpenCode session…');
+    await this.applyPreferredThoughtLevel(client, this.sessions.get(sessionId)!);
+    this.emit(sessionId, 'init', `Resuming ${this.agentName} session…`);
     traceAcp('manager', 'resumed', { liveSessions: this.sessions.size });
+  }
+
+  /**
+   * Sprint 180: start the session at the agent's preferred thinking level (Gemini: Medium, where agy starts at High),
+   * and count it as the session's own level, so Auto returns to it. Left as it is when the agent doesn't offer it; a
+   * refusal leaves agy's own level and never fails the session.
+   */
+  private async applyPreferredThoughtLevel(client: AcpClient, state: AcpSessionState): Promise<void> {
+    const preferred = this.config.preferredThoughtLevel;
+    if (!preferred) return;
+    const option = thoughtLevelOption(state.configOptions);
+    if (!option || option.type !== 'select' || !optionValues(option).includes(preferred)) return;
+    if (option.currentValue !== preferred) {
+      try {
+        const result = await client.setSessionConfigOption(state.sessionId, option.id, preferred);
+        state.configOptions = result.configOptions;
+      } catch (error) {
+        traceAcp('manager', 'preferred thought level refused', { error: error instanceof Error ? error.message : String(error) });
+        return;
+      }
+    }
+    state.initialThoughtLevel = thoughtLevelCurrent(state.configOptions);
   }
 
   /** Sprint 141 R10: hand OpenCode's model list to the catalog; never throws. */
@@ -291,6 +332,7 @@ export class AcpManager {
       args: this.config.args,
       cwd: this.config.workspaceRoot,
       env: this.buildSpawnEnv(),
+      ...(this.config.advertiseFs ? { advertiseFs: this.config.advertiseFs } : {}),
       handlers,
       onExit: (code, signal) => this.handleExit(code, signal),
       onStderr: (line) => traceAcp('manager', 'stderr', line),
@@ -320,6 +362,7 @@ export class AcpManager {
       ? thought.currentValue
       : null;
     state.currentModel = providerModel;
+    await this.applyPreferredThoughtLevel(client, state);
   }
 
   /** Capability is derived only from the live semantic ACP option. */
@@ -345,12 +388,12 @@ export class AcpManager {
     const option = thoughtLevelOption(state.configOptions);
     if (!option || option.type !== 'select') {
       if (effort === 'auto') return undefined;
-      throw new Error('OpenCode does not advertise a thought-level option for this session');
+      throw new Error(`${this.agentName} does not advertise a thought-level option for this session`);
     }
     const target = effort === 'auto' ? state.initialThoughtLevel : effort;
     if (!target) return undefined;
     if (!optionValues(option).includes(target)) {
-      throw new Error(`OpenCode does not advertise thinking effort: ${target}`);
+      throw new Error(`${this.agentName} does not advertise thinking effort: ${target}`);
     }
     const result = await client.setSessionConfigOption(sessionId, option.id, target);
     state.configOptions = result.configOptions;
@@ -530,7 +573,7 @@ export class AcpManager {
       ...process.env,
       ...this.config.byokEnv,
       ...(managedPath ? { PATH: managedPath } : {}),
-      OPENCODE_PERMISSION,
+      ...(this.config.openCodePermission === false ? {} : { OPENCODE_PERMISSION }),
     };
   }
 
@@ -666,7 +709,7 @@ export class AcpManager {
     // Non-zero exit with no signal is an unexpected crash (R5: surface errors).
     if (code !== null && code !== 0) {
       for (const sessionId of dead) {
-        this.emit(sessionId, 'error', `OpenCode agent exited unexpectedly (code ${code}).`);
+        this.emit(sessionId, 'error', `${this.agentName} agent exited unexpectedly (code ${code}).`);
       }
     }
   }

@@ -44,10 +44,19 @@ import { guidanceCard, localDay, type GuidanceCard } from './guidanceState';
 import { openSettingsLabel, settingsNote } from '../decks/quickLook/guidance';
 import { type GuidanceStore, noteLastReadyAi, noteReadyCardCounted, readLastReadyAi, readyCardCounted, seedLastReadyAiForTest } from './guidanceStore';
 import { madeSomething } from './madeSomething';
-import { AI_NAMES, AI_ORDER, canSignInHere, cardAi, READY_REQUEST_CURSOR_EMPTY, READY_REQUEST_TEXT, readyGoneNow, readyKindOf, readyPressAction, readyRequestDue, readyRequestWords, SAMPLE_CARD_ID, type AiState, type ReadyKind, type ReadyRecord } from './readyRequest';
+import { AI_NAMES, AI_ORDER, homeAiName, canSignInHere, cardAi, READY_REQUEST_CURSOR_EMPTY, READY_REQUEST_TEXT, readyGoneNow, readyKindOf, readyPressAction, readyRequestDue, readyRequestWords, SAMPLE_CARD_ID, type AiState, type ReadyKind, type ReadyRecord } from './readyRequest';
 import { startingPlacesForAgents, wordCount, type FrontEditor, type StartingPlacesByAgent } from './startingPlace';
 
-const PROVIDER: Record<AgentId, WelcomeProvider> = { 'claude-code': 'claude', codex: 'chatgpt', opencode: 'opencode' };
+// Home's AIs and their usage-event names. Gemini is not on Home before its placement (Sprint 180 PR 6; AI_ORDER takes only
+// placed runtimes) and has no usage-event name yet (High tier), so it has none here.
+const PROVIDER_OF: Record<AgentId, WelcomeProvider | null> = { 'claude-code': 'claude', codex: 'chatgpt', opencode: 'opencode', gemini: null };
+const PROVIDER = new Proxy({} as Record<AgentId, WelcomeProvider>, {
+  get: (_target, ai: string) => {
+    const provider = PROVIDER_OF[ai as AgentId];
+    if (!provider) throw new Error(`${ai} is not one of Home's AIs`);
+    return provider;
+  },
+});
 const KEY_NAMES: readonly HomeKeyName[] = ['google-ai-key', 'openai-api-key', 'anthropic-api-key', 'openrouter-api-key'];
 const AI_CACHE_MS = 15_000;
 /** #926: a ready card shown while an AI's check runs waits this long for the check's answer, then counts anyway. */
@@ -264,15 +273,15 @@ export class GuidanceHost implements vscode.Disposable {
     // doesn't come back if that AI stops being ready (round 2, N1)
     if (chosen.ready) this.signInFailure = null;
     const counts = kind === 'files' ? await this.countsOf(input.folderPath, input.skipAtRoot) : null;
-    const words = readyRequestWords(kind, AI_NAMES[chosen.ai], input.projectName, counts, chosen.ready);
+    const words = readyRequestWords(kind, homeAiName(chosen.ai), input.projectName, counts, chosen.ready);
     // Ask with keeps every AI in today's order, the leading one too, each with its state (the Experience lead, answer 5)
-    const ais: HomeAi[] = AI_ORDER.filter((id) => states[id] !== undefined).map((id) => ({ id, name: AI_NAMES[id], state: states[id]! }));
+    const ais: HomeAi[] = AI_ORDER.filter((id) => states[id] !== undefined).map((id) => ({ id, name: homeAiName(id), state: states[id]! }));
     return {
       card,
       kind,
       ...words,
       ai: chosen.ai,
-      aiName: AI_NAMES[chosen.ai],
+      aiName: homeAiName(chosen.ai),
       aiReady: chosen.ready,
       signingIn: signing?.phase ?? null,
       ais,

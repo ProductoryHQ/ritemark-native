@@ -81,6 +81,17 @@ export const GEMINI_MODEL_IDS = {
   FLASH_LITE_2_5: 'gemini-2.5-flash-lite',
 } as const;
 
+/**
+ * The models Ritemark offers under Google's agent (Sprint 180, live check E2, 4 December 2026): the session's `model`
+ * option also lists the Orchestrators and Claude models, which Ritemark doesn't offer (Jarmo: only Gemini models in
+ * 2.5). The values are agy's own, recorded in the spike's run 03.
+ */
+export const GEMINI_AGENT_MODEL_IDS = {
+  NEON_4: 'gemini-4-neon',
+  CARBON_4: 'gemini-4-carbon',
+  HYDROGEN_4: 'gemini-4-hydrogen',
+} as const;
+
 export const OPENAI_IMAGE_MODEL_IDS = {
   IMAGE_2: 'gpt-image-2',
   IMAGE_1_5: 'gpt-image-1.5',

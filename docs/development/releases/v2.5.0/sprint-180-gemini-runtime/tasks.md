@@ -43,22 +43,22 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 - [x] `webview.js` rebuilt
 
 ## Phase 3: The adapter (R1, R4, R5, R6, R10), PR 3; needs E2, E3, E4, E6 (recorded 4 December); High tier for the path gate
-- [ ] The approval gate keeps agy inside the project root whatever its permission ask says: the real path resolved (symlinks, `../`, `/private/tmp` aliases), anything outside refused; a test replays run 06's `../../` write to `/private/tmp` (E3)
-- [ ] `session/load`'s replay of earlier turns is never shown again as new text; test (E6)
-- [ ] The model list (Jarmo, 4 December, in the Experience lead's session: "ei, 2.5-s ainult Gemini mudelid"): under Gemini only Gemini 4 Neon, Carbon and Hydrogen, by their Gemini names; no Orchestrator options and no Claude models in 2.5 ("Claude through your Google plan" is Jarmo's product question, raised by the Experience lead); thinking on the control the other AIs' effort uses, Low/Medium/High/Extra mapped onto its words, Medium by default
-- [ ] agy's own `mode` kept at Default, so Ritemark's gate decides (E2)
-- [ ] `AgentId` gains `gemini`: one row in `RUNTIME_ORDER`, `RUNTIME_LABELS` and `RUNTIME_CAPABILITIES` (`unattendedRun: false`), and `createRuntime`
-- [ ] Where Gemini's turns render: widen `CodexConversationTurn.runtime` (the turn view's label then follows `RUNTIME_LABELS`) and the Claude/OpenCode view's starting-points name (`AgentView.tsx`), whichever view Gemini uses
-- [ ] Usage events: decide Gemini's place in `analytics/turnCounts.ts` `agentFamily` and `analytics/events.ts` `ai_answer_reacted.ai` (High tier; until then its turns are not counted)
-- [ ] `gemini/GeminiRuntime.ts`: sessions, process model, status, dispose
-- [ ] Approval mapping through `UnifiedApprovalGate`; no `allow_always`
-- [ ] No `writeTextFile`; working directory is the project folder; E3's outcome written into the plan before merge
-- [ ] Tools through `RitemarkToolsInjector.acpMcpServers`, runtime id `gemini`
-- [ ] Changed files through `acpTurnChanges`
-- [ ] Catalog `gemini` key, `noteGeminiModels()`, `gemini:<model>` value; IDs from `modelConfig.ts` only
-- [ ] `thought_level` mapping table, applied before the prompt
-- [ ] First-turn context once per session; resume per E6
-- [ ] Tests listed in technical-plan.md workstream 3, including the "no token or keychain read" source test
+- [x] The approval gate keeps agy inside the project root whatever its permission ask says: the real path resolved (symlinks, `../`, `/private/tmp` aliases), anything outside refused; a test replays run 06's `../../` write to `/private/tmp` (E3)
+- [x] `session/load`'s replay of earlier turns is never shown again as new text; test (E6). Ritemark uses `session/resume`, which replayed nothing live; an update during it is dropped (test)
+- [x] The model list (Jarmo, 4 December, in the Experience lead's session: "ei, 2.5-s ainult Gemini mudelid"): under Gemini only Gemini 4 Neon, Carbon and Hydrogen, by their Gemini names; no Orchestrator options and no Claude models in 2.5 ("Claude through your Google plan" is Jarmo's product question, raised by the Experience lead); thinking on the control the other AIs' effort uses, Low/Medium/High/Extra mapped onto its words, Medium by default
+- [x] agy's own `mode` kept at Default, so Ritemark's gate decides (E2)
+- [x] `AgentId` gains `gemini`: one row in `RUNTIME_ORDER`, `RUNTIME_LABELS` and `RUNTIME_CAPABILITIES` (`unattendedRun: false`), and `createRuntime`
+- [x] Where Gemini's turns render: widen `CodexConversationTurn.runtime` (the turn view's label then follows `RUNTIME_LABELS`) and the Claude/OpenCode view's starting-points name (`AgentView.tsx`), whichever view Gemini uses
+- [ ] Usage events (left for the sprint's decision; Gemini's turns are not counted meanwhile): decide Gemini's place in `analytics/turnCounts.ts` `agentFamily` and `analytics/events.ts` `ai_answer_reacted.ai` (High tier; until then its turns are not counted)
+- [x] `gemini/GeminiRuntime.ts`: sessions, process model, status, dispose (the shared ACP runtime on Google's profile)
+- [x] Approval mapping through `UnifiedApprovalGate`; no `allow_always`
+- [x] No `writeTextFile`; working directory is the project folder; E3's outcome written into the plan before merge
+- [x] Tools through `RitemarkToolsInjector.acpMcpServers`, runtime id `gemini`; agy's `mcp_<server>_<tool>` board calls never ask
+- [x] Changed files through `acpTurnChanges` (shared; agy's `diff` shape still to see in a live edit)
+- [x] `noteGeminiModels()`, `gemini:<model>` value; IDs from `modelConfig.ts` only. The catalog `gemini` key moves to PR 6, with the picker
+- [x] `thought_level` mapping table, applied before the prompt; Medium to start and after a model change
+- [x] First-turn context once per session; resume per E6
+- [x] Tests listed in technical-plan.md workstream 3, including the "no token or keychain read" source test
 
 ## Phase 4: Sign-in, sign-out, notice (R3, R9), PR 4; needs E1 and E7 (the deck answered call 2 and approved the notice text on 4 December; Workspace ships only if E1 and E2 show it works)
 - [ ] `gemini/geminiAuth.ts`: `signIn`, `signOut`, state machine

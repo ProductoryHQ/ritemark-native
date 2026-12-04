@@ -103,6 +103,7 @@ export const AI_NAMES: Record<AgentId, string> = {
   'claude-code': 'Claude',
   codex: 'ChatGPT',
   opencode: 'OpenCode',
+  gemini: 'Gemini',
 };
 
 export function aiName(runtimeId: string): string {

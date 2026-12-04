@@ -20,7 +20,7 @@ export type ClaudeModelDeclaration = ClaudeSessionDeclaration;
 /**
  * Available agent identifiers
  */
-export type AgentId = 'claude-code' | 'codex' | 'opencode';
+export type AgentId = 'claude-code' | 'codex' | 'opencode' | 'gemini';
 export type AgentSettingSource = 'user' | 'project' | 'local';
 
 /**
@@ -63,6 +63,14 @@ export const AGENTS: Record<AgentId, AgentInfo> = {
     description: 'Open-source agent that uses your own API keys (Gemini, GPT, Claude)',
     experimental: false,
     requiresApiKey: 'byok',
+  },
+  // Sprint 180: Google's own agent (agy) over ACP, on the person's Google plan; Google's sign-in, no key
+  'gemini': {
+    id: 'gemini',
+    label: 'Gemini',
+    description: "Google's agent, on the Google plan you already pay for",
+    experimental: false,
+    requiresApiKey: null,
   },
 };
 

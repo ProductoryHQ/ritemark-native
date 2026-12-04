@@ -269,10 +269,11 @@ function run(): void {
   withModel.composerPreferences = { thinkingEffortByRuntime: {}, modelByRuntime: { codex: 'gpt-6-luna', opencode: GOOGLE_NEON } };
   assert.deepEqual(decodeConversationRecordV1(JSON.parse(JSON.stringify(withModel))), withModel);
   const oddModels = JSON.parse(JSON.stringify(withModel)) as { composerPreferences: Record<string, unknown> };
-  oddModels.composerPreferences.modelByRuntime = { codex: 42, opencode: 'x'.repeat(300), 'claude-code': 'claude-sonnet-5', gemini: 'flash', '': 'y' };
+  oddModels.composerPreferences.modelByRuntime = { codex: 42, opencode: 'x'.repeat(300), 'claude-code': 'claude-sonnet-5', gemini: 'gemini:gemini-4-neon', grok: 'flash', '': 'y' };
   assert.deepEqual(
     decodeConversationRecordV1(oddModels).composerPreferences,
-    { thinkingEffortByRuntime: {}, modelByRuntime: { 'claude-code': 'claude-sonnet-5' } },
+    // Sprint 180: Gemini is a runtime, so its saved model is kept; an unknown runtime's is dropped
+    { thinkingEffortByRuntime: {}, modelByRuntime: { 'claude-code': 'claude-sonnet-5', gemini: 'gemini:gemini-4-neon' } },
     'what this build can not use is dropped, never a quarantine',
   );
   const notAMap = JSON.parse(JSON.stringify(withModel)) as { composerPreferences: Record<string, unknown> };

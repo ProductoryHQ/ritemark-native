@@ -1,0 +1,110 @@
+/**
+ * Google's agent as an ACP profile (Sprint 180 PR 3): how `AcpRuntime` finds, starts and guards it. vscode-free, so
+ * the finding and checking run under `npx tsx`.
+ *
+ * - **Finding:** `resolveAgy` in spec R2's order (Settings, PATH, Google's install folder, Ritemark's download), and
+ *   every copy passes `checkAgy` (Google's signature, then `initialize`) before it starts. Nothing skips the signature.
+ *   An accepted copy is remembered by its path, size and modification time, so a session start doesn't probe again.
+ * - **Starting:** `agy acp --disable-telemetry`; the person's own environment, plus the update switch for Ritemark's
+ *   downloaded copy. No provider keys: agy signs in to Google itself.
+ * - **Files:** neither `readTextFile` nor `writeTextFile` is offered; agy reads and writes the disk itself, inside the
+ *   project, which the permission rule keeps it to.
+ * - **Models:** only Gemini 4 Neon, Carbon and Hydrogen; Medium thinking to start.
+ */
+
+import * as fs from 'fs/promises';
+import type { AcpAgentBinary, AcpAgentProfile } from '../acp/acpProfile';
+import {
+  AGY_ACP_ARGS,
+  agyEnv,
+  agyIncompatibleMessage,
+  checkAgy,
+  resolveAgy,
+  type AgyHandshakeCheck,
+  type AgyLocation,
+  type AgyResolution,
+} from './agyBinary';
+import { GEMINI_DEFAULT_THOUGHT_LEVEL, GEMINI_MODEL_PREFIX, isOfferedGeminiModel, noteGeminiModels } from './geminiModels';
+import { geminiPermissionRule } from './geminiPermission';
+
+export const GEMINI_AGENT_NAME = 'Gemini';
+
+export interface GeminiLocateOptions {
+  /** `ritemark.gemini.agentPath`, read when the agent is looked for. */
+  settingPath?: () => string | undefined;
+  /** The folder Ritemark downloads agy into (the extension's global storage); undefined before activation. */
+  downloadRoot?: () => string | undefined;
+  /** Injected for tests. */
+  resolve?: (options: Parameters<typeof resolveAgy>[0]) => Promise<AgyResolution>;
+  check?: (location: AgyLocation) => Promise<AgyHandshakeCheck>;
+  stat?: (file: string) => Promise<{ size: number; mtimeMs: number }>;
+}
+
+/** The sentence a missing or refused copy gets. */
+export function agyMissingMessage(resolution: Extract<AgyResolution, { location: null }>): string {
+  if (resolution.settingProblem === 'not-absolute') return "The path to Google's agent in Settings isn't a full path.";
+  if (resolution.settingProblem === 'not-found') return "Google's agent isn't at the path set in Settings.";
+  return "Google's agent isn't on this computer yet.";
+}
+
+const NO_DOWNLOAD_ROOT = '';
+
+/** Find and check Google's agent; accepted copies are remembered by path, size and modification time. */
+export function createAgyLocator(options: GeminiLocateOptions = {}): () => Promise<AcpAgentBinary> {
+  const accepted = new Map<string, { size: number; mtimeMs: number; version: string }>();
+  const resolve = options.resolve ?? resolveAgy;
+  const check = options.check ?? ((location: AgyLocation) => checkAgy(location));
+  const stat = options.stat ?? (async (file: string) => {
+    const info = await fs.stat(file);
+    return { size: info.size, mtimeMs: info.mtimeMs };
+  });
+
+  return async () => {
+    const resolution = await resolve({
+      settingPath: options.settingPath?.(),
+      downloadRoot: options.downloadRoot?.() ?? NO_DOWNLOAD_ROOT,
+    });
+    if (!resolution.location) return { ok: false, message: agyMissingMessage(resolution) };
+    const location = resolution.location;
+
+    let identity: { size: number; mtimeMs: number };
+    try {
+      identity = await stat(location.path);
+    } catch {
+      return { ok: false, message: "Google's agent could not be started." };
+    }
+    const known = accepted.get(location.path);
+    let version: string;
+    if (known && known.size === identity.size && known.mtimeMs === identity.mtimeMs) {
+      version = known.version;
+    } else {
+      accepted.delete(location.path);
+      const result = await check(location);
+      if (!result.ok) return { ok: false, message: agyIncompatibleMessage(result) };
+      version = result.version;
+      accepted.set(location.path, { ...identity, version });
+    }
+
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries(agyEnv(location, {}))) {
+      if (typeof value === 'string') env[key] = value;
+    }
+    return { ok: true, path: location.path, args: [...AGY_ACP_ARGS], pathEntries: [], env, version };
+  };
+}
+
+export function geminiProfile(locate: () => Promise<AcpAgentBinary>): AcpAgentProfile {
+  return {
+    id: 'gemini',
+    name: GEMINI_AGENT_NAME,
+    modelPrefix: GEMINI_MODEL_PREFIX,
+    binary: locate,
+    openCodePermission: false,
+    advertiseFs: { readTextFile: false, writeTextFile: false },
+    passesKeys: false,
+    onModelOptions: (options) => noteGeminiModels(options),
+    preferredThoughtLevel: GEMINI_DEFAULT_THOUGHT_LEVEL,
+    acceptsModel: isOfferedGeminiModel,
+    permissionRule: (params, workspaceRoot) => geminiPermissionRule(params, workspaceRoot),
+  };
+}
