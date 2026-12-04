@@ -951,3 +951,69 @@ test('the quiet line describes unnamed charts alongside named kinds', () => {
   }
   assert.match(keptNotice({ drawings: [unknown] })!, /has a chart\./)
 })
+
+const title1178 = (text: string) => `<c:title><c:tx><c:rich><a:p><a:r><a:t>${text}</a:t></a:r></a:p></c:rich></c:tx></c:title>`
+const values1178 = (...v: number[]) => `<c:numLit>${v.map((n, i) => `<c:pt idx="${i}"><c:v>${n}</c:v></c:pt>`).join('')}</c:numLit>`
+// Columns (or bars) plus a second plot on its own value axis, as openpyxl writes it
+// (releases/v2.4.0/pictures/capture/make_project.py with both y_axis.title lines): the second
+// value axis keeps the first one's axPos and says crosses="max".
+function secondAxisChart({ barDir = 'col', second = 'line', orientation = 'minMax', axPos = '' }: { barDir?: string; second?: string; orientation?: string; axPos?: string } = {}) {
+  axPos ||= barDir === 'col' ? 'l' : 'b'
+  const plot = second === 'line'
+    ? `<c:lineChart><c:ser><c:tx><c:v>Avg handover</c:v></c:tx><c:val>${values1178(31.5, 42.1, 28.4)}</c:val></c:ser><c:axId val="10"/><c:axId val="200"/></c:lineChart>`
+    : `<c:barChart><c:barDir val="${barDir}"/><c:ser><c:tx><c:v>Avg handover</c:v></c:tx><c:val>${values1178(31.5, 42.1, 28.4)}</c:val></c:ser><c:axId val="10"/><c:axId val="200"/></c:barChart>`
+  const chart = readChart(`<c:chartSpace><c:chart><c:plotArea>
+    <c:barChart><c:barDir val="${barDir}"/><c:ser><c:tx><c:v>Late trucks</c:v></c:tx><c:val>${values1178(4, 7, 2)}</c:val></c:ser>
+      <c:axId val="10"/><c:axId val="100"/></c:barChart>
+    ${plot}
+    <c:catAx><c:axId val="10"/><c:scaling><c:orientation val="${orientation}"/></c:scaling><c:axPos val="${barDir === 'col' ? 'b' : 'l'}"/><c:crossAx val="100"/></c:catAx>
+    <c:valAx><c:axId val="100"/><c:axPos val="${axPos}"/>${title1178('Late')}<c:crossAx val="10"/></c:valAx>
+    <c:valAx><c:axId val="200"/><c:axPos val="${axPos}"/>${title1178('Minutes')}<c:crossAx val="10"/><c:crosses val="max"/></c:valAx>
+  </c:plotArea></c:chart></c:chartSpace>`)
+  assert.ok(drawsChart(chart))
+  assert.equal(chart.kind, 'combo')
+  const layout = layoutPlots(chart, chart.plots.map((p) => p.series), 480, 288, measure)
+  const titleOf = (text: string) => layout.titles.find((t) => t.text === text)!
+  return { layout, late: titleOf('Late'), minutes: titleOf('Minutes'), right: layout.plot.x + layout.plot.width, bottom: layout.plot.y + layout.plot.height }
+}
+// Each vertical value axis line has its labels on its outer side, next to it.
+function labelsBesideVerticalLines(layout: ReturnType<typeof layoutChart>) {
+  const lines = layout.axes.filter(({ from, to }) => from.x === to.x && Math.abs(to.y - from.y) > 1).map(({ from }) => from.x)
+  for (const label of layout.axisLabels.filter(({ anchor }) => anchor !== 'middle')) {
+    assert.ok(lines.some((x) => Math.abs(label.x - (x + (label.anchor === 'start' ? 7 : -7))) < 1e-6), `label ${label.text} at ${label.x} beside one of ${lines}`)
+  }
+}
+
+test('#1178: a line on a second axis puts that axis, its labels and its title on the right, as Excel does', () => {
+  const { layout, late, minutes, right } = secondAxisChart()
+  assert.ok(late.x < layout.plot.x, `first title left: ${late.x}`)
+  assert.ok(minutes.x > right && minutes.x < layout.width, `second title right of the plot: ${minutes.x} > ${right}`)
+  assert.ok(layout.axisLabels.some(({ x, text, anchor }) => x > right && anchor === 'start' && text === '40'), 'second axis label 40 on the right')
+  assert.ok(layout.axisLabels.some(({ x, text, anchor }) => x < layout.plot.x && anchor === 'end' && text === '8'), 'first axis label 8 on the left')
+  assert.ok(layout.axisLabels.every(({ x }) => x < layout.width), 'nothing drawn past the chart')
+  labelsBesideVerticalLines(layout)
+})
+
+test('#1178: with categories reversed the two value axes swap sides, and labels and titles follow their lines', () => {
+  const { layout, late, minutes, right } = secondAxisChart({ orientation: 'maxMin' })
+  assert.ok(late.x > right, `first title on the right: ${late.x}`)
+  assert.ok(minutes.x < layout.plot.x, `second title on the left: ${minutes.x}`)
+  assert.ok(layout.axisLabels.some(({ x, text }) => x > right && text === '8'))
+  assert.ok(layout.axisLabels.some(({ x, text }) => x < layout.plot.x && text === '40'))
+  labelsBesideVerticalLines(layout)
+  // axPos="r" on both with reversed categories: the lines decide, not axPos.
+  const r = secondAxisChart({ orientation: 'maxMin', axPos: 'r' })
+  assert.ok(r.late.x > r.right && r.minutes.x < r.layout.plot.x)
+  labelsBesideVerticalLines(r.layout)
+})
+
+test('#1178: a horizontal bar chart with a second axis puts it, its labels and its title on top', () => {
+  const { layout, late, minutes, bottom } = secondAxisChart({ barDir: 'bar', second: 'bar' })
+  assert.ok(late.y > bottom, `first title below: ${late.y}`)
+  assert.ok(minutes.y < layout.plot.y && minutes.y > 0, `second title on top: ${minutes.y}`)
+  assert.ok(Math.abs(late.y - minutes.y) > 20)
+  const lines = layout.axes.filter(({ from, to }) => from.y === to.y && Math.abs(to.x - from.x) > 1).map(({ from }) => from.y)
+  assert.ok(lines.some((y) => Math.abs(y - layout.plot.y) < 1e-6) && lines.some((y) => Math.abs(y - bottom) < 1e-6), `value lines top and bottom: ${lines}`)
+  assert.ok(layout.axisLabels.some(({ y, text }) => y < layout.plot.y && text === '40'), 'second axis label 40 on top')
+  assert.ok(layout.axisLabels.some(({ y, text }) => y > bottom && text === '8'), 'first axis label 8 below')
+})
