@@ -173,9 +173,11 @@ export function openChatAiReport(conversation: ConversationState): { agentId: Ag
     : conversation.codexConversation.filter((turn) => !turn.isRunning && (turn.runtime ?? 'codex') === agentId);
   const last = finished[finished.length - 1];
   const signInEnded = last?.result?.errorKind === 'sign-in';
-  // Sprint 181 (#746): the sign-in failure was the AI's API key refused ("Claude: check API key", not "sign in again")
-  const failureKind = (last?.result as { failureKind?: string } | undefined)?.failureKind;
-  return { agentId, signInEnded, keyRefused: signInEnded && failureKind === 'api-key-authentication' };
+  // Sprint 181 (#746): the sign-in failure was the AI's API key refused ("Claude: check API key", not "sign in again"):
+  // Claude's by its failure kind, ChatGPT's (the key set up in Codex) by its card's detail
+  const result = last?.result as { failureKind?: string; errorDetail?: { apiKey?: true } } | undefined;
+  const keyRefused = signInEnded && (result?.failureKind === 'api-key-authentication' || result?.errorDetail?.apiKey === true);
+  return { agentId, signInEnded, keyRefused };
 }
 
 /** R9: a non-empty cross-runtime change is an immediate, draft-safe handoff. */

@@ -335,6 +335,18 @@ assert.deepEqual(turnFailureCard({ runtimeId: 'codex', kind: 'sign-in', sentence
   message: 'Your sign-in has ended. Sign in, then send your message again.',
   action: { kind: 'sign-in', label: 'Sign in to ChatGPT', tooltip: "Opens ChatGPT's sign-in page in your browser." },
 });
+// Sprint 181 (#746): ChatGPT on the API key set up in Codex: the refusal is the key's (the Experience lead's words)
+assert.deepEqual(turnFailureCard({ runtimeId: 'codex', kind: 'sign-in', detail: { apiKey: true }, sentence: 's' }), {
+  title: "OpenAI didn't accept the API key",
+  message: 'ChatGPT here runs on the API key set up in Codex. Sign in with your ChatGPT account instead, or fix the key in Codex, then send your message again.',
+  action: { kind: 'sign-in', label: 'Sign in to ChatGPT', tooltip: "Opens ChatGPT's sign-in page in your browser. ChatGPT then uses your account instead of the key." },
+});
+assert.equal(failureSentence({ runtimeId: 'codex', kind: 'sign-in', detail: { apiKey: true }, providerSentence: '' }),
+  "OpenAI didn't accept the API key. ChatGPT here runs on the API key set up in Codex. Sign in with your ChatGPT account instead, or fix the key in Codex, then send your message again.");
+assert.deepEqual(classifyRuntimeError('codex', 'unauthorized', { code: 'unauthorized', usesApiKey: true })?.detail, { apiKey: true }, 'on a key: the key detail');
+assert.equal(classifyRuntimeError('codex', 'unauthorized', { code: 'unauthorized' })?.detail, undefined, 'on an account: the sign-in card as before');
+assert.deepEqual(decodeRuntimeErrorDetail({ apiKey: true }), { apiKey: true }, 'a record keeps it');
+assert.equal(decodeRuntimeErrorDetail({ apiKey: 'yes' }), undefined, 'only true');
 assert.deepEqual(turnFailureCard({ runtimeId: 'opencode', kind: 'sign-in', detail: { billing: 'google' }, sentence: 's' }), {
   title: "Google didn't accept the API key",
   message: 'Check it in AI Settings, then send your message again.',

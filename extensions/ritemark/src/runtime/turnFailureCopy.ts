@@ -46,6 +46,18 @@ export function isLimitKind(value: unknown): value is LimitKind {
   return typeof value === 'string' && (LIMIT_KINDS as readonly string[]).includes(value);
 }
 
+/**
+ * ChatGPT's API key refused (Sprint 181, #746; the Experience lead's words, 4 December 2026). Ritemark can't fix a key
+ * Codex holds, so the card offers the person's ChatGPT account instead and names where the key lives. Signing in moves
+ * Codex to the account (checked in Codex 0.171: its login replaces the API-key login, and Ritemark's app server ignores
+ * key variables in the environment).
+ */
+const CODEX_KEY_REFUSED = {
+  title: "OpenAI didn't accept the API key",
+  message: 'ChatGPT here runs on the API key set up in Codex. Sign in with your ChatGPT account instead, or fix the key in Codex, then send your message again.',
+  tooltip: "Opens ChatGPT's sign-in page in your browser. ChatGPT then uses your account instead of the key.",
+} as const;
+
 /** What a card needs beyond the kind. Every field is optional and checked when read. */
 export interface RuntimeErrorDetail {
   /** `model`: the model id the AI refused. */
@@ -60,6 +72,11 @@ export interface RuntimeErrorDetail {
   retryAt?: string;
   /** `provider`: the AI's process ended mid-turn, so the card says it stopped. */
   exited?: true;
+  /**
+   * `sign-in` on ChatGPT (Sprint 181, #746): ChatGPT ran on the API key set up in Codex, not a ChatGPT account, so the
+   * refusal is the key's: the card says so and offers the account instead.
+   */
+  apiKey?: true;
 }
 
 const MAX_DETAIL_TEXT = 256;
@@ -77,6 +94,7 @@ export function decodeRuntimeErrorDetail(value: unknown): RuntimeErrorDetail | u
   if (typeof input.resetsAt === 'string' && input.resetsAt.trim() && input.resetsAt.length <= 64) detail.resetsAt = input.resetsAt.trim();
   if (typeof input.retryAt === 'string' && input.retryAt.length <= 64 && Number.isFinite(Date.parse(input.retryAt))) detail.retryAt = input.retryAt;
   if (input.exited === true) detail.exited = true;
+  if (input.apiKey === true) detail.apiKey = true;
   return Object.keys(detail).length > 0 ? detail : undefined;
 }
 
@@ -305,6 +323,7 @@ export function failureSentence(input: {
   const detail = input.detail ?? {};
   switch (input.kind) {
     case 'sign-in':
+      if (input.runtimeId === 'codex' && detail.apiKey) return `${CODEX_KEY_REFUSED.title}. ${CODEX_KEY_REFUSED.message}`;
       if (input.runtimeId === 'codex') return 'Your ChatGPT sign-in has ended. Sign in, then send your message again.';
       if (input.runtimeId === 'opencode') return `${keyRefusedTitle(detail)}. Check it in AI Settings, then send your message again.`;
       return input.providerSentence;
@@ -382,6 +401,13 @@ export function turnFailureCard(input: {
   const detail = input.detail ?? {};
   switch (input.kind) {
     case 'sign-in':
+      if (input.runtimeId === 'codex' && detail.apiKey) {
+        return {
+          title: CODEX_KEY_REFUSED.title,
+          message: CODEX_KEY_REFUSED.message,
+          action: { kind: 'sign-in', label: 'Sign in to ChatGPT', tooltip: CODEX_KEY_REFUSED.tooltip },
+        };
+      }
       if (input.runtimeId === 'codex') {
         return {
           title: 'ChatGPT needs you to sign in again',
