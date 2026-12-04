@@ -29,11 +29,11 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 - [x] Confirm no change to `binaries/agents/manifest.json`, signing scripts or installer
 
 ## Phase 3a: One runtime registry (R1, R8, R10), PR 3a; needs no sign-in (pulled ahead on 4 December)
-- [ ] `runtime/registry.ts`: one ordered `RUNTIME_ORDER`, checked at compile time against `AgentId`, and `isAgentId`
-- [ ] The extension host's hand-kept lists derive from it: availability, task board, guidance, ready request, Home, conversations, AI status item, the sidebar's runtime map
-- [ ] `unattendedRun` in `RUNTIME_CAPABILITIES` (true for the existing three), read by the scheduled agent handler and the Flow agent step
-- [ ] Test pinning each derived list, the labels, the capabilities and the scheduled tasks' `claude-code` default as they are today
-- [ ] `architecture.md`: one registry, and where `unattendedRun` is read
+- [x] `runtime/registry.ts`: one ordered `RUNTIME_ORDER`, checked at compile time against `AgentId`, and `isAgentId`
+- [x] The extension host's hand-kept lists derive from it: availability, task board, guidance, ready request, Home, conversations, AI status item, the sidebar's runtime map; the AI status item's probe order is a `PROBE_COST` table, and the webview's capability mirror gains `unattendedRun`
+- [x] `unattendedRun` in `RUNTIME_CAPABILITIES` (true for the existing three), read by the scheduled agent handler and the Flow agent step
+- [x] Test pinning each derived list, the labels, the capabilities and the scheduled tasks' `claude-code` default as they are today
+- [x] `architecture.md`: one registry, and where `unattendedRun` is read
 
 ## Phase 3: The adapter (R1, R4, R5, R6, R10), PR 3; needs E2, E3, E4, E6
 - [ ] `AgentId` gains `gemini`: one row in `RUNTIME_ORDER`, `RUNTIME_LABELS` and `RUNTIME_CAPABILITIES` (`unattendedRun: false`), and `createRuntime`
