@@ -75,7 +75,7 @@ import { resolveInboundConversationId } from './conversationRouting';
 import { MAX_PINNED_CONVERSATIONS } from './conversationActionsModel';
 import { projectionToConversation, reconciledOpenCodeModel, reconcileRestoredModels, type RestoreCatalogs } from './conversationProjection';
 import { appendStreamedText } from '../../../../src/agent/types';
-import type { StartingPlace, StartingPlacesByAgent } from '../../../../src/guidance/startingPlace';
+import type { StartingPlace, StartingPlacesByAgent, StartingReadyRequest } from '../../../../src/guidance/startingPlace';
 import { signInAttentionOf, type SheetSignInAi, type SheetSignInRequest, type SheetSignInView } from '../../../../src/views/agentSidebarProtocol';
 import { requestTurnReveal } from './turnReveal';
 import { slideAtSendOf, type CurrentSlide, type SlideAtSend } from '../../../../src/decks/currentSlide';
@@ -144,6 +144,18 @@ function themeChipOf(value: unknown): ThemeChangeChipView | null {
   const chip = value as Partial<ThemeChangeChipView>;
   if (typeof chip.id !== 'string' || (chip.kind !== 'theme' && chip.kind !== 'draft') || typeof chip.themeName !== 'string') return null;
   return { id: chip.id, kind: chip.kind, themeName: chip.themeName };
+}
+
+/** Sprint 183 PR 8: the host's ready request for the empty sheet, if it is one of its three kinds; anything else is none. */
+function startingReadyRequestFrom(value: unknown): StartingReadyRequest | null {
+  if (!value || typeof value !== 'object') return null;
+  const request = value as Record<string, unknown>;
+  if (request.kind !== 'files' && request.kind !== 'empty' && request.kind !== 'sample') return null;
+  return {
+    kind: request.kind,
+    ...(typeof request.text === 'string' ? { text: request.text } : {}),
+    ...(typeof request.cursor === 'number' ? { cursor: request.cursor } : {}),
+  };
 }
 
 /** The empty sheet's places as the host names them in startingPlace.ts. */
@@ -351,8 +363,8 @@ interface AISidebarState {
    * one reused), the AI chosen, then the text sent at once or put in the box with the cursor at its end.
    */
   startChatFromHost: (request: ChatStartMessage) => void;
-  /** Sprint 140 (R8): the empty sheet's starting place, from the host. */
-  startingPlace: { places: StartingPlacesByAgent; hasAbout: boolean } | null;
+  /** Sprint 140 (R8): the empty sheet's starting place, from the host; Sprint 183 PR 8: and the ready request while it is due. */
+  startingPlace: { places: StartingPlacesByAgent; hasAbout: boolean; readyRequest: StartingReadyRequest | null } | null;
   /** Sprint 140 (R8, D4): a fill for the composer of one chat, with where the cursor waits; ChatInput takes it. */
   composerFill: { conversationId: string; text: string; cursor: number; nonce: number } | null;
   /** Put words in the open chat's box, focused, the cursor at `cursor`; `origin` tells the host where they came from. */
@@ -3291,7 +3303,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
             if (place) places[id] = place;
           }
           if (RUNTIME_ORDER.every((id) => places[id] !== undefined)) {
-            set({ startingPlace: { places, hasAbout: message.hasAbout === true } });
+            set({ startingPlace: { places, hasAbout: message.hasAbout === true, readyRequest: startingReadyRequestFrom(message.readyRequest) } });
           }
           break;
         }

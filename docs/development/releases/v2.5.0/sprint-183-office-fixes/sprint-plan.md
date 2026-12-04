@@ -20,6 +20,7 @@ The things people trip on in Ritemark's office apps get fixed, each in its own p
 | 5 | #1076 | On Windows, Ritemark stays in "Open with" for .md and .markdown after another app takes the default. | **Shell** (`installer/windows/ritemark.iss`), High, with the Windows CI round trip | Nothing |
 | 6 | #768 | A document conflict offers a real choice, not a raw code diff. | Extension, **High** (`src/editorSync/` saves and merges a person's documents) | The Experience lead's drawing |
 | 7 | #1108 | A deck's folder folds under the deck in Documents. | **Shell** (VS Code patch), High | The Experience lead's row drawing, and patch 023's four spots from #1105 covered |
+| 8 | Experience lead's spec, decision log 2026-12-04 | Home's ready card leads with what the AI will do ("Claude can sum up this folder and suggest two next steps", "Claude can write this project's first outline"), and while that request is due the empty AI chat offers it first, whatever is open, with at most three starting points. The request sent is unchanged; no new counts. | Extension, Standard (`src/guidance/`, `src/views/`, `src/projects/`, `webview/src/`) | Nothing |
 
 **Cut line:** if 2.5 runs short, PRs 6 and 7 move to 2.6. They are the ones that wait on a drawing, and PR 7 is the riskiest.
 

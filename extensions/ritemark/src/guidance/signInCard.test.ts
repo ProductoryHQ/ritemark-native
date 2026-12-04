@@ -74,8 +74,8 @@ for (const kind of ['files', 'empty', 'sample'] as ReadyKind[]) {
 }
 assert.deepEqual(readyRequestWords('files', 'ChatGPT', 'Training work', null, false), {
   icon: 'folder-simple',
-  heading: 'Nothing in this folder was moved or changed',
-  body: 'ChatGPT works only inside it.',
+  heading: 'ChatGPT can sum up this folder and suggest two next steps',
+  body: 'Nothing in it is moved or changed; ChatGPT works only inside it.',
   button: 'Sign in with ChatGPT',
   note: 'Any plan works, free included.',
   hide: 'Hide this in Training work',
@@ -83,7 +83,7 @@ assert.deepEqual(readyRequestWords('files', 'ChatGPT', 'Training work', null, fa
 }, 'experience 35: the card on a folder with files, ChatGPT leading');
 assert.equal(readyRequestWords('empty', 'Claude', 'Board report 2027', null, false).note, 'Needs a paid plan, such as Pro or Max.');
 assert.equal(readyRequestWords('sample', 'OpenCode', 'Leadership programme', null, false).button, 'Set up OpenCode');
-assert.equal(readyRequestWords('files', AI_NAMES.codex, 'x', null).button, 'Ask ChatGPT what it can do here', 'ready: the request, as before');
+assert.equal(readyRequestWords('files', AI_NAMES.codex, 'x', null).button, 'Ask ChatGPT to sum up this folder', 'ready: the request, as before');
 
 // ── The AI last seen ready: its own key (Sprint 156) ──
 

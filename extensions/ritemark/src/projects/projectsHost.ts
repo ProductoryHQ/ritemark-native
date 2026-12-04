@@ -22,7 +22,7 @@ import { registerPermanentTabs, registerPlaceClicks } from '../views/permanentTa
 import { ProjectsViewProvider } from '../views/ProjectsViewProvider';
 import { createAboutFile, nodeAboutFileFs, readAboutState } from './aboutFile';
 import { firstFill, lastOpenTimes, readChatFolders } from './firstFill';
-import { ProjectList } from './ProjectList';
+import { ProjectList, sameProject } from './ProjectList';
 import { projectWindowsDir, ProjectWindow } from './projectWindows';
 import { ProjectSwitcher } from './switchProject';
 import { WaitingReader } from './waiting';
@@ -120,6 +120,20 @@ export function registerProjects(deps: ProjectsHostDependencies): ProjectsHost {
   });
 
   const waiting = new WaitingReader({ globalStoragePath, boardEnabled: deps.boardEnabled });
+  // Sprint 183 PR 8: the empty AI sheet offers the ready request first while it is due, read as Home reads it
+  if (folder && deps.guidance) {
+    const guidance = deps.guidance;
+    const here = folder.uri.toString();
+    void opened.then(() => guidance.setReadySource(async () => {
+      const entry = (await projectList.entries(here)).find((candidate) => sameProject(candidate.folderUri, here));
+      return {
+        folderUri: here,
+        foundBy: entry?.foundBy ?? null,
+        chatIndex: await waiting.readChatIndex(),
+        handoffs: await waiting.readHandoffs(folder.uri.fsPath),
+      };
+    })).catch(() => undefined);
+  }
   const nameOf = (folderUri: string) => path.basename(vscode.Uri.parse(folderUri).fsPath) || folderUri;
   const switcher = new ProjectSwitcher({
     context,
@@ -296,6 +310,8 @@ export function registerProjects(deps: ProjectsHostDependencies): ProjectsHost {
     chatRefresh = setTimeout(() => {
       waiting.invalidate();
       projectsView?.refresh();
+      // Sprint 183 PR 8: a new chat of the person's own ends the ready request on the empty sheet too
+      deps.guidance?.refreshPlace();
     }, 300);
   };
   context.subscriptions.push(chatIndex, chatIndex.onDidChange(onChatIndex), chatIndex.onDidCreate(onChatIndex), { dispose: () => chatRefresh && clearTimeout(chatRefresh) });
