@@ -11,7 +11,7 @@
 - [x] The prompt box's microphone alone, no caret or menu, 24 px at every width; the editor keeps its picker
 - [x] It starts with `auto`, and whisper-cli hears the language (unit test; the contract test's `auto` run on every bundled binary)
 - [x] The Experience lead's tooltips and labels, with no language; the user guide's prompt-box section
-- [ ] Shots: idle and recording at 392, 299 and 298 px (`research/proof/pr-2c`)
+- [x] Shots: idle and recording at 392, 299 and 298 px (`research/proof/pr-2c`)
 - [ ] Estonian, a short Estonian prompt and mixed Estonian and English, in Jarmo's RC voice run
 - [ ] The fast engine (Phase 3), when built, hears the language too, or the user guide's line changes
 
