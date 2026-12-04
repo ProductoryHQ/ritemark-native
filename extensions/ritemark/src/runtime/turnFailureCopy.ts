@@ -488,8 +488,9 @@ export function turnFailureCard(input: {
   const name = aiName(input.runtimeId);
   const detail = input.detail ?? {};
   const gemini = input.runtimeId === 'gemini' && input.kind ? geminiCard(input.kind, detail) : undefined;
-  if (gemini && detail.reason === 'quota') {
-    // The plan limit's Continue with <AI>, as every AI's
+  if (gemini && (detail.reason === 'quota' || detail.reason === 'credits' || detail.reason === 'region')) {
+    // The plan limit's Continue with <AI>, as every AI's; credits and region too, whose bodies send people to another
+    // AI (the Experience lead's review of #1200)
     const alternative = input.readyAlternative && input.readyAlternative !== input.runtimeId ? input.readyAlternative : undefined;
     return { ...gemini, ...(alternative ? { action: continueWithRuntime(alternative) } : {}) };
   }

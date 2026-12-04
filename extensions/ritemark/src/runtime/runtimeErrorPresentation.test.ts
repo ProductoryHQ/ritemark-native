@@ -657,7 +657,12 @@ console.log('runtimeErrorPresentation: Sprint 139 card copy passes');
   const creditsCard = turnFailureCard({ runtimeId: 'gemini', kind: credits.kind, detail: credits.detail, sentence: credits.sentence })!;
   assert.equal(creditsCard.title, 'Your Google AI credits have run out');
   assert.equal(creditsCard.message, "Gemini stopped because the credits balance is too low. Add credits in Google's Antigravity app, or try again when your plan's limit resets.");
-  assert.equal(creditsCard.action, undefined);
+  assert.equal(creditsCard.action, undefined, 'with no other AI ready, no button');
+  // The Experience lead's review of #1200: credits and region take the quota card's Continue with <AI>
+  for (const shown of [credits]) {
+    const card = turnFailureCard({ runtimeId: 'gemini', kind: shown.kind, detail: shown.detail, sentence: shown.sentence, readyAlternative: 'codex' })!;
+    assert.deepEqual(card.action && { kind: card.action.kind, label: card.action.label }, { kind: 'use-runtime', label: 'Continue with ChatGPT' });
+  }
 
   // Region and plan: today's provider kind with set sentences; the plan's card opens Google's plans
   const region = gemini('Account ineligible: location_not_eligible');
@@ -665,6 +670,8 @@ console.log('runtimeErrorPresentation: Sprint 139 card copy passes');
   const regionCard = turnFailureCard({ runtimeId: 'gemini', kind: region.kind, detail: region.detail, sentence: region.sentence })!;
   assert.equal(regionCard.title, "Gemini isn't available where you are");
   assert.equal(regionCard.message, "Google doesn't offer Gemini for your account's location yet. ChatGPT, Claude and open models still work here.");
+  assert.equal(turnFailureCard({ runtimeId: 'gemini', kind: region.kind, detail: region.detail, sentence: region.sentence, readyAlternative: 'claude-code' })!.action?.label, 'Continue with Claude');
+  assert.equal(regionCard.action, undefined, 'with no other AI ready, no button');
   const tier = gemini('Ineligible tier: free');
   const tierCard = turnFailureCard({ runtimeId: 'gemini', kind: tier.kind, detail: tier.detail, sentence: tier.sentence })!;
   assert.equal(tierCard.title, "Your Google plan doesn't include Gemini here");
