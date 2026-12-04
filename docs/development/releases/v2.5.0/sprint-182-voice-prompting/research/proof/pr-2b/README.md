@@ -22,7 +22,11 @@ The microphone is PR 1's stand-in: `getUserMedia` returns a looped spoken senten
 **The caret at 299 px:**
 - `299-caret-hover`: hover.
 - `299-caret-focus`: its own focus ring, after a real key press.
-- `299-caret-menu-from-keyboard`: Enter opens the language menu.
+- `299-caret-menu-from-keyboard`: Enter opens the language menu, above the caret.
+
+`392-caret-menu-from-keyboard`: the same menu at 392 px.
+
+The menu opens above the caret at the page's level. Before this round it opened inside the composer, whose edge clipped it, and that had been so since PR 1. The caret's tooltip steps aside while the menu is open. When the microphone becomes busy the menu closes, as the caret folds away then.
 
 The caret is 13 × 24 px, flush with the microphone (no gap).
 
@@ -32,4 +36,6 @@ The caret is 13 × 24 px, flush with the microphone (no gap).
 
 The window was laid out at 1029 × 625 by DevTools' viewport emulation (`agent-browser set viewport`); the Electron window itself couldn't be resized from here. In the 262 px shots the purple line is the sheet's edge, still highlighted from the drag.
 
-**Recording reads as recording with its icon alone.** Below about 390 px the busy microphone drops its label, so its icon takes the button's red (measured: rgb(239, 68, 68), where it was the icon's own grey before). Its accessible name and tooltip still say the state and what a click does.
+**Recording reads as recording with its icon alone.** Below about 390 px the busy microphone drops its label, so its icon takes the button's red (measured: rgb(239, 68, 68), where it was the icon's own grey before), drawn filled. Its accessible name and tooltip still say the state and what a click does.
+
+**Send waits for dictation.** While the microphone is busy, Send is disabled with the tooltip "Stop dictation to send", and Enter waits too: the words aren't in the box yet. A prompt queued while an agent runs is drained by the store when the turn ends, so dictation never holds it (`dictationHoldsSend`, tested in `dictatedText.test.ts`).

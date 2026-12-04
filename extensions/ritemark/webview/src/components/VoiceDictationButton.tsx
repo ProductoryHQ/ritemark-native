@@ -194,6 +194,8 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
   const onActiveChangeRef = useRef(onActiveChange)
   onActiveChangeRef.current = onActiveChange
   useEffect(() => { onActiveChangeRef.current?.(isActive) }, [isActive])
+  // The language menu closes when the microphone becomes busy (its caret folds away then; review of #1191)
+  useEffect(() => { if (isActive) setShowDropdown(false) }, [isActive])
 
   // Handle dropdown toggle
   // Sprint 142 (R5d; framework §3, ritemark-dev 76b3a50): while dictating, the caret still opens its menu; the
@@ -225,7 +227,8 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
       case 'listening':
         return {
           // The icon takes the button's red: below about 390 px the prompt box shows it alone (Sprint 182 PR 2b)
-          icon: <Icon name="microphone" size={16} tone="inherit" />,
+          // Filled while recording, so the state shows by shape too, not colour alone (reduced motion; review of #1191)
+          icon: <Icon name="microphone" size={16} tone="inherit" weight="fill" />,
           color: 'var(--r-error)',
           title: dictationStateCopy('listening', mode, language).tooltip
         }

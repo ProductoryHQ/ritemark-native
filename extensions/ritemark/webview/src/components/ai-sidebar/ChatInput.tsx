@@ -1,6 +1,6 @@
 import { VoiceDictationButton } from '../VoiceDictationButton';
 import { onMessage, sendToExtension } from '../../bridge';
-import { joinDictatedText } from './dictatedText';
+import { dictationHoldsSend, joinDictatedText } from './dictatedText';
 /**
  * ChatInput — shared textarea + Send/Stop buttons for both agent modes.
  * Supports file attachments (images, PDFs, text files) when Claude Code agent is selected.
@@ -431,8 +431,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   }, [value, pathChips]);
 
   const handleSend = useCallback((overridePrompt?: string) => {
-    // Words still being spoken aren't in the box yet: nothing is sent until dictation stops
-    if (dictating && overridePrompt === undefined) return;
+    // Words still being spoken aren't in the box yet: nothing is sent until dictation stops (a send with its own prompt still goes)
+    if (dictationHoldsSend(dictating, overridePrompt !== undefined)) return;
     const prompt = overridePrompt ?? buildFinalPrompt();
     if (!prompt) return;
     // Block send when OpenCode has no keys (#76)
@@ -644,7 +644,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
 
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
-        if (dictating) return;
+        if (dictationHoldsSend(dictating, false)) return;
 
         // Check if this is a complete slash command
         const parsed = parseCommand(allCommands, value);
@@ -1809,7 +1809,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                       : !isOnline
                         ? 'You are offline'
                         : dictating
-                          ? 'Stop dictating to send'
+                          ? 'Stop dictation to send'
                           : !value.trim()
                           ? 'Type a message to send'
                           : sendTitle}
