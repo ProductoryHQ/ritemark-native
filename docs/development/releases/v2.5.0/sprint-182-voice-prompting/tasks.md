@@ -1,11 +1,11 @@
 # Sprint 182: tasks
 
-## Phase 1: the microphone in the prompt box, PR 1 (on-computer engine)
-- [ ] The AI sheet's host routes `dictation:*` to the one `voiceDictation` controller the editor uses; the editor's flow unchanged
-- [ ] `ChatInput.tsx`: the microphone button and a hold-to-talk shortcut; words into the prompt box, never sent by themselves
-- [ ] The editor's language control and microphone problem dialogs reused
-- [ ] Tests: the sheet's route, the words landing in the box, nothing sent
-- [ ] Team A's review of its folders (the hook, the controller's second caller)
+## Phase 1: the microphone in the prompt box, PR 1 (on-computer engine), #1183 merged as d771b7d
+- [x] The AI sheet's host routes `dictation:*` to the one `voiceDictation` controller the editor uses; the editor's flow unchanged
+- [x] `ChatInput.tsx`: the microphone button and a hold-to-talk shortcut; words into the prompt box, never sent by themselves
+- [x] The editor's language control and microphone problem dialogs reused
+- [x] Tests: the sheet's route, the words landing in the box, nothing sent
+- [x] Team A's review of its folders (the hook, the controller's second caller)
 
 ## Phase 2: the blind test (`research/blind-test-protocol.md`)
 - [x] The protocol
@@ -14,6 +14,13 @@
 - [ ] The table and the decision written here
 
 ## Phase 3: the fast engine, PR 2 (opt-in)
+- [ ] The Experience lead's five points from #1183, in this order:
+  1. The listening state shown in the prompt box ("Transcribe now" while recording, as in the editor), with a shot
+  2. Sentence case in the shared microphone-problem dialog ("Ritemark heard nothing", "Try again", "Open microphone settings"), the editor's too (Team A's dialog: the Development manager reviews)
+  3. Text typed in the box survives the dialog's × and Try again, proved
+  4. The Windows tooltip says "hold Ctrl+Alt", with a shot or a test
+  5. One run with a real microphone and a real speaker, in English and Estonian, before Gate 1
+- [ ] The transcript stays editable before Send, never sent by itself (Team A's research, 4 December: raw spoken prompts do worse than typed ones until the transcript is edited); weigh a cue marking newly spoken text until it is edited
 - [ ] The streaming engine on the host, the key never in the webview
 - [ ] Partial words in the prompt box; the final text replaces them
 - [ ] One switch in Settings beside the key, off by default; a test that off opens no connection
