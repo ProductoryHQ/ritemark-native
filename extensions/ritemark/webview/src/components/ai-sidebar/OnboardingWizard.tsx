@@ -45,6 +45,8 @@ export function OnboardingWizard() {
   const reopenSignIn = useAISidebarStore((s) => s.reopenSignIn);
   // Sprint 160 (#696): the cards read the one availability the composer and the view rule read, so a sign-in that
   // runs (started here, on Home, in the welcome or in Settings) waits here too
+  // Sprint 180 PR 6: Gemini's readiness, as the host sends it
+  const geminiAvailability = useAISidebarStore((s) => s.geminiAvailability);
   const runtimeHydration = useAISidebarStore((s) => s.runtimeHydration);
   const setupStatus = useAISidebarStore((s) => s.setupStatus);
   const codexStatus = useAISidebarStore((s) => s.codexStatus);
@@ -60,6 +62,7 @@ export function OnboardingWizard() {
   const step = getWizardStep(status);
   const availabilities = deriveRuntimeAvailabilities({
     runtimeHydration,
+    geminiAvailability: geminiAvailability ?? undefined,
     setupStatus,
     codexStatus,
     opencodeEnabled,

@@ -11,6 +11,7 @@
  * below. Views read the visible thread with `useActiveConversation()`.
  */
 
+import type { RuntimeAvailability } from '../../../../src/runtime/availability';
 import { create } from 'zustand';
 import { answerFeedbackStore } from './answerFeedbackState';
 import { defaultCodexModelId } from './modelPresentation';
@@ -545,6 +546,8 @@ interface AISidebarState {
   sendGeminiMessage: (prompt: string, attachments?: FileAttachment[], options?: { skipActiveFile?: boolean; slideAtSend?: SlideAtSend | null }) => void;
   /** Sprint 180 PR 6: the Gemini models agy offers, by its names (the host sends them; empty before the first answer). */
   geminiModels: Array<{ value: string; name: string }>;
+  /** Sprint 180 PR 6: Gemini's readiness from the host (agy's own answer); null before the first. */
+  geminiAvailability: RuntimeAvailability | null;
   handleCodexApproval: (requestId: string | number, approved: boolean, alwaysAllow?: boolean) => void;
   /** Respond to a Claude Ask-mode file-write/shell-command approval card. */
   handleAgentToolApproval: (requestId: string, approved: boolean) => void;
@@ -1988,6 +1991,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     },
 
     geminiModels: [],
+    geminiAvailability: null,
 
     sendOpenCodeMessage: (prompt, attachments?, options?) => {
       const conversation = activeConversation();
@@ -3694,6 +3698,11 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         }
 
         // Sprint 180 PR 6: the Gemini models agy offers, by its names (the model menu's Gemini group)
+        // Sprint 180 PR 6: Gemini's readiness (the window's one sign-in state)
+        case 'gemini:availability':
+          if (message.availability && typeof message.availability.state === 'string') set({ geminiAvailability: message.availability });
+          break;
+
         case 'gemini:models':
           if (Array.isArray(message.models)) {
             set({ geminiModels: (message.models as Array<{ value?: unknown; name?: unknown }>)

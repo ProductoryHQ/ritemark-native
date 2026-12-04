@@ -73,16 +73,16 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 - [x] Blocked and verify with Google's own link (google.com only), the overage sentence, region, plan with "See Google's plans", credits, signed out with Sign in: the Experience lead's words (settings README 4993a8d, ebb6b64), on today's card kinds (the Development manager's smaller path)
 - [ ] Optional `agy usage --json` button: left out of 2.5 (the smaller path); E5's clean output feeds #1050's usage display when that is built
 - [x] Tests for each text and the unknown-text fallback; proof in `research/proof/pr-5`
-- [ ] PR 6: the Settings row's "Your Google plan doesn't include Gemini here" state gets the same "See Google's plans" button (the Experience lead, ebb6b64)
-- [ ] PR 6: the webview's other runtime mappings that read a Gemini turn as ChatGPT's (`ActivityStatusLine.tsx`, `threadStatus.ts`, `store.ts`'s OpenCode check); PR 5 fixed the failure card's own
+- [ ] The Settings row's "Your Google plan doesn't include Gemini here" state gets the same "See Google's plans" button (the Experience lead, ebb6b64): the row has no such state yet (the sign-in check never sees that text), so after 2.5
+- [x] PR 6: the webview's other runtime mappings that read a Gemini turn as ChatGPT's (`ActivityStatusLine.tsx`, `threadStatus.ts`, `store.ts`'s OpenCode check)
 
 ## Phase 6: Placement and guardrails (R1, R8, R10), PR 6
-- [ ] A failed Update says so: the Ready row keeps the working copy and adds one line, in words the Experience lead sets (the Development manager's review of #1189, 4 December)
-- [ ] The status bar and the AI sheet count Gemini once it is placed: with only Gemini ready, the status bar must not read "No AI yet", and the sheet's "Almost there!" lists Gemini beside Claude and ChatGPT; shots of both, with only Gemini ready, for the Experience lead (her review of #1189, 4 December)
-- [ ] Gemini in every interactive runtime split button (chat sheet, Give to agent, Home's guidance cards, any other); not in the Flow or scheduled ones
-- [ ] The webview's own runtime lists (sidebar store, types, conversation state, prompt queue, AI disclosure) take Gemini; the host's readers of `unattendedRun` are in PR 3a
-- [ ] No feature flag (Jarmo, 4 December): one line in `architecture.md` says why
-- [ ] `docs/development/architecture.md` updated (new part, tables, TO BE)
+- [x] A failed Update says so: the Ready row keeps the working copy and adds one line, in words the Experience lead sets (the Development manager's review of #1189, 4 December); Update reads Try again
+- [x] The status bar and the AI sheet count Gemini once it is placed: with only Gemini ready, the status bar must not read "No AI yet", and the sheet's "Almost there!" lists Gemini beside Claude and ChatGPT; shots in `research/proof/pr-6`
+- [x] Gemini in every interactive runtime list (the model menu, Give to agent, Home's cards and Ask with); not in the Flow or scheduled ones (`unattendedRun: false`)
+- [x] The webview's own runtime lists (sidebar store, types, conversation state, prompt queue, AI disclosure) take Gemini; the host's readers of `unattendedRun` are in PR 3a
+- [x] No feature flag (Jarmo, 4 December): one line in `architecture.md` says why
+- [x] `docs/development/architecture.md` updated (placement, the sheet and Home)
 - [ ] Full scenario pass on macOS x64 and Windows x64
 - [ ] Release notes input handed to `release-notes`
 

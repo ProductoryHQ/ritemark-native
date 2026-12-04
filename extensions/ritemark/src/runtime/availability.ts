@@ -74,8 +74,8 @@ export interface RuntimeAvailabilityInput {
   acpProviders: AcpProviderAvailabilityFlags;
   byokProviderModels?: Record<string, readonly { id: string }[]>;
   /**
-   * Sprint 180 PR 3: Gemini's answer, when the sheet has one. Until the sheet reads one answer per AI (Sprint 181 PR 2c)
-   * and Gemini is placed (Sprint 180 PR 6), it has none, and Gemini reads disabled there.
+   * Sprint 180 PR 3: Gemini's answer, when the sheet has one. Since PR 6 the host sends it (`gemini:availability`);
+   * before the first answer Gemini reads disabled there. The one answer per AI is Sprint 181 PR 2c's.
    */
   geminiAvailability?: RuntimeAvailability;
 }

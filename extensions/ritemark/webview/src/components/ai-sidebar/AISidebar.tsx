@@ -113,6 +113,8 @@ export function AISidebar() {
 
   const onboardingStatus = useAISidebarStore((s) => s.onboardingStatus);
   const bootstrapError = useAISidebarStore((s) => s.bootstrapError);
+  // Sprint 180 PR 6: Gemini's readiness, as the host sends it
+  const geminiAvailability = useAISidebarStore((s) => s.geminiAvailability);
   const runtimeHydration = useAISidebarStore((s) => s.runtimeHydration);
   const onboardingDismissed = useAISidebarStore((s) => s.onboardingDismissed);
   const setupStatus = useAISidebarStore((s) => s.setupStatus);
@@ -160,6 +162,7 @@ export function AISidebar() {
   const isOpenCode = selectedAgent === 'opencode';
   const runtimeAvailabilities = deriveRuntimeAvailabilities({
     runtimeHydration,
+    geminiAvailability: geminiAvailability ?? undefined,
     setupStatus,
     codexStatus,
     opencodeEnabled,

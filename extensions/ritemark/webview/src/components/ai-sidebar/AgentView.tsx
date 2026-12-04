@@ -2,6 +2,7 @@
  * AgentView — Claude Code agent conversation thread.
  */
 
+import { RUNTIME_LABELS } from './runtimeAvailability';
 import { useRef, useEffect, useCallback } from 'react';
 import { Icon } from '../ui/Icon';
 import { useAISidebarStore, useActiveConversation } from './store';
@@ -181,7 +182,8 @@ export function AgentView() {
 
   if (agentConversation.length === 0) {
     // Sprint 140 (R8): the chosen AI's starting points, which fill the box rather than send at once.
-    return <StartingPoints aiName={selectedAgent === 'opencode' ? 'OpenCode' : 'Claude'} />;
+    // Sprint 180 PR 6: the chat's own AI (Gemini's empty sheet says Gemini), by the one label table
+    return <StartingPoints aiName={RUNTIME_LABELS[selectedAgent] ?? 'Claude'} />;
   }
 
   return (

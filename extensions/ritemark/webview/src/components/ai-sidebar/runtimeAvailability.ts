@@ -37,7 +37,7 @@ export type {
   RuntimeHydration,
 } from '../../../../src/runtime/availability';
 
-import type { RuntimeHydration } from '../../../../src/runtime/availability';
+import type { RuntimeAvailability, RuntimeHydration } from '../../../../src/runtime/availability';
 
 /**
  * The sidebar's own inputs, spelled with its concrete status types. It is
@@ -51,6 +51,8 @@ export interface RuntimeAvailabilityInput {
   opencodeEnabled: boolean;
   acpProviders: AcpProviderFlags;
   byokProviderModels?: Record<string, ByokModelOption[]>;
+  /** Sprint 180 PR 6: Gemini's readiness from the host; absent before the first, when Gemini reads disabled. */
+  geminiAvailability?: RuntimeAvailability;
 }
 
 export interface RuntimeModelSelection {

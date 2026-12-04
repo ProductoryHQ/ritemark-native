@@ -290,6 +290,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const opencodeEnabled = useAISidebarStore((s) => s.opencodeEnabled);
   const byokProviderModels = useAISidebarStore((s) => s.byokProviderModels);
   const openAgentSettings = useAISidebarStore((s) => s.openAgentSettings);
+  // Sprint 180 PR 6: Gemini's readiness, as the host sends it
+  const geminiAvailability = useAISidebarStore((s) => s.geminiAvailability);
   const runtimeHydration = useAISidebarStore((s) => s.runtimeHydration);
 
   // Route by pendingRuntime so switching provider mid-session takes effect immediately
@@ -300,6 +302,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const isAgentMode = isAgentId(pendingRuntime.runtimeId);
   const runtimeAvailabilities = deriveRuntimeAvailabilities({
     runtimeHydration,
+    geminiAvailability: geminiAvailability ?? undefined,
     setupStatus,
     codexStatus,
     opencodeEnabled,
@@ -1164,6 +1167,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     claudeModels: models,
     codexModels,
     byokProviderModels,
+    geminiModels,
   });
   const aiInformation = useAIInformationDisclosure();
 
