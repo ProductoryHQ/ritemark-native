@@ -5,9 +5,13 @@ import { DictationController, dictationProblemFor } from './controller';
 import { dictationModeFor } from './whisperCpp';
 import { isEnabled } from '../features';
 import { dispatchDictation, type DictationMessage } from './dictationDispatch';
+import { ControllerRegistry } from './dictationControllers';
+
+/** One registry for every routing (the editor's and the AI sheet's), so each sees the other's dictation (#1183's review). */
+const sharedControllers = new ControllerRegistry<vscode.Webview, DictationController>();
 
 export class DictationRouting {
-  private readonly dictationControllers = new Map<vscode.Webview, DictationController>();
+  private readonly dictationControllers = sharedControllers;
   constructor(private readonly context: Pick<vscode.ExtensionContext, 'extensionPath'> & Partial<Pick<vscode.ExtensionContext, 'globalState'>>) {}
   route(webview: vscode.Webview, message: DictationMessage, onCaptured?: () => void): boolean {
     return dispatchDictation(message, isEnabled('voice-dictation'), {
@@ -33,8 +37,7 @@ export class DictationRouting {
     });
   }
   dispose(webview: vscode.Webview): void {
-    this.dictationControllers.get(webview)?.cleanup();
-    this.dictationControllers.delete(webview);
+    this.dictationControllers.dispose(webview);
   }
   private async handlePrepareDictation(webview: vscode.Webview, language: string): Promise<void> {
     try {
@@ -98,7 +101,7 @@ export class DictationRouting {
       }
 
       // Check if dictation is currently active
-      const isDictationActive = [...this.dictationControllers.values()].some(controller => controller.isActive());
+      const isDictationActive = this.dictationControllers.anyActive();
 
       webview.postMessage({
         type: 'dictation:modelStatus',
@@ -131,6 +134,11 @@ export class DictationRouting {
    * Remove downloaded model and notify webview
    */
   private async removeModel(webview: vscode.Webview): Promise<void> {
+    // Never under a running transcription, wherever it was started (the editor or the prompt box)
+    if (this.dictationControllers.anyActive()) {
+      webview.postMessage({ type: 'dictation:modelRemoved', success: false, error: 'Dictation is running. Stop it, then remove the model.' });
+      return;
+    }
     try {
       const { AVAILABLE_MODELS, getModelPath, withFileRetry } = await import('./whisperCpp');
 

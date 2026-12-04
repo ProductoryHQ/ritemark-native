@@ -1703,9 +1703,4 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
       vscode.window.showErrorMessage(`Failed to open in ${app}: ${errorMessage}`);
     }
   }
-
-  /**
-   * Get model download status and send to webview
-   */
-
 }

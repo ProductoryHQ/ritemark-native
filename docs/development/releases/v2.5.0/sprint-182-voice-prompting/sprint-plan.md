@@ -24,7 +24,7 @@ A microphone in the AI's prompt box: hold a key or press the button, speak, let 
 
 ## Out of Scope
 
-Voice answers, wake words, turn-taking voice mode; dictation in cards or comments; changes to the editor's own dictation beyond sharing its controller.
+Voice answers, wake words, turn-taking voice mode; dictation in cards or comments; changes to the editor's own dictation beyond sharing its controller. **Counting spoken prompts** is deliberately not in PR 1: the editor's dictation counts a capture (`countVoiceCapture`), the prompt box doesn't yet, because counting is an analytics change (High tier) and Jarmo's call; it comes back with the sprint's "Measure" line as its own question (#1183's review).
 
 ## Success Criteria
 

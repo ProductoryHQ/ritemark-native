@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { startsHoldToTalk } from './holdToTalk'
 import { Icon } from './ui/Icon'
 import { useVoiceDictation, type DictationState } from '../hooks/useVoiceDictation'
 import { LanguagePickerModal, WHISPER_LANGUAGES } from './LanguagePickerModal'
@@ -144,7 +145,7 @@ export function VoiceDictationButton({ onText, focusRef }: { onText?: (text: str
   useEffect(() => {
     if (!focusRef) return
     const down = (event: KeyboardEvent) => {
-      if (event.ctrlKey && event.altKey && document.activeElement === focusRef.current && !heldRef.current && (stateRef.current === 'idle' || stateRef.current === 'error')) {
+      if (startsHoldToTalk(event) && document.activeElement === focusRef.current && !heldRef.current && (stateRef.current === 'idle' || stateRef.current === 'error')) {
         event.preventDefault()
         heldRef.current = true
         void startDictation(lastLanguage)
