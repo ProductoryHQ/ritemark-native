@@ -1,3 +1,4 @@
+import { preferPostQuantumTls } from './utils/postQuantumTls';
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -291,6 +292,9 @@ export function activate(context: vscode.ExtensionContext) {
   // RITEMARK_TEST_KEY_* variables move from this process's environment into providerKeys.ts, so no child (Claude
   // Code, Codex, git, MCP servers) inherits them; a key reaches an agent only through the BYOK env.
   snapshotTestKeys();
+  // Post-quantum key exchange (4 December 2026, `utils/postQuantumTls.ts` says why): next, before any network call,
+  // every TLS connection this process makes offers X25519MLKEM768 first, with the classic groups kept as fallbacks.
+  preferPostQuantumTls();
   // Sprint 160 (#541): one reader of the saved Anthropic key, for Claude's readiness (every check; only true or false
   // comes back from setup.ts) and for a Flow's Claude step, which runs on the key. A key saved or removed anywhere,
   // another window included, drops the cached status, so the next check reads it again.
