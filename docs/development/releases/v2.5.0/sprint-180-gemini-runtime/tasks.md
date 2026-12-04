@@ -10,7 +10,7 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 - [ ] E5 Real error texts; `agy usage --json` output (check 6)
 - [ ] E6 One process for several sessions; `session/resume` after restart; memory (check 7)
 - [ ] E7 `--disable-telemetry` against the Settings switch (check 9)
-- [ ] Jarmo's answers to the deck's three calls recorded in sprint-plan.md Product Decisions, dated, in his words
+- [x] Jarmo's answers to the deck's three calls recorded in sprint-plan.md Product Decisions, dated, in his words (4 December)
 
 ## Phase 1: ACP client per agent (R4, R8, R10), PR 1; needs no sign-in
 - [x] `advertiseFs` option in `acp/acpClient.ts`, default unchanged; a file call not offered is refused before any handler
@@ -40,14 +40,14 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 - [ ] First-turn context once per session; resume per E6
 - [ ] Tests listed in technical-plan.md workstream 3, including the "no token or keychain read" source test
 
-## Phase 4: Sign-in, sign-out, notice (R3, R9), PR 4; needs E1, E7, the deck's call 2 (Workspace) and its notice text
+## Phase 4: Sign-in, sign-out, notice (R3, R9), PR 4; needs E1 and E7 (the deck answered call 2 and approved the notice text on 4 December; Workspace ships only if E1 and E2 show it works)
 - [ ] `gemini/geminiAuth.ts`: `signIn`, `signOut`, state machine
 - [ ] Settings block and runtime-row readiness
 - [ ] `gemini/notice.ts` in Jarmo's words, versioned; acceptance stored
 - [ ] Inline mark or text, no image file under `extensions/ritemark/`
 - [ ] Tests: cancelled, already signed in through own agy, notice re-show
 
-## Phase 5: Failures (R7), PR 5; needs E5 and the deck's notice text for the overage wording
+## Phase 5: Failures (R7), PR 5; needs E5 (the notice text, with its overage wording, was approved in the deck on 4 December)
 - [ ] Classifications in `runtime/runtimeErrorPresentation.ts` from recorded texts
 - [ ] Chat-text failures and `stopReason: "refusal"` recognised
 - [ ] Suspension kind with appeal link; overage sentence
@@ -57,7 +57,7 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 ## Phase 6: Placement and guardrails (R1, R8, R10), PR 6
 - [ ] Gemini in every interactive runtime split button (chat sheet, Give to agent, Home's guidance cards, any other); not in the Flow or scheduled ones
 - [ ] Read how scheduled tasks and Flows pick a runtime; add `unattendedRun` readers; existing three unchanged
-- [ ] Feature flag in `src/features/flags.ts` and `package.json` only if Jarmo's deck answer asks for one; otherwise record why not
+- [ ] No feature flag (Jarmo, 4 December): one line in `architecture.md` says why
 - [ ] `docs/development/architecture.md` updated (new part, tables, TO BE)
 - [ ] Full scenario pass on macOS x64 and Windows x64
 - [ ] Release notes input handed to `release-notes`
@@ -70,5 +70,6 @@ Manual QA matrix is `scenarios.md`, every scenario once on macOS arm64 and the (
 - [ ] Each PR: Risk and How to revert filled; `REVIEW.md` review at its tier with a Review record comment
 - [ ] Walk every ticked task against the code before sprint end
 - [ ] Update `docs/CHANGELOG.md`, the v2.5.0 release plan tracker and linked GitHub issues
+- [ ] A dated copy of Google's terms and FAQ saved into `research/` for the release that ships this runtime (Jarmo, 4 December: no written reply from Google)
 - [ ] Release tier re-checked: still extension (list in sprint-plan.md); if not, tell Jarmo
 - [ ] After merge, `node ./scripts/worktree-hygiene.mjs --check` and report the REVIEW entries

@@ -108,14 +108,14 @@ Acceptance criteria:
 - Flow LLM nodes never run through the agent (that would be a raw model behind Ritemark's own loop).
 - Opening one Gemini conversation never changes how Claude, ChatGPT or OpenCode conversations run. A test asserts OpenCode's `initialize` payload is identical before and after PR 1. PR 1 does not change how OpenCode is started: `AcpManager` builds its client as before and passes no `advertiseFs`.
 - One person per sign-in: no feature of Ritemark shares a Google sign-in between people.
-- If Jarmo's deck answer asks for a flag (call 1), the runtime is gated by `isEnabled` and the setting is in `package.json`; no code is deleted either way.
+- No feature flag (Jarmo, 4 December, the deck's call 1): the runtime is on by default, like every Ritemark feature.
 
 ### R9: The notice about terms and data
 As a person working with client documents, I want to know who governs this route and what Google may do with my prompts before I sign in.
 
 Acceptance criteria:
 - Before the first sign-in the person sees a plain notice: it is Google's own agent and sign-in; Google's terms govern it and Google may restrict it; on a personal plan Google may use interactions to improve its products and people may review them unless telemetry is off; running past the plan's quota can cost money if overages are on.
-- The notice's words are Jarmo's, given in the 2.5 deck. The data paragraph says Ritemark turns Google's telemetry off (the manager's decision), as E7 confirms.
+- The notice's words are the ones Jarmo approved in the 2.5 deck on 4 December. The data paragraph says Ritemark turns Google's telemetry off (the manager's decision), as E7 confirms.
 - The notice appears again if the text changes, and can be read later in Settings.
 
 ### R10: Ready for roles
@@ -128,7 +128,7 @@ Acceptance criteria:
 
 ## Non-Requirements
 
-- No Linux. No `oauth-business`, `gemini-api-key` or `agent-platform` sign-ins in this sprint unless Jarmo answers the deck's call 2 with "in" (the API-key case is already served by OpenCode with the person's Gemini key, #1062).
+- No Linux. Workspace (`oauth-business`) is in, as Jarmo answered the deck's call 2 on 4 December, provided E1 and E2 show it works; otherwise it follows in the next release. No `gemini-api-key` or `agent-platform` sign-ins (the API-key case is already served by OpenCode with the person's Gemini key, #1062).
 - No usage screen built on Google's quota API. If `agy usage --json` proves useful (E5), showing its output is allowed; reading the token is not.
 - No scheduled agents, no Flows, no roles on Gemini.
 - No `--process-per-session`, no HTTP MCP servers.
