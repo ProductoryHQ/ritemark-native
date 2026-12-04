@@ -671,7 +671,7 @@ export function activate(context: vscode.ExtensionContext) {
       return answer.ok ? { ok: true } : { ok: false, message: answer.message };
     },
     hasWorkingTurn: () => unifiedViewProvider.hasWorkingTurn(),
-    setStartingPlace: (places, hasAbout) => unifiedViewProvider.setStartingPlace(places, hasAbout),
+    setStartingPlace: (places, hasAbout, readyRequest) => unifiedViewProvider.setStartingPlace(places, hasAbout, readyRequest),
     onTurnAccepted: (listener) => unifiedViewProvider.onTurnAccepted(listener),
     onChatOrigin: (listener) => unifiedViewProvider.onChatOrigin(listener),
     openConversation: (conversationId) => unifiedViewProvider.openConversation(conversationId),

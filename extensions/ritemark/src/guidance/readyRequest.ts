@@ -8,6 +8,7 @@ import type { AgentId } from '../agent/types';
 import { RUNTIME_ORDER } from '../runtime/registry';
 import { capabilitiesFor } from '../runtime/capabilities';
 import type { ReadyCardKind } from '../analytics/events';
+import type { StartingReadyRequest } from './startingPlace';
 
 /** A folder with files (not empty, not the sample), an empty project, or the sample (`READY_CARD_KIND`, #926). */
 export type ReadyKind = ReadyCardKind;
@@ -55,6 +56,17 @@ export const FIRST_LOOK_READS_DOCUMENTS: Record<AiName, boolean> = { ChatGPT: tr
 
 /** Where the cursor waits in the empty project's request: after "This project is for ". */
 export const READY_REQUEST_CURSOR_EMPTY = EMPTY_LEAD.length;
+
+/**
+ * Sprint 183 PR 8: the ready request as the empty sheet's first starting point while it is due (null when not): the
+ * same request the card sends, the folder's and the empty project's in the box; the sample's fills its own words.
+ */
+export function startingReadyRequest(kind: ReadyKind, due: boolean): StartingReadyRequest | null {
+  if (!due) return null;
+  if (kind === 'files') return { kind, text: READY_REQUEST_TEXT.files, cursor: READY_REQUEST_TEXT.files.length };
+  if (kind === 'empty') return { kind, text: READY_REQUEST_TEXT.empty, cursor: READY_REQUEST_CURSOR_EMPTY };
+  return { kind };
+}
 
 export const EVENT_KIND: Record<ReadyKind, ReadyEventKind> = { files: 'what_is_here', empty: 'what_for', sample: 'module_4' };
 
@@ -111,10 +123,11 @@ function requestWords(kind: ReadyKind, ai: AiName, projectName: string, counts: 
     case 'files':
       return {
         icon: 'folder-simple',
-        heading: 'Nothing in this folder was moved or changed',
-        body: counts ? `${ai} works only inside it. ${counts}` : `${ai} works only inside it.`,
-        // Jarmo, 6 November: the person knows what is in their own folder; the value is what the AI can do with it
-        button: `Ask ${ai} what it can do here`,
+        // Sprint 183 PR 8 (experience 35, "After 2.4", 4 December): the heading says what the AI will do; the
+        // reassurance moves under the counts. The request sent is unchanged.
+        heading: `${ai} can sum up this folder and suggest two next steps`,
+        body: counts ? `${counts} Nothing in it is moved or changed; ${ai} works only inside it.` : `Nothing in it is moved or changed; ${ai} works only inside it.`,
+        button: `Ask ${ai} to sum up this folder`,
         // The note is true for the AI chosen: the names, and the five newest only where the spike says it reads them
         note: FIRST_LOOK_READS_DOCUMENTS[ai] ? 'Reads the names, then the five newest documents.' : 'Reads the names first.',
         hide,
@@ -123,8 +136,9 @@ function requestWords(kind: ReadyKind, ai: AiName, projectName: string, counts: 
     case 'empty':
       return {
         icon: 'pencil-simple-line',
-        heading: 'Start with what this project is for',
-        body: `A sentence is enough. ${ai} writes About this project from it, and a first outline as a document.`,
+        // Sprint 183 PR 8: the heading leads with the offer; the button and the note stay
+        heading: `${ai} can write this project's first outline`,
+        body: `Tell it in a sentence what the project is for. ${ai} writes About this project and a first outline as a document.`,
         button: `Tell ${ai} what this project is for`,
         note: 'Nothing goes until you press Send.',
         hide,

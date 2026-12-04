@@ -5,7 +5,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { fillOf, startingPointsFor, startingSentence } from './startingPointWords'
+import { fillOf, readyPointOf, startingPointsFor, startingSentence } from './startingPointWords'
 
 import { READ_KINDS_PASSED, startingPlacesForAgents } from '../../../../src/guidance/startingPlace'
 import { createConversationState } from './conversationState'
@@ -25,6 +25,31 @@ assert.deepEqual(labels('sample', true), ['Draft Module 4 from the brief', 'Summ
 for (const place of ['project', 'empty_project', 'word_or_pdf', 'short_text', 'long_text', 'table', 'sample'] as const) {
   assert.ok(startingPointsFor(place, { hasAbout: false }).length <= 3, `${place}: at most three`)
   assert.ok(!startingPointsFor(place, { hasAbout: false }).some((point) => /task/i.test(point.label)), `${place}: none asks for tasks (Jarmo, 15 October)`)
+}
+
+// Sprint 183 PR 8 (experience 35, "After 2.4", point 2): while the ready request is due it is the first point, whatever is
+// open; a click fills the box with the card's own request; the place's own points drop to two, so never more than three
+const filesRequest = { kind: 'files' as const, text: 'What can you do here? Look at the names first…', cursor: 47 }
+const emptyRequest = { kind: 'empty' as const, text: 'This project is for \nThen write About this project from it, and a first outline as a document.', cursor: 20 }
+const readyLabels = (place: Parameters<typeof startingPointsFor>[0], readyRequest: Parameters<typeof startingPointsFor>[1]['readyRequest']) =>
+  startingPointsFor(place, { hasAbout: false, readyRequest }).map((point) => point.label)
+assert.deepEqual(readyLabels('long_text', filesRequest), ['Sum up this folder', 'Tighten this for a client', 'What is missing?'], 'a document open: the request first, its own two after')
+assert.deepEqual(readyLabels('project', filesRequest), ['Sum up this folder', 'What is here?', 'Find what I wrote about…'], 'Home: the request first')
+assert.deepEqual(startingPointsFor('long_text', { hasAbout: false, readyRequest: filesRequest })[0], { label: 'Sum up this folder', text: filesRequest.text, cursor: 47 }, 'the same request the card sends')
+assert.deepEqual(readyLabels('empty_project', emptyRequest), ['This project is for…', 'Plan a first document with me'], 'the empty project: its own point gives way, no twin')
+assert.deepEqual(startingPointsFor('empty_project', { hasAbout: false, readyRequest: emptyRequest })[0], { label: 'This project is for…', text: emptyRequest.text, cursor: 20 }, 'the two lines, the cursor after the lead')
+assert.deepEqual(readyLabels('short_text', emptyRequest), ['This project is for…', 'Fill in the outline', 'Write a first draft from my notes'])
+assert.deepEqual(readyLabels('word_or_pdf', { kind: 'sample' }), ['Draft Module 4 from the brief', 'Summarise this in five points', 'Turn this into a one-page brief'], 'the sample\'s own request')
+assert.deepEqual(startingPointsFor('sample', { hasAbout: false, readyRequest: { kind: 'sample' } }).map((point) => point.label), ['Draft Module 4 from the brief', 'Summarise the call with the HR lead', 'What is here?'], 'the sample on Home: no twin')
+assert.deepEqual(startingPointsFor('table', { hasAbout: false, readyRequest: { kind: 'sample' } })[0], { label: 'Draft Module 4 from the brief', text: 'Draft Module 4 from the brief', cursor: 29 })
+assert.deepEqual(readyLabels('long_text', null), labels('long_text'), 'not due: the place\'s own three')
+for (const place of ['project', 'empty_project', 'word_or_pdf', 'short_text', 'long_text', 'table', 'sample', 'theme'] as const) {
+  for (const readyRequest of [filesRequest, emptyRequest, { kind: 'sample' as const }]) {
+    const points = startingPointsFor(place, { hasAbout: false, readyRequest })
+    assert.ok(points.length <= 3, `${place} with ${readyRequest.kind}: at most three`)
+    assert.equal(points[0].label, readyPointOf(readyRequest).label, `${place} with ${readyRequest.kind}: the request first`)
+    assert.equal(new Set(points.map((point) => point.label)).size, points.length, `${place}: no twin`)
+  }
 }
 
 // S39: the fill, and where the cursor waits
@@ -60,6 +85,12 @@ try {
     const place = selectStartingPlace(store())
     return place ? labels(place, store().startingPlace?.hasAbout) : []
   }
+
+  // Sprint 183 PR 8: the host's ready request reaches the store; something unknown is none
+  store().handleExtensionMessage({ type: 'starting-place', places: startingPlacesForAgents(word, 'files', 'darwin', passed), hasAbout: false, readyRequest: filesRequest })
+  assert.deepEqual(store().startingPlace?.readyRequest, filesRequest, 'the store keeps the ready request')
+  store().handleExtensionMessage({ type: 'starting-place', places: startingPlacesForAgents(word, 'files', 'darwin', passed), hasAbout: false, readyRequest: { kind: 'other' } as never })
+  assert.equal(store().startingPlace?.readyRequest, null, 'an unknown kind is none')
 
   receivePlaces('darwin')
   assert.deepEqual(offeredLabels(), labels('word_or_pdf'), 'S39: Claude offers all three Word points')

@@ -17,9 +17,11 @@ import { startingPointsFor, startingSentence } from './startingPointWords'
 export function StartingPoints({ aiName, notice, onPicked, sentence = true }: { aiName: string; notice?: ReactNode; onPicked?: () => void; sentence?: boolean }) {
   const place = useAISidebarStore(selectStartingPlace)
   const hasAbout = useAISidebarStore((s) => s.startingPlace?.hasAbout ?? false)
+  // Sprint 183 PR 8: while the ready request is due, it is the first point, whatever is open
+  const readyRequest = useAISidebarStore((s) => s.startingPlace?.readyRequest ?? null)
   const composerEmpty = useAISidebarStore((s) => s.composerEmpty)
   const fillComposer = useAISidebarStore((s) => s.fillComposer)
-  const points = place ? startingPointsFor(place, { hasAbout }) : []
+  const points = place ? startingPointsFor(place, { hasAbout, readyRequest }) : []
   return (
     <div className="flex flex-1 flex-col justify-center overflow-y-auto px-4 py-6">
       {notice && <div className="mb-4 text-left">{notice}</div>}

@@ -44,8 +44,8 @@ import { guidanceCard, localDay, type GuidanceCard } from './guidanceState';
 import { openSettingsLabel, settingsNote } from '../decks/quickLook/guidance';
 import { type GuidanceStore, noteLastReadyAi, noteReadyCardCounted, readLastReadyAi, readyCardCounted, seedLastReadyAiForTest } from './guidanceStore';
 import { madeSomething } from './madeSomething';
-import { AI_NAMES, AI_ORDER, homeAiName, canSignInHere, cardAi, READY_REQUEST_CURSOR_EMPTY, READY_REQUEST_TEXT, readyGoneNow, readyKindOf, readyPressAction, readyRequestDue, readyRequestWords, SAMPLE_CARD_ID, type AiState, type ReadyKind, type ReadyRecord } from './readyRequest';
-import { startingPlacesForAgents, wordCount, type FrontEditor, type StartingPlacesByAgent } from './startingPlace';
+import { AI_NAMES, AI_ORDER, homeAiName, canSignInHere, cardAi, READY_REQUEST_CURSOR_EMPTY, READY_REQUEST_TEXT, readyGoneNow, readyKindOf, readyPressAction, readyRequestDue, readyRequestWords, SAMPLE_CARD_ID, startingReadyRequest, type AiState, type ReadyKind, type ReadyRecord } from './readyRequest';
+import { startingPlacesForAgents, wordCount, type FrontEditor, type StartingPlacesByAgent, type StartingReadyRequest } from './startingPlace';
 
 // Home's AIs and their usage-event names. Gemini is not on Home before its placement (Sprint 180 PR 6; AI_ORDER takes only
 // placed runtimes) and has no usage-event name yet (High tier), so it has none here.
@@ -114,7 +114,7 @@ export interface GuidanceDependencies {
   /** The board's Give, for the sample's card; null without a board. */
   give(cardId: string, runtimeId: AgentId): Promise<{ ok: boolean; message?: string } | null>;
   hasWorkingTurn(): boolean;
-  setStartingPlace(places: StartingPlacesByAgent, hasAbout: boolean): void;
+  setStartingPlace(places: StartingPlacesByAgent, hasAbout: boolean, readyRequest: StartingReadyRequest | null): void;
   onTurnAccepted(listener: (turn: AcceptedTurn) => void): vscode.Disposable;
   onChatOrigin(listener: (origin: ChatOrigin) => void): vscode.Disposable;
   /** Sprint 142 (R5b): open a chat on the AI's sheet by its id. */
@@ -122,6 +122,9 @@ export interface GuidanceDependencies {
   /** Sprint 156: Claude's sign-in, the welcome's own functions unless a test passes its own. */
   claudeSignIn?: ClaudeSignIn;
 }
+
+/** Sprint 183 PR 8: what the projects host reads for whether this project's ready request is due (Home's own reads). */
+export type ReadySourceInput = Pick<HomeGuidanceInput, 'folderUri' | 'foundBy' | 'chatIndex' | 'handoffs'>;
 
 /** What Home's host read for its own state, passed in so nothing is read twice. */
 export interface HomeGuidanceInput {
@@ -168,6 +171,8 @@ export class GuidanceHost implements vscode.Disposable {
   private filesPressedAt: number | null = null;
   private openingSourceLink = false;
   private placeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Sprint 183 PR 8: the project's list entry, chats and hand-offs, for the empty sheet's ready request; set by the projects host. */
+  private readySource: (() => Promise<ReadySourceInput | null>) | null = null;
   /** The counts line per folder, listed once and listed again only after a file is created or deleted there (QA). */
   /** The folder's file names, listed once per folder and skip set (the line is made from them on each read). */
   private readonly counts = new Map<string, Promise<{ names: string[]; more: boolean }>>();
@@ -234,9 +239,7 @@ export class GuidanceHost implements vscode.Disposable {
     let record = this.store.project(key);
     const sample = await isSample(input.folderPath);
     const kind = readyKindOf({ empty: input.empty, sample });
-    const scopeId = resolveProjectScope({ folderUris: [input.folderUri] }).scopeId;
-    const taskChats = new Set(input.handoffs.flatMap((handoff) => (handoff.conversationId ? [handoff.conversationId] : [])));
-    const ownChats = (input.chatIndex ?? []).filter((entry) => entry.scopeId === scopeId && entry.conversationId !== record.chatId && !taskChats.has(entry.conversationId)).length;
+    const ownChats = ownChatsOf(input, record);
     if (input.foundBy === 'opened' && !record.gone) {
       const gone = readyGoneNow({
         kind,
@@ -676,6 +679,8 @@ export class GuidanceHost implements vscode.Disposable {
   // ── Turns and origins (R6, R15) ──────────────────────────────────────────
 
   private async turnAccepted(turn: AcceptedTurn): Promise<void> {
+    // Sprint 183 PR 8: a sent message can end the ready request, on the empty sheet too: read it again once the chat is listed
+    this.schedulePlace(1500);
     const origin = this.origins.get(turn.clientConversationId);
     if (!origin || turn.fromTask) {
       this.changed.fire();
@@ -701,6 +706,32 @@ export class GuidanceHost implements vscode.Disposable {
   }
 
   // ── The empty sheet's starting place (R8) ────────────────────────────────
+
+  /** Sprint 183 PR 8: the projects host passes how to read the project's entry, chats and hand-offs. */
+  setReadySource(source: () => Promise<ReadySourceInput | null>): void {
+    this.readySource = source;
+    this.schedulePlace(0);
+  }
+
+  /**
+   * Sprint 183 PR 8 (experience 35, "After 2.4", point 2): whether this project's ready request is due, by Home's own
+   * rule, so the empty sheet offers it first wherever the person is. Read only: Home records why it went.
+   */
+  private async readyDueHere(kind: ReadyKind, sampleProject: boolean): Promise<boolean> {
+    const input = await this.readySource?.().catch(() => null);
+    if (!input) return false;
+    const record = this.store.project(normalizeProjectUri(input.folderUri));
+    const ownChats = ownChatsOf(input, record);
+    if (!readyRequestDue({ foundBy: input.foundBy, record, ownChats })) return false;
+    // The sample's task left To do (handed over): its request is answered, as Home's card reads it
+    if (sampleProject && kind !== 'sample') return false;
+    return !readyGoneNow({
+      kind,
+      ownChats,
+      requestAnswered: record.chatId ? await this.answered(record.chatId) : false,
+      sampleLeftToDo: false,
+    });
+  }
 
   private schedulePlace(delay = 150): void {
     if (this.placeTimer) clearTimeout(this.placeTimer);
@@ -737,13 +768,15 @@ export class GuidanceHost implements vscode.Disposable {
     const folder = this.deps.folder;
     if (!folder) return;
     const root = folder.uri.fsPath;
-    const [sample, listed, hasAbout] = await Promise.all([
+    const [sample, sampleProject, listed, hasAbout] = await Promise.all([
       sampleCardWaits(root),
+      isSample(root),
       listFileNames(root, { limit: 0 }),
       fsp.access(path.join(root, 'AGENTS.md')).then(() => true, () => false),
     ]);
     const kind = readyKindOf({ empty: listed.names.length === 0, sample });
-    this.deps.setStartingPlace(startingPlacesForAgents(this.frontEditor(), kind, process.platform), hasAbout);
+    const due = await this.readyDueHere(kind, sampleProject);
+    this.deps.setStartingPlace(startingPlacesForAgents(this.frontEditor(), kind, process.platform), hasAbout, startingReadyRequest(kind, due));
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────
@@ -806,6 +839,13 @@ export class GuidanceHost implements vscode.Disposable {
     this.changed.dispose();
     this.disposables.forEach((disposable) => disposable.dispose());
   }
+}
+
+/** The project's chats that are neither the card's request nor a task's hand-off: one of them ends the ready request (R6). */
+function ownChatsOf(input: Pick<HomeGuidanceInput, 'folderUri' | 'chatIndex' | 'handoffs'>, record: ReadyRecord): number {
+  const scopeId = resolveProjectScope({ folderUris: [input.folderUri] }).scopeId;
+  const taskChats = new Set(input.handoffs.flatMap((handoff) => (handoff.conversationId ? [handoff.conversationId] : [])));
+  return (input.chatIndex ?? []).filter((entry) => entry.scopeId === scopeId && entry.conversationId !== record.chatId && !taskChats.has(entry.conversationId)).length;
 }
 
 /** The sample: the project holding the sample's card `m4d7r2` (R3); read by name, never opened. */

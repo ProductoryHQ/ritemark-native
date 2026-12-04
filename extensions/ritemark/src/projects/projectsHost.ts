@@ -28,6 +28,7 @@ import { ProjectSwitcher } from './switchProject';
 import { WaitingReader } from './waiting';
 import { pickerFolder } from '../utils/dialogDefaults';
 import { isEnabled } from '../features/featureGate';
+import { normalizeProjectUri } from '../conversations/projectScope';
 
 export const FILLED_KEY = 'ritemark.projects.filledV1';
 
@@ -120,6 +121,20 @@ export function registerProjects(deps: ProjectsHostDependencies): ProjectsHost {
   });
 
   const waiting = new WaitingReader({ globalStoragePath, boardEnabled: deps.boardEnabled });
+  // Sprint 183 PR 8: the empty AI sheet offers the ready request first while it is due, read as Home reads it
+  if (folder && deps.guidance) {
+    const guidance = deps.guidance;
+    const here = folder.uri.toString();
+    void opened.then(() => guidance.setReadySource(async () => {
+      const entry = (await projectList.entries(here)).find((candidate) => sameProject(candidate.folderUri, here));
+      return {
+        folderUri: here,
+        foundBy: entry?.foundBy ?? null,
+        chatIndex: await waiting.readChatIndex(),
+        handoffs: await waiting.readHandoffs(folder.uri.fsPath),
+      };
+    })).catch(() => undefined);
+  }
   const nameOf = (folderUri: string) => path.basename(vscode.Uri.parse(folderUri).fsPath) || folderUri;
   const switcher = new ProjectSwitcher({
     context,
@@ -322,4 +337,13 @@ export function registerProjects(deps: ProjectsHostDependencies): ProjectsHost {
   }
 
   return { projectList, ready, switcher, revealHome };
+}
+
+/** Two folder URIs name the same project (as Home compares them). */
+function sameProject(a: string, b: string): boolean {
+  try {
+    return normalizeProjectUri(a) === normalizeProjectUri(b);
+  } catch {
+    return a === b;
+  }
 }

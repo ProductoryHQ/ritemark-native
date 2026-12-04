@@ -4,7 +4,7 @@
  * click puts its words in the message box; the person presses Send. Pure.
  */
 
-import type { StartingPlace } from '../../../../src/guidance/startingPlace'
+import type { StartingPlace, StartingReadyRequest } from '../../../../src/guidance/startingPlace'
 
 export interface StartingPoint {
   /** What the card says. */
@@ -36,12 +36,36 @@ export function fillOf(label: string): { text: string; cursor: number } {
   return { text: `${label.slice(0, at)} ${label.slice(at + 1)}`, cursor: at + 1 }
 }
 
-/** At most three; Write “About this project” only while the project has none. The quotes show it names the file (the Experience lead). */
-export function startingPointsFor(place: StartingPlace, options: { hasAbout: boolean }): StartingPoint[] {
-  return POINTS[place]
+/**
+ * Sprint 183 PR 8 (experience 35, "After 2.4", point 2): the ready request's own starting point, by the project's
+ * kind, the same in every place.
+ */
+export const READY_POINT_LABEL: Record<StartingReadyRequest['kind'], string> = {
+  files: 'Sum up this folder',
+  empty: 'This project is for…',
+  sample: 'Draft Module 4 from the brief',
+}
+
+/** The ready request as a starting point: its words fill the box with the card's own request (the sample's: its label). */
+export function readyPointOf(request: StartingReadyRequest): StartingPoint {
+  const label = READY_POINT_LABEL[request.kind]
+  const fill = fillOf(label)
+  return request.text === undefined ? { label, ...fill } : { label, text: request.text, cursor: request.cursor ?? request.text.length }
+}
+
+/**
+ * At most three; Write “About this project” only while the project has none. The quotes show it names the file (the
+ * Experience lead). Sprint 183 PR 8: while the ready request is due it comes first, whatever is open, and the place's
+ * own points drop to two (one with the same words gives way to it).
+ */
+export function startingPointsFor(place: StartingPlace, options: { hasAbout: boolean; readyRequest?: StartingReadyRequest | null }): StartingPoint[] {
+  const ready = options.readyRequest ? readyPointOf(options.readyRequest) : null
+  const own = POINTS[place]
     .filter((label) => !(label === WRITE_ABOUT && options.hasAbout))
-    .slice(0, 3)
+    .filter((label) => label !== ready?.label)
+    .slice(0, ready ? 2 : 3)
     .map((label) => ({ label, ...fillOf(label) }))
+  return ready ? [ready, ...own] : own
 }
 
 /** The sentence above them (D2), as long as it is true of that AI. */

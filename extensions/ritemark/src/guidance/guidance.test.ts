@@ -109,21 +109,22 @@ for (const file of ['Brief.docx', 'CLAUDE.md', 'AGENTS.md', '.DS_Store', 'Sub/Pl
   assert.equal(readyKindOf({ empty: false, sample: true }), 'sample', 'the sample wins over its files');
   assert.deepEqual(readyRequestWords('files', 'Claude', 'Training work', '144 files: 61 Word documents, 38 PDFs, 22 spreadsheets, 9 text documents and 14 others.'), {
     icon: 'folder-simple',
-    heading: 'Nothing in this folder was moved or changed',
-    body: 'Claude works only inside it. 144 files: 61 Word documents, 38 PDFs, 22 spreadsheets, 9 text documents and 14 others.',
-    button: 'Ask Claude what it can do here',
+    // Sprint 183 PR 8: the heading leads with the offer, the reassurance follows the counts
+    heading: 'Claude can sum up this folder and suggest two next steps',
+    body: '144 files: 61 Word documents, 38 PDFs, 22 spreadsheets, 9 text documents and 14 others. Nothing in it is moved or changed; Claude works only inside it.',
+    button: 'Ask Claude to sum up this folder',
     note: 'Reads the names first.',
     hide: 'Hide this in Training work',
     busy: null,
   }, 'Claude has no spike result yet, so its note promises only the names');
-  assert.equal(readyRequestWords('files', 'ChatGPT', 'Training work', null).body, 'ChatGPT works only inside it.', 'S16: the AI renames the body; no counts until they are read');
+  assert.equal(readyRequestWords('files', 'ChatGPT', 'Training work', null).body, 'Nothing in it is moved or changed; ChatGPT works only inside it.', 'S16: the AI renames the body; no counts until they are read');
   assert.equal(readyRequestWords('files', 'ChatGPT', 'Training work', null).note, 'Reads the names, then the five newest documents.', 'ChatGPT passed the spike for Word and PDF');
   assert.equal(readyRequestWords('files', 'OpenCode', 'Training work', null).note, 'Reads the names first.');
   assert.deepEqual(FIRST_LOOK_READS_DOCUMENTS, { ChatGPT: true, Claude: false, OpenCode: false }, 'the spike so far (research/word-spike.md)');
   assert.deepEqual(readyRequestWords('empty', 'Claude', 'Board report 2027', null), {
     icon: 'pencil-simple-line',
-    heading: 'Start with what this project is for',
-    body: 'A sentence is enough. Claude writes About this project from it, and a first outline as a document.',
+    heading: "Claude can write this project's first outline",
+    body: 'Tell it in a sentence what the project is for. Claude writes About this project and a first outline as a document.',
     button: 'Tell Claude what this project is for',
     note: 'Nothing goes until you press Send.',
     hide: 'Hide this in Board report 2027',
