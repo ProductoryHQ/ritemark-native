@@ -8,8 +8,13 @@
 
 import type { GeminiSettingsStatus } from '../../../../src/gemini/geminiSettingsTypes'
 
+/** A plan's name kept on one line: it wraps before "Google AI Pro", never inside it (the Experience lead, #1189). */
+export function planName(name: string): string {
+  return name.replace(/ /g, '\u00a0')
+}
+
 /** Matches the welcome's Gemini card. */
-export const GEMINI_PLAN_LINE = 'Any paid plan works, such as Google AI Pro.'
+export const GEMINI_PLAN_LINE = `Any paid plan works, such as ${planName('Google AI Pro')}.`
 
 /** The sentence the Details sheet shows in place of Sign out, when this agy can't sign out from Ritemark. */
 export const GEMINI_SIGN_OUT_ELSEWHERE = "To sign out, open Google's Antigravity app and sign out there. Ritemark uses the same sign-in."
@@ -70,7 +75,7 @@ export function geminiRow(status: GeminiSettingsStatus | null): GeminiRowState {
     case 'signing-in':
       return { ...base, line: 'Finish signing in in your browser.', action: { kind: 'cancel', label: 'Cancel', tip: 'Stops waiting for Google’s sign-in' } }
     case 'signed-in':
-      return { ...base, ready: true, line: sign.plan ?? 'Signed in with Google', action: null, signOut: status.canSignOut === true, ...(update ? { update } : {}) }
+      return { ...base, ready: true, line: sign.plan ? planName(sign.plan) : 'Signed in with Google', action: null, signOut: status.canSignOut === true, ...(update ? { update } : {}) }
     case 'failed':
       return {
         ...base,

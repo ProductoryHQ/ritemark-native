@@ -6,13 +6,15 @@
 import assert from 'node:assert/strict'
 import { GEMINI_NOTICE } from '../../../../src/gemini/notice'
 import type { GeminiInstall, GeminiSettingsStatus, GeminiSignInState } from '../../../../src/gemini/geminiSettingsTypes'
-import { GEMINI_PLAN_LINE, GEMINI_SIGN_OUT_ELSEWHERE, geminiRow, geminiSourceWords } from './geminiRow'
+import { GEMINI_PLAN_LINE, GEMINI_SIGN_OUT_ELSEWHERE, geminiRow, geminiSourceWords, planName } from './geminiRow'
 
 const installed: GeminiInstall = { state: 'installed', source: 'downloaded', path: '/data/agy/1.5.24/agy', version: '1.5.24' }
 const status = (sign: GeminiSignInState, install: GeminiInstall = installed, canSignOut: boolean | null = true): GeminiSettingsStatus =>
   ({ install, sign, canSignOut, notice: GEMINI_NOTICE, noticeAccepted: false })
 
-assert.equal(GEMINI_PLAN_LINE, 'Any paid plan works, such as Google AI Pro.')
+// The plan's name stays on one line (no-break spaces): "…such as / Google AI Pro.", never "…Google AI / Pro."
+assert.equal(GEMINI_PLAN_LINE, 'Any paid plan works, such as Google\u00a0AI\u00a0Pro.')
+assert.equal(planName('Google AI Ultra'), 'Google\u00a0AI\u00a0Ultra')
 
 // Still asking
 assert.equal(geminiRow(null).checking, true)
@@ -20,7 +22,7 @@ assert.equal(geminiRow(status({ state: 'checking' })).checking, true)
 
 // Not installed: Get Google's agent; while getting, disabled; a failed check says so with Try again
 const missing = geminiRow(status({ state: 'checking' }, { state: 'missing', message: "Google's agent isn't on this computer yet." }))
-assert.equal(missing.line, "Needs Google's agent. Any paid plan works, such as Google AI Pro.")
+assert.equal(missing.line, `Needs Google's agent. ${GEMINI_PLAN_LINE}`)
 assert.equal(missing.action?.kind, 'get-agent')
 assert.equal(missing.action?.label, "Get Google's agent")
 const getting = geminiRow(status({ state: 'checking' }, { state: 'getting' }))
@@ -46,7 +48,7 @@ assert.equal(waiting.line, 'Finish signing in in your browser.')
 assert.equal(waiting.action?.label, 'Cancel')
 // Signed in: Ready, the plan as the line, Sign out only where agy can
 const ready = geminiRow(status({ state: 'signed-in', plan: 'Google AI Pro' }))
-assert.deepEqual([ready.ready, ready.line, ready.signOut, ready.action], [true, 'Google AI Pro', true, null])
+assert.deepEqual([ready.ready, ready.line, ready.signOut, ready.action], [true, 'Google\u00a0AI\u00a0Pro', true, null])
 assert.equal(geminiRow(status({ state: 'signed-in' })).line, 'Signed in with Google', 'no plan given')
 assert.equal(geminiRow(status({ state: 'signed-in', plan: 'Google AI Pro' }, installed, false)).signOut, false, 'no Sign out that does nothing')
 assert.equal(geminiRow(status({ state: 'signed-in', plan: 'Google AI Pro' }, installed, null)).signOut, false)

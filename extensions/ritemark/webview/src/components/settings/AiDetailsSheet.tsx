@@ -17,7 +17,7 @@ import { opencodeRow, type AiId, type ClaudeAction, type CodexAction } from './A
 import type { CodexAuthStatus, SettingsData, TestResult } from './RitemarkSettings'
 import { WaitingMark } from '../ui/turning-mark'
 import type { GeminiAction, GeminiSettingsStatus } from '../../../../src/gemini/geminiSettingsTypes'
-import { GEMINI_PLAN_LINE, GEMINI_SIGN_OUT_ELSEWHERE, geminiSourceWords } from './geminiRow'
+import { GEMINI_PLAN_LINE, GEMINI_SIGN_OUT_ELSEWHERE, geminiSourceWords, planName } from './geminiRow'
 
 export interface AiDetailsProps {
   ai: AiId
@@ -202,7 +202,7 @@ function GeminiDetails({ gemini, onGemini, onReadNotice }: Pick<AiDetailsProps, 
   const signedIn = sign?.state === 'signed-in' ? (
     <DetailRow row="G4" label="Signed in">
       Signed in with Google
-      {sign.plan ? <Sub>{sign.plan}</Sub> : null}
+      {sign.plan ? <Sub>{planName(sign.plan)}</Sub> : null}
     </DetailRow>
   ) : sign?.state === 'signing-in' ? (
     <DetailRow row="G3" label="Signed in" action={<TipButton tip="Stops waiting for Google's sign-in" variant="outline" size="sm" onClick={() => send('gemini:cancelSignIn')}>Cancel sign-in</TipButton>}>
