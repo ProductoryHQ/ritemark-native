@@ -21,13 +21,11 @@ import {
   SelectSeparator,
   SelectTrigger,
 } from '../ui/select';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { useAISidebarStore, useActiveConversation } from './store';
 import { policyOf } from './conversationState';
 import { SelectedContextTab } from './SelectedContextTab';
 import {
   AIFirstUseDisclosure,
-  AIInformationButton,
   AIInformationDialog,
   useAIInformationDisclosure,
 } from './AIInformation';
@@ -346,6 +344,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   // Sprint 74 R2 (#82): while an agent runs, the composer stays unlocked and
   // Enter queues the next prompt instead of sending it.
   const runtimeLabel = RUNTIME_LABELS[pendingRuntime.runtimeId];
+  // The AI the line under the box names: the chat's AI, as the effort control names it
+  const aiLineName = isAgentMode ? runtimeLabel : 'Claude';
   const landing = useAISidebarStore((s) => s.landingPlaceholder);
   const landingText = landing
     && landing.conversationId === activeConversationId
@@ -1268,7 +1268,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                   </Tooltip>
                 ) : (
                   <span className="min-w-0 truncate max-w-[140px]" title={activeFileLabel ?? activeFilePath!}>
-                    {activeFileLabel ?? `Active: ${getDisplayPath(activeFilePath!)}`}
+                    {activeFileLabel ?? getDisplayPath(activeFilePath!)}
                   </span>
                 )}
                 <Tooltip label="Remove from this message">
@@ -1486,30 +1486,39 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           </div>
         ) : null}
 
-        {/* Four layouts, by the webview's width, which is the side bar's width
-            less 1 px. The composer is 82 px narrower than the webview (thread
-            rail 56, padding 24, border 2). A `max-[Npx]` rule holds up to and
-            including N px, so the default 300 px side bar (a 299 px webview)
-            stays clear of `max-[298px]`.
-            - 532 px and wider: labelled. The row is 450 px at its widest ("Plan
-              only" and "Effort · Medium" beside the 144 px model button).
-            - Narrower: compact — the model name, with mode and effort as icons —
-              so no label is cut short and the row keeps its shape when a setting
-              changes. The default 300 px side bar still shows every button.
-            - Narrower than the default side bar: AI information and attach fold
-              into one "…" menu (Jarmo, 2026-10-04), and the model name gets their
-              28 px.
-            - Below a 272 px sheet (240 px before the microphone came, Sprint 182 PR 2b, the Experience lead: the
-              model shows "Son…" at the least in every composer) even the folded row would leave the model
-              less than four letters, so "…" and Send take a second row, in the
-              same corner; the model, mode and effort keep the first. */}
-        <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent max-[531px]:gap-[3px] max-[531px]:px-1 max-[271px]:flex-wrap">
+        {/* Two layouts, by the webview's width, which is the side bar's width less 1 px. The composer is 82 px
+            narrower than the webview (thread rail 56, padding 24, border 2). A `max-[Npx]` rule holds up to and
+            including N px.
+            - 532 px and wider: labelled. The row is 450 px at its widest ("Plan only" and "Effort · Medium" beside the
+              144 px model button).
+            - Narrower: compact — the model name, with mode and effort as icons — so no label is cut short.
+            Sprint 182 PR 2d (the Experience lead's decluttered composer, 4 December 2026, for Jarmo's "declutter the
+            composer area"): nothing folds and nothing takes a second row. Attach is the + at the row's left, AI
+            information is the line under the box, the language chip went with auto-detect (PR 2c), and the model name
+            shortens first, to "Son…" at the least. */}
+        <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent max-[531px]:gap-[3px] max-[531px]:px-1">
+          {/* Attach, as the + at the row's left (borrowed: Claude and ChatGPT put it there). Without an agent there is
+              nothing to attach. */}
+          {isAgentMode && (
+            <Tooltip label={isLoading ? 'Attach files when the current reply has finished' : 'Attach files'} side="top" className="shrink-0">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className={`${FOOTER_ICON_BUTTON} shrink-0 text-[var(--r-ink-muted)]`}
+                aria-label="Attach files"
+                disabled={isLoading}
+                onClick={pickFiles}
+              >
+                <Icon name="plus" size={14} className="size-3.5" />
+              </Button>
+            </Tooltip>
+          )}
           <Select value={runtimeSelectValue} onValueChange={handleRuntimeChange}>
             <SelectTrigger
-              className="h-6 w-36 max-w-[42vw] min-w-0 shrink gap-1 data-[dictating=true]:min-w-[2.5rem] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-0.5 max-[531px]:[&>svg]:hidden max-[271px]:basis-0 max-[271px]:grow max-[271px]:max-w-max"
+              className="h-6 w-36 max-w-[42vw] min-w-0 shrink gap-1 min-w-[2.5rem] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-0.5 max-[531px]:[&>svg]:hidden"
               title={runtimeFooterLabel}
               data-model-value={runtimeSelectValue}
-              data-dictating={dictating ? 'true' : undefined}
             >
               <div className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left">
                 <span className="max-[531px]:hidden">{runtimeFooterLabel}</span>
@@ -1733,57 +1742,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             </span>
           )}
 
-          <div className="ml-auto flex items-center gap-1.5 max-[531px]:gap-[3px] max-[271px]:basis-full max-[271px]:justify-end">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 max-[531px]:gap-[3px]">
             {voiceAvailable && <VoiceDictationButton onText={insertDictation} focusRef={textareaRef} onActiveChange={setDictating} />}
-            {/* Without an agent there is nothing to attach, so nothing to fold. */}
-            <AIInformationButton
-              onOpen={() => aiInformation.setOpen(true)}
-              className={isAgentMode ? 'max-[298px]:hidden' : undefined}
-              buttonClassName={FOOTER_ICON_BUTTON}
-            />
-            {isAgentMode && (
-              <>
-                <Tooltip label={isLoading ? 'Attach files when the current reply has finished' : 'Attach files'} side="top" className="max-[298px]:hidden">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className={`${FOOTER_ICON_BUTTON} text-[var(--r-ink-muted)]`}
-                    aria-label="Attach files"
-                    disabled={isLoading}
-                    onClick={pickFiles}
-                  >
-                    <Icon name="paperclip" size={14} className="size-3.5" />
-                  </Button>
-                </Tooltip>
-                <DropdownMenu modal={false}>
-                  <Tooltip label="Attach files, AI information" side="top" className="hidden max-[298px]:inline-flex">
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className={`${FOOTER_ICON_BUTTON} text-[var(--r-ink-muted)]`}
-                        aria-label="More: attach files, AI information"
-                      >
-                        <Icon name="dots-three" size={14} className="size-3.5" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                  </Tooltip>
-                  <DropdownMenuContent side="top" align="end" collisionBoundary={menuBoundary} className="min-w-0">
-                    {/* As wide as its two items: the 10rem default is wider than a 170 px side bar allows. */}
-                    <DropdownMenuItem disabled={isLoading} onSelect={pickFiles}>
-                      <Icon name="paperclip" size={14} />
-                      Attach files…
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => aiInformation.setOpen(true)}>
-                      <Icon name="info" size={14} />
-                      AI information
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
-            )}
             {isLoading ? (
               <Tooltip label="Stop" side="top">
                 <Button
@@ -1830,6 +1790,21 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           </div>
         </div>
       </div>
+      {/* AI information, as a quiet line under the box (borrowed from Claude's and ChatGPT's line under theirs): the
+          chat's AI, then the link that opens today's AI information panel. Shorter below a 360 px webview, the link
+          alone below 260 px. Always there, so the information stays one click from the message box. */}
+      <p className="mt-1 flex flex-wrap items-baseline justify-center gap-x-1 px-2 text-center text-[10px] leading-snug text-[var(--r-ink-faint)]">
+        <span className="max-[259px]:hidden">
+          {aiLineName} can make mistakes.<span className="max-[359px]:hidden"> Check its work.</span>
+        </span>
+        <button
+          type="button"
+          className="rm-focus-ring rounded-sm bg-transparent p-0 text-[var(--r-ink-muted)] underline decoration-[var(--r-hairline-strong)] underline-offset-2 hover:text-[var(--r-ink-strong)]"
+          onClick={() => aiInformation.setOpen(true)}
+        >
+          AI info
+        </button>
+      </p>
       <AIInformationDialog
         identity={aiIdentity}
         context={{
