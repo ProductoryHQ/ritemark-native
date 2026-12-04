@@ -35,6 +35,13 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 - [x] Test pinning each derived list, the labels, the capabilities and the scheduled tasks' `claude-code` default as they are today
 - [x] `architecture.md`: one registry, and where `unattendedRun` is read
 
+## Phase 6a: The webview's runtime lists (R1), PR 6a; needs no sign-in (pulled ahead on 4 December, the Chief of Staff's go)
+- [ ] The webview's `AgentId` and its hand-written unions are the host's `AgentId`; membership chains read `isAgentId`; label ternaries read `RUNTIME_LABELS`
+- [ ] Fallbacks that turned an unknown runtime into Claude keep doing so for every value they see today, written once through the registry
+- [ ] Card actors map to runtimes through one table in `taskBoard/cardTypes.ts`, used by the board host and the webview
+- [ ] `registry.test.ts`'s guard covers `webview/src`; each migrated list and fallback pinned
+- [ ] `webview.js` rebuilt
+
 ## Phase 3: The adapter (R1, R4, R5, R6, R10), PR 3; needs E2, E3, E4, E6
 - [ ] `AgentId` gains `gemini`: one row in `RUNTIME_ORDER`, `RUNTIME_LABELS` and `RUNTIME_CAPABILITIES` (`unattendedRun: false`), and `createRuntime`
 - [ ] Usage events: decide Gemini's place in `analytics/turnCounts.ts` `agentFamily` and `analytics/events.ts` `ai_answer_reacted.ai` (High tier; until then its turns are not counted)
