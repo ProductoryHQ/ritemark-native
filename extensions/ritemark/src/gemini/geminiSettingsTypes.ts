@@ -22,7 +22,7 @@ export type GeminiInstall =
   | { state: 'getting'; received?: number; total?: number | null }
   | { state: 'check-failed'; message: string }
   | { state: 'refused'; message: string; source: GeminiAgentSource; path: string }
-  | { state: 'installed'; source: GeminiAgentSource; path: string; version: string; update?: string };
+  | { state: 'installed'; source: GeminiAgentSource; path: string; version: string; update?: string; updateFailed?: 'download' | 'check' };
 
 export interface GeminiSettingsStatus {
   install: GeminiInstall;

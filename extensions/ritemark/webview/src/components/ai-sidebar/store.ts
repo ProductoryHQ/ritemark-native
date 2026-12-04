@@ -1134,7 +1134,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       'claude-code': { planFirst: true, liveModeSwitch: true, structuredPlanSteps: false, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: true, unattendedRun: true, placed: true },
       'codex': { planFirst: true, liveModeSwitch: false, structuredPlanSteps: true, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: false, unattendedRun: true, placed: true },
       'opencode': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: true, placed: true },
-      'gemini': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: false, placed: false },
+      'gemini': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: false, placed: true },
     },
     composerThinkingEffortEnabled: true,
     thinkingEffortCapabilities: {},
@@ -3122,7 +3122,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           // running ChatGPT turn in every thread that has one.
           if (message.status.state !== 'ready') {
             for (const id of Object.keys(get().conversations)) {
-              patchCodexTurn(id, (lastTurn) => lastTurn.runtime === 'opencode' ? null : ({
+              // Sprint 180 PR 6: only ChatGPT's own turns; OpenCode's and Gemini's keep running
+              patchCodexTurn(id, (lastTurn) => (lastTurn.runtime ?? 'codex') !== 'codex' ? null : ({
                 ...lastTurn,
                 approval: undefined,
                 isRunning: false,

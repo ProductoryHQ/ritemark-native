@@ -139,6 +139,7 @@ import type { AgentRuntime, RuntimeSession, RuntimeSessionConfig } from '../runt
 import type { OneShotSettings } from '../runtime/oneShotTurn';
 import { presentRuntimeError, type RuntimeErrorHints } from '../runtime/runtimeErrorPresentation';
 import { failureSentence, isGoogleLink, trustedBillingUrl, turnOutcome } from '../runtime/turnFailureCopy';
+import { geminiAuth } from '../gemini/GeminiRuntime';
 import { appendStreamedText, type ActiveFileContext } from '../agent/types';
 import { RUNTIME_ORDER, isAgentId } from '../runtime/registry';
 import { slideAtSendOf, withSlideAtSend, type CurrentSlide } from '../decks/currentSlide';
@@ -2007,6 +2008,11 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
         // Sprint 180 PR 5: Gemini's signed-out card: Settings at Gemini, starting its sign-in (the notice first)
         case 'turn-failure/gemini-sign-in':
           await vscode.commands.executeCommand('ritemark.aiSettings', 'gemini-sign-in');
+          break;
+
+        // Sprint 180 PR 6: "Almost there!"'s Gemini card, waiting: stop waiting for the sign-in (the window's one GeminiAuth)
+        case 'gemini:cancelSignIn':
+          geminiAuth().cancelSignIn();
           break;
 
         case 'agent-setup:check':

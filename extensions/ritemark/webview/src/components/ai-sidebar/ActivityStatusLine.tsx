@@ -70,7 +70,8 @@ export function ActivityStatusLine({ closesLiveStep = false, doneActions }: { cl
 
   // Sprint 143 (#544, R3a): the AI waits to try again after the provider turned the request away.
   const lastRuntime = last && 'streamingText' in last
-    ? (last.runtime === 'opencode' ? 'opencode' as const : 'codex' as const)
+    // Sprint 180 PR 6: the turn's own runtime (absent = Codex, for saved chats), so a Gemini turn is Gemini's
+    ? (last.runtime ?? 'codex' as const)
     : 'claude-code' as const;
   const retry = state === 'running' && last && 'retry' in last && last.retry?.busy ? last.retry : undefined;
   // The tick re-renders every 15 s while a wait counts down; the time itself is read now.

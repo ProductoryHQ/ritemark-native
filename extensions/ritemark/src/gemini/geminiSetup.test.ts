@@ -6,7 +6,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { GeminiSetup, geminiRowShown, type GeminiSettingsStatus } from './geminiSetup';
+import { GeminiSetup, geminiRowShown, updateFailureOf, type GeminiSettingsStatus } from './geminiSetup';
+import { AgyInstallError } from './agyRelease';
 import { GEMINI_NOTICE_VERSION } from './notice';
 import type { GeminiAuth } from './geminiAuth';
 import type { AgyResolution } from './agyBinary';
@@ -160,5 +161,13 @@ void (async () => {
     s.dispose();
   }
 
+  // Sprint 180 PR 6: a failed Get or Update says whether it didn't download or didn't pass Ritemark's check
+  assert.equal(updateFailureOf(new AgyInstallError('download', 'x')), 'download');
+  assert.equal(updateFailureOf(new AgyInstallError('manifest', 'x')), 'download');
+  assert.equal(updateFailureOf(new AgyInstallError('signature', 'x')), 'check');
+  assert.equal(updateFailureOf(new AgyInstallError('hash-mismatch', 'x')), 'check');
+  assert.equal(updateFailureOf(new Error("Google's release list could not be reached.")), 'download');
+
   console.log('geminiSetup: all checks passed');
 })().catch((error) => { console.error(error); process.exit(1); });
+

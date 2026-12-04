@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict'
 import { GEMINI_NOTICE } from '../../../../src/gemini/notice'
 import type { GeminiInstall, GeminiSettingsStatus, GeminiSignInState } from '../../../../src/gemini/geminiSettingsTypes'
+import { geminiInstalled, geminiSheetCard } from '../ai-sidebar/geminiSheetCard'
 import { GEMINI_PLAN_LINE, GEMINI_SIGN_OUT_ELSEWHERE, geminiRow, geminiSignInDue, geminiSourceWords, planName } from './geminiRow'
 
 const installed: GeminiInstall = { state: 'installed', source: 'downloaded', path: '/data/agy/1.5.24/agy', version: '1.5.24' }
@@ -81,5 +82,29 @@ assert.equal(geminiSignInDue(status({ state: 'failed', message: 'x' })), 'start'
 assert.equal(geminiSignInDue(status({ state: 'signed-in' })), 'skip')
 assert.equal(geminiSignInDue(status({ state: 'signing-in' })), 'skip')
 assert.equal(geminiSignInDue(status({ state: 'not-installed', message: 'x' })), 'skip')
+
+// Sprint 180 PR 6 (the Experience lead): a failed Update keeps the row Ready with a second line, and Update reads Try again
+{
+  const failed = (updateFailed: 'download' | 'check') => geminiRow(status({ state: 'signed-in', plan: 'Google AI Pro' }, { ...installed, source: 'downloaded', update: '1.5.30', updateFailed } as GeminiInstall))
+  assert.equal(failed('download').ready, true)
+  assert.equal(failed('download').note, "The update didn't download. Gemini keeps working on the current version.")
+  assert.equal(failed('check').note, "The update didn't pass Ritemark's check, so it wasn't installed. Gemini keeps working on the current version.")
+  assert.equal(failed('check').updateFailed, true)
+  assert.equal(geminiRow(status({ state: 'signed-in' }, { ...installed, source: 'downloaded', update: '1.5.30' } as GeminiInstall)).updateFailed, undefined)
+}
+
+// Sprint 180 PR 6: Gemini in the AI sheet's "Almost there!" (the Experience lead)
+{
+  assert.equal(geminiInstalled('needs-auth'), true)
+  assert.equal(geminiInstalled('not-installed'), false)
+  assert.equal(geminiInstalled(undefined), false, 'not asked yet is never installed')
+  assert.deepEqual(geminiSheetCard('not-installed'), { heading: 'Set up Gemini', line: "Needs Google's agent. Any paid plan works, such as Google AI Pro.", action: { kind: 'open-settings', label: "Get Google's agent", tip: "Opens Settings at Gemini, to get Google's agent" } })
+  assert.equal(geminiSheetCard('needs-auth')?.heading, 'Sign in to Gemini')
+  assert.equal(geminiSheetCard('needs-auth')?.action.label, 'Sign in with Google')
+  assert.deepEqual(geminiSheetCard('auth-in-progress')?.action, { kind: 'cancel', label: 'Cancel', tip: 'Stops waiting for the sign-in' })
+  assert.equal(geminiSheetCard('auth-in-progress')?.line, 'Finish signing in in your browser.')
+  assert.equal(geminiSheetCard('ready'), null, 'ready: the card goes')
+  assert.equal(geminiSheetCard('checking'), null)
+}
 
 console.log('geminiRow: all assertions passed')

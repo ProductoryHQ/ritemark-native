@@ -16,7 +16,7 @@ import { GEMINI_NOTICE, GEMINI_NOTICE_VERSION, noticeAccepted } from './notice';
 import type { GeminiInstall, GeminiSettingsStatus } from './geminiSettingsTypes';
 import type { GeminiAuth, GeminiSignOutResult } from './geminiAuth';
 import { agyIncompatibleMessage, checkStagedAgy, resolveAgy, checkAgy, type AgyLocation, type AgyResolution } from './agyBinary';
-import { compareVersions, downloadAgy, fetchAgyManifest, type AgyManifestEntry } from './agyRelease';
+import { AgyInstallError, compareVersions, downloadAgy, fetchAgyManifest, type AgyManifestEntry } from './agyRelease';
 import { agyMissingMessage } from './geminiProfile';
 import { testChannelRequested } from '../analytics/consent';
 import * as fs from 'fs/promises';
@@ -52,6 +52,8 @@ const MANIFEST_EVERY_MS = 60 * 60_000;
 export class GeminiSetup {
   private _getting: Extract<GeminiInstall, { state: 'getting' }> | null = null;
   private _lastFailure: Extract<GeminiInstall, { state: 'check-failed' }> | null = null;
+  /** Sprint 180 PR 6: the last Update of Ritemark's copy failed, and how; null once one succeeds or none is offered. */
+  private _updateFailed: 'download' | 'check' | null = null;
   private _latest: { entry: AgyManifestEntry; at: number } | null = null;
   /** The last copy checked and its answer: `checkAgy` starts agy, so an unchanged copy is checked once (review of #1189). */
   private _checked: { path: string; size: number; mtimeMs: number; result: Awaited<ReturnType<NonNullable<GeminiSetupOptions['check']>>> } | null = null;
@@ -83,7 +85,13 @@ export class GeminiSetup {
     const installed: GeminiInstall = { state: 'installed', source: resolution.location.source, path: resolution.location.path, version: result.version };
     if (resolution.location.source === 'downloaded') {
       const latest = await this.latest(false);
-      if (latest && compareVersions(latest.version, result.version) > 0) installed.update = latest.version;
+      if (latest && compareVersions(latest.version, result.version) > 0) {
+        installed.update = latest.version;
+        // Sprint 180 PR 6: a failed Update keeps the working copy and says so, while that update is still offered
+        if (this._updateFailed) installed.updateFailed = this._updateFailed;
+      } else {
+        this._updateFailed = null;
+      }
     }
     return installed;
   }
@@ -156,6 +164,7 @@ export class GeminiSetup {
     if (!root) return this.publish();
     this._getting = { state: 'getting' };
     this._lastFailure = null;
+    this._updateFailed = null;
     await this.publish();
     try {
       const entry = await this.latest(true);
@@ -166,9 +175,11 @@ export class GeminiSetup {
       this._getting = null;
       const install = await this.install();
       if (install.state === 'installed') await this.options.auth.check();
-    } catch {
+    } catch (error) {
       this._getting = null;
       this._lastFailure = { state: 'check-failed', message: "Google's agent didn't pass Ritemark's check, so it wasn't installed." };
+      // Sprint 180 PR 6 (the Experience lead): an Update that failed says whether it didn't download or didn't pass the check
+      this._updateFailed = updateFailureOf(error);
     }
     return this.publish();
   }
@@ -194,4 +205,14 @@ export class GeminiSetup {
   dispose(): void {
     this._off();
   }
+}
+
+/** Sprint 180 PR 6: whether a failed Get or Update didn't download (Google, the network) or didn't pass Ritemark's check. */
+export function updateFailureOf(error: unknown): 'download' | 'check' {
+  if (error instanceof AgyInstallError) {
+    return error.reason === 'hash-mismatch' || error.reason === 'archive' || error.reason === 'signature' || error.reason === 'incompatible'
+      ? 'check'
+      : 'download';
+  }
+  return 'download';
 }

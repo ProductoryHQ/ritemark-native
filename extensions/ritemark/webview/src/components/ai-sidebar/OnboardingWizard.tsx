@@ -11,8 +11,10 @@ import { Icon } from '../ui/Icon';
 import { Button } from '../ui/button';
 import { Tooltip } from '../ui/tooltip';
 import { useAISidebarStore } from './store';
+import { vscode } from '../../lib/vscode';
 import { useSignInAttention } from './signInAttention';
 import { deriveRuntimeAvailabilities } from './runtimeAvailability';
+import { geminiInstalled, geminiSheetCard, type GeminiSheetCard } from './geminiSheetCard';
 import type { OnboardingDependency, OnboardingInstallState, OnboardingStatus } from './types';
 import { COPY, PLAN_LINES, browserOpened, reopenTip, stopWaitingTip } from '../welcome/welcomeCopy';
 import { PROVIDER_NAMES, homeReopenNotOpened, signInNeedsConnection, signInProblem } from '../../../../src/welcome/words';
@@ -99,6 +101,7 @@ export function OnboardingWizard() {
           onApiKey={openApiKeySettings}
           onCancel={cancelSignIn}
           onReopen={reopenSignIn}
+          geminiState={availabilities.gemini?.state}
         />
       )}
       {step === 'ready' && (
@@ -224,6 +227,7 @@ function AuthenticateStep({
   onApiKey,
   onCancel,
   onReopen,
+  geminiState,
 }: {
   status: OnboardingStatus;
   installStates: Record<OnboardingDependency, OnboardingInstallState>;
@@ -236,7 +240,10 @@ function AuthenticateStep({
   onApiKey: () => void;
   onCancel: (ai: SheetSignInAi) => void;
   onReopen: (ai: SheetSignInAi) => void;
+  /** Sprint 180 PR 6: the sheet's readiness state of Gemini. */
+  geminiState?: string;
 }) {
+  const gemini = geminiSheetCard(geminiState);
   return (
     <div className="space-y-4">
       <div>
@@ -273,6 +280,8 @@ function AuthenticateStep({
           onInstall={!status.codexCliInstalled && status.nodeInstalled ? () => onInstall('codex-cli') : undefined}
           installState={installStates['codex-cli']}
         />
+        {/* Sprint 180 PR 6: Gemini, under ChatGPT (the Experience lead) */}
+        <CompactRow label="Gemini" installed={geminiInstalled(geminiState)} suffix={geminiInstalled(geminiState) ? 'Installed' : 'Not installed'} />
       </div>
 
       {/* Auth cards for installed CLIs — show all that need auth */}
@@ -309,6 +318,8 @@ function AuthenticateStep({
           onReopen={() => onReopen('chatgpt')}
         />
       )}
+
+      {gemini && <GeminiCard card={gemini} />}
 
       <div className="flex justify-end">
         <Tooltip label="Check again what is installed and signed in">
@@ -575,4 +586,31 @@ function StatusIcon({
     return <Icon name="x" size={14} className="text-[var(--r-error)]" />;
   }
   return <Icon name="x" size={14} className="opacity-40" />;
+}
+
+/**
+ * Sprint 180 PR 6: Gemini's card in "Almost there!", in the same shape as Claude's and ChatGPT's (the Experience lead).
+ * Its buttons open Settings at Gemini's row, which starts the sign-in (the notice first) or shows Get Google's agent.
+ */
+function GeminiCard({ card }: { card: GeminiSheetCard }) {
+  const waiting = card.action.kind === 'cancel'
+  return (
+    <div className="rounded-xl border border-[var(--r-hairline)] bg-[var(--vscode-editor-background)] p-4" aria-busy={waiting || undefined}>
+      <div className="text-sm font-semibold mb-1">{card.heading}</div>
+      <p className="text-xs leading-5 opacity-75 mb-3" role={waiting ? 'status' : undefined}>{card.line}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Tooltip label={card.action.tip}>
+          <Button
+            type="button"
+            size="sm"
+            variant={waiting ? 'ghost' : 'default'}
+            className="text-xs"
+            onClick={() => vscode.postMessage({ type: waiting ? 'gemini:cancelSignIn' : 'turn-failure/gemini-sign-in' })}
+          >
+            {card.action.label}
+          </Button>
+        </Tooltip>
+      </div>
+    </div>
+  )
 }

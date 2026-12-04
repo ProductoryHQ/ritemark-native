@@ -57,6 +57,13 @@ const PROVIDER = new Proxy({} as Record<AgentId, WelcomeProvider>, {
     return provider;
   },
 });
+/**
+ * Sprint 180 PR 6: an AI's usage-event name, or null for Gemini, whose place in the events is Jarmo's analytics call
+ * (High tier). Until then Home counts nothing for Gemini, as its turns aren't counted.
+ */
+function providerOf(ai: AgentId): WelcomeProvider | null {
+  return PROVIDER_OF[ai] ?? null;
+}
 const KEY_NAMES: readonly HomeKeyName[] = ['google-ai-key', 'openai-api-key', 'anthropic-api-key', 'openrouter-api-key'];
 const AI_CACHE_MS = 15_000;
 /** #926: a ready card shown while an AI's check runs waits this long for the check's answer, then counts anyway. */
@@ -339,7 +346,8 @@ export class GuidanceHost implements vscode.Disposable {
     this.shownCounting.add(key);
     let sent = false;
     try {
-      sent = await trackEvent('ready_card_shown', { kind: guidance.kind, ai_ready: guidance.aiReady, provider: PROVIDER[guidance.ai] });
+      const provider = providerOf(guidance.ai);
+      if (provider) sent = await trackEvent('ready_card_shown', { kind: guidance.kind, ai_ready: guidance.aiReady, provider });
       if (sent) await noteReadyCardCounted(this.deps.context.globalState, key);
     } finally {
       // Sent: kept, so this window never reads the store for it again; refused: the next show asks the gate again
@@ -383,7 +391,7 @@ export class GuidanceHost implements vscode.Disposable {
       return;
     }
     this.readyProblem = null;
-    const provider = PROVIDER[chosen.ai];
+    const provider = providerOf(chosen.ai);
     // Sprint 142 (R5b): a second press opens the chat the first one started; the button is never disabled for it
     const press = readyPressAction({
       kind,
@@ -411,14 +419,14 @@ export class GuidanceHost implements vscode.Disposable {
         return;
       }
       madeSomething.noteReadyRequestUsed();
-      void trackEvent('ready_request_used', { kind: 'module_4', provider });
+      if (provider) void trackEvent('ready_request_used', { kind: 'module_4', provider });
       this.changed.fire();
       return;
     }
     if (kind === 'files') {
       this.filesPressedAt = Date.now();
       madeSomething.noteReadyRequestUsed();
-      void trackEvent('ready_request_used', { kind: 'what_is_here', provider });
+      if (provider) void trackEvent('ready_request_used', { kind: 'what_is_here', provider });
       await this.deps.startChat({ runtimeId: chosen.ai, text: READY_REQUEST_TEXT.files, send: true, origin: 'what_is_here' });
       return;
     }
@@ -466,6 +474,11 @@ export class GuidanceHost implements vscode.Disposable {
     if (ai === 'opencode') {
       // OpenCode's Set up is the welcome's small sheet, drawn on Home; a missing or broken install goes to Settings.
       await vscode.commands.executeCommand('ritemark.aiSettings');
+      return;
+    }
+    if (ai === 'gemini') {
+      // Sprint 180 PR 6: Gemini signs in from Settings' Gemini row, Jarmo's notice first when due (the landing PR 5 built)
+      await vscode.commands.executeCommand('ritemark.aiSettings', 'gemini-sign-in');
       return;
     }
     if (this.signings.has(ai)) return;
@@ -690,15 +703,15 @@ export class GuidanceHost implements vscode.Disposable {
       return;
     }
     this.origins.delete(turn.clientConversationId);
-    const provider = PROVIDER[turn.runtimeId];
+    const provider = providerOf(turn.runtimeId);
     if (origin.readyRequest && this.deps.folder) {
       await this.store.updateProject(normalizeProjectUri(this.deps.folder.uri.toString()), (record) => ({ ...record, chatId: turn.conversationId }));
       if (origin.readyRequest === 'what_for') {
         madeSomething.noteReadyRequestUsed();
-        void trackEvent('ready_request_used', { kind: 'what_for', provider });
+        if (provider) void trackEvent('ready_request_used', { kind: 'what_for', provider });
       }
     }
-    if (origin.startingPoint) {
+    if (origin.startingPoint && provider) {
       void trackEvent('starting_point_used', {
         place: origin.startingPoint.place,
         edited: turn.text.trim() !== origin.startingPoint.text.trim(),

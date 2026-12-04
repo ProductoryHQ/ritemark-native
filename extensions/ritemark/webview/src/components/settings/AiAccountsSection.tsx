@@ -125,7 +125,7 @@ function GeminiAccountRow({ status, onGemini, onDetails }: { status: GeminiSetti
           : row.ready ? (
             <>
               <ReadyMark />
-              {row.update ? <TipButton tip={`Gets Google's agent ${row.update} from Google, and checks it`} variant="ghost" size="sm" onClick={() => onGemini('gemini:getAgent')}>Update</TipButton> : null}
+              {row.update ? <TipButton tip={`Gets Google's agent ${row.update} from Google, and checks it`} variant="ghost" size="sm" onClick={() => onGemini('gemini:getAgent')}>{row.updateFailed ? 'Try again' : 'Update'}</TipButton> : null}
               <DetailsButton name="Gemini" onOpen={onDetails} />
               {row.signOut ? <TipButton tip="Signs Gemini out of your Google account here" variant="ghost" size="sm" onClick={() => onGemini('gemini:signOut')}>Sign out</TipButton> : null}
             </>

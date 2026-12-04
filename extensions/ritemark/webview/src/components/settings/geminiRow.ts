@@ -42,7 +42,15 @@ export interface GeminiRowState {
   signOut: boolean
   /** Ready rows, Ritemark's own copy only: the newer version Google offers. */
   update?: string
+  /** Sprint 180 PR 6: the last Update failed, so its button reads Try again (the Experience lead). */
+  updateFailed?: true
 }
+
+/** Sprint 180 PR 6 (the Experience lead): a failed Update's second line; the working copy stays. */
+export const GEMINI_UPDATE_FAILED = {
+  download: "The update didn't download. Gemini keeps working on the current version.",
+  check: "The update didn't pass Ritemark's check, so it wasn't installed. Gemini keeps working on the current version.",
+} as const
 
 const GET: GeminiRowAction = { kind: 'get-agent', label: "Get Google's agent", tip: "Downloads Google's agent from Google, and checks it before it is used" }
 const SIGN_IN: GeminiRowAction = { kind: 'sign-in', label: 'Sign in', tip: 'Opens Google’s sign-in in your browser, after a short notice' }
@@ -75,7 +83,11 @@ export function geminiRow(status: GeminiSettingsStatus | null): GeminiRowState {
     case 'signing-in':
       return { ...base, line: 'Finish signing in in your browser.', action: { kind: 'cancel', label: 'Cancel', tip: 'Stops waiting for Google’s sign-in' } }
     case 'signed-in':
-      return { ...base, ready: true, line: sign.plan ? planName(sign.plan) : 'Signed in with Google', action: null, signOut: status.canSignOut === true, ...(update ? { update } : {}) }
+      return {
+        ...base, ready: true, line: sign.plan ? planName(sign.plan) : 'Signed in with Google', action: null, signOut: status.canSignOut === true,
+        ...(update ? { update } : {}),
+        ...(update && install.state === 'installed' && install.updateFailed ? { note: GEMINI_UPDATE_FAILED[install.updateFailed], updateFailed: true as const } : {}),
+      }
     case 'failed':
       return {
         ...base,

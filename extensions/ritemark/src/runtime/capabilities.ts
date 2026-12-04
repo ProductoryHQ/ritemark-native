@@ -57,8 +57,8 @@ export const RUNTIME_CAPABILITIES: Record<AgentId, RuntimeCapabilities> = {
   'codex': { planFirst: true, liveModeSwitch: false, structuredPlanSteps: true, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: false, unattendedRun: true, placed: true },
   'opencode': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: true, placed: true },
   // Sprint 180: Google's agent (agy) over ACP. No unattended run (its terms and sign-in are the person's), no browser
-  // context (as OpenCode), and not placed until PR 6.
-  'gemini': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: false, placed: false },
+  // context (as OpenCode); placed in PR 6, with no feature flag (Jarmo, 4 December 2026).
+  'gemini': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: false, placed: true },
 };
 
 export function capabilitiesFor(agentId: AgentId): RuntimeCapabilities {

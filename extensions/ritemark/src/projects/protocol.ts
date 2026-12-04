@@ -15,7 +15,7 @@ import { RUNTIME_ORDER } from '../runtime/registry';
 import { capabilitiesFor } from '../runtime/capabilities';
 
 export type HomePlatform = 'darwin' | 'win32' | 'linux';
-export type AiName = 'Claude' | 'ChatGPT' | 'OpenCode';
+export type AiName = 'Claude' | 'ChatGPT' | 'OpenCode' | 'Gemini';
 
 export type HomeWaitingKind = 'needs-you' | 'decision' | 'review' | 'failed' | 'approval' | 'question' | 'plan-review' | 'reply';
 

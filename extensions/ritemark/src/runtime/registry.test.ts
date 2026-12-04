@@ -56,28 +56,27 @@ assert.deepEqual(RUNTIME_CAPABILITIES, {
   'claude-code': { planFirst: true, liveModeSwitch: true, structuredPlanSteps: false, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: true, unattendedRun: true, placed: true },
   codex: { planFirst: true, liveModeSwitch: false, structuredPlanSteps: true, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: false, unattendedRun: true, placed: true },
   opencode: { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: true, placed: true },
-  gemini: { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: false, placed: false },
+  gemini: { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: false, placed: true },
 });
 assert.equal(capabilitiesFor('grok' as AgentId).unattendedRun, false, 'an unknown runtime never runs unattended');
 assert.equal(capabilitiesFor('grok' as AgentId).placed, false, 'an unknown runtime is never offered');
 
-// ── Lists a person sees: only the placed AIs (Sprint 180 PR 3 build notes) ──
+// ── Lists a person sees: only the placed AIs (Sprint 180 PR 3 build notes); Gemini placed in PR 6 ──
 
-assert.deepEqual([...BOARD_AGENTS], TODAY, 'task board');
-assert.deepEqual([...AI_ORDER], TODAY, 'ready request fallback order');
+assert.deepEqual([...BOARD_AGENTS], ALL, 'task board');
+assert.deepEqual([...AI_ORDER], ALL, 'ready request fallback order');
 // ── Lists that only decode or store an id: every runtime ────────────────────
 assert.deepEqual([...STORED_RUNTIME_IDS], [...ALL, 'legacy-ritemark'], 'stored conversations');
 
 const ready: RuntimeAvailabilities = Object.fromEntries(ALL.map((id) => [id, { state: 'ready', usable: true, detail: null }])) as RuntimeAvailabilities;
 assert.deepEqual(listReadyAlternatives(ready, 'codex'), ['claude-code', 'opencode', 'gemini'], 'availability keeps its order');
 
-for (const id of TODAY) {
+for (const id of ALL) {
   assert.equal(readLastReadyAi({ get: () => id } as never), id, `guidance memory keeps ${id}`);
   assert.deepEqual(decodeHomeRequest({ type: 'home/sign-in', ai: id }), { ok: true, request: { type: 'home/sign-in', ai: id } }, `Home ${id}`);
 }
 for (const id of ALL) assert.deepEqual(decodeLastFailure({ runtimeId: id, kind: 'limit' }), { runtimeId: id, kind: 'limit' }, `conversation failure ${id}`);
-assert.equal(readLastReadyAi({ get: () => 'gemini' } as never), undefined, 'Home never remembers an AI it does not offer');
-assert.deepEqual(decodeHomeRequest({ type: 'home/sign-in', ai: 'gemini' }), { ok: false, reason: 'home/sign-in: ai must be claude-code, codex or opencode' }, 'Home refusal text unchanged');
+// Sprint 180 PR 6: Home offers Gemini, so it remembers it and takes its sign-in (to Settings, the notice first)
 assert.equal(decodeLastFailure({ runtimeId: 'grok', kind: 'limit' }), undefined);
 
 // Lists in modules that import `vscode`, read from source.
