@@ -10,8 +10,7 @@ import { openButtonLink } from './decks/openInLink';
 import type { ThemePages } from './decks/themePages';
 import { isDeckPath, ModeFixedPerView } from './decks/deckMode';
 import { cardTabWrite } from './taskBoard/cardFile';
-import { untitledTabTitle } from './newDocumentTitleNameHost';
-import { untitledEnding } from './newDocumentTitleName';
+import { watchUntitledTabTitle } from './newDocumentTitleNameHost';
 import type { UnifiedViewProvider } from './views/UnifiedViewProvider';
 import { exportToPDFV2 } from './export/v2/pdfHtmlExporter';
 import { exportToWordV2 } from './export/v2/wordHtmlExporter';
@@ -854,19 +853,7 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
       })
       : null;
     // #744: an Untitled file Ritemark made shows its title on its tab until its last tab closes and it is renamed
-    // (the tab title is patch 019's, as a card's; '' is VS Code's own, the file's name)
-    let titleTab: string | null | undefined; // undefined: write once, so a title restored on the tab (patch 019) is set right
-    const applyTitleTab = () => {
-      const title = untitledTabTitle(document.uri.fsPath, document.getText());
-      if (title === titleTab) return;
-      titleTab = title;
-      webviewPanel.title = title ?? '';
-    };
-    const titleTabWatcher = !cardPage && document.uri.scheme === 'file' && untitledEnding(path.basename(document.uri.fsPath))
-      ? (applyTitleTab(), vscode.workspace.onDidChangeTextDocument((event) => {
-        if (event.document === document) applyTitleTab();
-      }))
-      : null;
+    const titleTabWatcher = cardPage ? null : watchUntitledTabTitle(document, webviewPanel);
 
     // Show word count status bar only for markdown files
     const fileType = this.getFileType(document.uri.fsPath);

@@ -10,21 +10,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as path from 'node:path';
-import { linkedInProject, MADE_KEY, TitleRenames, WAITING_KEY, worthReading, type TitleRenameHost } from './newDocumentTitleRenames';
+import { linkedInProject, MADE_KEY, TitleRenames, titleTabUpdater, WAITING_KEY, worthReading, type TitleRenameHost } from './newDocumentTitleRenames';
 
 const dir = path.join(path.sep, 'p');
 const untitled = path.join(dir, 'Untitled.md');
 const titled = '# Project plan\n\nFirst week.\n';
 
-function fixture(options: { made?: string[]; files?: Record<string, string> } = {}) {
-  const store = new Map<string, unknown>([[MADE_KEY, options.made ?? [untitled]]]);
+const BORN = 1_700_000_000_000;
+
+function fixture(options: { made?: string[]; files?: Record<string, string>; normalize?: (file: string) => string } = {}) {
+  const store = new Map<string, unknown>([[MADE_KEY, Object.fromEntries((options.made ?? [untitled]).map(file => [file, BORN]))]]);
   const disk = new Map(Object.entries(options.files ?? { [untitled]: titled }));
+  const born = new Map<string, number>();
   const tabs = new Map<string, number>();
   const dirty = new Set<string>();
   const renamed: string[] = [];
   const retries: Array<() => void> = [];
-  const world = { agent: false, beforeRename: (): void => undefined };
+  const world = { agent: false, beforeRename: (): void => undefined, linked: false };
   const host: TitleRenameHost = {
+    normalize: options.normalize ?? (file => file),
+    bornAt: async file => disk.has(file) ? born.get(file) ?? BORN : undefined,
     state: { get: <T>(key: string) => store.get(key) as T | undefined, update: async (key, value) => { store.set(key, value); } },
     hasTab: file => (tabs.get(file) ?? 0) > 0,
     isDirty: file => dirty.has(file),
@@ -33,7 +38,7 @@ function fixture(options: { made?: string[]; files?: Record<string, string> } = 
     taken: async (file, name) => disk.has(path.join(path.dirname(file), name)),
     linked: async () => {
       world.beforeRename();
-      return false;
+      return world.linked;
     },
     rename: async (file, name) => {
       const to = path.join(path.dirname(file), name);
@@ -44,7 +49,7 @@ function fixture(options: { made?: string[]; files?: Record<string, string> } = 
     },
     later: retry => { retries.push(retry); },
   };
-  return { store, disk, tabs, dirty, renamed, retries, world, host, renames: new TitleRenames(host) };
+  return { store, disk, born, tabs, dirty, renamed, retries, world, host, renames: new TitleRenames(host) };
 }
 
 test('the last tab closing renames a saved file Ritemark made', async () => {
@@ -185,4 +190,98 @@ test('the scan reads only files changed since the file was made, and never a mac
   assert.equal(worthReading({ size: 0, blocks: 0, mtimeMs: madeAt + 1 }, madeAt, 'darwin'), true);
   assert.equal(worthReading({ size: 10, mtimeMs: madeAt + 1 }, madeAt, 'win32'), true);
   assert.equal(worthReading({ size: 10, mtimeMs: madeAt - 60_000 }, madeAt, 'win32'), false);
+});
+
+test('a second window does not rename a file the first made and still has open', async () => {
+  const first = fixture();
+  first.tabs.set(untitled, 1);
+  first.dirty.add(untitled);
+  await first.renames.saved(untitled, titled);
+  // The second window's records are its own workspace's: it made nothing, so it renames nothing
+  const second = new TitleRenames({ ...first.host, state: { get: () => undefined, update: async () => undefined }, hasTab: () => false, isDirty: () => false });
+  assert.equal(await second.saved(untitled, titled), 'kept');
+  await second.start();
+  await second.retryAll();
+  assert.deepEqual(first.renamed, []);
+});
+
+test('Windows: "C:\\" from the home folder and "c:\\" from an event are one file', async () => {
+  // VS Code's Uri.file(p).fsPath on Windows lower-cases the drive letter (the test runs on any disk, so with "/")
+  const normalize = (file: string) => file.replace(/^([A-Z]):/, (_, drive: string) => `${drive.toLowerCase()}:`);
+  const made = 'C:/Users/Mari/Documents/Ritemark/Untitled.md';
+  const event = 'c:/Users/Mari/Documents/Ritemark/Untitled.md';
+  const { renames, disk, store, tabs } = fixture({ made: [], files: { [event]: titled }, normalize });
+  await renames.noteMade(made);
+  assert.deepEqual(Object.keys(store.get(MADE_KEY) as object), [event]);
+  assert.equal(renames.isMade(made), true);
+  assert.equal(renames.isMade(event), true);
+  tabs.set(event, 1);
+  assert.equal(await renames.saved(event, titled), 'waiting');
+  tabs.clear();
+  await renames.retryAll();
+  assert.ok(!disk.has(event));
+});
+
+test('at start a record of a missing file is dropped', async () => {
+  const { renames, disk, store } = fixture();
+  disk.delete(untitled);
+  await renames.start();
+  assert.deepEqual(store.get(MADE_KEY), {});
+  // A new Untitled.md at that path from another app is not Ritemark's
+  disk.set(untitled, titled);
+  assert.equal(await renames.saved(untitled, titled), 'kept');
+});
+
+test('a file born at another time than its record is another file: its record goes, and nothing is renamed', async () => {
+  const { renames, born, store, renamed } = fixture();
+  born.set(untitled, BORN + 60_000);
+  assert.equal(await renames.saved(untitled, titled), 'kept');
+  assert.deepEqual(renamed, []);
+  assert.deepEqual(store.get(MADE_KEY), {});
+  const atStart = fixture();
+  atStart.born.set(untitled, BORN + 1);
+  await atStart.renames.start();
+  assert.deepEqual(atStart.store.get(MADE_KEY), {});
+});
+
+test('a file kept for a link loses its record, and its tab title goes back to the file name', async () => {
+  const { renames, world, renamed } = fixture();
+  world.linked = true;
+  let changes = 0;
+  renames.onDidChange(() => { changes++; });
+  assert.equal(await renames.saved(untitled, titled), 'kept');
+  assert.deepEqual(renamed, []);
+  assert.equal(renames.isMade(untitled), false);
+  assert.equal(changes, 1);
+});
+
+test('the tab title is read again 300 ms after the last edit, not on every edit', () => {
+  let clock = 0;
+  const pending: Array<{ at: number; run: () => void; id: number }> = [];
+  let ids = 0;
+  const timers = {
+    set: (run: () => void, ms: number) => { const id = ++ids; pending.push({ at: clock + ms, run, id }); return id; },
+    clear: (id: unknown) => { const at = pending.findIndex(entry => entry.id === id); if (at >= 0) pending.splice(at, 1); },
+  };
+  const advance = (ms: number) => {
+    clock += ms;
+    for (const entry of pending.filter(item => item.at <= clock)) { timers.clear(entry.id); entry.run(); }
+  };
+  let reads = 0;
+  let title: string | null = null;
+  const written: string[] = [];
+  const updater = titleTabUpdater(() => { reads++; return title; }, shown => written.push(shown), 300, timers);
+  updater.now();
+  assert.deepEqual(written, ['']);
+  title = 'Proj';
+  for (let key = 0; key < 10; key++) { updater.schedule(); advance(100); }
+  assert.equal(reads, 1);
+  title = 'Project plan';
+  advance(300);
+  assert.equal(reads, 2);
+  assert.deepEqual(written, ['', 'Project plan']);
+  updater.schedule();
+  updater.dispose();
+  advance(1000);
+  assert.equal(reads, 2);
 });
