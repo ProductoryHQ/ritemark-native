@@ -18,6 +18,7 @@ import { WebPagesSettingsCard, type WebPagesSettingsProjection } from './WebPage
 import { AiAccountsSection, type AiId, type ClaudeAction, type CodexAction } from './AiAccountsSection';
 import { AiDetailsSheet } from './AiDetailsSheet';
 import { GeminiNoticeDialog } from './GeminiNoticeDialog';
+import { geminiSignInDue } from './geminiRow';
 import type { GeminiAction, GeminiSettingsStatus } from '../../../../src/gemini/geminiSettingsTypes';
 import { API_KEY_ROWS, ApiKeysSheet, type ApiKeyRow } from './ApiKeysSheet';
 import { SettingsPage } from './SettingsPage';
@@ -213,6 +214,8 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
   const [codexLoading, setCodexLoading] = useState(false);
   // Sprint 180 PR 4b: Gemini's status from the host, and the notice dialog (before signing in, or read again)
   const [gemini, setGemini] = useState<GeminiSettingsStatus | null>(null);
+  // Sprint 180 PR 5: a way in asked for Gemini's sign-in (its signed-out card); it starts once the status is known
+  const [geminiSignInAsked, setGeminiSignInAsked] = useState(false);
   const [geminiNotice, setGeminiNotice] = useState<'sign-in' | 'read' | null>(null);
   const [googleDocs, setGoogleDocs] = useState<GoogleDocsSettingsProjection | null>(initial?.settings?.googleDocs ?? null);
   const [webPages, setWebPages] = useState<WebPagesSettingsProjection | null>(initial?.settings?.webPages ?? null);
@@ -278,6 +281,7 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
           if (!isKnownLanding(message.section)) break;
           const landing = landingFor(message.section);
           setSection(landing.section);
+          if (landing.signIn === 'gemini') setGeminiSignInAsked(true);
           if (landing.keyRow) {
             // A key's way in lands on the API keys sheet at that key (I61; the Experience lead, experience 15)
             setDetailsFor(null);
@@ -389,6 +393,16 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
     }
     vscode.postMessage({ type });
   };
+
+  // The asked-for sign-in, as the row's own Sign in (the notice first when due), once; nothing when not signed out
+  useEffect(() => {
+    if (!geminiSignInAsked) return;
+    const due = geminiSignInDue(gemini);
+    if (due === 'wait') return;
+    setGeminiSignInAsked(false);
+    if (due === 'start') handleGeminiAction('gemini:signIn');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geminiSignInAsked, gemini]);
 
   const openKeys = (focus: ApiKeyRow['name'] | null, forOpenCode: boolean) => setKeys({ open: true, focus, forOpenCode });
 

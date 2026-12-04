@@ -29,6 +29,7 @@ const ACTION_ICONS: Record<string, PhosphorIconName> = {
   'use-model': 'arrows-clockwise',
   'use-runtime': 'chat-circle',
   'open-billing': 'arrow-square-out',
+  'open-link': 'arrow-square-out',
 };
 
 /**
@@ -179,11 +180,16 @@ export function TurnFailureCard({
               // Each AI's own sign-in; OpenCode signs in with a key.
               if (runtimeId === 'codex') startCodexLogin();
               else if (runtimeId === 'claude-code') startLogin();
+              // Sprint 180 PR 5: Gemini signs in from Settings' Gemini row (the notice first when due)
+              else if (runtimeId === 'gemini') vscode.postMessage({ type: 'turn-failure/gemini-sign-in' });
               else openApiKeySettings();
             } else if (action.kind === 'open-key-settings') {
               openApiKeySettings();
             } else if (action.kind === 'open-billing' && errorDetail?.billing) {
               vscode.postMessage({ type: 'turn-failure/open-billing', provider: errorDetail.billing });
+            } else if (action.kind === 'open-link') {
+              // Sprint 180 PR 5: Google's own page; the host opens only google.com
+              vscode.postMessage({ type: 'turn-failure/open-link', url: action.url });
             }
           },
         } : undefined}

@@ -373,6 +373,17 @@ export class AcpSession implements RuntimeSession {
         const lastAgentMessage = manager.lastAgentMessage(this.acpSessionId);
         // Sprint 155: the files its completed edits changed, workspace files only.
         const filesModified = workspaceFilesOnly(manager.turnFilesModified?.(this.acpSessionId) ?? [], config.workspacePath);
+        // Sprint 180 PR 5 (R7): a turn the agent ended as a refusal or with a failure text is a failure, with the
+        // agent's own words as its error (the classifier gives the sentence; the words go to the turn's details)
+        const failedWith = this._runtime.profile.failedTurn?.(result?.stopReason, lastAgentMessage);
+        if (failedWith && status !== 'interrupted') {
+          config.onCodexComplete?.({
+            status: 'error', error: failedWith,
+            ...(result?.stopReason === 'refusal' ? { errorCode: 'refusal' } : {}),
+            ...(filesModified.length ? { filesModified } : {}),
+          });
+          return;
+        }
         config.onCodexComplete?.({
           status,
           ...(lastAgentMessage ? { lastAgentMessage } : {}),

@@ -633,3 +633,94 @@ console.log('runtimeErrorPresentation: Sprint 139 card copy passes');
   assert.deepEqual(decodeRuntimeErrorDetail({ limit: 'plan', model, retryAt: '2026-11-16T13:12:00.000Z' }), { limit: 'plan', model, retryAt: '2026-11-16T13:12:00.000Z' });
   console.log('runtimeErrorPresentation: Sprint 160 usage limit passes');
 }
+
+// ── Sprint 180 PR 5 (R7): Gemini's failures, in the Experience lead's words (settings README, 4993a8d) ──
+{
+  const gemini = (raw: string, code?: string) => classifyRuntimeError('gemini', raw, code ? { code } : undefined)!;
+
+  // Quota: Google's text, or a refusal; the plan limit's card with the overage sentence and Continue with
+  const quota = gemini('You have exhausted your quota on this model.');
+  assert.equal(quota.kind, 'limit');
+  assert.deepEqual(quota.detail, { limit: 'plan', reason: 'quota' });
+  // A wordless refusal arrives as Google's quota text (geminiTurnFailure); one in other words is never the quota card
+  // (the Development manager's review of #1200): the provider card, in those words
+  assert.deepEqual(gemini('You have exhausted your quota on this model.', 'refusal').detail, { limit: 'plan', reason: 'quota' });
+  const safety = gemini("I can't help with that request.", 'refusal');
+  assert.equal(safety.kind, 'provider');
+  assert.deepEqual(safety.detail, { reason: 'refused' });
+  // The Experience lead: sending a refused request again gets the same refusal, so no "Send your message again"
+  assert.equal(safety.sentence, "Gemini couldn't finish this request. I can't help with that request.");
+  assert.equal(turnFailureCard({ runtimeId: 'gemini', kind: 'provider', detail: safety.detail, sentence: safety.sentence })!.message, "I can't help with that request.");
+  assert.match(gemini('Agent execution terminated due to error.').sentence, /Send your message again\.$/, 'other provider failures keep it');
+  const quotaCard = turnFailureCard({ runtimeId: 'gemini', kind: 'limit', detail: quota.detail, sentence: quota.sentence, readyAlternative: 'claude-code' })!;
+  assert.equal(quotaCard.title, "You've used Gemini's limit for now");
+  assert.equal(quotaCard.message, "Your Google plan's limit resets after a while. Try again later, or continue this chat with another AI. If your plan allows use past its limit, that use can cost money. You turn that on or off in Google's Antigravity app.");
+  assert.equal(quotaCard.action?.kind, 'use-runtime');
+  assert.equal(quota.sentence, `${quotaCard.title}. ${quotaCard.message}`, 'the record keeps the card in one sentence');
+  assert.ok(!quota.sentence.includes('exhausted'), "Google's raw text is never the heading or the body");
+
+  // Credits
+  const credits = gemini('Your AI credits balance is too low to continue.');
+  assert.equal(credits.kind, 'limit');
+  assert.deepEqual(credits.detail, { limit: 'credits', reason: 'credits' });
+  const creditsCard = turnFailureCard({ runtimeId: 'gemini', kind: credits.kind, detail: credits.detail, sentence: credits.sentence })!;
+  assert.equal(creditsCard.title, 'Your Google AI credits have run out');
+  assert.equal(creditsCard.message, "Gemini stopped because the credits balance is too low. Add credits in Google's Antigravity app, or try again when your plan's limit resets.");
+  assert.equal(creditsCard.action, undefined, 'with no other AI ready, no button');
+  // The Experience lead's review of #1200: credits and region take the quota card's Continue with <AI>
+  for (const shown of [credits]) {
+    const card = turnFailureCard({ runtimeId: 'gemini', kind: shown.kind, detail: shown.detail, sentence: shown.sentence, readyAlternative: 'codex' })!;
+    assert.deepEqual(card.action && { kind: card.action.kind, label: card.action.label }, { kind: 'use-runtime', label: 'Continue with ChatGPT' });
+  }
+
+  // Region and plan: today's provider kind with set sentences; the plan's card opens Google's plans
+  const region = gemini('Account ineligible: location_not_eligible');
+  assert.equal(region.kind, 'provider');
+  const regionCard = turnFailureCard({ runtimeId: 'gemini', kind: region.kind, detail: region.detail, sentence: region.sentence })!;
+  assert.equal(regionCard.title, "Gemini isn't available where you are");
+  assert.equal(regionCard.message, "Google doesn't offer Gemini for your account's location yet. ChatGPT, Claude and open models still work here.");
+  assert.equal(turnFailureCard({ runtimeId: 'gemini', kind: region.kind, detail: region.detail, sentence: region.sentence, readyAlternative: 'claude-code' })!.action?.label, 'Continue with Claude');
+  assert.equal(regionCard.action, undefined, 'with no other AI ready, no button');
+  const tier = gemini('Ineligible tier: free');
+  const tierCard = turnFailureCard({ runtimeId: 'gemini', kind: tier.kind, detail: tier.detail, sentence: tier.sentence })!;
+  assert.equal(tierCard.title, "Your Google plan doesn't include Gemini here");
+  assert.equal(tierCard.message, 'Any paid plan works, such as Google AI Pro.');
+  assert.deepEqual(tierCard.action && { kind: tierCard.action.kind, label: tierCard.action.label, url: (tierCard.action as { url: string }).url },
+    { kind: 'open-link', label: "See Google's plans", url: 'https://one.google.com/about/google-ai-plans/' });
+
+  // Blocked and verify: Google's own link as the button, only on google.com; otherwise the body alone
+  const blocked = gemini('Your account is blocked due to a Terms of Service violation. Submit an appeal: https://support.google.com/antigravity/appeal?x=1.');
+  assert.deepEqual(blocked.detail, { reason: 'blocked', link: 'https://support.google.com/antigravity/appeal?x=1' });
+  const blockedCard = turnFailureCard({ runtimeId: 'gemini', kind: blocked.kind, detail: blocked.detail, sentence: blocked.sentence })!;
+  assert.equal(blockedCard.title, 'Google has blocked this account for Gemini');
+  assert.equal(blockedCard.message, 'Google says the account broke its terms. Only Google can lift it.');
+  assert.equal(blockedCard.action?.label, "Open Google's appeal page");
+  const elsewhere = gemini('Your account is blocked due to a Terms of Service violation. https://google.com.evil.example/appeal');
+  assert.deepEqual(elsewhere.detail, { reason: 'blocked' }, 'a link off google.com is never kept');
+  assert.equal(turnFailureCard({ runtimeId: 'gemini', kind: elsewhere.kind, detail: elsewhere.detail, sentence: elsewhere.sentence })!.action, undefined);
+  const verify = gemini('Verify your account to continue. https://accounts.google.com/signin/continue?id=7');
+  const verifyCard = turnFailureCard({ runtimeId: 'gemini', kind: verify.kind, detail: verify.detail, sentence: verify.sentence })!;
+  assert.equal(verifyCard.title, 'Google needs you to verify your account');
+  assert.equal(verifyCard.message, "Gemini works again once you've verified your Google account with Google.");
+  assert.equal(verifyCard.action?.label, 'Verify with Google');
+  // A record keeps only a google.com link
+  assert.deepEqual(decodeRuntimeErrorDetail({ reason: 'verify', link: 'https://evil.example/x' }), { reason: 'verify' });
+  assert.deepEqual(decodeRuntimeErrorDetail({ reason: 'nonsense', link: 'http://accounts.google.com/' }), undefined, 'https only; a reason this build knows');
+
+  // Signed out mid-chat (agy's -32000): a card with Sign in
+  const signedOut = gemini('Authentication required', 'auth_required');
+  assert.equal(signedOut.kind, 'sign-in');
+  const signedOutCard = turnFailureCard({ runtimeId: 'gemini', kind: 'sign-in', sentence: signedOut.sentence })!;
+  assert.equal(signedOutCard.title, 'Gemini is signed out');
+  assert.equal(signedOutCard.message, 'Sign in again, then send your message again.');
+  assert.equal(signedOutCard.action?.kind, 'sign-in');
+  assert.equal(failureSilencesStatusLine('gemini', 'sign-in'), true, 'under the sign-in card the status line says nothing');
+
+  // The rest is every AI's: network, and Google's own sentence in the provider card
+  assert.equal(gemini('fetch failed').kind, 'network');
+  const other = gemini('Agent execution terminated due to error.');
+  assert.equal(other.kind, 'provider');
+  assert.equal(other.detail, undefined);
+  assert.equal(turnOutcome('failed', quota.kind), 'limit');
+  console.log('runtimeErrorPresentation: Sprint 180 PR 5 Gemini failures pass');
+}

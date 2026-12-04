@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { GEMINI_NOTICE } from '../../../../src/gemini/notice'
 import type { GeminiInstall, GeminiSettingsStatus, GeminiSignInState } from '../../../../src/gemini/geminiSettingsTypes'
-import { GEMINI_PLAN_LINE, GEMINI_SIGN_OUT_ELSEWHERE, geminiRow, geminiSourceWords, planName } from './geminiRow'
+import { GEMINI_PLAN_LINE, GEMINI_SIGN_OUT_ELSEWHERE, geminiRow, geminiSignInDue, geminiSourceWords, planName } from './geminiRow'
 
 const installed: GeminiInstall = { state: 'installed', source: 'downloaded', path: '/data/agy/1.5.24/agy', version: '1.5.24' }
 const status = (sign: GeminiSignInState, install: GeminiInstall = installed, canSignOut: boolean | null = true): GeminiSettingsStatus =>
@@ -71,5 +71,15 @@ for (const words of [missing, getting, failedCheck, waiting, ready, failed].map(
 assert.deepEqual(geminiSourceWords(status({ state: 'signed-in' })), ["Ritemark's own copy of Google's agent", 'Runs from /data/agy/1.5.24/agy'])
 assert.deepEqual(geminiSourceWords(status({ state: 'signed-in' }, { ...installed, source: 'setting', path: '/opt/agy' } as GeminiInstall))[0], 'The path in Settings (ritemark.gemini.agentPath)')
 assert.deepEqual(geminiSourceWords(null), [])
+
+// Sprint 180 PR 5: a sign-in a way in asked for (Gemini's signed-out card) waits for the status, then starts only
+// from a signed-out row
+assert.equal(geminiSignInDue(null), 'wait')
+assert.equal(geminiSignInDue(status({ state: 'checking' })), 'wait')
+for (const state of ['signed-out', 'cancelled'] as const) assert.equal(geminiSignInDue(status({ state })), 'start', state)
+assert.equal(geminiSignInDue(status({ state: 'failed', message: 'x' })), 'start')
+assert.equal(geminiSignInDue(status({ state: 'signed-in' })), 'skip')
+assert.equal(geminiSignInDue(status({ state: 'signing-in' })), 'skip')
+assert.equal(geminiSignInDue(status({ state: 'not-installed', message: 'x' })), 'skip')
 
 console.log('geminiRow: all assertions passed')

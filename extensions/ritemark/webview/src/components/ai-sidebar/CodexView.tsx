@@ -260,7 +260,8 @@ export function CodexTurn({
       {turn.result?.error && (
         <div className="text-xs">
           <TurnFailureCard
-            runtimeId={turn.runtime === 'opencode' ? 'opencode' : 'codex'}
+            // Sprint 180 PR 5: a Gemini turn's card is Gemini's (absent = Codex, for saved chats)
+            runtimeId={turn.runtime ?? 'codex'}
             error={turn.result.error}
             errorKind={turn.result.errorKind}
             errorDetail={turn.result.errorDetail}

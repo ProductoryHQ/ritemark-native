@@ -68,11 +68,13 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 - [x] Tests: cancelled, already signed in through own agy, notice version (PR 4a); the dialog's re-show with PR 4b
 
 ## Phase 5: Failures (R7), PR 5; needs E5 (the notice text, with its overage wording, was approved in the deck on 4 December)
-- [ ] Classifications in `runtime/runtimeErrorPresentation.ts` from recorded texts
-- [ ] Chat-text failures and `stopReason: "refusal"` recognised
-- [ ] Suspension kind with appeal link; overage sentence
-- [ ] Optional `agy usage --json` button, only if E5 says clean
-- [ ] Tests for each recorded text and the unknown-text fallback
+- [x] Classifications in `runtime/runtimeErrorPresentation.ts` from Google's own texts (agy 1.5.24's binary and changelog, since a working account can't produce them; `gemini/geminiFailures.ts`)
+- [x] Chat-text failures and `stopReason: "refusal"` recognised (`failedTurn` on the ACP profile; OpenCode unchanged)
+- [x] Blocked and verify with Google's own link (google.com only), the overage sentence, region, plan with "See Google's plans", credits, signed out with Sign in: the Experience lead's words (settings README 4993a8d, ebb6b64), on today's card kinds (the Development manager's smaller path)
+- [ ] Optional `agy usage --json` button: left out of 2.5 (the smaller path); E5's clean output feeds #1050's usage display when that is built
+- [x] Tests for each text and the unknown-text fallback; proof in `research/proof/pr-5`
+- [ ] PR 6: the Settings row's "Your Google plan doesn't include Gemini here" state gets the same "See Google's plans" button (the Experience lead, ebb6b64)
+- [ ] PR 6: the webview's other runtime mappings that read a Gemini turn as ChatGPT's (`ActivityStatusLine.tsx`, `threadStatus.ts`, `store.ts`'s OpenCode check); PR 5 fixed the failure card's own
 
 ## Phase 6: Placement and guardrails (R1, R8, R10), PR 6
 - [ ] A failed Update says so: the Ready row keeps the working copy and adds one line, in words the Experience lead sets (the Development manager's review of #1189, 4 December)

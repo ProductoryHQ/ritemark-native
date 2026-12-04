@@ -100,3 +100,14 @@ export function geminiSourceWords(status: GeminiSettingsStatus | null): string[]
     : "Google's agent where Google's installer put it"
   return [where, `Runs from ${install.path}`]
 }
+
+/**
+ * Sprint 180 PR 5: whether a sign-in a way in asked for (Gemini's signed-out card) starts now. It waits for Gemini's
+ * status, starts only from a signed-out row (the notice first when it is due, as the row's own Sign in), and does
+ * nothing when Gemini is signed in, signing in, or has no agent.
+ */
+export function geminiSignInDue(status: GeminiSettingsStatus | null): 'wait' | 'start' | 'skip' {
+  const state = status?.sign.state
+  if (!state || state === 'checking') return 'wait'
+  return state === 'signed-out' || state === 'cancelled' || state === 'failed' ? 'start' : 'skip'
+}
