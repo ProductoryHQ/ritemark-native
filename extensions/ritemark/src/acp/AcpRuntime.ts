@@ -501,6 +501,8 @@ export class AcpRuntime implements AgentRuntime {
   private _manager: AcpManager | null = null;
   private _approvalSeq = 0;
   private _ipcServer: RitemarkIpcServer | null = null;
+  /** Goes up on each restartAgent, so work begun before it stops instead of using a manager that is gone. */
+  private _agentGeneration = 0;
 
   private readonly _sessions = new Map<string, AcpSession>();
   /** Reverse index — ACP notifications and fs requests carry `sessionId`. */
@@ -525,13 +527,18 @@ export class AcpRuntime implements AgentRuntime {
     }
 
     await this._ensureManager(config);
+    // Sprint 180 review: a restart (restartAgent) while this session is being made replaces the agent; the session
+    // keeps to the manager it started on and stops, never touching a manager that is gone
+    const generation = this._agentGeneration;
+    const manager = this._manager;
+    if (!manager) throw new Error(this.restartedError());
     const continuation = resolveRuntimeContinuation(this.agentProfileId, config.continuation);
     let acpSessionId: string | null = null;
     let useNativeContext = false;
     if (continuation.kind === 'native') {
       config.onContinuationState?.({ mode: 'pending' });
       try {
-        await this._manager!.resume(continuation.descriptor.nativeReference);
+        await manager.resume(continuation.descriptor.nativeReference);
         acpSessionId = continuation.descriptor.nativeReference;
         useNativeContext = true;
         config.onContinuationState?.({ mode: 'native-restored' });
@@ -553,8 +560,10 @@ export class AcpRuntime implements AgentRuntime {
       if (continuation.kind === 'fresh' && config.continuation?.fallbackContext) {
         config.onContinuationState?.(transcriptRestoredState(config.continuation.fallbackContext));
       }
-      acpSessionId = await this._manager!.start();
+      if (generation !== this._agentGeneration) throw new Error(this.restartedError());
+      acpSessionId = await manager.start();
     }
+    if (generation !== this._agentGeneration) throw new Error(this.restartedError());
     const session = new AcpSession(
       conversationId,
       acpSessionId,
@@ -564,7 +573,7 @@ export class AcpRuntime implements AgentRuntime {
     );
     this._sessions.set(conversationId, session);
     this._sessionsByAcpId.set(acpSessionId, session);
-    config.onThinkingEffortCapability?.(this._manager!.getThinkingEffortCapability(acpSessionId));
+    config.onThinkingEffortCapability?.(manager.getThinkingEffortCapability(acpSessionId));
     const compatibility = config.continuation?.compatibility;
     if (compatibility) {
       config.onContinuationCheckpoint?.(continuationCheckpoint(
@@ -593,9 +602,17 @@ export class AcpRuntime implements AgentRuntime {
    * sheet's next turn creates it again and resumes the agent's own session.
    */
   restartAgent(): void {
+    this._agentGeneration++;
     for (const session of [...this._sessions.values()]) session.dispose();
     this._manager?.dispose();
     this._manager = null;
+    // No session is left, so the tools' socket goes too; the next agent starts its own
+    this._stopIpcServer();
+  }
+
+  /** A turn that started while the agent was being restarted (a sign-in change). */
+  private restartedError(): string {
+    return `${this.profile.name} restarted after a sign-in change. Send your message again.`;
   }
 
   /** @internal — the shared manager, or null before the first session. */
@@ -793,9 +810,11 @@ export class AcpRuntime implements AgentRuntime {
    */
   private async _ensureManager(config: RuntimeSessionConfig): Promise<void> {
     if (this._manager) return;
+    const generation = this._agentGeneration;
 
     const runtime = await this.profile.binary();
     if (!runtime.ok) throw new Error(runtime.message);
+    if (generation !== this._agentGeneration) throw new Error(this.restartedError());
 
     // Ritemark's tools reach OpenCode through the stdio adapter, one adapter
     // process per group (the browser with its feature flag, the task board when
@@ -810,6 +829,10 @@ export class AcpRuntime implements AgentRuntime {
       const ipcServer = new RitemarkIpcServer(ipcSessionId);
       // #658: the requests name no conversation; the page is the last-prompted conversation's (one shared browser, D2).
       await ipcServer.start((req) => this.handleToolRequest(req));
+      if (generation !== this._agentGeneration) {
+        ipcServer.stop();
+        throw new Error(this.restartedError());
+      }
       this._ipcServer = ipcServer;
       mcpServers = _toolsInjector.acpMcpServers(groups, ipcServer.socketPath);
       traceAcp('runtime', 'ipc-started', { socketPath: ipcServer.socketPath, groups: groups.map((group) => group.id) });

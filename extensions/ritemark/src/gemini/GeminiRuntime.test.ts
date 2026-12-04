@@ -404,7 +404,34 @@ async function resumeAndThinking(): Promise<void> {
   console.log('✓ a resumed session shows its replay once (dropped), and sessions start at Medium');
 }
 
+// Review round 1 (PR 4a), finding 4: a restart while a session is still starting stops it plainly, never a TypeError
+async function restartWhileStarting(): Promise<void> {
+  const runtime = gemini();
+  let finishStart: (id: string) => void = () => {};
+  let disposed = 0;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (runtime as any)._manager = {
+    start: () => new Promise<string>((resolve) => { finishStart = resolve; }),
+    getThinkingEffortCapability: () => ({ selectable: [], source: 'runtime-live', supportsAppliedValue: true }),
+    dispose: () => { disposed++; },
+  };
+  let stoppedIpc = 0;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (runtime as any)._ipcServer = { stop: () => { stoppedIpc++; } };
+  const pending = runtime.createSession('conv-r', { workspacePath: project, onProgress: () => {}, onApprovalRequest: () => {} });
+  await new Promise((r) => setImmediate(r));
+  runtime.restartAgent();
+  finishStart('ses-late');
+  await assert.rejects(pending, /Gemini restarted after a sign-in change\. Send your message again\./);
+  assert.equal(disposed, 1, 'the old agent is stopped');
+  assert.equal(stoppedIpc, 1, "the tools' socket goes with it");
+  assert.equal(runtime.getSession('conv-r'), undefined, 'no session on an agent that is gone');
+  runtime.dispose();
+  console.log('✓ a restart while a session starts stops it with a plain sentence');
+}
+
 void (async () => {
+  await restartWhileStarting();
   await permissions();
   await readiness();
   await resumeAndThinking();

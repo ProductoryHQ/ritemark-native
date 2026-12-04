@@ -15,6 +15,7 @@
  * runtime is told (`onSignInChange`) and starts its agent again for the next turn.
  */
 
+import { execFile } from 'child_process';
 import * as os from 'os';
 import type { AuthenticateResponse, InitializeResponse, NewSessionResponse } from '@agentclientprotocol/sdk';
 import { ACP_ERROR, AcpClient, acpErrorCode } from '../acp/acpClient';
@@ -56,13 +57,65 @@ export interface GeminiAuthOptions {
   onSignInChange?: () => void;
   /** How long a sign-in may wait for the browser before it is given up. */
   signInTimeoutMs?: number;
+  /** How long a check may take before its agy is stopped (offline, or Google slow). */
+  checkTimeoutMs?: number;
   /** The folder a check's throwaway session is opened in. */
   checkFolder?: () => string;
+  /**
+   * Remove the conversation a check opened from agy's own saved list (`agy conversations clean --yes <id>`): each check
+   * otherwise leaves an untitled conversation in Antigravity's history (review round 1, finding 6; seen live). Only the
+   * id this check made; a failure is ignored. Injected for tests.
+   */
+  forgetSession?: (binary: Extract<AcpAgentBinary, { ok: true }>, sessionId: string) => Promise<void>;
   /** Injected for tests. */
   makeClient?: (binary: Extract<AcpAgentBinary, { ok: true }>, clientInfo: { name: string; version: string }) => AuthClient;
 }
 
 const SIGN_IN_TIMEOUT_MS = 10 * 60_000;
+const CHECK_TIMEOUT_MS = 20_000;
+
+/**
+ * The sentences a person sees (review round 1, finding 3). agy's own error text never crosses into Ritemark's state or
+ * the page: it could carry a sign-in link agy couldn't open, or an account address.
+ */
+export const GEMINI_AUTH_WORDS = {
+  checkFailed: "Ritemark couldn't reach Google's agent.",
+  checkTimedOut: "Google's agent didn't answer. Check the connection and try again.",
+  signInFailed: "Sign-in didn't finish.",
+  signInTimedOut: 'The sign-in took too long. Try again.',
+  noPersonalSignIn: "This version of Google's agent doesn't offer the Google sign-in Ritemark uses.",
+  signOutFailed: "Sign-out didn't finish.",
+  signOutUnsupported: "This version of Google's agent can't sign out from Ritemark. Sign out in Google's Antigravity app.",
+} as const;
+
+/** Rejects with `code: 'timeout'` after `ms`, unless `work` settles first; `onTimeout` stops what was waiting. */
+function within<T>(work: Promise<T>, ms: number, onTimeout: () => void): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  return Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        onTimeout();
+        reject(Object.assign(new Error('timeout'), { code: 'timeout' }));
+      }, ms);
+    }),
+  ]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
+/** agy's own command for its saved conversations, for the one a check opened; never longer than 15 s. */
+function defaultForgetSession(binary: Extract<AcpAgentBinary, { ok: true }>, sessionId: string): Promise<void> {
+  if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return Promise.resolve();
+  return new Promise((resolve) => {
+    execFile(binary.path, ['conversations', 'clean', '--yes', sessionId], {
+      cwd: os.tmpdir(),
+      env: { ...process.env, ...(binary.env ?? {}) },
+      timeout: 15_000,
+      windowsHide: true,
+    }, () => resolve());
+  });
+}
+
+const isTimeout = (error: unknown) => (error as { code?: unknown } | null)?.code === 'timeout';
 
 /** The plan's name agy returns at sign-in (E1): `_meta.antigravity.tier.name`. */
 export function planOf(response: AuthenticateResponse | undefined): string | undefined {
@@ -93,8 +146,12 @@ export class GeminiAuth {
   private _state: GeminiSignInState = { state: 'checking' };
   private _plan: string | undefined;
   private readonly _listeners = new Set<(state: GeminiSignInState) => void>();
-  private _signIn: { client: AuthClient; cancelled: boolean } | null = null;
+  /** The sign-in under way: claimed before its first await, so a second click joins it (finding 2). */
+  private _signIn: { client: AuthClient | null; cancelled: boolean; done: Promise<GeminiSignInState> } | null = null;
+  /** The one check under way, shared by every caller (finding 1). */
+  private _check: { client: AuthClient | null; stopped: boolean; done: Promise<GeminiSignInState> } | null = null;
   private _checks = 0;
+  private _disposed = false;
 
   constructor(private readonly options: GeminiAuthOptions) {}
 
@@ -113,36 +170,63 @@ export class GeminiAuth {
     return next;
   }
 
-  private async client(): Promise<{ client: AuthClient } | { problem: GeminiSignInState }> {
+  private async client(): Promise<{ client: AuthClient; binary: Extract<AcpAgentBinary, { ok: true }> } | { problem: GeminiSignInState }> {
     const binary = await this.options.locate();
     if (!binary.ok) return { problem: { state: 'not-installed', message: binary.message } };
     const make = this.options.makeClient ?? defaultClient;
-    return { client: make(binary, this.options.clientInfo) };
+    return { client: make(binary, this.options.clientInfo), binary };
   }
 
   /**
    * Ask agy whether the person is signed in: a throwaway `session/new` answers (signed in) or fails with -32000 (signed
    * out). Never starts a sign-in. A check overtaken by a sign-in, or by a later check, leaves the state alone.
    */
-  async check(): Promise<GeminiSignInState> {
-    if (this._signIn) return this._state;
+  check(): Promise<GeminiSignInState> {
+    if (this._signIn) return Promise.resolve(this._state);
+    if (this._check) return this._check.done;
+    const run = { client: null as AuthClient | null, stopped: false, done: Promise.resolve(this._state) };
+    this._check = run;
+    run.done = this.runCheck(run).finally(() => { if (this._check === run) this._check = null; });
+    return run.done;
+  }
+
+  private async runCheck(run: { client: AuthClient | null; stopped: boolean }): Promise<GeminiSignInState> {
     const check = ++this._checks;
     const found = await this.client();
-    if ('problem' in found) return check === this._checks && !this._signIn ? this.set(found.problem) : this._state;
-    const { client } = found;
+    const current = () => check === this._checks && !this._signIn && !run.stopped && !this._disposed;
+    if ('problem' in found) return current() ? this.set(found.problem) : this._state;
+    const { client, binary } = found;
+    run.client = client;
+    let opened: string | null = null;
+    if (run.stopped) {
+      client.dispose();
+      return this._state;
+    }
     let next: GeminiSignInState;
     try {
-      await client.initialize();
-      await client.newSession(this.options.checkFolder?.() ?? os.tmpdir(), []);
+      await within((async () => {
+        await client.initialize();
+        opened = (await client.newSession(this.options.checkFolder?.() ?? os.tmpdir(), [])).sessionId;
+      })(), this.options.checkTimeoutMs ?? CHECK_TIMEOUT_MS, () => client.dispose());
       next = { state: 'signed-in', ...(this._plan ? { plan: this._plan } : {}) };
     } catch (error) {
-      next = acpErrorCode(error) === ACP_ERROR.authRequired
-        ? { state: 'signed-out' }
-        : { state: 'failed', message: error instanceof Error ? error.message : String(error) };
+      next = isTimeout(error) ? { state: 'failed', message: GEMINI_AUTH_WORDS.checkTimedOut }
+        : acpErrorCode(error) === ACP_ERROR.authRequired ? { state: 'signed-out' }
+        : { state: 'failed', message: GEMINI_AUTH_WORDS.checkFailed };
     } finally {
       client.dispose();
     }
-    return check === this._checks && !this._signIn ? this.set(next) : this._state;
+    if (opened) await (this.options.forgetSession ?? defaultForgetSession)(binary, opened);
+    return current() ? this.set(next) : this._state;
+  }
+
+  /** Stop the check under way, if any: its agy is stopped and it changes nothing. */
+  private stopCheck(): void {
+    const run = this._check;
+    if (!run) return;
+    run.stopped = true;
+    run.client?.dispose();
+    this._check = null;
   }
 
   /**
@@ -150,42 +234,45 @@ export class GeminiAuth {
    * Settles as signed in (with the plan), cancelled (the person closed it, agy's -32800, or `cancelSignIn`), or failed
    * (agy refused, or nothing happened for ten minutes).
    */
-  async signIn(): Promise<GeminiSignInState> {
+  signIn(): Promise<GeminiSignInState> {
     if (!noticeAccepted(this.options.acceptedNotice())) {
-      throw new Error('The Gemini notice must be accepted before signing in.');
+      return Promise.reject(new Error('The Gemini notice must be accepted before signing in.'));
     }
-    if (this._signIn) return this._state;
-    const found = await this.client();
-    if ('problem' in found) return this.set(found.problem);
-    const attempt = { client: found.client, cancelled: false };
+    if (this._signIn) return this._signIn.done;
+    // Claimed here, before any await: a second click gets this same sign-in (finding 2)
+    const attempt = { client: null as AuthClient | null, cancelled: false, done: Promise.resolve(this._state) };
     this._signIn = attempt;
+    this.stopCheck();
     this._checks++;
-    this.set({ state: 'signing-in' });
-    let timer: NodeJS.Timeout | undefined;
+    attempt.done = this.runSignIn(attempt).then(async (result) => {
+      // A cancelled sign-in says nothing about the sign-in agy already had: ask it (finding 5)
+      return result.state === 'cancelled' && !this._disposed ? this.check() : result;
+    });
+    return attempt.done;
+  }
+
+  private async runSignIn(attempt: { client: AuthClient | null; cancelled: boolean }): Promise<GeminiSignInState> {
     try {
+      this.set({ state: 'signing-in' });
+      const found = await this.client();
+      if ('problem' in found) return this.set(found.problem);
+      attempt.client = found.client;
+      if (attempt.cancelled) return this.set({ state: 'cancelled' });
       await attempt.client.initialize();
       if (!attempt.client.getAuthMethods().some((method) => method.id === AGY_PERSONAL_SIGN_IN)) {
-        return this.set({ state: 'failed', message: "This version of Google's agent doesn't offer the Google sign-in Ritemark uses." });
+        return this.set({ state: 'failed', message: GEMINI_AUTH_WORDS.noPersonalSignIn });
       }
-      const response = await Promise.race([
-        attempt.client.authenticate(AGY_PERSONAL_SIGN_IN),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'timeout' })), this.options.signInTimeoutMs ?? SIGN_IN_TIMEOUT_MS);
-        }),
-      ]);
+      const client = attempt.client;
+      const response = await within(client.authenticate(AGY_PERSONAL_SIGN_IN), this.options.signInTimeoutMs ?? SIGN_IN_TIMEOUT_MS, () => client.dispose());
       this._plan = planOf(response);
       this.options.onSignInChange?.();
       return this.set({ state: 'signed-in', ...(this._plan ? { plan: this._plan } : {}) });
     } catch (error) {
       if (attempt.cancelled || acpErrorCode(error) === ACP_ERROR.authCancelled) return this.set({ state: 'cancelled' });
-      if ((error as { code?: unknown })?.code === 'timeout') {
-        return this.set({ state: 'failed', message: 'The sign-in took too long. Try again.' });
-      }
-      return this.set({ state: 'failed', message: error instanceof Error ? error.message : String(error) });
+      return this.set({ state: 'failed', message: isTimeout(error) ? GEMINI_AUTH_WORDS.signInTimedOut : GEMINI_AUTH_WORDS.signInFailed });
     } finally {
-      if (timer) clearTimeout(timer);
       if (this._signIn === attempt) this._signIn = null;
-      attempt.client.dispose();
+      attempt.client?.dispose();
     }
   }
 
@@ -194,19 +281,19 @@ export class GeminiAuth {
     const attempt = this._signIn;
     if (!attempt) return;
     attempt.cancelled = true;
-    attempt.client.dispose();
+    attempt.client?.dispose();
   }
 
   /** Sign out through agy's own `logout`. When this agy offers none, nothing is sent and the person is told where to sign out. */
   async signOut(): Promise<GeminiSignOutResult> {
     this.cancelSignIn();
     const found = await this.client();
-    if ('problem' in found) return { ok: false, reason: 'failed', message: found.problem.state === 'not-installed' ? found.problem.message : 'Sign-out failed.' };
+    if ('problem' in found) return { ok: false, reason: 'failed', message: found.problem.state === 'not-installed' ? found.problem.message : GEMINI_AUTH_WORDS.signOutFailed };
     const { client } = found;
     try {
       await client.initialize();
       if (!client.supportsLogout()) {
-        return { ok: false, reason: 'unsupported', message: "This version of Google's agent can't sign out from Ritemark. Sign out in Google's Antigravity app." };
+        return { ok: false, reason: 'unsupported', message: GEMINI_AUTH_WORDS.signOutUnsupported };
       }
       await client.logout();
       this._plan = undefined;
@@ -214,15 +301,17 @@ export class GeminiAuth {
       this.options.onSignInChange?.();
       this.set({ state: 'signed-out' });
       return { ok: true };
-    } catch (error) {
-      return { ok: false, reason: 'failed', message: error instanceof Error ? error.message : String(error) };
+    } catch {
+      return { ok: false, reason: 'failed', message: GEMINI_AUTH_WORDS.signOutFailed };
     } finally {
       client.dispose();
     }
   }
 
   dispose(): void {
+    this._disposed = true;
     this.cancelSignIn();
+    this.stopCheck();
     this._listeners.clear();
   }
 }

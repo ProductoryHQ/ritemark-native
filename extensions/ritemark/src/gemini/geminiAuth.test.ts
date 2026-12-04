@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { GeminiAuth, planOf, type AuthClient, type GeminiSignInState } from './geminiAuth';
+import { GEMINI_AUTH_WORDS, GeminiAuth, planOf, type AuthClient, type GeminiSignInState } from './geminiAuth';
 import { GEMINI_NOTICE, GEMINI_NOTICE_VERSION, noticeAccepted } from './notice';
 
 const AUTH_REQUIRED = Object.assign(new Error('Authentication required'), { code: -32000 });
@@ -15,6 +15,8 @@ const PRO = { _meta: { antigravity: { tier: { name: 'Google AI Pro', id: 'g1-pro
 
 interface FakeOptions {
   signedIn?: boolean;
+  /** newSession never answers (agy hung, or offline). */
+  hang?: boolean;
   methods?: string[];
   authenticate?: () => Promise<unknown>;
   logout?: boolean;
@@ -38,9 +40,10 @@ function fake(options: FakeOptions = {}) {
       logout: async () => { calls.push('logout'); return true; },
       newSession: async () => {
         calls.push('newSession');
+        if (options.hang) await new Promise(() => {});
         if (options.newSessionError) throw options.newSessionError;
         if (!options.signedIn) throw AUTH_REQUIRED;
-        return { sessionId: 's' } as never;
+        return { sessionId: '0e8c1d2a-0000-4000-8000-000000000001' } as never;
       },
       dispose: () => { disposed++; },
     };
@@ -59,6 +62,7 @@ function auth(f: ReturnType<typeof fake>, extra: Partial<ConstructorParameters<t
     clientInfo: CLIENT_INFO,
     onSignInChange: () => { restarts++; },
     makeClient: f.make,
+    forgetSession: async (_binary, sessionId) => { f.calls.push(`forget:${sessionId}`); },
     ...extra,
   });
   return { a, restarts: () => restarts };
@@ -90,7 +94,7 @@ void (async () => {
     const { a } = auth(f);
     assert.deepEqual(a.state(), { state: 'checking' });
     assert.deepEqual(await a.check(), { state: 'signed-in' }, 'signed in through the person\'s own agy: no ask');
-    assert.deepEqual(f.calls, ['initialize', 'newSession'], 'a check never starts a sign-in');
+    assert.deepEqual(f.calls, ['initialize', 'newSession', 'forget:0e8c1d2a-0000-4000-8000-000000000001'], 'a check never starts a sign-in, and removes the conversation it opened from agy\'s list (finding 6)');
     assert.equal(f.disposed(), 1, 'the check closes its agy');
     assert.deepEqual(f.infos(), [CLIENT_INFO], 'Ritemark names itself as Ritemark');
   }
@@ -99,8 +103,9 @@ void (async () => {
     assert.deepEqual(await a.check(), { state: 'signed-out' }, '-32000 is signed out');
   }
   {
-    const { a } = auth(fake({ newSessionError: new Error('network down') }));
-    assert.deepEqual(await a.check(), { state: 'failed', message: 'network down' });
+    // Review round 1, finding 3: agy's own text never crosses into the state (it could carry a link or an address)
+    const { a } = auth(fake({ newSessionError: new Error('Open https://accounts.google.com/o/oauth2?x=1 as jarmo@example.com') }));
+    assert.deepEqual(await a.check(), { state: 'failed', message: GEMINI_AUTH_WORDS.checkFailed });
   }
   {
     const { a } = auth(fake(), { locate: async () => ({ ok: false, message: "Google's agent isn't on this computer yet." }) });
@@ -129,9 +134,18 @@ void (async () => {
     assert.deepEqual(await signedIn.a.check(), { state: 'signed-in' });
   }
   {
+    // agy's -32800: cancelled, then agy is asked what sign-in it still has (finding 5)
+    const seen: string[] = [];
     const { a, restarts } = auth(fake({ authenticate: () => Promise.reject(AUTH_CANCELLED) }));
-    assert.deepEqual(await a.signIn(), { state: 'cancelled' }, "agy's -32800 is cancelled");
+    a.onDidChange((s) => seen.push(s.state));
+    assert.deepEqual(await a.signIn(), { state: 'signed-out' }, "agy's -32800, and no sign-in before");
+    assert.deepEqual(seen, ['signing-in', 'cancelled', 'signed-out']);
     assert.equal(restarts(), 0);
+  }
+  {
+    // A person already signed in starts a new sign-in and cancels it: still signed in
+    const { a } = auth(fake({ signedIn: true, authenticate: () => Promise.reject(AUTH_CANCELLED) }));
+    assert.deepEqual(await a.signIn(), { state: 'signed-in' }, 'a cancelled re-sign-in keeps the sign-in agy has');
   }
   {
     const { a } = auth(fake({ methods: ['gemini-api-key'] }));
@@ -148,13 +162,57 @@ void (async () => {
     assert.deepEqual(await a.check(), { state: 'signing-in' }, 'a check during a sign-in changes nothing');
     a.cancelSignIn();
     reject(new Error('connection closed'));
-    assert.deepEqual(await pending, { state: 'cancelled' });
+    assert.deepEqual(await pending, { state: 'signed-out' }, 'cancelled, then checked: not signed in');
     assert.ok(f.disposed() >= 1, 'agy stopped');
   }
   {
     // Nothing happens in the browser: given up after the timeout
     const { a } = auth(fake({ authenticate: () => new Promise(() => {}) }), { signInTimeoutMs: 20 });
     assert.deepEqual(await a.signIn(), { state: 'failed', message: 'The sign-in took too long. Try again.' });
+  }
+
+  // Review round 1, finding 2: a double click starts one sign-in, and both clicks get its answer
+  {
+    let resolve: (value: unknown) => void = () => {};
+    const f = fake({ authenticate: () => new Promise((r) => { resolve = r; }) });
+    const { a } = auth(f);
+    const first = a.signIn();
+    const second = a.signIn();
+    assert.equal(first, second, 'the same sign-in');
+    await new Promise((r) => setImmediate(r));
+    resolve(PRO);
+    assert.deepEqual(await second, { state: 'signed-in', plan: 'Google AI Pro' });
+    assert.equal(f.calls.filter((c) => c.startsWith('authenticate')).length, 1, 'one browser, one agy');
+  }
+  // A sign-in that fails says the fixed sentence, never agy's text
+  {
+    const { a } = auth(fake({ authenticate: () => Promise.reject(new Error('Visit https://accounts.google.com/device?code=ABCD')) }));
+    assert.deepEqual(await a.signIn(), { state: 'failed', message: GEMINI_AUTH_WORDS.signInFailed });
+  }
+
+  // ── Review round 1, finding 1: one check at a time, limited, stopped by dispose ──
+  {
+    const f = fake({ signedIn: true });
+    const { a } = auth(f);
+    const checks = [a.check(), a.check(), a.check()];
+    assert.equal(checks[0], checks[1], 'callers share the check under way');
+    await Promise.all(checks);
+    assert.equal(f.calls.filter((c) => c === 'newSession').length, 1, 'one agy for three callers');
+  }
+  {
+    const f = fake({ hang: true });
+    const { a } = auth(f, { checkTimeoutMs: 20 });
+    assert.deepEqual(await a.check(), { state: 'failed', message: GEMINI_AUTH_WORDS.checkTimedOut }, 'a hung agy is given up');
+    assert.ok(f.disposed() >= 1, 'and stopped');
+  }
+  {
+    const f = fake({ hang: true });
+    const { a } = auth(f, { checkTimeoutMs: 60_000 });
+    const pending = a.check();
+    await new Promise((r) => setTimeout(r, 10));
+    a.dispose();
+    assert.deepEqual(await pending, { state: 'checking' }, 'a disposed sign-in changes nothing');
+    assert.ok(f.disposed() >= 1, 'dispose stops the check\'s agy');
   }
 
   // ── Signing out ───────────────────────────────────────────────────────────

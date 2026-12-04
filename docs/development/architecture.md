@@ -1261,12 +1261,16 @@ src/gemini/GeminiRuntime.ts      → AcpRuntime on Google's profile (Sprint 180 
 - **Resume.** `session/resume`, never `session/load`. The manager registers a session only after `session/resume` returns, so anything agy replays meanwhile is dropped as an unknown session's update (E6). Live on 4 December, agy 1.5.24 sent no replay on `session/resume` in a new process and still remembered the earlier turn.
 - **Signing in and out (PR 4).** `gemini/geminiAuth.ts`, one `GeminiAuth` on the runtime, each call on its own short-lived agy from the same checked copy.
   - Signed in or not is agy's answer to a throwaway `session/new`: -32000 is signed out.
+    - It is one shared check at a time, given up (its agy stopped) after 20 s, and stopped by `dispose`.
+    - The conversation it opened is removed from agy's saved list by its id (`agy conversations clean --yes <id>`), so checks leave no trace in Antigravity's history.
+    - agy's own error text never reaches the state or the page; each failure has a fixed sentence (`GEMINI_AUTH_WORDS`).
   - Sign-in is `authenticate('oauth-personal')`: agy opens the browser itself, and Ritemark sees no link, code or token.
     - It is refused until the person has accepted the notice's current version (`gemini/notice.ts`; globalState `ritemark.gemini.acceptedNotice`).
-    - It is cancelled by agy's -32800 or by `cancelSignIn`, and given up after ten minutes.
+    - It is claimed before its first await, so a second click joins the same sign-in.
+    - It is cancelled by agy's -32800 or by `cancelSignIn`, then agy is asked again what sign-in it has. It is given up after ten minutes.
     - The plan's name comes from `_meta.antigravity.tier.name`.
   - Sign-out sends agy's `logout` only when agy advertises it.
-  - Either one restarts the agent (`AcpRuntime.restartAgent`), so the next turn resumes on a fresh agy.
+  - Either one restarts the agent (`AcpRuntime.restartAgent`), so the next turn resumes on a fresh agy. A session still starting when it happens stops with a plain sentence (a generation count), and the tools' socket goes with the old agent.
   - Ritemark names itself "Ritemark" in Gemini's `clientInfo`; OpenCode's payload is unchanged.
 - **Readiness.** `disabled` while Gemini is not placed, and it never starts agy. Once placed it is the sign-in state: `ready` (on the person's plan), `needs-auth`, `auth-in-progress`, `not-installed`, `checking` or `error`. `getStatus` finds and checks the copy.
 
