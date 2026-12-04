@@ -6,7 +6,7 @@ import type { AnswerFeedbackResult, AnswerReactionResult, AnswerReactionsMessage
  */
 
 import type { AgentId } from '../../../../src/agent/types';
-import type { StartingPlacesByAgent } from '../../../../src/guidance/startingPlace';
+import type { StartingPlacesByAgent, StartingReadyRequest } from '../../../../src/guidance/startingPlace';
 import type { ToolStep } from '../../../../src/runtime/toolStep';
 import type { AgentSidebarProtocolMessage, SheetSignInAttentionMessage, SheetSignInMessage } from '../../../../src/views/agentSidebarProtocol';
 import type { LiveDeckStep } from '../../../../src/conversations/types';
@@ -529,7 +529,7 @@ export type ExtensionMessage =
   )
   // Sprint 140 (R5, R8): the host's visible chat with a request, and the empty sheet's starting place
   | { type: 'chat/start'; runtimeId: AgentId; text: string; send: boolean; cursor?: number; origin?: 'what_is_here' | 'what_for'; conversationId?: string; fill?: 'if-empty' }
-  | { type: 'starting-place'; places: StartingPlacesByAgent; hasAbout: boolean }
+  | { type: 'starting-place'; places: StartingPlacesByAgent; hasAbout: boolean; readyRequest?: StartingReadyRequest | null }
   // Sprint 162 PR 5: an AI's theme change under its reply, and what Undo did
   | { type: 'theme-change/add'; conversationId: string; change: ThemeChangeChipView }
   | { type: 'theme-change/undone'; id: string; words: string }

@@ -19,6 +19,17 @@ export function startingPlaceFrom(value: unknown): StartingPlace | undefined {
   return STARTING_PLACES.find((place) => place === value);
 }
 
+/**
+ * Sprint 183 PR 8 (experience 35, "After 2.4", point 2): while the ready request is due, the empty sheet's first
+ * starting point is that request, whatever is open. Its kind names the point; `text` is what goes in the box (the
+ * card's own request) and `cursor` where the cursor waits; the sample's has none and fills its own words.
+ */
+export interface StartingReadyRequest {
+  kind: ReadyKind;
+  text?: string;
+  cursor?: number;
+}
+
 /** A text document is short below this many words (R8). */
 export const SHORT_TEXT_WORDS = 300;
 

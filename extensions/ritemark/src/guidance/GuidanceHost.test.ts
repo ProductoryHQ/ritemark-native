@@ -244,7 +244,7 @@ async function main(): Promise<void> {
   shown = await card();
   assert.equal(shown.aiReady, true, 'the poll\'s ready reaches Home through the sheet\'s restart');
   assert.equal(shown.ai, 'codex');
-  assert.equal(shown.button, 'Ask ChatGPT what it can do here', 'the same card is the ready request');
+  assert.equal(shown.button, 'Ask ChatGPT to sum up this folder', 'the same card is the ready request');
   assert.equal(shown.signingIn, null);
   assert.equal(settings.get('ritemark.ai.selectedAgent'), 'codex', 'answer 8: the AI for new chats');
   assert.equal(readLastReadyAi(globalState), 'codex', 'and the AI last seen ready');
@@ -683,6 +683,57 @@ async function main(): Promise<void> {
   assert.deepEqual(counts, [], 'the open-source card, its presentation and its actions send no usage events');
   assert.equal(feedbackSends, 0, 'the card never sends feedback');
   host.dispose();
+
+  // ── Sprint 183 PR 8 (experience 35, "After 2.4", point 2): while the ready request is due, the empty sheet gets it ──
+  {
+    const { READY_REQUEST_TEXT, READY_REQUEST_CURSOR_EMPTY } = await import('./readyRequest');
+    const { normalizeProjectUri, resolveProjectScope } = await import('../conversations/projectScope');
+    const withFiles = makeTempDir('rm-guidance-ready-files-');
+    fs.writeFileSync(path.join(withFiles, 'Tender.docx'), 'x');
+    const empty = makeTempDir('rm-guidance-ready-empty-');
+    // The Experience lead, 4 December: hidden entries don't count, so a lone .gitignore is still an empty project
+    fs.writeFileSync(path.join(empty, '.gitignore'), 'x');
+    const sent: unknown[] = [];
+    const placeStore = new GuidanceStore(globalState, '2.2.0', '2.2.0', withFiles);
+    const placeHost = (root: string) => new GuidanceHost({
+      ...deps,
+      store: placeStore,
+      folder: { uri: { fsPath: root, toString: () => `file://${root}` }, name: path.basename(root), index: 0 } as never,
+      setStartingPlace: (_places, _hasAbout, readyRequest) => { sent.push(readyRequest); },
+    });
+    const source = (root: string, over: { foundBy?: 'opened' | 'recent' | null; chatIndex?: unknown[] } = {}) => async () => ({
+      folderUri: `file://${root}`, foundBy: over.foundBy === undefined ? 'opened' as const : over.foundBy, chatIndex: (over.chatIndex ?? []) as never, handoffs: [],
+    });
+    const lastSent = async () => { await flush(); mock.timers.tick(0); await flush(); return sent.at(-1); };
+
+    const filesHost = placeHost(withFiles);
+    filesHost.setReadySource(source(withFiles));
+    assert.deepEqual(await lastSent(), { kind: 'files', text: READY_REQUEST_TEXT.files, cursor: READY_REQUEST_TEXT.files.length },
+      'a folder with files: the card\'s own request, whatever is open');
+    filesHost.setReadySource(source(withFiles, { foundBy: 'recent' }));
+    assert.equal(await lastSent(), null, 'a project met before Ritemark opened it has no ready request');
+    const scopeId = resolveProjectScope({ folderUris: [`file://${withFiles}`] }).scopeId;
+    filesHost.setReadySource(source(withFiles, { chatIndex: [{ conversationId: 'own', scopeId, title: 'x', lastActivityAt: '', lifecycle: { state: 'idle' } }] }));
+    assert.equal(await lastSent(), null, 'a chat of the person\'s own ends it');
+    await placeStore.updateProject(normalizeProjectUri(`file://${withFiles}`), (record) => ({ ...record, gone: 'hidden' }));
+    filesHost.setReadySource(source(withFiles));
+    assert.equal(await lastSent(), null, 'hidden on Home: gone here too');
+    filesHost.dispose();
+
+    const emptyHost = placeHost(empty);
+    emptyHost.setReadySource(source(empty));
+    assert.deepEqual(await lastSent(), { kind: 'empty', text: READY_REQUEST_TEXT.empty, cursor: READY_REQUEST_CURSOR_EMPTY },
+      'an empty project: the two lines, the cursor after "This project is for "');
+    emptyHost.dispose();
+    // Review: a source passed after dispose (opened.then) reads and posts nothing
+    const before = sent.length;
+    emptyHost.setReadySource(source(empty));
+    emptyHost.refreshPlace();
+    await lastSent();
+    assert.equal(sent.length, before, 'a disposed host posts no place');
+    fs.rmSync(withFiles, { recursive: true, force: true });
+    fs.rmSync(empty, { recursive: true, force: true });
+  }
   mock.timers.reset();
   fs.rmSync(folder, { recursive: true, force: true });
   console.log('GuidanceHost.test.ts: all assertions passed');
