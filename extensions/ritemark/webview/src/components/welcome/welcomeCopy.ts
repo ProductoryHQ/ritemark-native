@@ -62,6 +62,9 @@ export const COPY = {
   offline: 'You are offline. Your sign-ins are checked when you are back online.',
   checking: 'Checking…',
   signedIn: 'Signed in',
+  // Sprint 181 (#746): on an API key the AI isn't signed in. The card says only "Ready": its own line says what the AI
+  // runs on, and step 2 and the status tooltip say "ready with your API key" (the Experience lead, 4 December)
+  readyOnKey: 'Ready',
   setUpDone: 'Set up',
   notChecked: 'Not checked yet',
   signIn: 'Sign in',
@@ -96,9 +99,19 @@ export function reopenTip(id: WelcomeProviderId): string {
 /** OpenCode's Set up, which opens the key sheet (step 1's card, the update sheet's row, Home's card). */
 export const OPENCODE_SET_UP_TIP = 'Add an API key of your own for OpenCode'
 
-/** The line above step 2's question. */
-export function readyLine(id: WelcomeProviderId): string {
-  return id === 'opencode' ? 'OpenCode is set up' : `Signed in to ${PROVIDER_NAMES[id]}`
+/** A ready card's state, beside Continue: never "Signed in" on an API key (#746). */
+export function readyState(view: ProviderView): string {
+  if (view.id === 'opencode') return COPY.setUpDone
+  return view.method === 'api_key' ? COPY.readyOnKey : COPY.signedIn
+}
+
+/**
+ * The line above step 2's question. On an API key the AI isn't signed in, so the line never says it (#746, the
+ * Experience lead, 4 December 2026): "Claude is ready with your API key"; an account sign-in keeps "Signed in to …".
+ */
+export function readyLine(id: WelcomeProviderId, method: 'account' | 'api_key' | null = null): string {
+  if (id === 'opencode') return 'OpenCode is set up'
+  return method === 'api_key' ? `${PROVIDER_NAMES[id]} is ready with your API key` : `Signed in to ${PROVIDER_NAMES[id]}`
 }
 
 /** The missing Git or Node.js line (R5; the Experience lead, 18 October). */
@@ -113,7 +126,7 @@ export function spokenState(view: ProviderView): string {
   const name = PROVIDER_NAMES[view.id]
   switch (view.phase) {
     case 'checking': return `${name}: checking.`
-    case 'ready': return view.id === 'opencode' ? `${name}: set up.` : `${name}: signed in.`
+    case 'ready': return view.id === 'opencode' ? `${name}: set up.` : view.method === 'api_key' ? `${name}: ready with your API key.` : `${name}: signed in.`
     case 'signing-in': return `${name}: ${browserOpened(view.id)}`
     case 'not-checked': return `${name}: not checked yet.`
     case 'unavailable':

@@ -90,9 +90,10 @@ async function main(): Promise<void> {
   (codex as any).getCodexSidebarStatus = async () => ({ state: chatgptReady ? 'ready' : codex.isLoginInProgress() ? 'auth-in-progress' : 'needs-auth' });
   let starts = 0;
   const aiSheet = {
-    runtimeAvailability: async (id: string) => (id === 'codex'
-      ? { state: chatgptReady ? 'ready' as const : 'needs-auth' as const, usable: chatgptReady, detail: null }
-      : { state: 'disabled' as const, usable: false, detail: null }),
+    readiness: async (id: string) => (id === 'codex'
+      ? { state: chatgptReady ? 'ready' as const : 'needs-auth' as const, usable: chatgptReady, detail: null, how: chatgptReady ? 'plan' as const : null }
+      : { state: 'disabled' as const, usable: false, detail: null, how: null }),
+    onDidChangeReadiness: () => ({ dispose: () => undefined }),
     startCodexSignIn: async (onStatus: (state: string) => void, onEnd?: (end: 'ready' | 'failed' | 'gave-up' | 'stopped') => void) => {
       starts += 1;
       codex.setLoginInProgress(true);

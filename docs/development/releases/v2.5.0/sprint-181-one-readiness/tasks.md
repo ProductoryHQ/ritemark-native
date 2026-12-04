@@ -11,12 +11,21 @@
 - [x] Tests: `readiness.test.ts`, `readinessTracker.test.ts` (tracker, re-read, hub), `setup.test.ts`'s refreshed probe (#747)
 - [x] `architecture.md`: one readiness answer
 
-## Phase 2: every place reads it, PR 2 (#747, #746)
-- [ ] The words for #746 from the Experience lead
-- [ ] The welcome, Home, the status bar and Settings on `hub.onDidChange`
+## Phase 2a: the host's places read it, PR 2a (#747, #746 for Claude)
+- [x] The words for #746 from the Experience lead (4 December, in technical-plan.md)
+- [x] The welcome, Home and the status bar on the hub's one event (Settings moves with its sign-in in PR 3)
+- [x] The welcome's step 2 line and the status item's ready tooltip say "ready with your API key" on a key
+- [x] "Claude: check API key", its tooltip and its click to AI Settings; the sheet reports a refused key
+- [x] ChatGPT's late re-read after a login (Home's #694 read-again) moved into its runtime
+- [x] Review minors from #1173: a ChatGPT read overtaken by a sign-out isn't noted; the test doubles
+- [x] Before-and-after shots for the Experience lead (`research/proof/pr-2a/`), and step 1's card, found in the run, fixed too
+
+## Phase 2b: the sheet and ChatGPT's key case, PR 2b (#746 for ChatGPT)
+- [ ] ChatGPT's refused key classified as a key failure (`usesApiKey` from Codex's sign-in method)
+- [ ] ChatGPT's key-case card (the Experience lead's words) and "ChatGPT: check API key"
 - [ ] The sheet on one `agent:readiness` message
 - [ ] The runtime binding on `readiness()`; `getStatus()` gone if unread
-- [ ] One dev run: the five places agree for each AI
+- [ ] One dev run: the five places agree for each AI; shots of ChatGPT's card
 
 ## Phase 3: one way to sign in and out, PR 3 (#748)
 - [ ] `signIn()`, `cancelSignIn()`, `signOut()` on each runtime

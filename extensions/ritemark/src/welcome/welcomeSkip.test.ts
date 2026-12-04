@@ -113,7 +113,6 @@ const SIGNED_OUT: Availability = { state: 'needs-auth', usable: false, detail: n
 async function main(): Promise<void> {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 });
   const { registerWelcome } = await import('./welcomeHost');
-  const { emitCodexStatusInvalidated } = await import('../codex/codexStatusEvents');
   const storage = makeTempDir('rm-welcome-skip-');
   // A ChatGPT home of the run's own, with no sign-in ever made, so this computer's own plays no part
   process.env.CODEX_HOME = storage;
@@ -124,11 +123,16 @@ async function main(): Promise<void> {
    */
   const welcome = (options: { kind?: 'fresh' | 'update'; ready?: 'codex' | 'opencode'; held?: string[] } = {}) => {
     const waiting = new Map<string, () => void>();
+    const readinessListeners = new Set<(change: { ai: string; readiness: unknown }) => void>();
     const answerOf = (id: string): Availability => (id === options.ready ? READY : id === 'opencode' ? { state: 'needs-configuration', usable: false, detail: null } : SIGNED_OUT);
     const aiSheet = {
-      runtimeAvailability: (id: string) => (options.held?.includes(id)
+      readiness: (id: string) => (options.held?.includes(id)
         ? new Promise<Availability>((resolve) => waiting.set(id, () => resolve(answerOf(id))))
-        : Promise.resolve(answerOf(id))),
+        : Promise.resolve(answerOf(id))).then((availability) => ({ ...availability, how: null })),
+      onDidChangeReadiness: (listener: (change: { ai: string; readiness: unknown }) => void) => {
+        readinessListeners.add(listener);
+        return { dispose: () => { readinessListeners.delete(listener); } };
+      },
       startCodexSignIn: async () => null,
       stopCodexSignIn: async () => undefined,
       verifyCodexSignIn: async () => true,
@@ -149,6 +153,8 @@ async function main(): Promise<void> {
     return {
       send: async (raw: unknown) => { assert.ok(onMessage, 'the welcome is open'); onMessage(raw); await flush(); },
       answer: async (id: string) => { waiting.get(id)?.(); await flush(); },
+      /** Sprint 181: an AI's readiness answer changed (the hub's one event). */
+      changed: (ai: string, readiness: unknown) => { for (const listener of [...readinessListeners]) listener({ ai, readiness }); },
       dispose: () => { for (const disposable of context.subscriptions) disposable.dispose(); },
     };
   };
@@ -214,7 +220,7 @@ async function main(): Promise<void> {
     const w = welcome(options);
     await flush();
     options.held = ['codex'];
-    emitCodexStatusInvalidated('status-refresh'); // ChatGPT's status changed: the welcome checks it again
+    w.changed('codex', { ...SIGNED_OUT, how: null }); // ChatGPT's answer changed: the welcome checks it again
     await flush();
     counts.splice(0);
     await w.send({ type: 'welcome/skip' });

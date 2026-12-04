@@ -7,9 +7,11 @@
  * - the internet: `connectivity.ts` (`isOnline`, `connectivityChanged`, `hasInternetAnswered`); Offline is decided
  *   before any probe, and "ready" waits for the internet's first answer;
  * - which AI: the open chat's, as the sheet reports it (`conversation/active`), else `ritemark.ai.selectedAgent`;
- * - its state: `UnifiedViewProvider.runtimeAvailability`, the one availability rule (Sprint 117, D12), re-read when
- *   Claude's or ChatGPT's status changes, when an OpenCode key changes, and when the open chat or the default AI does;
- * - a sign-in that ended: the open chat's last turn on that AI failed on sign-in, as the sheet reports it.
+ * - its state: the AI's readiness answer (`UnifiedViewProvider.readiness`, Sprint 181), taken as announced when it
+ *   changes (the hub's one event: a sign-in's end, a sign-out, a key, a model list), and re-read when the open chat or
+ *   the default AI changes;
+ * - a sign-in that ended: the open chat's last turn on that AI failed on sign-in, as the sheet reports it, and whether
+ *   it was the AI's API key refused (Sprint 181, #746).
  *
  * Sprint 156: the AI in question, when it is usable, is remembered as the AI last seen ready on this profile
  * (`guidanceStore.ts`, `ritemark.guidance.lastReadyAi`), so Home's card can lead with it when its sign-in lapses.
@@ -29,9 +31,9 @@
 import * as vscode from 'vscode';
 import type { AgentId } from '../agent/types';
 import { RUNTIME_ORDER, isAgentId } from '../runtime/registry';
-import { onClaudeStatusInvalidated } from '../agent/claudeStatusEvents';
-import { onCodexStatusInvalidated } from '../codex/codexStatusEvents';
-import { RUNTIME_LABELS, type RuntimeAvailability } from '../runtime/availability';
+import { RUNTIME_LABELS } from '../runtime/availability';
+import type { Readiness } from '../runtime/readiness';
+import type { ReadinessChange } from '../runtime/readinessHub';
 import { noteLastReadyAi } from '../guidance/guidanceStore';
 import { connectivityChanged, hasInternetAnswered, internetAnswered, isOnline, whenFirstConnectivityRound } from './connectivity';
 import { describeAiStatus, type AiStatusView } from './aiStatusPolicy';
@@ -47,15 +49,29 @@ export interface OpenChatReport {
   agentId: AgentId;
   /** The chat's last turn on that AI failed on sign-in. */
   signInEnded: boolean;
+  /** Sprint 181 (#746): that failure was the AI's API key refused. */
+  keyRefused?: boolean;
 }
 
+/**
+ * Sprint 181 (#746): whose API key it is when an AI refuses one, and who holds it. Claude's key is in Ritemark's AI
+ * Settings; ChatGPT's is Codex's own login. OpenCode's refusals name their provider on the chat's card and aren't
+ * reported here (null). A table, so a new runtime must say.
+ */
+const KEY_OWNER: Record<AgentId, { company: string; heldBy: 'ritemark' | 'codex' } | null> = {
+  'claude-code': { company: 'Anthropic', heldBy: 'ritemark' },
+  codex: { company: 'OpenAI', heldBy: 'codex' },
+  opencode: null,
+};
+
 export interface AiStatusSources {
-  runtimeAvailability(runtimeId: AgentId): Promise<RuntimeAvailability>;
+  /** Sprint 181: the AI's readiness answer, how it is connected included. */
+  readiness(runtimeId: AgentId): Promise<Readiness>;
+  /** Sprint 181: heard when any AI's answer changes, never for one that stayed the same. */
+  onDidChangeReadiness(listener: (change: ReadinessChange) => void): vscode.Disposable;
   /** The chat open on the AI's sheet, as the sheet last reported it; null when it reported none. */
   openChat(): OpenChatReport | null;
   onDidChangeOpenChat(listener: () => void): vscode.Disposable;
-  /** The model catalog changed (`modelCatalog.onUpdate`): OpenCode's readiness follows its model list. */
-  onDidUpdateModels(listener: () => void): vscode.Disposable;
   /** The internet, `connectivity.ts` by default; a test passes its own. */
   internet?: InternetSource;
 }
@@ -95,21 +111,21 @@ export function initAiStatusItem(context: vscode.ExtensionContext, sources: AiSt
   words.name = 'Ritemark AI status';
   context.subscriptions.push(words);
 
-  const cache = new Map<AgentId, { at: number; value: RuntimeAvailability }>();
-  // One probe at a time per AI, and a probe that an invalidation overtook is not kept (its epoch moved on)
-  const inFlight = new Map<AgentId, Promise<RuntimeAvailability>>();
+  const cache = new Map<AgentId, { at: number; value: Readiness }>();
+  // One probe at a time per AI, and a probe that an announced change overtook is not kept (its epoch moved on)
+  const inFlight = new Map<AgentId, Promise<Readiness>>();
   const epoch = new Map<AgentId, number>();
   let generation = 0;
   let timer: NodeJS.Timeout | undefined;
   let started = false;
 
-  async function availability(runtimeId: AgentId): Promise<RuntimeAvailability> {
+  async function availability(runtimeId: AgentId): Promise<Readiness> {
     const hit = cache.get(runtimeId);
     if (hit && Date.now() - hit.at < REUSE_MS) return hit.value;
     const running = inFlight.get(runtimeId);
     if (running) return running;
     const startedEpoch = epoch.get(runtimeId) ?? 0;
-    const probe = sources.runtimeAvailability(runtimeId)
+    const probe = sources.readiness(runtimeId)
       .then((value) => {
         if ((epoch.get(runtimeId) ?? 0) === startedEpoch) cache.set(runtimeId, { at: Date.now(), value });
         return value;
@@ -127,10 +143,16 @@ export function initAiStatusItem(context: vscode.ExtensionContext, sources: AiSt
     words.text = view.text;
     const ready = view.state === 'ready';
     const signIn = view.state === 'no-ai' || view.state === 'sign-in' || view.state === 'sign-in-again';
+    // A key Ritemark holds is fixed in AI Settings, the chat card's "Open AI Settings" place (#746); ChatGPT's key is
+    // Codex's, so its item opens the AI column, where it can sign in with its account instead.
+    const toKey = view.state === 'check-key' && KEY_OWNER[target]?.heldBy === 'ritemark';
     const action = ready ? `Start a new chat with ${RUNTIME_LABELS[target]}`
-      : signIn ? 'Open the AI column to sign in' : 'Open the AI column';
+      : toKey ? 'Open AI Settings'
+      : signIn || view.state === 'check-key' ? 'Open the AI column to sign in' : 'Open the AI column';
     words.tooltip = `${view.tooltip}\n${action}`;
-    words.command = { command: 'ritemark.aiStatus.open', title: action, arguments: ready ? [target] : [] };
+    words.command = toKey
+      ? { command: 'ritemark.aiSettings', title: action }
+      : { command: 'ritemark.aiStatus.open', title: action, arguments: ready ? [target] : [] };
     words.accessibilityInformation = { label: view.text };
     words.show();
   }
@@ -140,14 +162,22 @@ export function initAiStatusItem(context: vscode.ExtensionContext, sources: AiSt
     const chat = sources.openChat();
     const target = chat?.agentId ?? defaultAgent();
     const label = RUNTIME_LABELS[target];
-    const base = { label, signInEnded: chat?.signInEnded === true, planRefused: false };
+    const base = {
+      label,
+      signInEnded: chat?.signInEnded === true,
+      keyRefused: chat?.signInEnded === true && chat.keyRefused === true ? KEY_OWNER[target] : null,
+      planRefused: false,
+    };
     let view: AiStatusView;
     if (!internet.isOnline()) {
       view = describeAiStatus({ ...base, online: false, internetAnswered: internet.hasAnswered(), usable: false, anyUsable: false });
     } else {
       let usable = false;
+      let onApiKey = false;
       try {
-        usable = (await availability(target)).usable;
+        const answer = await availability(target);
+        usable = answer.usable;
+        onApiKey = answer.how === 'api-key';
       } catch {
         usable = false;
       }
@@ -165,7 +195,7 @@ export function initAiStatusItem(context: vscode.ExtensionContext, sources: AiSt
           }
         }
       }
-      view = describeAiStatus({ ...base, online: true, internetAnswered: internet.hasAnswered(), usable, anyUsable });
+      view = describeAiStatus({ ...base, online: true, internetAnswered: internet.hasAnswered(), usable, anyUsable, onApiKey });
     }
     if (mine !== generation) return; // a newer request has started; its answer wins
     draw(view, target);
@@ -185,20 +215,14 @@ export function initAiStatusItem(context: vscode.ExtensionContext, sources: AiSt
     }, DEBOUNCE_MS);
   }
 
-  const onClaude = onClaudeStatusInvalidated((event) => {
-    if (event.reason !== 'login-started' && event.reason !== 'install-started') schedule(['claude-code']);
-  });
-  // A sign-in or a repair that has only started changes nothing yet; its end (or a sign-out) does.
-  const onCodex = onCodexStatusInvalidated((event) => {
-    if (event.reason !== 'login-started' && event.reason !== 'repair-started') schedule(['codex']);
-  });
   context.subscriptions.push(
-    { dispose: onClaude },
-    { dispose: onCodex },
+    // Sprint 181: an AI's answer changed (a sign-in's end, a sign-out, a key, a model list): it is the answer, so it is
+    // kept as is, and any read still running from before it is not
+    sources.onDidChangeReadiness(({ ai, readiness }) => {
+      schedule([ai]);
+      cache.set(ai, { at: Date.now(), value: readiness });
+    }),
     internet.onDidChange(() => schedule()),
-    context.secrets.onDidChange(() => schedule(['opencode'])),
-    // OpenCode's readiness also follows its model list, as the welcome's does
-    sources.onDidUpdateModels(() => schedule(['opencode'])),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration('ritemark.ai.selectedAgent')) schedule();
     }),

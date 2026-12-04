@@ -5,7 +5,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { COPY, OPENCODE_SET_UP_TIP, PLAN_LINES, PROVIDER_NAMES, browserOpened, reopenTip, stopWaitingTip } from './welcomeCopy'
+import { COPY, OPENCODE_SET_UP_TIP, PLAN_LINES, PROVIDER_NAMES, browserOpened, readyLine, readyState, reopenTip, spokenState, stopWaitingTip } from './welcomeCopy'
 
 assert.deepEqual(PLAN_LINES, {
   chatgpt: 'Any plan works, free included.',
@@ -30,5 +30,21 @@ assert.equal(OPENCODE_SET_UP_TIP, 'Add an API key of your own for OpenCode')
 
 const everyWord = JSON.stringify({ COPY, PLAN_LINES, PROVIDER_NAMES, tips: [stopWaitingTip('chatgpt'), reopenTip('chatgpt'), OPENCODE_SET_UP_TIP] })
 assert.doesNotMatch(everyWord, /codex/i, "people's names only: ChatGPT, never Codex")
+
+// Sprint 181 (#746): on an API key the AI isn't signed in, so step 2's line never says it
+assert.equal(readyLine('claude', 'api_key'), 'Claude is ready with your API key')
+assert.equal(readyLine('chatgpt', 'api_key'), 'ChatGPT is ready with your API key')
+assert.equal(readyLine('claude', 'account'), 'Signed in to Claude')
+assert.equal(readyLine('chatgpt', 'account'), 'Signed in to ChatGPT')
+assert.equal(readyLine('chatgpt'), 'Signed in to ChatGPT', 'no method known: as before')
+assert.equal(readyLine('opencode', 'api_key'), 'OpenCode is set up')
+// and step 1's ready card says the same, on screen and to a screen reader
+const ready = (id: 'claude' | 'chatgpt' | 'opencode', method: 'account' | 'api_key' | null) => ({ id, phase: 'ready' as const, reason: null, retry: false, method })
+assert.equal(readyState(ready('claude', 'api_key')), 'Ready')
+assert.equal(readyState(ready('chatgpt', 'api_key')), 'Ready')
+assert.equal(readyState(ready('claude', 'account')), 'Signed in')
+assert.equal(readyState(ready('opencode', 'api_key')), 'Set up')
+assert.equal(spokenState(ready('claude', 'api_key')), 'Claude: ready with your API key.')
+assert.equal(spokenState(ready('claude', 'account')), 'Claude: signed in.')
 
 console.log('welcomeCopy.test.ts: all tests passed')

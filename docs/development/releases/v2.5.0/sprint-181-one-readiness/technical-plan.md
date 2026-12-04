@@ -44,7 +44,10 @@ No visible change. Everything below is in `extensions/ritemark/src`.
 
 **Review:** High tier (sign-in state). **Risk:** a re-read after each change signal adds Claude CLI checks; `getSetupStatus` shares an in-flight probe and its cache, and the re-read runs only while something listens (nothing in PR 1 except the hub's own users), so PR 1 adds at most one shared probe per signal.
 
-## PR 2: every place reads it (outline)
+## PR 2: every place reads it
+
+Split in two on 4 December: **PR 2a** moves the welcome, Home and the status bar onto the hub's one event and adds Claude's #746 words (Settings moves with its sign-in in PR 3, since its own Codex app-server is rebuilt on ChatGPT's signals until then); **PR 2b** brings the sheet's one message, the runtime binding, and ChatGPT's key case, which needs a new failure classification. In 2a, Home's read-again 1.5 s after a ChatGPT login (#694) moves into `CodexRuntime`, so every place gets it.
+
 
 - The welcome (`welcomeHost`), Home (`GuidanceHost`), the status bar (`aiStatusItem`) and Settings listen to `hub.onDidChange` in place of the three signals; each keeps the signals it uses for sign-in progress (`login-started`, the poll ends), which are not readiness.
 - The sheet: one `agent:readiness {ai, readiness}` message; `deriveRuntimeAvailabilities`' three inputs leave the webview's store, but the webview's own probe phases (`checking`) stay.

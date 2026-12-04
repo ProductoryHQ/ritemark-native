@@ -22,9 +22,10 @@ import * as vscode from 'vscode';
 import type { AgentId, SetupStatus } from '../agent/types';
 import { isAgentId } from '../runtime/registry';
 import { beginClaudeLogin, cancelClaudeLogin } from '../agent/claudeLogin';
-import { onClaudeStatusInvalidated } from '../agent/claudeStatusEvents';
 import { getSetupStatus } from '../agent/setup';
-import { onCodexStatusInvalidated, waitForCodexSignIn, type CodexSignInWait, type LoginPollEnd } from '../codex/codexStatusEvents';
+import { waitForCodexSignIn, type CodexSignInWait, type LoginPollEnd } from '../codex/codexStatusEvents';
+import type { Readiness } from '../runtime/readiness';
+import type { ReadinessChange } from '../runtime/readinessHub';
 import { trackEvent } from '../analytics/posthog';
 import type { SignInFrom, WelcomeProvider } from '../analytics/events';
 import { normalizeProjectUri, resolveProjectScope } from '../conversations/projectScope';
@@ -96,6 +97,8 @@ export interface GuidanceDependencies {
   appRun?: string;
   folder: vscode.WorkspaceFolder | undefined;
   runtimeAvailability(runtimeId: AgentId): Promise<RuntimeAvailability>;
+  /** Sprint 181: heard when any AI's readiness answer changes, never for one that stayed the same. */
+  onDidChangeReadiness(listener: (change: ReadinessChange) => void): vscode.Disposable;
   startChat(request: ChatStartRequest): Promise<void>;
   startCodexSignIn(onStatus: (state: string) => void, onEnd?: (end: LoginPollEnd) => void): Promise<string | null>;
   stopCodexSignIn(): Promise<void>;
@@ -167,15 +170,13 @@ export class GuidanceHost implements vscode.Disposable {
     // Sprint 156: a sign-in or sign-out anywhere (the AI's sheet, Settings, a terminal) or an AI's key saved: Home's
     // card reads the AIs again, so it never offers a second sign-in. A sign-in Home runs settles here too when its AI
     // reads usable, as the welcome's recheck does: the login's poll can be restarted by the AI's sheet, and a finished
-    // ChatGPT login stops it, so the poll alone can't be relied on (#694)
-    const statusChanged = (ai: AgentId) => (event: { reason: string }) => {
+    // ChatGPT login stops it, so the poll alone can't be relied on (#694). Sprint 181: the news is the hub's one event,
+    // which carries the AI's new answer, so a sign-in settles on it without reading again.
+    this.disposables.push(deps.onDidChangeReadiness(({ ai, readiness }) => {
       this.aiCache = null;
-      if (event.reason !== 'login-started') void this.settleIfReady(ai, event.reason === 'login-finished');
+      this.settleIfReady(ai, readiness);
       this.changed.fire();
-    };
-    const offClaude = onClaudeStatusInvalidated(statusChanged('claude-code'));
-    const offCodex = onCodexStatusInvalidated(statusChanged('codex'));
-    this.disposables.push({ dispose: offClaude }, { dispose: offCodex }, deps.context.secrets.onDidChange((event) => {
+    }), deps.context.secrets.onDidChange((event) => {
       if (!KEY_NAMES.includes(event.key as HomeKeyName)) return;
       this.aiCache = null;
       this.changed.fire();
@@ -545,20 +546,13 @@ export class GuidanceHost implements vscode.Disposable {
   }
 
   /**
-   * Sprint 156 (#694): a sign-in Home runs is ready once its AI reads usable, however the news came. Right after a
-   * ChatGPT login finishes its runtime restarts, so a read that misses it is made once more.
+   * Sprint 156 (#694): a sign-in Home runs is ready once its AI reads usable, however the news came. Sprint 181: the
+   * news is the AI's announced answer, read after the sign-in's end by the runtime itself, so there is nothing to read
+   * again here.
    */
-  private async settleIfReady(ai: AgentId, readAgain: boolean): Promise<void> {
+  private settleIfReady(ai: AgentId, answer: Readiness): void {
     const signing = this.signings.get(ai);
-    if (!signing) return;
-    const usable = async () => (await this.deps.runtimeAvailability(ai).catch(() => null))?.usable === true;
-    if (await usable()) return signing.settle('ready');
-    if (!readAgain) return;
-    setTimeout(() => {
-      void (async () => {
-        if (this.signings.get(ai) === signing && await usable()) signing.settle('ready');
-      })();
-    }, 1500);
+    if (signing && answer.usable) signing.settle('ready');
   }
 
   /** Sprint 156 (PR B): a sign-in from Home has really started: `ai_signin_started`, with where it was pressed. */

@@ -28,7 +28,7 @@ import { changedFilesOfCodexItem, madePictureOfCodexItem, pictureFailureOfCodexI
 import { workspaceFilesOnly } from '../runtime/turnFiles';
 import { routeApprovalRequest, threadIdOf } from './codexApproval';
 import { traceCodex } from './codexTrace';
-import { CODEX_LOGIN_POLL_ATTEMPTS, CODEX_LOGIN_POLL_MS, emitCodexStatusInvalidated, onCodexStatusInvalidated, type LoginPollEnd } from './codexStatusEvents';
+import { CODEX_LOGIN_POLL_ATTEMPTS, CODEX_LOGIN_POLL_MS, codexStatusInvalidations, emitCodexStatusInvalidated, onCodexStatusInvalidated, type LoginPollEnd } from './codexStatusEvents';
 import { readinessOfCodex, readinessOfFailedRead, type Readiness } from '../runtime/readiness';
 import { ReadinessRecheck, ReadinessTracker } from '../runtime/readinessTracker';
 import { CODEX_MODEL_IDS } from '../ai/modelConfig';
@@ -556,6 +556,9 @@ export class CodexRuntime implements AgentRuntime {
   // Sprint 181: ChatGPT's readiness answer, and its re-read after a change signal.
   private readonly _readiness = new ReadinessTracker();
   private readonly _recheck = new ReadinessRecheck(this._readiness, () => this.readiness());
+  // Right after a ChatGPT login finishes its app server restarts, so a read that misses it is made once more (Sprint
+  // 156's #694, moved here from Home's card in Sprint 181 so every place gets it)
+  private readonly _recheckAfterLogin = new ReadinessRecheck(this._readiness, () => this.readiness(), 1500);
   private _unhookReadiness: (() => void) | null = null;
   private _readinessReads = 0;
   private _readinessNoted = 0;
@@ -777,10 +780,12 @@ export class CodexRuntime implements AgentRuntime {
   /** ChatGPT's status. Every answer is noted for its readiness (Sprint 181), whoever asked. */
   async getCodexSidebarStatus(): Promise<CodexSidebarStatus> {
     // Reads are numbered: an answer that arrives after a later read's is returned to its caller but not noted, so an
-    // out-of-order answer is never announced as current (Sprint 181 review).
+    // out-of-order answer is never announced as current (Sprint 181 review). Nor is one that started before ChatGPT's
+    // status was invalidated (a sign-out while it ran); the re-read after that invalidation notes the current answer.
     const read = ++this._readinessReads;
+    const invalidationsAtStart = codexStatusInvalidations();
     const status = await this._readCodexSidebarStatus();
-    if (read > this._readinessNoted) {
+    if (read > this._readinessNoted && invalidationsAtStart === codexStatusInvalidations()) {
       this._readinessNoted = read;
       this._readiness.note(readinessOfCodex(status));
     }
@@ -802,7 +807,10 @@ export class CodexRuntime implements AgentRuntime {
 
   onDidChangeReadiness(listener: (answer: Readiness) => void): () => void {
     // A sign-in, a sign-out or a repair changed something: read again (joined with the first listener).
-    this._unhookReadiness ??= onCodexStatusInvalidated(() => this._recheck.schedule());
+    this._unhookReadiness ??= onCodexStatusInvalidated((event) => {
+      this._recheck.schedule();
+      if (event.reason === 'login-finished') this._recheckAfterLogin.schedule();
+    });
     return this._readiness.onDidChange(listener);
   }
 
@@ -866,6 +874,7 @@ export class CodexRuntime implements AgentRuntime {
     this._unhookReadiness?.();
     this._unhookReadiness = null;
     this._recheck.dispose();
+    this._recheckAfterLogin.dispose();
     this._readiness.dispose();
     this.stopLoginPolling();
     for (const session of this._sessions.values()) session.dispose();
