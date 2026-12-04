@@ -513,20 +513,42 @@ function preparePlotLayout(model: DrawableChart, data: PlotData, yGroup: PlotDat
   const verticalAxis = horizontal ? categoryAxis : valueAxis
   const horizontalAxis = horizontal ? valueAxis : categoryAxis
   const verticalLabelWidth = Math.min(width * .35, horizontal ? categoryWidth : valueWidth) + 8
-  // A vertical axis that crosses at the far end sits on the right even when its axPos still says 'l'
-  // (openpyxl writes a second axis that way); Excel draws it, its labels and its title there (#1178).
-  const crossesFarEnd = verticalAxis?.crosses === 'max' && verticalAxis.crossesAt === undefined
-    && (horizontal ? valueAxis : categoryAxis)?.orientation !== 'maxMin'
-  const verticalLabelsRight = verticalAxis?.tickLabelPosition === 'high'
-    || ((verticalAxis?.position === 'r' || crossesFarEnd) && verticalAxis?.tickLabelPosition !== 'low')
-  const horizontalLabelsTop = horizontalAxis?.tickLabelPosition === 'high' || (horizontalAxis?.position === 't' && horizontalAxis.tickLabelPosition !== 'low')
+  const between = !scatter && (area ? valueAxis?.crossBetween === 'between' || count === 1
+    : !line || valueAxis?.crossBetween !== 'midCat' || count === 1)
+  // Where the value axis crosses the categories, as a fraction of the category length, computed once:
+  // drawPlot draws the axis line there, and its labels and title take the same side (#1178). A second
+  // axis written openpyxl-style (axPos "l" or "b" with crosses="max") so lands on the far side, as in Excel.
+  const categoryReversed = (categoryAxis?.orientation === 'maxMin') !== horizontal
+  // A combo's axis without crosses that names the far side in axPos (right, or top in a bar chart) is
+  // drawn on that side whichever way the categories run; otherwise crosses="max" is the categories' last end.
+  const namesFarSide = model.kind === 'combo' && valueAxis?.crosses === undefined && valueAxis?.position === (horizontal ? 't' : 'r')
+  const valueCross = xScale
+    ? (() => {
+      const fraction = axisFraction(clamp(valueAxis?.crossesAt ?? (valueAxis?.crosses === 'max' ? xScale.max : valueAxis?.crosses === 'min' ? xScale.min : 0), xScale.min, xScale.max), xScale, xAxis)
+      return categoryReversed ? 1 - fraction : fraction
+    })()
+    : valueAxis?.crossesAt === undefined
+    ? (namesFarSide ? (horizontal ? 0 : 1) : (valueAxis?.crosses === 'max') !== categoryReversed ? 1 : 0)
+    : (() => {
+      const index = valueAxis.crossesAt - 1
+      const slot = (categoryReversed ? count - 1 - index : index) + (between ? .5 : 0) - (between ? (categoryReversed ? -.5 : .5) : 0)
+      return clamp(slot / Math.max(1, between ? count : count - 1), 0, 1)
+    })()
+  // Past the middle is the right in a column chart and the bottom in a bar chart.
+  const valueFarSide = valueCross > .5
+  const valueLabelsHigh = valueAxis?.tickLabelPosition === 'high'
+    || (valueAxis?.tickLabelPosition !== 'low' && (horizontal ? !valueFarSide : valueFarSide))
+  const verticalLabelsRight = horizontal
+    ? verticalAxis?.tickLabelPosition === 'high' || (verticalAxis?.position === 'r' && verticalAxis.tickLabelPosition !== 'low')
+    : valueLabelsHigh
+  const horizontalLabelsTop = horizontal
+    ? valueLabelsHigh
+    : horizontalAxis?.tickLabelPosition === 'high' || (horizontalAxis?.position === 't' && horizontalAxis.tickLabelPosition !== 'low')
   const verticalLabels = hideLabels(verticalAxis) || !(horizontal ? showCategory : showValue) ? 0 : verticalLabelWidth
   const rightTitle = model.kind === 'combo' && verticalLabelsRight
   const topTitle = model.kind === 'combo' && horizontalLabelsTop
   const insetLeft = (rightTitle ? 0 : verticalTitleSpace) + (verticalLabelsRight ? 0 : verticalLabels)
   const insetRight = (rightTitle ? verticalTitleSpace : 0) + (verticalLabelsRight ? verticalLabels : horizontal ? valueWidth / 2 : 0)
-  const between = !scatter && (area ? valueAxis?.crossBetween === 'between' || count === 1
-    : !line || valueAxis?.crossBetween !== 'midCat' || count === 1)
   const categoryHeight = textHeight(categoryStyle)
   const plotLayout = model.plotLayout
   const inner = plotLayout?.target === 'inner'
@@ -559,7 +581,6 @@ function preparePlotLayout(model: DrawableChart, data: PlotData, yGroup: PlotDat
     const valueLength = horizontal ? plot.width : plot.height
     const band = categoryLength / Math.max(1, between ? count : count - 1)
     layout.categoryBand = band
-    const categoryReversed = (categoryAxis?.orientation === 'maxMin') !== horizontal
     const categoryDirection = categoryReversed ? -1 : 1
     const xAt = (x: number) => {
       const fraction = axisFraction(x, xScale!, xAxis)
@@ -582,14 +603,7 @@ function preparePlotLayout(model: DrawableChart, data: PlotData, yGroup: PlotDat
     const crossValue = categoryAxis?.crossesAt ?? (categoryAxis?.crosses === 'max' ? scale.max : categoryAxis?.crosses === 'min' ? scale.min : 0)
     const crossBase = clamp(crossValue, scale.min, scale.max)
     const baseline = valueAt(crossBase)
-    const crossCategory = valueAxis?.crossesAt ?? (valueAxis?.crosses === 'max' ? count : 1)
-    const crossesAtEnd = valueAxis?.crosses === 'max' ||
-      (model.kind === 'combo' && valueAxis?.crosses === undefined && valueAxis?.position === (horizontal ? 'b' : 'r'))
-    const categoryCross = xScale
-      ? xAt(clamp(valueAxis?.crossesAt ?? (valueAxis?.crosses === 'max' ? xScale.max : valueAxis?.crosses === 'min' ? xScale.min : 0), xScale.min, xScale.max))
-      : valueAxis?.crossesAt === undefined
-      ? (crossesAtEnd !== categoryReversed ? categoryLength : 0)
-      : clamp(categoryAt(crossCategory - 1) - (between ? categoryDirection * band / 2 : 0), 0, categoryLength)
+    const categoryCross = valueCross * categoryLength
     if (showCategory && categoryAxis && !categoryAxis.deleted) layout.axes.push(valueRule(baseline, categoryAxis.shape))
     if (showValue && valueAxis && !valueAxis.deleted) layout.axes.push(categoryRule(categoryCross, valueAxis.shape))
     const axisTick = (at: Point, axis: ChartAxis | undefined, horizontalRule: boolean, minor = false) => {
