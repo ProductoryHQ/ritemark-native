@@ -13,7 +13,7 @@ The things people trip on in Ritemark's office apps get fixed, each in its own p
 
 | PR | Issue | What the person notices | Tier | Before it starts |
 |---|---|---|---|---|
-| 1 | #1177 | A deck whose theme is missing counts under Evening in the Theme menu, and the missing theme reads by its name ("Productory"), not its id. Closes #1154 too. | Extension, Standard | Nothing |
+| 1 | #1177 | A deck whose theme is missing counts nowhere in the Theme menu, not under Evening, and a missing theme named by id reads as a name ("Productory"), not as the raw id. Closes #1154 too. | Extension, Standard | Nothing |
 | 2 | #1179 | A one-line notice is one line high, and a wrapped notice never leaves one word alone. Built on `fix-notice-toast-height`, rebased onto `main`. | Extension, Light or Standard by paths | Nothing |
 | 3 | #1178 | A chart's second axis title sits on the right, as in Excel, not over the first. | Extension, Standard | Nothing |
 | 4 | #744 | A new document or deck takes its title as its file name. | Extension, Standard; High if it touches `src/ritemarkEditor.ts` or `src/editorSync/` | Nothing (answers below) |
