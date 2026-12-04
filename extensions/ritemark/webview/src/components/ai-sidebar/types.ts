@@ -45,6 +45,8 @@ export interface RuntimeCapabilityFlags {
   browserContext: boolean;
   /** Sprint 128: background work that outlives a turn, stoppable per task (Claude Code). */
   backgroundWork: boolean;
+  /** Sprint 180 PR 3a: may run in a Flow or a scheduled agent. Read by the host only; mirrored so the map matches. */
+  unattendedRun: boolean;
 }
 
 export interface AgentInfo {

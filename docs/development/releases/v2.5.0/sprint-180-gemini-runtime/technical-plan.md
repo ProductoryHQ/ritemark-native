@@ -89,7 +89,7 @@ New `gemini/GeminiRuntime.ts` implementing `AgentRuntime` and `RuntimeSession`, 
 
 - Runtime choice and split button include Gemini in the order Claude, ChatGPT, Gemini, OpenCode (order is a small call to confirm; today `RUNTIME_ORDER` is claude-code, codex, opencode).
 - `unattendedRun` readers: the scheduled-agent runner and the Flow engine's runtime choice. Read how scheduled tasks pick a runtime first (not yet read for this draft) and set the existing three runtimes' values so nothing changes for them. Flow LLM nodes never offer Gemini.
-- Feature flag: per Jarmo's answer to the deck's call 1. If a flag: `features/flags.ts` entry and `package.json` setting, `isEnabled` gate at the runtime registry and the UI; if none, one line in architecture.md says why.
+- Feature flag: none (Jarmo, 4 December, the deck's call 1); one line in architecture.md says why.
 - `docs/development/architecture.md`: new "Gemini (Antigravity)" part in Agent Runtime Architecture; the "AS IS" comparison table gets a column; the per-runtime session table, approval axis table and tool injection list gain rows; the locked-decisions table row on agent runtimes is updated; "TO BE" notes the role engine choice.
 - Platform runs: macOS x64 and Windows x64 full scenario pass (all-marked scenarios); Windows file-path and process-kill behaviour; record in `research/`.
 - Release notes input (for `release-notes`, not written here): what people can do, in plain words.

@@ -16,6 +16,7 @@ import * as path from 'path';
 import { createHash, randomUUID } from 'crypto';
 import { nodeConversationStoreFileSystem, type ConversationStoreFileSystem } from '../conversations/ConversationStore';
 import type { AgentId } from '../agent/types';
+import { isAgentId } from '../runtime/registry';
 import type { CardTurnKind } from './boardPrompt';
 import type { CardHandoffView, HandoffState, NeedsKind, WaitReason } from './protocol';
 
@@ -66,7 +67,7 @@ export function decodeCardHandoffRecord(value: unknown): CardHandoffRecordV1 | n
   if (record.schemaVersion !== 1) return null;
   if (typeof record.cardId !== 'string' || !/^[a-z0-9]{6}$/.test(record.cardId)) return null;
   if (typeof record.taskId !== 'string' || !record.taskId) return null;
-  if (record.runtimeId !== 'claude-code' && record.runtimeId !== 'codex' && record.runtimeId !== 'opencode') return null;
+  if (!isAgentId(record.runtimeId)) return null;
   if (typeof record.state !== 'string' || !STATES.has(record.state)) return null;
   if (typeof record.since !== 'string') return null;
   return record as CardHandoffRecordV1;

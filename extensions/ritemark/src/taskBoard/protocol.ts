@@ -13,12 +13,14 @@
  */
 
 import type { AgentId } from '../agent/types';
+import { RUNTIME_ORDER } from '../runtime/registry';
 import type { RuntimeAvailabilityRecovery, RuntimeAvailabilityState } from '../runtime/availability';
 import { CARD_STAGES, type CardAsk, type CardHistoryEntry, type CardResult, type CardReview, type CardStage } from './cardTypes';
 
 export type { CardStage } from './cardTypes';
 
-export const BOARD_AGENTS: readonly AgentId[] = ['claude-code', 'codex', 'opencode'];
+/** Every runtime: giving a card to an agent is a person's choice, not an unattended run. */
+export const BOARD_AGENTS: readonly AgentId[] = RUNTIME_ORDER;
 
 /** Largest inbound message the host will parse. A description is text; anything
  *  near this is a bug. */

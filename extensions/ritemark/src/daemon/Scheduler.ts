@@ -235,7 +235,9 @@ export class Scheduler {
       }
       const task = this.buildTaskForFile(filePath, config);
       this.register(filePath, task);
-    } catch {
+    } catch (error) {
+      // An unreadable file, or a task the handler refuses (a runtime without `unattendedRun`, Sprint 180 PR 3a).
+      console.warn(`[Scheduler] ${path.basename(filePath)} is not scheduled: ${error instanceof Error ? error.message : String(error)}`);
       this.unregister(filePath);
     }
   }

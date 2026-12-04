@@ -1,4 +1,5 @@
 import type { AgentId } from '../agent/types';
+import { RUNTIME_ORDER, isAgentId } from '../runtime/registry';
 import {
   RUNTIME_CONTINUATION_DESCRIPTOR_VERSION,
   type RuntimeContinuationDescriptorV1,
@@ -340,8 +341,10 @@ export interface ConversationDeleteResultV1 {
   deletedAt: string;
 }
 
-const RUNTIME_IDS = new Set<RuntimeId>(['claude-code', 'codex', 'opencode', 'legacy-ritemark']);
-const AGENT_RUNTIME_IDS = new Set<AgentId>(['claude-code', 'codex', 'opencode']);
+/** Every runtime a stored conversation may name: today's runtimes and the pre-2.0 Ritemark chat. */
+export const STORED_RUNTIME_IDS: ReadonlySet<RuntimeId> = new Set<RuntimeId>([...RUNTIME_ORDER, 'legacy-ritemark']);
+const RUNTIME_IDS = STORED_RUNTIME_IDS;
+const AGENT_RUNTIME_IDS = new Set<AgentId>(RUNTIME_ORDER);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SCOPE_ID_PATTERN = /^ps1-[0-9a-f]{40}$/;
 
@@ -800,7 +803,7 @@ function decodeModelByRuntime(value: unknown): Partial<Record<AgentId, string>> 
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const models: Partial<Record<AgentId, string>> = {};
   for (const [key, model] of Object.entries(value as Record<string, unknown>)) {
-    if (key !== 'claude-code' && key !== 'codex' && key !== 'opencode') continue;
+    if (!isAgentId(key)) continue;
     if (typeof model !== 'string' || !model.trim() || model.length > MAX_SAVED_MODEL_ID_CHARS) continue;
     models[key] = model;
   }

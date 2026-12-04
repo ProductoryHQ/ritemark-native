@@ -2,11 +2,15 @@
  * Sprint 139 (R7): a Flow's Claude or ChatGPT step is an agent turn, counted as
  * `agent_used` with `source: flow` when it ends, with its outcome. No text.
  * Pure: `FlowExecutor` passes the count.
+ *
+ * Sprint 180 PR 3a: a Flow runs with no person watching, so a runtime without
+ * `unattendedRun` is refused before the step starts (and is not counted).
  */
 
 import { randomUUID } from 'crypto';
 import type { AgentId } from '../agent/types';
 import type { TurnOutcome } from '../analytics/events';
+import { capabilitiesFor } from '../runtime/capabilities';
 import { classifyRuntimeError } from '../runtime/runtimeErrorPresentation';
 import { turnOutcome } from '../runtime/turnFailureCopy';
 
@@ -18,6 +22,9 @@ export async function countedAgentStep<T>(
   run: () => Promise<T>,
   count: CountTurnEnded,
 ): Promise<T> {
+  if (!capabilitiesFor(runtimeId).unattendedRun) {
+    throw new Error(`${runtimeId} does not run Flow steps: it runs only with a person in the conversation`);
+  }
   const turnKey = `flow:${randomUUID()}`;
   const failed = (message: string): void => {
     const kind = abortSignal?.aborted ? undefined : classifyRuntimeError(runtimeId, message)?.kind;

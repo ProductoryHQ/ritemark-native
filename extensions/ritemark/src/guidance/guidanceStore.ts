@@ -15,6 +15,7 @@ import { promises as fs } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { AgentId } from '../agent/types';
+import { isAgentId } from '../runtime/registry';
 import { testChannelRequested } from '../analytics/consent';
 import { isConversationId } from '../conversations/types';
 import type { AnswerFeedbackTarget, AnswerReaction, StoredAnswerReaction } from '../feedback/answerFeedbackProtocol';
@@ -46,7 +47,6 @@ interface HomePresentation {
   dismissed?: true;
 }
 
-const AGENTS: readonly AgentId[] = ['claude-code', 'codex', 'opencode'];
 const GONE: readonly ReadyGone[] = ['answered', 'chat', 'hidden'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -88,7 +88,7 @@ export function decodeGuidanceState(raw: unknown): GuidanceStateV1 {
       projects[uri] = {
         ...(GONE.includes(record.gone as ReadyGone) ? { gone: record.gone as ReadyGone } : {}),
         ...(typeof record.chatId === 'string' && record.chatId.length <= 128 ? { chatId: record.chatId } : {}),
-        ...(AGENTS.includes(record.ai as AgentId) ? { ai: record.ai as AgentId } : {}),
+        ...(isAgentId(record.ai) ? { ai: record.ai } : {}),
       };
     }
   }
@@ -385,8 +385,6 @@ export const LAST_READY_AI_KEY = 'ritemark.guidance.lastReadyAi';
  * in `ai/providerKeys.ts`); in every other channel it is never read.
  */
 export const TEST_LAST_READY_AI_ENV = 'RITEMARK_TEST_LAST_READY_AI';
-
-const isAgentId = (value: unknown): value is AgentId => AGENTS.includes(value as AgentId);
 
 /** The AI last seen ready; anything else stored is ignored. */
 export function readLastReadyAi(memento: MementoLike): AgentId | undefined {

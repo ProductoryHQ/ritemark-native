@@ -32,6 +32,7 @@ import {
   type ProjectScopeDescriptorV1,
   type RuntimeId,
   type TombstoneV1,
+  STORED_RUNTIME_IDS,
 } from './types';
 
 const RECORD_SUFFIX = '.json';
@@ -139,7 +140,7 @@ function decodeIndex(value: unknown): ConversationIndexV1 {
     if (entry.integrity !== 'verified' && entry.integrity !== 'corrupt') throw new Error(`index entry ${index} integrity is invalid`);
     if (!Array.isArray(entry.runtimeSummary)) throw new Error(`index entry ${index} runtimes are invalid`);
     const runtimeSummary = entry.runtimeSummary as RuntimeId[];
-    if (runtimeSummary.some((runtime) => !['claude-code', 'codex', 'opencode', 'legacy-ritemark'].includes(runtime))) {
+    if (runtimeSummary.some((runtime) => !STORED_RUNTIME_IDS.has(runtime))) {
       throw new Error(`index entry ${index} runtime is invalid`);
     }
     for (const key of ['scopeId', 'title', 'createdAt', 'lastActivityAt', 'lastVerifiedAt'] as const) {

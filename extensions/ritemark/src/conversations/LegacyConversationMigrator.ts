@@ -3,6 +3,7 @@ import { fileURLToPath } from 'url';
 import { ConversationStore } from './ConversationStore';
 import { unassignedLegacyScope, type ResolvedProjectScopeV1 } from './projectScope';
 import type { ConversationEventV1, MigrationProvenanceV1, RuntimeId } from './types';
+import { isAgentId } from '../runtime/registry';
 
 export interface LegacyConversationCandidateV1 {
   sourceKey: string;
@@ -64,7 +65,7 @@ function uuidFromSeed(seed: string): string {
 
 function runtime(value: unknown, fallback: unknown): RuntimeId {
   const candidate = string(value) ?? string(fallback);
-  if (candidate === 'claude-code' || candidate === 'codex' || candidate === 'opencode') return candidate;
+  if (isAgentId(candidate)) return candidate;
   return 'legacy-ritemark';
 }
 

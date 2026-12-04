@@ -10,6 +10,8 @@
  */
 
 import { SIGN_IN_FROM, type ReadyCardKind, type SignInFrom } from '../analytics/events';
+import type { AgentId } from '../agent/types';
+import { RUNTIME_ORDER } from '../runtime/registry';
 
 export type HomePlatform = 'darwin' | 'win32' | 'linux';
 export type AiName = 'Claude' | 'ChatGPT' | 'OpenCode';
@@ -62,7 +64,7 @@ export interface HomeProject {
 }
 
 /** Sprint 140 (R4): an AI in the ready request's Ask with, by the name people know. */
-export type HomeAiId = 'claude-code' | 'codex' | 'opencode';
+export type HomeAiId = AgentId;
 export interface HomeAi {
   id: HomeAiId;
   name: AiName;
@@ -231,7 +233,8 @@ function exactKeys(message: Record<string, unknown>, allowed: readonly string[])
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length <= MAX_TEXT;
-const HOME_AI_IDS: readonly HomeAiId[] = ['claude-code', 'codex', 'opencode'];
+const HOME_AI_IDS: readonly HomeAiId[] = RUNTIME_ORDER;
+const HOME_AI_LIST = `${HOME_AI_IDS.slice(0, -1).join(', ')} or ${HOME_AI_IDS[HOME_AI_IDS.length - 1]}`;
 const HOME_KEY_NAMES: readonly HomeKeyName[] = ['google-ai-key', 'openai-api-key', 'anthropic-api-key', 'openrouter-api-key'];
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[a-z]+:[A-Za-z0-9_-]{1,128}$/.test(value);
 
@@ -262,7 +265,7 @@ export function decodeHomeRequest(raw: unknown): Decoded<HomeRequest> {
     case 'home/sign-in':
       problem = check(['ai']);
       if (problem) return fail(problem);
-      if (!HOME_AI_IDS.includes(raw.ai as HomeAiId)) return fail('ai must be claude-code, codex or opencode');
+      if (!HOME_AI_IDS.includes(raw.ai as HomeAiId)) return fail(`ai must be ${HOME_AI_LIST}`);
       return { ok: true, request: { type: raw.type, ai: raw.ai as HomeAiId } };
     case 'home/save-keys': {
       problem = check(['keys', 'from']);

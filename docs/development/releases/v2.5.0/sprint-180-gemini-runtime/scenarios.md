@@ -190,9 +190,10 @@ Then Gemini is not offered, and a saved schedule naming Gemini does not run and 
 Given OpenCode with a Gemini API key
 Then it starts with the same command, arguments, environment and `initialize` payload as before this sprint, and still advertises its file capabilities
 
-### Scenario: Flag (only if Jarmo decides a flag)
-Given the flag is off
-Then Gemini does not appear and no agent is started; when on, everything above applies
+### Scenario: On by default, no flag (Jarmo, 4 December)
+Given a fresh install with no settings changed
+Then Gemini appears in every interactive runtime split button
+And no Google agent is started and nothing reaches Google before the person signs in and has accepted the notice
 
 ## Feature: The notice (R9)
 

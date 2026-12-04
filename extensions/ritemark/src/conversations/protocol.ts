@@ -9,6 +9,7 @@ import {
   type ProjectScopeDescriptorV1,
 } from './types';
 import type { AgentId } from '../agent/types';
+import { RUNTIME_ORDER } from '../runtime/registry';
 import { isThinkingEffort, type ThinkingEffort } from '../runtime/thinkingEffort';
 import type { LegacyMigrationReportV1 } from './LegacyConversationMigrator';
 
@@ -111,7 +112,7 @@ const REQUEST_TYPES = new Set<ConversationRequest['type']>([
   'legacy/import-batch',
 ]);
 
-const DISPATCHABLE_RUNTIME_IDS = new Set<AgentId>(['claude-code', 'codex', 'opencode']);
+const DISPATCHABLE_RUNTIME_IDS = new Set<AgentId>(RUNTIME_ORDER);
 
 export class ConversationProtocolError extends Error {
   constructor(message: string) {

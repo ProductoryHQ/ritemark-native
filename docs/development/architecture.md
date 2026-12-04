@@ -1227,6 +1227,7 @@ src/runtime/                          ← added Sprint 79
 ├── AgentRuntime.ts                   interface + shared types
 ├── RuntimeRegistry.ts                holds the shared interactive instances (lookup, lifecycle)
 ├── runtimeFactory.ts                 createRuntime(id) — single runtime construction source (Sprint 80)
+├── registry.ts                       RUNTIME_ORDER + isAgentId — the one list of runtimes (Sprint 180 PR 3a)
 ├── UnifiedApprovalGate.ts            single approval path for all runtimes
 └── BrowserToolsInjector.ts           browser MCP injection config (Sprint 130: replaced by ritemarkTools.ts +
                                       RitemarkToolsInjector.ts + RitemarkIpcServer.ts, see Ritemark Tool Injection)
@@ -1235,6 +1236,10 @@ src/agent/ClaudeCodeRuntime.ts   → implements AgentRuntime, wraps AgentRunner/
 src/codex/CodexRuntime.ts        → implements AgentRuntime, wraps CodexAppServer+CodexAuth
 src/acp/AcpRuntime.ts            → implements AgentRuntime, wraps AcpManager
 ```
+
+**One runtime registry (Sprint 180 PR 3a).** `src/runtime/registry.ts` holds `RUNTIME_ORDER`, the ordered list of runtimes, checked at compile time against `AgentId`, and `isAgentId`. Every list of runtimes in the extension host derives from it: availability, the task board (`BOARD_AGENTS`, the hand-off ledger), the ready request (`AI_ORDER`), the guidance memory and the sheet's AI, Home (`HomeAiId`), conversations (stored, failure, dispatchable and saved-model runtime ids, the legacy migrator), comment tasks, the welcome, the AI status item and the sidebar (its `RuntimeRegistry` map and the messages naming a runtime). Arrays read `RUNTIME_ORDER`, membership checks `isAgentId`, unions `AgentId`, and runtime-to-something mappings are `Record<AgentId, …>` tables (labels, capabilities, probe cost, catalog provider, welcome provider). A new runtime is one row in `AgentId` and `RUNTIME_ORDER`, and the compiler then asks for its row in each table. `registry.test.ts` pins every derived list and refuses any other array of the three ids, union of exactly them, or line comparing a value against all three, anywhere in `src/`. The one deliberate exception is the usage events' allow-list (`analytics/events.ts` `ai_answer_reacted.ai`, `analytics/turnCounts.ts` `agentFamily`): a new runtime is not counted until the sprint adding it puts it there, which is High tier. The webview keeps its own copies (sidebar store, types, conversation state, prompt queue, AI disclosure) until Sprint 180 PR 6 puts Gemini into its split buttons.
+
+**Who may run unattended.** `RUNTIME_CAPABILITIES[id].unattendedRun` says whether a runtime may run with no person watching; `capabilitiesFor` answers false for an unknown id. It is read in exactly two places: `countedAgentStep` (`flows/flowTurnCounts.ts`), which refuses a Flow agent step on a runtime without it before the step starts or is counted, and the `AgentTaskHandler` constructor, which refuses a scheduled agent on one. The conversations, the chat sheet and the task board are interactive and do not read it. Claude Code, Codex and OpenCode are true; Gemini will be false in 2.5 (Sprint 180, the Development manager's decision of 2 December).
 
 ### Bundled runtime package contract (Sprint 116)
 
@@ -1322,7 +1327,7 @@ Sent as `approvalMode` + `planFirst` on `agent-execute`; the webview derives bot
 | **Manual (ask)** | SDK `default` + mutating tools gated via `canUseTool` | `approvalPolicy: untrusted` + `sandbox: read-only` | native `request_permission` prompt |
 | **Plan on** | SDK native `permissionMode: 'plan'` (enforced read-only) + `planModeInstructions`; `ExitPlanMode` → plan card; approve → `updatedPermissions setMode` to the autonomy mode, same turn continues | `collaborationMode: plan` on a **read-only sandbox** thread; approval sends the continuation turn on a write-sandbox thread | **not offered** — no enforceable plan contract (capability-gated) |
 
-Capability gating: `src/runtime/capabilities.ts` is the single registry of per-runtime capabilities (`planFirst`, `liveModeSwitch`, `structuredPlanSteps`, `thinkingEffortSource`, `browserContext`), delivered to the webview on `agent:bootstrap`; no component hardcodes runtime ids for capability checks. `browserContext` gates both the host's per-turn browser-context injection and the Composer's browser chip; the chip also requires the page to be shared (since Sprint 134 the share question is asked on the AI's sheet, see *The share question*), so it shows exactly what the host sends.
+Capability gating: `src/runtime/capabilities.ts` is the single registry of per-runtime capabilities (`planFirst`, `liveModeSwitch`, `structuredPlanSteps`, `thinkingEffortSource`, `browserContext`, `backgroundWork`, `unattendedRun`), delivered to the webview on `agent:bootstrap`; no component hardcodes runtime ids for capability checks. `browserContext` gates both the host's per-turn browser-context injection and the Composer's browser chip; the chip also requires the page to be shared (since Sprint 134 the share question is asked on the AI's sheet, see *The share question*), so it shows exactly what the host sends.
 
 Mechanics & constraints:
 - `allowedTools` in the Claude SDK means *auto-allowed without prompting* and auto-allowed tools NEVER reach `canUseTool` — mutating tools **and `ExitPlanMode`** must be excluded from it (audit F7; only `AskUserQuestion` is documented as always prompting).
@@ -1357,6 +1362,8 @@ ritemarkTools.ts (one definition per tool, zod)
 ## Flows Architecture
 
 Flows are JSON-serialized, node-based automation workflows. The engine resolves node dependencies and executes nodes through pluggable executors.
+
+A Flow's agent steps are node types of their own (`claude-code`, `codex`), and `countedAgentStep` refuses any runtime without `unattendedRun` (see *One runtime registry*), so a runtime that is interactive only never runs in a Flow.
 
 Engine files: `FlowExecutor.ts` (run), `FlowScheduler.ts` (timed triggers), `FlowStorage.ts` (load/save/enumerate), `FlowEditorProvider.ts` (custom editor for `.flow.json` files).
 
@@ -1481,7 +1488,7 @@ interface ScheduledTask {
 }
 ```
 
-`Scheduler` depends only on `ScheduledTask`. It never imports `AgentRuntime`. `AgentTaskHandler` is the adapter that bridges the two: it implements `ScheduledTask.run()` by calling `runtime.prompt()` on a headless session. Each run constructs its **own fresh** runtime via the `createRuntime()` factory (`src/runtime/runtimeFactory.ts`) — the single construction source that `UnifiedViewProvider` also uses for the shared interactive registry — so a headless run is fully isolated from the user's live conversation (Jarmo decision #2) and is runtime-agnostic *by construction* (claude-code is the verified default; pointing a task at another runtime is a constructor argument, not a rewrite). A future `GitSyncHandler` implements the same interface by calling `simpleGit` — the scheduler is unchanged.
+`Scheduler` depends only on `ScheduledTask`. It never imports `AgentRuntime`. `AgentTaskHandler` is the adapter that bridges the two: it implements `ScheduledTask.run()` by calling `runtime.prompt()` on a headless session. Each run constructs its **own fresh** runtime via the `createRuntime()` factory (`src/runtime/runtimeFactory.ts`) — the single construction source that `UnifiedViewProvider` also uses for the shared interactive registry — so a headless run is fully isolated from the user's live conversation (Jarmo decision #2) and is runtime-agnostic *by construction* (claude-code is the verified default; pointing a task at another runtime is a constructor argument, not a rewrite, and since Sprint 180 PR 3a the constructor refuses a runtime without `unattendedRun`). A future `GitSyncHandler` implements the same interface by calling `simpleGit` — the scheduler is unchanged.
 
 **Key design decisions:**
 
