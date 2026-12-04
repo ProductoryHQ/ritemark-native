@@ -9,8 +9,10 @@
  *    always gets the card (rule 2).
  * 2. A command (ACP kind `execute`, agy's `run_command`) always gets the approval card, in Auto too, with the full
  *    command from `rawInput.CommandLine` and its folder (run 08): a command can write anywhere without naming a path.
- * 3. A change that names no path the gate can see (kind `edit`, `delete` or `move`) gets the card: the gate can't
- *    vouch for it (review round 1, finding 6).
+ * 3. A change or a read that names no path the gate can see (kind `edit`, `delete`, `move`, `read`, `search`) gets
+ *    the card: the gate can't vouch for it (review round 1, finding 6; round 2, A). agy asks before a read only when it
+ *    is outside the project, so a read ask whose path the gate missed is exactly the one to show.
+ *    Ritemark's own tools are gated on their path keys only (round 2, B).
  * 4. Auto passes only what Ritemark knows: a file call whose paths the gate checked, or one of Ritemark's own tools by
  *    its exact name. Any other kind (`other`, `fetch`, one agy adds later, a call with no kind, another server's tool)
  *    gets the card, so nothing slips past as a command under another name.
@@ -111,17 +113,17 @@ export function geminiPermissionRule(
   options: GeminiRuleOptions = {},
 ): AcpPermissionRule {
   const call = params.toolCall;
-  const gate = checkProjectPaths(call as Parameters<typeof checkProjectPaths>[0], projectRoot, options.fsLike);
+  const name = nameOf(call);
+  const ritemarkTool = !!name && !!options.isRitemarkTool?.(name);
+  const gate = checkProjectPaths(call as Parameters<typeof checkProjectPaths>[0], projectRoot, options.fsLike, { pathKeysOnly: ritemarkTool });
   if (!gate.allowed) return { action: 'refuse', reason: `outside the project: ${gate.outside}` };
   if (isCommandCall(call)) {
     const command = commandLineOf(call);
     const cwd = commandFolderOf(call);
     return { action: 'ask', ...(command ? { command } : {}), ...(cwd ? { cwd } : {}) };
   }
+  if (ritemarkTool) return null;
   const kind = call?.kind ?? undefined;
-  if (kind && CHANGE_KINDS.has(kind)) return gate.paths.length > 0 ? null : { action: 'ask' };
-  if (kind && READ_KINDS.has(kind)) return null;
-  const name = nameOf(call);
-  if (name && options.isRitemarkTool?.(name)) return null;
+  if (kind && (CHANGE_KINDS.has(kind) || READ_KINDS.has(kind))) return gate.paths.length > 0 ? null : { action: 'ask' };
   return { action: 'ask' };
 }

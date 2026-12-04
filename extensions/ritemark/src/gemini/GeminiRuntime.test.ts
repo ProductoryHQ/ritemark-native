@@ -234,7 +234,9 @@ rl.on('line', (line) => {
     setTimeout(() => result(msg.id, { configOptions: options() }), 20);
   } else if (msg.method === 'session/set_config_option') {
     sets.push(msg.params.configId + '=' + msg.params.value);
-    if (msg.params.configId === 'mode' && process.env.MODE_REFUSE === '1') { send({ jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: 'no' } }); return; }
+    const modeSets = sets.filter((entry) => entry.startsWith('mode=')).length;
+    const refuseAfter = Number(process.env.MODE_REFUSE_AFTER || '0');
+    if (msg.params.configId === 'mode' && (process.env.MODE_REFUSE === '1' || (refuseAfter > 0 && modeSets > refuseAfter))) { send({ jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: 'no' } }); return; }
     if (msg.params.configId === 'mode') mode = msg.params.value;
     if (msg.params.configId === 'thought_level') thought = msg.params.value;
     if (msg.params.configId === 'model') { model = msg.params.value; thought = 'high'; }
@@ -249,6 +251,11 @@ rl.on('line', (line) => {
     if (msg.params.prompt[0].text === 'switch') {
       mode = 'auto';
       notify(sid, { sessionUpdate: 'config_option_update', configOptions: options() });
+      if (process.env.MODE_REFUSE_AFTER) {
+        // A slow turn, so the re-pin's failure can stop it
+        setTimeout(() => result(msg.id, { stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } }), 400);
+        return;
+      }
     }
     notify(sid, { sessionUpdate: 'agent_message_chunk', messageId: 'new', content: { type: 'text', text: 'NEW ANSWER' } });
     result(msg.id, { stopReason: 'end_turn', usage: { inputTokens: 5, outputTokens: 3, totalTokens: 8 } });
@@ -303,6 +310,33 @@ async function modePinned(): Promise<void> {
       // agy moves its own mode mid-session: set back at once, and checked again before the next prompt
       await manager.prompt(fresh, 'switch');
       assert.match(await agentMode(manager, fresh, events), /^MODE default .*mode=default.*mode=default/, 'pinned again after agy changed it');
+    } finally {
+      manager.dispose();
+    }
+  }
+  // Round 2, C: the mode is set before every prompt whatever the cache says
+  {
+    const events: Array<{ sessionId: string; progress: AgentProgress }> = [];
+    const manager = scriptedManager(events);
+    try {
+      const fresh = await manager.start();
+      await manager.prompt(fresh, 'hello');
+      await manager.prompt(fresh, 'hello');
+      const reply = await agentMode(manager, fresh, events);
+      assert.equal((reply.match(/mode=default/g) ?? []).length, 3, 'one set before each of the three prompts, though the cache said default');
+    } finally {
+      manager.dispose();
+    }
+  }
+  // Round 2, C: agy switches mid-turn and won't go back: the turn stops, saying why
+  {
+    const events: Array<{ sessionId: string; progress: AgentProgress }> = [];
+    const manager = scriptedManager(events, { MODE_START: 'auto', MODE_REFUSE_AFTER: '2' });
+    try {
+      const fresh = await manager.start();
+      const result = await manager.prompt(fresh, 'switch');
+      assert.equal(result.stopReason, 'cancelled', 'the turn is cancelled');
+      assert.ok(events.some((event) => event.progress.type === 'error' && /would not ask before it changes files/.test(event.progress.message)), 'and says why');
     } finally {
       manager.dispose();
     }

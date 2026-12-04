@@ -65,7 +65,24 @@ assert.equal(geminiPermissionRule(permission({ title: 'x', kind: 'edit', rawInpu
 // Inside the project: the usual rules decide.
 assert.equal(geminiPermissionRule(permission({ title: 'notes.md', kind: 'edit', rawInput: { Path: path.join(project, 'notes.md') } }), project), null);
 assert.equal(geminiPermissionRule(permission({ title: 'new.md', kind: 'edit', locations: [{ path: 'Drafts/new.md' }] }), project), null);
-assert.equal(geminiPermissionRule(permission({ title: 'Search', kind: 'search', rawInput: { query: 'Tuesday' } }), project), null, 'a file call naming no path');
+// Review round 2, A: agy asks before a read only outside the project, so a read or search ask with no gated path asks
+assert.deepEqual(geminiPermissionRule(permission({ title: 'Search', kind: 'search', rawInput: { query: 'Tuesday' } }), project), { action: 'ask' }, 'a search naming no path');
+assert.deepEqual(geminiPermissionRule(permission({ title: 'Search', kind: 'search', rawInput: { Query: '../client-b', Pattern: '/etc' } }), project), { action: 'ask' }, 'a path under a content key');
+assert.deepEqual(geminiPermissionRule(permission({ title: 'File x', kind: 'read', rawInput: { Where: 'Users/x' } }), project), { action: 'ask' }, 'a relative path under an unknown key');
+assert.equal(geminiPermissionRule(permission({ title: 'File notes.md', kind: 'read', rawInput: { Path: 'notes.md' } }), project), null, 'a read whose path the gate checked');
+
+// Round 2, B: Ritemark's own tools are gated on their path keys only; their words are not paths
+{
+  const ourTools = (name: string) => name.startsWith('mcp_ritemark_board_') || name === 'mcp_ritemark_documents_read_document';
+  const rule = (call: Record<string, unknown>) => geminiPermissionRule(permission(call), project, { isRitemarkTool: ourTools });
+  assert.equal(rule({ name: 'mcp_ritemark_board_add_card', kind: 'other', rawInput: { title: '$5k budget', description: '/start here', check: '~2 pages' } }), null, '"$5k budget" is a title');
+  assert.equal(rule({ name: 'mcp_ritemark_board_ask_user', kind: 'other', rawInput: { question: 'Which?', options: ['$500', '$1000', '/slash'] } }), null, 'options are words');
+  assert.equal(rule({ name: 'mcp_ritemark_board_add_card', kind: 'other', rawInput: { title: 'Plan', files: ['notes.md'] } }), null, 'a project file in its files');
+  assert.equal(rule({ name: 'mcp_ritemark_board_add_card', kind: 'other', rawInput: { title: 'Plan', files: ['/etc/hosts'] } })?.action, 'refuse', 'its path keys are still gated');
+  assert.equal(rule({ name: 'mcp_ritemark_documents_read_document', kind: 'other', rawInput: { path: '../client-b/secret.docx' } })?.action, 'refuse');
+  // The same words under an unknown key of a tool that isn't Ritemark's are still refused (finding 6 stands)
+  assert.equal(geminiPermissionRule(permission({ name: 'mcp_other_tool', kind: 'other', rawInput: { title: '$HOME/.ssh' } }), project, { isRitemarkTool: ourTools })?.action, 'refuse');
+}
 
 // Auto passes only what Ritemark knows (the Chief of Staff's review question, 4 December): a file kind, or one of
 // Ritemark's own tools by its exact name. Anything else asks, so nothing runs a command under another name.

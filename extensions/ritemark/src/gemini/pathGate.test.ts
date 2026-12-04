@@ -93,6 +93,16 @@ try {
   // A folder named `~notes` inside the project, given relatively, still reads as unexpanded: refused (fails closed)
   assert.equal(checkProjectPaths({ rawInput: { Path: '~notes/a.md' } }, project).allowed, false);
 
+  // Round 2, D: a file: URL is decoded to its path; any other scheme is refused
+  assert.equal(checkProjectPaths({ rawInput: { uri: 'file:///etc/hosts' } }, project).allowed, false, 'file:///etc/hosts is outside');
+  assert.equal(checkProjectPaths({ rawInput: { uri: `file://${path.join(project, 'notes', 'plan.md')}` } }, project).allowed, true, 'a file: URL inside');
+  for (const value of ['https://example.com/x', 'vscode-resource:/x', 'smb://server/share']) {
+    assert.equal(checkProjectPaths({ rawInput: { uri: value } }, project).allowed, false, value);
+  }
+  assert.equal(checkProjectPaths({ rawInput: { Path: 'C:\\x' } }, project).allowed, true, 'a one-letter drive is not a scheme (on macOS a file name)');
+  // Path keys only (Ritemark's own tools): words are not read by their look
+  assert.deepEqual(pathsNamedBy({ rawInput: { title: '$5k', files: ['a.md'], note: '/x' } }, { pathKeysOnly: true }), ['a.md']);
+
   // An unreadable folder on the way is refused, not climbed past
   const denied = { realpathSync: () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); } };
   assert.equal(checkProjectPaths({ rawInput: { Path: 'notes/plan.md' } }, project, denied).allowed, false, 'an error other than missing fails closed');

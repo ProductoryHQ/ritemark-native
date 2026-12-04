@@ -83,6 +83,11 @@ New `gemini/GeminiRuntime.ts` implementing `AgentRuntime` and `RuntimeSession`, 
   - agy's `mode` is pinned to `default`.
   - The card shows a command's folder, and array commands keep their quoting.
   - What agy does with reads and modes was checked live (`research/live-checks.md`).
+- **Review round 2 (4 December).**
+  - A read or search ask with no gated path now asks, as a change does.
+  - Ritemark's own tools are gated on their path keys only (their words are not paths).
+  - A `file:` URL is decoded and any other scheme refused.
+  - agy's mode is set before every prompt whatever the cache says, and a failed re-pin mid-turn cancels the turn.
 
 ## Workstream 4: Sign-in, sign-out and the notice (R3, R9), PR 4
 

@@ -16,11 +16,15 @@
  * Which strings are paths (review round 1, finding 6): every value under a known path key, and every string anywhere
  * in the raw input (nested objects and arrays included) that looks like a path (absolute, `~`/`$`/`%`, `./`, `../`, a
  * Windows drive or UNC). Content keys (agy's `Content`, `Replacement`, and `Target`, which in `edit_file` is the text
- * being replaced, run 04) are not read as paths.
+ * being replaced, run 04) are not read as paths. Ritemark's own tools are read by their path keys only (review round 2,
+ * B): their titles and options are words, so "$5k budget" or "~2 pages" is not a path.
+ *
+ * A `file:` URL is decoded to its path; any other `scheme:` value is refused (round 2, D).
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { fileURLToPath } from 'url';
 
 /** Keys whose string value is a path even when relative (E3: agy's `Path`, a command's `Cwd`; the rest ACP's and common names). */
 const PATH_KEYS = new Set([
@@ -49,8 +53,13 @@ interface ToolCallLike {
   args?: unknown;
 }
 
+export interface PathsOptions {
+  /** Only values under path keys (and `locations`), never by their look: Ritemark's own tools (round 2, B). */
+  pathKeysOnly?: boolean;
+}
+
 /** Every path a tool call names: its ACP `locations` and the paths anywhere in its raw input. */
-export function pathsNamedBy(toolCall: ToolCallLike | undefined): string[] {
+export function pathsNamedBy(toolCall: ToolCallLike | undefined, options: PathsOptions = {}): string[] {
   if (!toolCall) return [];
   const found = new Set<string>();
   const add = (value: string) => {
@@ -63,7 +72,7 @@ export function pathsNamedBy(toolCall: ToolCallLike | undefined): string[] {
   const walk = (value: unknown, key: string | null, depth: number): void => {
     if (depth > MAX_DEPTH || (key !== null && CONTENT_KEYS.has(key))) return;
     if (typeof value === 'string') {
-      if ((key !== null && PATH_KEYS.has(key)) || LOOKS_LIKE_PATH.test(value.trim())) add(value);
+      if ((key !== null && PATH_KEYS.has(key)) || (!options.pathKeysOnly && LOOKS_LIKE_PATH.test(value.trim()))) add(value);
       return;
     }
     if (Array.isArray(value)) {
@@ -160,10 +169,14 @@ export type PathGateVerdict =
  * path outside it (its real path, for the record), or one it can't resolve or won't expand. A call that names no path
  * is allowed here with no paths, and the permission rule decides what that means for its kind.
  */
+/** A URL scheme (`file:`, `https:`, …), not a one-letter Windows drive. */
+const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]+:/;
+
 export function checkProjectPaths(
   toolCall: ToolCallLike | undefined,
   projectRoot: string,
   fsLike: RealPathFs = NODE_FS,
+  options: PathsOptions = {},
 ): PathGateVerdict {
   let root: string;
   try {
@@ -172,7 +185,16 @@ export function checkProjectPaths(
     return { allowed: false, outside: projectRoot };
   }
   const paths: string[] = [];
-  for (const named of pathsNamedBy(toolCall)) {
+  for (let named of pathsNamedBy(toolCall, options)) {
+    if (/^file:/i.test(named)) {
+      try {
+        named = fileURLToPath(named);
+      } catch {
+        return { allowed: false, outside: named };
+      }
+    } else if (SCHEME.test(named)) {
+      return { allowed: false, outside: named };
+    }
     if (UNEXPANDED.test(named)) return { allowed: false, outside: named };
     let resolved: string;
     try {

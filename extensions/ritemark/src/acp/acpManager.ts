@@ -291,6 +291,7 @@ export class AcpManager {
     client: AcpClient,
     sessionId: string,
     configOptions: SessionConfigOption[],
+    always = false,
   ): Promise<SessionConfigOption[]> {
     const required = this.config.requiredMode;
     if (!required) return configOptions;
@@ -300,7 +301,9 @@ export class AcpManager {
     );
     const option = find(configOptions);
     if (!option || option.type !== 'select' || !optionValues(option).includes(required.value)) throw refused();
-    if (option.currentValue === required.value) return configOptions;
+    // Before a prompt the mode is set whatever the cache says (round 2, C): an update dropped during a cancelled turn
+    // can leave the cache stale
+    if (!always && option.currentValue === required.value) return configOptions;
     let result: Awaited<ReturnType<AcpClient['setSessionConfigOption']>>;
     try {
       result = await client.setSessionConfigOption(sessionId, option.id, required.value);
@@ -512,7 +515,7 @@ export class AcpManager {
     const turn: AcpTurn = { observer, response: Promise.resolve({ stopReason: 'cancelled' }), cancelled: false };
     turn.response = (async (): Promise<PromptResponse> => {
       if (this.config.requiredMode) {
-        state.configOptions = await this.pinRequiredMode(client, sessionId, state.configOptions);
+        state.configOptions = await this.pinRequiredMode(client, sessionId, state.configOptions, true);
         if (turn.cancelled) return { stopReason: 'cancelled' };
       }
       return client.prompt(sessionId, text);
@@ -694,7 +697,11 @@ export class AcpManager {
           traceAcp('manager', 'agent changed its permission mode; pinning it again', { sessionId });
           void this.pinRequiredMode(this.client, sessionId, update.configOptions)
             .then((options) => { const current = this.sessions.get(sessionId); if (current) current.configOptions = options; })
-            .catch(() => { /* the next prompt pins again, or fails the turn */ });
+            .catch((error: unknown) => {
+              // It would not go back: the running turn stops (round 2, C), and the next prompt fails at its own pin
+              this.emit(sessionId, 'error', error instanceof Error ? error.message : String(error));
+              void this.cancelTurn(sessionId);
+            });
         }
         this.config.onThinkingEffortCapability?.(
           this.getThinkingEffortCapability(sessionId),
