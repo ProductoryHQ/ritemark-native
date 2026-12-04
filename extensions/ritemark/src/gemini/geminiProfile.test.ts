@@ -251,3 +251,11 @@ void (async () => {
 
   console.log('gemini profile: all checks passed');
 })().catch((error) => { console.error(error); process.exit(1); });
+
+// Sprint 180 PR 6: the model menu's Gemini group before agy has named its models
+{
+  const { geminiMenuModels } = require('./geminiModels') as typeof import('./geminiModels');
+  assert.deepEqual(geminiMenuModels().map((m) => m.name).sort(), ['Gemini 4 Carbon', 'Gemini 4 Hydrogen', 'Gemini 4 Neon']);
+  assert.ok(geminiMenuModels().every((m) => /^gemini-4-/.test(m.value)), 'only the models Ritemark offers');
+  console.log('geminiProfile: PR 6 menu models pass');
+}

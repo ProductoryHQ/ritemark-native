@@ -101,6 +101,8 @@ export interface ConversationState {
   codexSelectedModel: string;
   /** Full composite value: "opencode:<provider>/<model>". */
   opencodeSelectedModel: string;
+  /** Sprint 180 PR 6: Gemini's model, bare ("gemini-4-neon"); empty until picked (the first offered one is used). */
+  geminiSelectedModel: string;
   pendingRuntime: PendingRuntimeSelection;
   /** Draft preference is isolated by runtime inside this conversation. */
   thinkingEffortByRuntime: Partial<Record<AgentId, ThinkingEffort>>;
@@ -139,6 +141,7 @@ export function createConversationState(
     selectedModel: '',
     codexSelectedModel: '',
     opencodeSelectedModel: '',
+    geminiSelectedModel: '',
     pendingRuntime: { runtimeId: 'claude-code', modelId: '', mode: 'auto' },
     thinkingEffortByRuntime: {},
     dismissedCurrentPlanKey: null,

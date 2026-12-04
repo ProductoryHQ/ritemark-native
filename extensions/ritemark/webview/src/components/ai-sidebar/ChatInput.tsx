@@ -228,7 +228,11 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     selectedModel,
     codexSelectedModel,
     opencodeSelectedModel,
+    geminiSelectedModel,
   } = activeConversation;
+  // Sprint 180 PR 6: Gemini's models as agy names them (the model menu's Gemini group)
+  const geminiModels = useAISidebarStore((s) => s.geminiModels);
+  const sendGeminiMessage = useAISidebarStore((s) => s.sendGeminiMessage);
   const isOnline = useAISidebarStore((s) => s.isOnline);
   const runtimeCapabilities = useAISidebarStore((s) => s.runtimeCapabilities);
   const browserShareQuestion = useAISidebarStore((s) => s.browserShareQuestion);
@@ -292,6 +296,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const isClaudeCode = pendingRuntime.runtimeId === 'claude-code';
   const isCodex = pendingRuntime.runtimeId === 'codex';
   const isOpenCode = (pendingRuntime.runtimeId as string) === 'opencode';
+  const isGemini = pendingRuntime.runtimeId === 'gemini';
   const isAgentMode = isAgentId(pendingRuntime.runtimeId);
   const runtimeAvailabilities = deriveRuntimeAvailabilities({
     runtimeHydration,
@@ -486,6 +491,13 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
 
     if (isOpenCode) {
       sendOpenCodeMessage(
+        prompt,
+        attachments.length > 0 ? attachments : undefined,
+        { skipActiveFile: hideActiveFile, slideAtSend },
+      );
+    } else if (isGemini) {
+      // Sprint 180 PR 6: Gemini's turn, on OpenCode's ACP path
+      sendGeminiMessage(
         prompt,
         attachments.length > 0 ? attachments : undefined,
         { skipActiveFile: hideActiveFile, slideAtSend },
@@ -1121,14 +1133,19 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     }, 5000);
     return () => window.clearTimeout(timer);
   }, [clearThinkingEffortNotice, localEffortNotice, thinkingEffortNotice]);
+  const currentGeminiModel = geminiModels.find((m) => m.value === (geminiSelectedModel || pendingRuntime.modelId)) ?? geminiModels[0];
   const runtimeSelectValue = isOpenCode
     ? (opencodeSelectedModel || 'opencode:')
-    : pendingRuntime.runtimeId === 'codex'
+    : isGemini
+      ? `gemini:${currentGeminiModel?.value ?? geminiSelectedModel}`
+      : pendingRuntime.runtimeId === 'codex'
       ? `codex:${currentCodexModel?.id || codexSelectedModel}`
       : `claude-code:${currentClaudeModel?.id || selectedModel}`;
   const runtimeModelLabel = isOpenCode
     ? (currentOpenCodeEntry || openCodeModels[0])?.label || 'Select a model…'
-    : pendingRuntime.runtimeId === 'codex'
+    : isGemini
+      ? currentGeminiModel?.name || geminiSelectedModel || 'Model'
+      : pendingRuntime.runtimeId === 'codex'
       ? modelDisplayName(currentCodexModel) || codexSelectedModel || 'Model'
       : modelDisplayName(currentClaudeModel, true) || selectedModel || 'Model';
   const runtimeFooterLabel = `${isAgentMode ? runtimeLabel : 'Claude'} · ${runtimeModelLabel}`;
@@ -1161,6 +1178,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       // composite: opencode:<provider>/<model> — host expects bare provider/model
       const providerModel = value.slice('opencode:'.length);
       selectRuntimeModel('opencode', providerModel);
+    } else if (value.startsWith('gemini:')) {
+      // Sprint 180 PR 6: gemini:<model>, bare to the host
+      selectRuntimeModel('gemini', value.slice('gemini:'.length));
     }
   }, [selectRuntimeModel]);
 
@@ -1637,6 +1657,20 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                       </button>
                     </div>
                   )}
+                </SelectGroup>
+              )}
+              {/* Sprint 180 PR 6: Gemini, its three models by agy's names (Jarmo: Gemini models only, in 2.5) */}
+              {geminiModels.length > 0 && <SelectSeparator />}
+              {geminiModels.length > 0 && (
+                <SelectGroup>
+                  <SelectLabel className="text-[10px]">Gemini</SelectLabel>
+                  {geminiModels.map((model) => (
+                    <SelectItem key={model.value} value={`gemini:${model.value}`} className="items-start py-1.5">
+                      <div className="block w-full">
+                        <div className="text-[13px] font-medium text-[var(--r-ink-strong)] leading-tight">{model.name}</div>
+                      </div>
+                    </SelectItem>
+                  ))}
                 </SelectGroup>
               )}
             </SelectContent>
