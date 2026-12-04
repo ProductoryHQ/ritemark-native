@@ -13,7 +13,7 @@
  */
 
 /** What a Gemini failure is about, beyond today's kinds (the Development manager's smaller path: set sentences). */
-export type GeminiFailureReason = 'quota' | 'credits' | 'region' | 'subscription' | 'blocked' | 'verify';
+export type GeminiFailureReason = 'quota' | 'credits' | 'region' | 'subscription' | 'blocked' | 'verify' | 'refused';
 
 /** Google's text for a model whose quota is used up (agy 1.5.24). */
 export const GEMINI_QUOTA_TEXT = 'You have exhausted your quota on this model.';

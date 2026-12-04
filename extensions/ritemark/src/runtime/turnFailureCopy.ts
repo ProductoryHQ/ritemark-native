@@ -84,7 +84,7 @@ export interface RuntimeErrorDetail {
   link?: string;
 }
 
-const GEMINI_REASONS: readonly GeminiFailureReason[] = ['quota', 'credits', 'region', 'subscription', 'blocked', 'verify'];
+const GEMINI_REASONS: readonly GeminiFailureReason[] = ['quota', 'credits', 'region', 'subscription', 'blocked', 'verify', 'refused'];
 
 /** A page on google.com or one of its subdomains, over https; nothing else is offered as a button. */
 export function isGoogleLink(value: unknown): value is string {
@@ -438,6 +438,8 @@ export function failureSentence(input: {
     case 'provider':
     default:
       if (detail.exited) return `${stoppedUnexpectedly(name)}. ${SEND_AGAIN}`;
+      // Sprint 180 PR 5 (the Experience lead): a refusal in the AI's own words; sending it again gets the same refusal
+      if (detail.reason === 'refused') return `${couldNotFinish(name)}. ${providerWords(name, input.providerSentence)}`.trim();
       return `${couldNotFinish(name)}. ${withSendAgain(providerWords(name, input.providerSentence))}`;
   }
 }

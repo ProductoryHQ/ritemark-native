@@ -458,6 +458,8 @@ export function classifyRuntimeError(
       const link = reason === 'blocked' || reason === 'verify' ? googleLinkIn(raw) : undefined;
       return finish(agentId, 'provider', providerSentence, hints, { reason, ...(link ? { link } : {}) });
     }
+    // A refusal in Google's own words: the provider card without "Send your message again" (the Experience lead)
+    if (code === 'refusal') return finish(agentId, 'provider', providerSentence, hints, { reason: 'refused' });
   }
 
   // 2. Structured codes.

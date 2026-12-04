@@ -647,8 +647,11 @@ console.log('runtimeErrorPresentation: Sprint 139 card copy passes');
   assert.deepEqual(gemini('You have exhausted your quota on this model.', 'refusal').detail, { limit: 'plan', reason: 'quota' });
   const safety = gemini("I can't help with that request.", 'refusal');
   assert.equal(safety.kind, 'provider');
-  assert.equal(safety.detail, undefined);
-  assert.equal(safety.sentence, "Gemini couldn't finish this request. I can't help with that request. Send your message again.");
+  assert.deepEqual(safety.detail, { reason: 'refused' });
+  // The Experience lead: sending a refused request again gets the same refusal, so no "Send your message again"
+  assert.equal(safety.sentence, "Gemini couldn't finish this request. I can't help with that request.");
+  assert.equal(turnFailureCard({ runtimeId: 'gemini', kind: 'provider', detail: safety.detail, sentence: safety.sentence })!.message, "I can't help with that request.");
+  assert.match(gemini('Agent execution terminated due to error.').sentence, /Send your message again\.$/, 'other provider failures keep it');
   const quotaCard = turnFailureCard({ runtimeId: 'gemini', kind: 'limit', detail: quota.detail, sentence: quota.sentence, readyAlternative: 'claude-code' })!;
   assert.equal(quotaCard.title, "You've used Gemini's limit for now");
   assert.equal(quotaCard.message, "Your Google plan's limit resets after a while. Try again later, or continue this chat with another AI. If your plan allows use past its limit, that use can cost money. You turn that on or off in Google's Antigravity app.");
