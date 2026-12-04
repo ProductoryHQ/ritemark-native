@@ -499,7 +499,7 @@ export class DictationController {
       problem,
       detail,
       // Speech was captured and could not be turned into text: the dialog says
-      // "Dictation Stopped", not "Can't Start" (Windows test, bug D).
+      // "Dictation stopped", not "Dictation can't start" (Windows test, bug D).
       stage: 'transcribing',
     });
   }

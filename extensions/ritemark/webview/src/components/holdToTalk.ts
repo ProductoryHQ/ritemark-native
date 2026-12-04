@@ -12,6 +12,14 @@ export interface HoldKeyEvent {
   getModifierState?: (key: string) => boolean;
 }
 
+/**
+ * The prompt box's microphone tooltip while it waits (the Experience lead, Sprint 182 PR 1 and PR 2's point 4): the
+ * shortcut in the keys' own names, Option on a Mac and Alt on Windows.
+ */
+export function speakPromptTooltip(platform: 'darwin' | 'win32' | 'linux'): string {
+  return `Speak your prompt (hold Ctrl+${platform === 'darwin' ? 'Option' : 'Alt'})`;
+}
+
 export function startsHoldToTalk(event: HoldKeyEvent): boolean {
   if (event.key !== 'Control' && event.key !== 'Alt') return false;
   if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey) return false;

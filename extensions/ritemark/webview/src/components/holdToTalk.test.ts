@@ -4,7 +4,7 @@
  * Run: npx tsx webview/src/components/holdToTalk.test.ts
  */
 import assert from 'node:assert/strict'
-import { startsHoldToTalk } from './holdToTalk'
+import { speakPromptTooltip, startsHoldToTalk } from './holdToTalk'
 
 const altGr = (key: string) => ({ key, ctrlKey: true, altKey: true, getModifierState: (k: string) => k === 'AltGraph' })
 const plain = (key: string, extra = {}) => ({ key, ctrlKey: true, altKey: true, getModifierState: () => false, ...extra })
@@ -19,5 +19,9 @@ assert.equal(startsHoldToTalk(plain('2')), false)
 assert.equal(startsHoldToTalk(plain('Alt', { shiftKey: true })), false, 'not with Shift')
 assert.equal(startsHoldToTalk(plain('Alt', { metaKey: true })), false, 'not with Command')
 assert.equal(startsHoldToTalk({ key: 'Alt', ctrlKey: false, altKey: true }), false, 'Option/Alt alone')
+
+// PR 2's point 4: the Windows tooltip names Alt, the Mac's Option
+assert.equal(speakPromptTooltip('win32'), 'Speak your prompt (hold Ctrl+Alt)')
+assert.equal(speakPromptTooltip('darwin'), 'Speak your prompt (hold Ctrl+Option)')
 
 console.log('holdToTalk: all assertions passed')
