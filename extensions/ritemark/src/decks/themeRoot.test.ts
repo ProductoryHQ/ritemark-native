@@ -110,7 +110,8 @@ test('lookup keeps paths literal and resolves ids through project, your themes, 
   assert.equal((await lookupTheme(root, `${lib}/Evening.theme.md`, store)).missing, undefined);
   assert.equal((await lookupTheme(root, null, store)).missing, undefined);
   const miss = await lookupTheme(root, 'gone', store);
-  assert.deepEqual(miss.missing, { name: 'gone' });
+  // An id reads as a name (#1177); the deck's line keeps the id.
+  assert.deepEqual(miss.missing, { name: 'Gone' });
   assert.equal(miss.file?.text, evening);
   assert.equal((await lookupTheme(root, 'evening', store)).missing, undefined);
   const yours = await lookupTheme(root, id, store);
@@ -128,7 +129,7 @@ test('lookup keeps paths literal and resolves ids through project, your themes, 
   assert.equal((await lookupTheme(root, id, store)).newer, undefined);
   fs.unlinkSync(eveningPath);
   const fallback = await lookupTheme(root, 'gone', store);
-  assert.deepEqual(fallback.missing, { name: 'gone' });
+  assert.deepEqual(fallback.missing, { name: 'Gone' });
   assert.equal(fallback.file, null);
   assert.equal(fs.readFileSync(path.join(root, direct), 'utf8'), '---\nname: Path only\n---\n');
 });

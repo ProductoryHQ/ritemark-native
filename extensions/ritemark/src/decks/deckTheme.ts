@@ -418,6 +418,8 @@ export function isThemePath(value: string | null | undefined): value is string {
  */
 export interface ThemeEntry {
   id?: string;
+  /** The id of the saved theme this project copy came from, when the copy took another id (`from-id:`, Sprint 179). */
+  fromId?: string;
   /** For a repeated id, the first file the host resolves before menu rows are sorted by display name. */
   sharedIdPath?: string;
   path: string;
@@ -442,10 +444,11 @@ export function pathKey(path: string): string {
  * it has one (step-3-themes.md: "A project's own file takes a built-in's place"), else the built-in theme. Null only for
  * a list with no Evening at all, which `themeEntries` never makes.
  */
-export function themeKeyOf(named: unknown, entries: ReadonlyArray<Pick<ThemeEntry, 'id' | 'path' | 'text' | 'sharedIdPath'>>): string | null {
+export function themeKeyOf(named: unknown, entries: ReadonlyArray<ThemeKeyEntry>): string | null {
   const path = typeof named === 'string' ? named.trim() : '';
   if (isThemeId(path)) {
-    const entry = entries.find(entry => entry.id === path);
+    // A project copy that took another id is still the project's copy of the id it came from (`lookupTheme`'s order).
+    const entry = entries.find(entry => entry.id === path) ?? entries.find(entry => entry.fromId === path);
     if (entry) return entry.sharedIdPath ?? entry.path;
   }
   if (isThemePath(path)) {
@@ -454,6 +457,40 @@ export function themeKeyOf(named: unknown, entries: ReadonlyArray<Pick<ThemeEntr
     if (file) return file.path;
   }
   return entries.find(entry => pathKey(entry.path) === pathKey(BUILT_IN_THEME_PATH))?.path ?? null;
+}
+
+type ThemeKeyEntry = Pick<ThemeEntry, 'id' | 'fromId' | 'path' | 'text' | 'sharedIdPath'>;
+
+/**
+ * The entry a deck counts under in the Theme menu (#1177): the one it draws, except that a deck whose own theme isn't
+ * on this computer counts nowhere. It is drawn in Evening, but it didn't choose Evening. Evening counts a deck with no
+ * `theme:` line, one Ritemark can't read as a theme (both draw Evening without a word), and one naming Evening.
+ */
+export function countedThemeKeyOf(named: unknown, entries: ReadonlyArray<ThemeKeyEntry>): string | null {
+  const key = themeKeyOf(named, entries);
+  const evening = pathKey(BUILT_IN_THEME_PATH);
+  if (key === null || pathKey(key) !== evening) return key;
+  const value = typeof named === 'string' ? named.trim() : '';
+  if (isThemeId(value)) return value === 'evening' || entries.some(entry => entry.id === value || entry.fromId === value) ? key : null;
+  if (isThemePath(value)) {
+    const own = pathKey(value);
+    return own === evening || entries.some(entry => entry.text !== null && pathKey(entry.path) === own) ? key : null;
+  }
+  return key;
+}
+
+/**
+ * How a deck's theme is named while it isn't on this computer (#1177), everywhere it shows: the Theme button and its
+ * tooltip, the bar line and Publish's sheet. A path gives its file's name (`Slide library/Themes/Productory.theme.md`
+ * → "Productory"); an id reads as words, its first letter a capital (`fernhollow-bank` → "Fernhollow bank"). The
+ * deck's `theme:` line itself is never rewritten.
+ */
+export function missingThemeName(named: string): string {
+  const value = named.trim();
+  const fileName = (value.split(/[\\/]/).pop() ?? value).replace(/\.theme\.md$/i, '');
+  if (!isThemeId(value)) return fileName;
+  const [first = '', ...rest] = Array.from(value.replace(/-/g, ' '));
+  return first.toUpperCase() + rest.join('');
 }
 
 /**
@@ -467,12 +504,13 @@ export function themePathOf(named: unknown): string {
 /**
  * The project's themes for the Theme menu: every theme file in `Slide library/Themes`, and the built-in theme when the
  * project has no file at its path; each with the number of decks that draw it (`deckThemes`: each deck's `theme:`
- * value, or null), sorted by name.
+ * value, or null), sorted by name. A deck whose theme is missing counts nowhere (`countedThemeKeyOf`).
  */
 export function themeEntries(files: ReadonlyArray<{ path: string; text: string }>, deckThemes: ReadonlyArray<string | null>, limit = Infinity): ThemeEntry[] {
   const all: ThemeEntry[] = files.filter(file => isThemePath(file.path)).map(file => {
-    const id = parseTheme(file.text).id ?? (pathKey(file.path) === pathKey(BUILT_IN_THEME_PATH) ? 'evening' : undefined);
-    return { ...file, ...(id ? { id } : {}), decks: 0 };
+    const theme = parseTheme(file.text);
+    const id = theme.id ?? (pathKey(file.path) === pathKey(BUILT_IN_THEME_PATH) ? 'evening' : undefined);
+    return { ...file, ...(id ? { id } : {}), ...(theme.fromId ? { fromId: theme.fromId } : {}), decks: 0 };
   });
   const evening = all.find(entry => pathKey(entry.path) === pathKey(BUILT_IN_THEME_PATH))
     ?? { id: 'evening', path: BUILT_IN_THEME_PATH, text: null, decks: 0 };
@@ -492,7 +530,7 @@ export function themeEntries(files: ReadonlyArray<{ path: string; text: string }
   if (!entries.includes(evening)) entries.push(evening);
   const byPath = new Map(entries.map(entry => [entry.path, entry]));
   for (const named of deckThemes) {
-    const key = themeKeyOf(named, entries);
+    const key = countedThemeKeyOf(named, entries);
     if (key !== null) byPath.get(key)!.decks += 1;
   }
   // Each name read once, not at every comparison.

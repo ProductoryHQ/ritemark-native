@@ -14,7 +14,7 @@ export function themePrompt(reference: unknown, { missing, newer }: ThemeStatus,
     themeQuestion: true,
     text: `${missing.name} isn't on this computer. Shown in Evening.`,
     action: { label: 'Choose a theme', tip: "Open the deck's Theme menu", run: chooseTheme },
-    secondAction: { label: '×', tip: 'Dismiss this notice', ariaLabel: 'Dismiss this notice', run: () => {} },
+    secondAction: { label: 'Dismiss', icon: 'x' as const, tip: 'Dismiss this notice', ariaLabel: 'Dismiss this notice', run: () => {} },
   }
   if (!newer) return null
   const { id, name, stamp } = newer

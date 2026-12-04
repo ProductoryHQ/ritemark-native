@@ -28,7 +28,7 @@ import { themeRootOf } from './deckProjectRoot';
 export { themeRootOf } from './deckProjectRoot';
 import { deckModeOf } from './deckMode';
 import { isNewerThemeStamp, MAX_THEME_BYTES, yourThemes, type YourThemes } from './yourThemes';
-import { BUILT_IN_THEME_PATH, isThemeId, isThemePath, MAX_THEMES, parseTheme, pathKey, themeEntries, themePathOf, THEMES_FOLDER, type DeckTheme } from './deckTheme';
+import { BUILT_IN_THEME_PATH, isThemeId, isThemePath, MAX_THEMES, missingThemeName, parseTheme, pathKey, themeEntries, themePathOf, THEMES_FOLDER, type DeckTheme } from './deckTheme';
 import { LOGO_TOO_LARGE, logoAspectOf, logoKindOfName, logoProblem, MAX_LOGO_BYTES, type LogoKind } from './themeLogo';
 import { decodeDeckRequest, DeckProtocolError, type DeckCurrentSlide, type DeckHostMessage, type DeckRequest, type DeckThemeMenu, type YourThemeRequest, type DeckNoticeReporter, type NewerDeckTheme } from './deckProtocol';
 import { slideTitleLine, type CurrentSlide } from './currentSlide';
@@ -650,7 +650,7 @@ export class DeckPages implements vscode.Disposable {
       if (fromStamp && byId.has(savedId)) savedIds.set(file.path, savedId);
     }
     const yours = stored.filter(theme => !projectIds.has(theme.id)).map(({ id, name, text }) => ({ id, name, text }));
-    const references = await projectThemeReferences(root, deckThemes, files, { read: async id => byId.get(id) ?? null });
+    const references = await projectThemeReferences(root, deckThemes, files, { read: async id => byId.get(id) ?? null }, { missing: 'nowhere' });
     const projectDecks = deckThemes.flatMap(named => {
       if (!named || !references.has(named)) return [named];
       const file = references.get(named);
@@ -983,9 +983,14 @@ export async function lookupTheme(
       const file = projectById.get(key);
       if (file) return projectFile({ ...file, root, bytes: Buffer.from(file.text), source: 'project' });
     } else {
+      // By its id; else the copy that came from it under another id (`from-id:`), as picking from your themes finds it.
+      let copy: ResolvedThemeFile | null = null;
       for await (const file of projectThemeFileReads(root)) {
-        if (parseTheme(file.text).id === key) return projectFile(file);
+        const theme = parseTheme(file.text);
+        if (theme.id === key) return projectFile(file);
+        if (!copy && theme.fromId === key) copy = file;
       }
+      if (copy) return projectFile(copy);
     }
     const saved = key === 'evening' ? null : await readYours(key);
     if (saved) {
@@ -996,29 +1001,32 @@ export async function lookupTheme(
   const evening = await readProjectThemeBytes(root, BUILT_IN_THEME_PATH);
   return {
     file: evening && { root, path: BUILT_IN_THEME_PATH, bytes: evening, text: evening.toString('utf8'), source: 'project' },
-    ...(isThemeId(key) && key !== 'evening' ? { missing: { name: key } } : {}),
-    // A deck naming its theme by path (every deck before 2.4) says so too, by the file's name (R5, #1152).
-    ...(isThemePath(key) && pathKey(key) !== pathKey(BUILT_IN_THEME_PATH)
-      ? { missing: { name: path.posix.basename(key).replace(/\.theme\.md$/i, '') } } : {}),
+    // Named as people read it (#1177): an id as words, a path (every deck before 2.4) by its file's name (R5, #1152).
+    ...((isThemeId(key) && key !== 'evening') || (isThemePath(key) && pathKey(key) !== pathKey(BUILT_IN_THEME_PATH))
+      ? { missing: { name: missingThemeName(key) } } : {}),
   };
 }
 
-/** Resolve distinct id references once for project usage counts. A personal-only theme has no project row. */
+/**
+ * Resolve distinct id references once for project usage counts. A personal-only theme has no project row. A missing
+ * one is drawn in Evening and maps to Evening's path, or to null (no row) with `missing: 'nowhere'`: the Theme menu's
+ * counts, where a deck whose theme is missing counts nowhere (#1177).
+ */
 export async function projectThemeReferences(
   root: string, references: ReadonlyArray<string | null>, files: ReadonlyArray<{ path: string; text: string }>,
-  store: Pick<YourThemes, 'read'> = yourThemes,
+  store: Pick<YourThemes, 'read'> = yourThemes, options: { missing?: 'evening' | 'nowhere' } = {},
 ): Promise<Map<string, string | null>> {
   const ids = new Set(references.filter(isThemeId));
   const paths = new Map<string, string | null>();
   if (!ids.size) return paths;
+  const read = files.map(file => ({ file, theme: parseTheme(file.text) }));
   const filesById = new Map<string, { path: string; text: string }>();
-  for (const file of files) {
-    const id = parseTheme(file.text).id;
-    if (id && !filesById.has(id)) filesById.set(id, file);
-  }
+  // Each id's file, then a copy that came from an id no file has (`lookupTheme`'s order).
+  for (const { file, theme } of read) if (theme.id && !filesById.has(theme.id)) filesById.set(theme.id, file);
+  for (const { file, theme } of read) if (theme.fromId && !filesById.has(theme.fromId)) filesById.set(theme.fromId, file);
   await Promise.all([...ids].map(async id => {
-    const { file } = await lookupTheme(root, id, store, filesById);
-    paths.set(id, file?.source === 'yours' ? null : file?.path ?? BUILT_IN_THEME_PATH);
+    const { file, missing } = await lookupTheme(root, id, store, filesById);
+    paths.set(id, file?.source === 'yours' || (missing && options.missing === 'nowhere') ? null : file?.path ?? BUILT_IN_THEME_PATH);
   }));
   return paths;
 }
