@@ -4,7 +4,7 @@ Track: SDD (auto-detected: more than three user-facing requirements; a flow acro
 Release: v2.5.0 (delivery 1 of the agents roadmap; Jarmo's word of 25 November 2026 that 2.5's focus is this)
 Release tier: extension (see "What would break the extension tier" below)
 Branch: sprint-180-gemini-runtime (plan documents only; no code before Jarmo's yes)
-Status: APPROVED by Jarmo on 3 December 2026, Phase 3 (BUILD) for PRs 1 and 2. Number 180 assigned by the Development manager on 2 December. A row goes into the v2.5.0 release plan tracker when the Development manager writes that plan. The deck's three calls are still open; they gate PRs 4 and 6 only.
+Status: APPROVED by Jarmo on 3 December 2026, Phase 3 (BUILD). PRs 1 and 2 merged; PR 3a (one runtime registry) in build from 4 December. Number 180 assigned by the Development manager on 2 December. A row goes into the v2.5.0 release plan tracker when the Development manager writes that plan. The deck's three calls were answered on 4 December; live checks E1–E7 still gate PRs 3 to 5.
 
 ## SDD Artifacts
 
@@ -39,6 +39,7 @@ One new runtime, `gemini`, in six PRs (detail in technical-plan.md):
 
 1. The ACP client made per-agent (command, arguments, environment, which file capabilities it advertises, an `authenticate` step). OpenCode unchanged.
 2. Finding Google's agent on the machine, or downloading it on request into user data, checked against Google's manifest, never re-signed.
+3a. One runtime registry (pulled ahead of PR 3 on 4 December, needs no sign-in): one ordered list of runtimes that every hand-kept copy in the extension host derives from, and an `unattendedRun` capability that Flows and scheduled agents read. No behaviour change; adding Gemini then becomes one row.
 3. The `GeminiRuntime` adapter: sessions, models, thinking levels, approvals, Ritemark tools, changed files.
 4. Sign-in and sign-out, with the terms and data notice.
 5. Plain failures: quota, region, no subscription, suspension, overage cost.
@@ -103,6 +104,7 @@ The sprint is extension-tier as planned: it adds only `out/**/*.js`, `media/webv
   2. **Workspace accounts (`oauth-business`) are in 2.5,** provided live checks E1 and E2 show they work. If they don't, personal sign-in (`oauth-personal`) ships first and Workspace follows: the deck's fallback, which he did not reject.
   3. **No written reply from Google before the release.** At each release that ships this runtime, a dated copy of Google's terms and FAQ is saved into `research/`.
   The notice text and the label "Gemini" were in the approved deck and are used as drafted. The notice's line that Ritemark turns Google's telemetry off stays only if E7 proves it, and the Experience lead sees the notice before PR 4 merges. The deck no longer gates PRs 4 and 6; the live checks still gate PRs 3 to 5.
+- **2026-12-04, the Development manager's decision (sprint order is the manager's):** PR 3a is pulled ahead of the live checks. It takes PR 3's `RUNTIME_ORDER` and `RUNTIME_CAPABILITIES` with `unattendedRun`, and PR 6's "add `unattendedRun` readers; existing three unchanged", into one PR that needs no sign-in. Conditions: no behaviour change (order, labels, defaults and unattended paths stay exactly as they are, the scheduled tasks' `claude-code` default included), a test that pins each derived list as it is today, the tier by paths written in the PR's Risk section, and `architecture.md` updated in the same PR. The webview keeps its own copies of the list until PR 6, which puts Gemini into its split buttons.
 
 ## Approval
 

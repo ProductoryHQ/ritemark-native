@@ -28,8 +28,15 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 - [x] Run on macOS arm64, macOS x64 and Windows x64 (3 December; Mac mini and CI "Gemini agent smoke"): start time, disk, killed-process leftovers, Windows executable name, quarantine and SmartScreen behaviour; into `research/live-checks.md`
 - [x] Confirm no change to `binaries/agents/manifest.json`, signing scripts or installer
 
+## Phase 3a: One runtime registry (R1, R8, R10), PR 3a; needs no sign-in (pulled ahead on 4 December)
+- [ ] `runtime/registry.ts`: one ordered `RUNTIME_ORDER`, checked at compile time against `AgentId`, and `isAgentId`
+- [ ] The extension host's hand-kept lists derive from it: availability, task board, guidance, ready request, Home, conversations, AI status item, the sidebar's runtime map
+- [ ] `unattendedRun` in `RUNTIME_CAPABILITIES` (true for the existing three), read by the scheduled agent handler and the Flow agent step
+- [ ] Test pinning each derived list, the labels, the capabilities and the scheduled tasks' `claude-code` default as they are today
+- [ ] `architecture.md`: one registry, and where `unattendedRun` is read
+
 ## Phase 3: The adapter (R1, R4, R5, R6, R10), PR 3; needs E2, E3, E4, E6
-- [ ] `AgentId`, `RUNTIME_LABELS`, `RUNTIME_ORDER`, `RUNTIME_CAPABILITIES` (with `unattendedRun`), `createRuntime`
+- [ ] `AgentId` gains `gemini`: one row in `RUNTIME_ORDER`, `RUNTIME_LABELS` and `RUNTIME_CAPABILITIES` (`unattendedRun: false`), and `createRuntime`
 - [ ] `gemini/GeminiRuntime.ts`: sessions, process model, status, dispose
 - [ ] Approval mapping through `UnifiedApprovalGate`; no `allow_always`
 - [ ] No `writeTextFile`; working directory is the project folder; E3's outcome written into the plan before merge
@@ -56,7 +63,7 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 
 ## Phase 6: Placement and guardrails (R1, R8, R10), PR 6
 - [ ] Gemini in every interactive runtime split button (chat sheet, Give to agent, Home's guidance cards, any other); not in the Flow or scheduled ones
-- [ ] Read how scheduled tasks and Flows pick a runtime; add `unattendedRun` readers; existing three unchanged
+- [ ] The webview's own runtime lists (sidebar store, types, conversation state, prompt queue, AI disclosure) take Gemini; the host's readers of `unattendedRun` are in PR 3a
 - [ ] No feature flag (Jarmo, 4 December): one line in `architecture.md` says why
 - [ ] `docs/development/architecture.md` updated (new part, tables, TO BE)
 - [ ] Full scenario pass on macOS x64 and Windows x64
