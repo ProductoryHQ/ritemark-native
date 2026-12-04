@@ -50,7 +50,7 @@ for (const [by, label] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['opencod
 assert.match(source('../webview/src/components/ai-sidebar/conversationProjection.ts'), /return isAgentId\(runtime\) \? runtime : 'claude-code';/);
 // Home's names stop at the placed AIs: Gemini has none until PR 6, and asking for it throws.
 assert.deepEqual(AI_NAMES, { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode', gemini: 'Gemini' }); // Sprint 180 PR 6: on Home since its placement
-assert.throws(() => homeAiName('gemini'));
+assert.equal(homeAiName('gemini'), 'Gemini');
 assert.deepEqual(Object.keys(RUNTIME_CAPABILITIES), ALL);
 assert.deepEqual(RUNTIME_CAPABILITIES, {
   'claude-code': { planFirst: true, liveModeSwitch: true, structuredPlanSteps: false, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: true, unattendedRun: true, placed: true },
