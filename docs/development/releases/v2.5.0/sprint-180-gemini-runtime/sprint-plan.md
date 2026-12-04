@@ -39,7 +39,7 @@ One new runtime, `gemini`, in six PRs (detail in technical-plan.md):
 
 1. The ACP client made per-agent (command, arguments, environment, which file capabilities it advertises, an `authenticate` step). OpenCode unchanged.
 2. Finding Google's agent on the machine, or downloading it on request into user data, checked against Google's manifest, never re-signed.
-3a. One runtime registry (pulled ahead of PR 3 on 4 December, needs no sign-in): one ordered list of runtimes that every hand-kept copy in the extension host derives from, and an `unattendedRun` capability that Flows and scheduled agents read. No behaviour change; adding Gemini then becomes one row.
+3a. One runtime registry (pulled ahead of PR 3 on 4 December, needs no sign-in): one ordered list of runtimes that every hand-kept copy in the extension host derives from (except the usage events' allow-list, which PR 3 extends on purpose), and an `unattendedRun` capability that Flows and scheduled agents read. No behaviour change; adding Gemini then becomes one row.
 3. The `GeminiRuntime` adapter: sessions, models, thinking levels, approvals, Ritemark tools, changed files.
 4. Sign-in and sign-out, with the terms and data notice.
 5. Plain failures: quota, region, no subscription, suspension, overage cost.

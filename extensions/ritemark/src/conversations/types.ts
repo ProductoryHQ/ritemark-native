@@ -1,5 +1,5 @@
 import type { AgentId } from '../agent/types';
-import { RUNTIME_ORDER } from '../runtime/registry';
+import { RUNTIME_ORDER, isAgentId } from '../runtime/registry';
 import {
   RUNTIME_CONTINUATION_DESCRIPTOR_VERSION,
   type RuntimeContinuationDescriptorV1,
@@ -803,7 +803,7 @@ function decodeModelByRuntime(value: unknown): Partial<Record<AgentId, string>> 
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const models: Partial<Record<AgentId, string>> = {};
   for (const [key, model] of Object.entries(value as Record<string, unknown>)) {
-    if (key !== 'claude-code' && key !== 'codex' && key !== 'opencode') continue;
+    if (!isAgentId(key)) continue;
     if (typeof model !== 'string' || !model.trim() || model.length > MAX_SAVED_MODEL_ID_CHARS) continue;
     models[key] = model;
   }

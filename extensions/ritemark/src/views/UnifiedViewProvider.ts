@@ -136,7 +136,7 @@ import type { OneShotSettings } from '../runtime/oneShotTurn';
 import { presentRuntimeError, type RuntimeErrorHints } from '../runtime/runtimeErrorPresentation';
 import { failureSentence, trustedBillingUrl, turnOutcome } from '../runtime/turnFailureCopy';
 import { appendStreamedText, type ActiveFileContext } from '../agent/types';
-import { RUNTIME_ORDER } from '../runtime/registry';
+import { RUNTIME_ORDER, isAgentId } from '../runtime/registry';
 import { slideAtSendOf, withSlideAtSend, type CurrentSlide } from '../decks/currentSlide';
 import { modelSubstitutionForTurn } from '../runtime/modelSubstitution';
 import {
@@ -842,7 +842,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             typeof message.conversationId === 'string' ? message.conversationId : null,
           );
           // Sprint 144 (P3): the open chat's AI for the status bar. An older sheet sends no agentId: nothing changes.
-          if (message.agentId === 'claude-code' || message.agentId === 'codex' || message.agentId === 'opencode') {
+          if (isAgentId(message.agentId)) {
             this._setOpenChatReport({ agentId: message.agentId, signInEnded: message.signInEnded === true });
           }
           if (typeof message.conversationId === 'string') {
@@ -1982,7 +1982,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           break;
 
         case 'agent:status/recheck':
-          if (message.runtimeId === 'claude-code' || message.runtimeId === 'codex' || message.runtimeId === 'opencode') {
+          if (isAgentId(message.runtimeId)) {
             void this._sendRuntimeStatus(message.runtimeId);
           }
           break;
@@ -4861,15 +4861,18 @@ function isCancelledError(error: string | undefined): boolean {
 
 /** Sprint 139 (R4): the catalog's labels for a runtime's models, for the turn's sentence. */
 function modelNamesFor(runtimeId: AgentId): { label(modelId: string): string | undefined } {
-  const provider = runtimeId === 'claude-code' ? 'anthropic' : runtimeId === 'codex' ? 'codex' : 'opencode';
+  const provider = catalogProviderOf(runtimeId);
   return {
     label: (modelId) => modelCatalog.getModel(provider, modelId)?.label
       ?? (provider === 'opencode' ? modelCatalog.getModels('opencode').find((entry) => entry.id.endsWith(`/${modelId}`))?.label : undefined),
   };
 }
 
+/** The model catalog's provider key per runtime; a table, so a new runtime must name its own. */
+const CATALOG_PROVIDER: Record<AgentId, 'anthropic' | 'codex' | 'opencode'> = { 'claude-code': 'anthropic', codex: 'codex', opencode: 'opencode' };
+
 function catalogProviderOf(runtimeId: AgentId): 'anthropic' | 'codex' | 'opencode' {
-  return runtimeId === 'claude-code' ? 'anthropic' : runtimeId === 'codex' ? 'codex' : 'opencode';
+  return CATALOG_PROVIDER[runtimeId];
 }
 
 /** Sprint 139 (#417, R6): the turn's substitution, from the chat's own saved model (`runtime/modelSubstitution.ts`). */

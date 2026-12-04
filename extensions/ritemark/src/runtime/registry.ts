@@ -1,11 +1,14 @@
 /**
  * Sprint 180 PR 3a: THE list of agent runtimes, in the order people see them.
  *
- * Every list of runtimes in the extension host derives from this one (task
- * board, guidance, Home, conversations, availability, the AI status item, the
- * sidebar's runtime map). A new runtime is one row here, one in `AgentId`, and
- * one in each `Record<AgentId, …>` table (labels, capabilities), which the
- * compiler then demands. Whether a runtime may run without a person watching
+ * Every list of runtimes in the extension host derives from this one: an
+ * array becomes `RUNTIME_ORDER`, a membership check `isAgentId`, a hand-written
+ * union `AgentId`, and a runtime-to-something mapping a `Record<AgentId, …>`
+ * table (labels, capabilities, probe cost, catalog provider, welcome provider).
+ * A new runtime is one row here and one in `AgentId`; the compiler then asks
+ * for its row in each table. `registry.test.ts` refuses any other copy, with
+ * one deliberate exception: the usage events' allow-list in `src/analytics/`,
+ * which a new runtime enters only when its sprint says so. Whether a runtime may run without a person watching
  * (Flows, scheduled agents) is `unattendedRun` in `capabilities.ts`, never a
  * list of its own.
  *

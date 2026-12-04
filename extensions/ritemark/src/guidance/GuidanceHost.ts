@@ -20,6 +20,7 @@ import { promises as fsp } from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { AgentId, SetupStatus } from '../agent/types';
+import { isAgentId } from '../runtime/registry';
 import { beginClaudeLogin, cancelClaudeLogin } from '../agent/claudeLogin';
 import { onClaudeStatusInvalidated } from '../agent/claudeStatusEvents';
 import { getSetupStatus } from '../agent/setup';
@@ -834,5 +835,5 @@ async function sampleCardWaits(folderPath: string): Promise<boolean> {
 /** The AI the sheet uses for new chats (R4). */
 export function sheetAi(): AgentId | undefined {
   const value = vscode.workspace.getConfiguration('ritemark.ai').get<string>('selectedAgent');
-  return value === 'claude-code' || value === 'codex' || value === 'opencode' ? value : undefined;
+  return isAgentId(value) ? value : undefined;
 }

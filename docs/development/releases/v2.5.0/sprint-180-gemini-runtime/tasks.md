@@ -30,13 +30,14 @@ Tick only when the change is on the sprint branch `sprint-180-gemini-runtime`. B
 
 ## Phase 3a: One runtime registry (R1, R8, R10), PR 3a; needs no sign-in (pulled ahead on 4 December)
 - [x] `runtime/registry.ts`: one ordered `RUNTIME_ORDER`, checked at compile time against `AgentId`, and `isAgentId`
-- [x] The extension host's hand-kept lists derive from it: availability, task board, guidance, ready request, Home, conversations, AI status item, the sidebar's runtime map; the AI status item's probe order is a `PROBE_COST` table, and the webview's capability mirror gains `unattendedRun`
+- [x] The extension host's hand-kept lists derive from it: availability, task board and hand-off ledger, guidance and the sheet's AI, ready request, Home, conversations (including saved models and the legacy migrator), comment tasks, welcome, AI status item, the sidebar's runtime map and runtime messages; the test refuses any other array, union or three-way comparison; the AI status item's probe order is a `PROBE_COST` table, and the webview's capability mirror gains `unattendedRun`
 - [x] `unattendedRun` in `RUNTIME_CAPABILITIES` (true for the existing three), read by the scheduled agent handler and the Flow agent step
 - [x] Test pinning each derived list, the labels, the capabilities and the scheduled tasks' `claude-code` default as they are today
 - [x] `architecture.md`: one registry, and where `unattendedRun` is read
 
 ## Phase 3: The adapter (R1, R4, R5, R6, R10), PR 3; needs E2, E3, E4, E6
 - [ ] `AgentId` gains `gemini`: one row in `RUNTIME_ORDER`, `RUNTIME_LABELS` and `RUNTIME_CAPABILITIES` (`unattendedRun: false`), and `createRuntime`
+- [ ] Usage events: decide Gemini's place in `analytics/turnCounts.ts` `agentFamily` and `analytics/events.ts` `ai_answer_reacted.ai` (High tier; until then its turns are not counted)
 - [ ] `gemini/GeminiRuntime.ts`: sessions, process model, status, dispose
 - [ ] Approval mapping through `UnifiedApprovalGate`; no `allow_always`
 - [ ] No `writeTextFile`; working directory is the project folder; E3's outcome written into the plan before merge

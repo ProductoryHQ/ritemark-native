@@ -26,6 +26,7 @@ import {
   COMMENT_TASK_ALIASES,
 } from './types';
 import type { SlideAtSend } from '../decks/currentSlide';
+import type { AgentId } from '../agent/types';
 
 /** Largest inbound message we will even parse. A comment task is text; anything
  *  approaching this is a bug or an attack, and reading it costs the host. */
@@ -158,7 +159,7 @@ export interface CommentTaskEnqueueMessage {
   taskId: string;
   conversationId: string;
   conversationTurnId: string;
-  runtimeId: 'claude-code' | 'codex' | 'opencode';
+  runtimeId: AgentId;
   prompt: string;
   displayText: string;
   modelId: string | null;

@@ -5,7 +5,9 @@
  */
 
 import type { UsageAnswer } from '../analytics/consent';
+import type { AgentId } from '../agent/types';
 import type { RuntimeAvailability } from '../runtime/availability';
+import { isAgentId } from '../runtime/registry';
 import type { AccountProviderId, ProviderView, WelcomeKind, WelcomeProviderId } from './protocol';
 import { CHECK_TIMED_OUT, signInEnded, signInProblem, type SignInProblem } from './words';
 
@@ -82,12 +84,15 @@ function updateRowOrder(id: WelcomeProviderId): number {
   return id === 'claude' ? 0 : id === 'chatgpt' ? 1 : 2;
 }
 
+/** The provider people know each runtime by on the welcome; null for a runtime the welcome doesn't offer. A table, so a new runtime must say. */
+const PROVIDER_OF_RUNTIME: Record<AgentId, WelcomeProviderId | null> = { 'claude-code': 'claude', codex: 'chatgpt', opencode: 'opencode' };
+
 /** Map a runtime to the provider people know it by. */
 export function providerOfRuntime(runtimeId: string): WelcomeProviderId | null {
-  return runtimeId === 'claude-code' ? 'claude' : runtimeId === 'codex' ? 'chatgpt' : runtimeId === 'opencode' ? 'opencode' : null;
+  return isAgentId(runtimeId) ? PROVIDER_OF_RUNTIME[runtimeId] : null;
 }
 
-export function runtimeOfProvider(provider: WelcomeProviderId): 'claude-code' | 'codex' | 'opencode' {
+export function runtimeOfProvider(provider: WelcomeProviderId): AgentId {
   return provider === 'claude' ? 'claude-code' : provider === 'chatgpt' ? 'codex' : 'opencode';
 }
 
@@ -96,7 +101,7 @@ export function runtimeOfProvider(provider: WelcomeProviderId): 'claude-code' | 
  * welcome is left for a project, before the window reloads: the AI the person chose on this welcome,
  * or nothing. An AI the update welcome merely found ready (`landingProvider`'s fallback) changes nothing.
  */
-export function selectedAgentOnLeave(chosenOnThisWelcome: WelcomeProviderId | null): 'claude-code' | 'codex' | 'opencode' | null {
+export function selectedAgentOnLeave(chosenOnThisWelcome: WelcomeProviderId | null): AgentId | null {
   return chosenOnThisWelcome ? runtimeOfProvider(chosenOnThisWelcome) : null;
 }
 
