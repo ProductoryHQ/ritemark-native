@@ -39,6 +39,8 @@ export interface SettingsLanding {
   anchor?: string
   /** A key's way in: the API keys sheet opens at this key's row (Sprint 147, PR 2). */
   keyRow?: 'google-ai-key' | 'openai-api-key'
+  /** Sprint 180 PR 5: the way in starts this AI's sign-in there (Gemini's signed-out card), the notice first if due. */
+  signIn?: 'gemini'
 }
 
 /**
@@ -53,6 +55,8 @@ export const LEGACY_SECTION_LANDINGS: Readonly<Record<string, SettingsLanding>> 
   'openai-api-key': { section: 'ai-accounts', anchor: 'settings-section-openai-api-key', keyRow: 'openai-api-key' },
   // Sprint 149, PR 4 (Codex's review of #668): the bar's Unpublish asking to connect Cloudflare again
   'web-pages': { section: 'sharing', anchor: 'settings-section-web-pages' },
+  // Sprint 180 PR 5 (the Experience lead, 4993a8d): Gemini's signed-out card's Sign in
+  'gemini-sign-in': { section: 'ai-accounts', signIn: 'gemini' },
 }
 
 /** Whether a way in names a place: one of today's five names, or a section's id. Anything else is ignored. */

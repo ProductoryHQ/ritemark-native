@@ -26,6 +26,7 @@ import {
   type AgyResolution,
 } from './agyBinary';
 import { GEMINI_DEFAULT_THOUGHT_LEVEL, GEMINI_MODEL_PREFIX, isOfferedGeminiModel, noteGeminiModels } from './geminiModels';
+import { geminiTurnFailure } from './geminiFailures';
 import { geminiPermissionRule, isAgyBoardTool } from './geminiPermission';
 
 export const GEMINI_AGENT_NAME = 'Gemini';
@@ -121,6 +122,8 @@ export function geminiProfile(
     preferredThoughtLevel: GEMINI_DEFAULT_THOUGHT_LEVEL,
     acceptsModel: isOfferedGeminiModel,
     requiredMode: AGY_REQUIRED_MODE,
+    // Sprint 180 PR 5 (R7): a quota refusal and Google's failure texts end the turn as a failure, not an answer
+    failedTurn: geminiTurnFailure,
     isBoardTool: (params) => isAgyBoardTool(params, boardToolNames),
     permissionRule: (params, workspaceRoot) => geminiPermissionRule(params, workspaceRoot, { isRitemarkTool: tools.isRitemarkTool }),
   };

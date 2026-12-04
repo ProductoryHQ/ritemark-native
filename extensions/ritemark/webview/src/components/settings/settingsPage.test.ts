@@ -330,7 +330,9 @@ assert.equal(whenText(0), 'never')
 assert.match(whenText(Date.now()), /^today at /)
 
 // I61: today's five names land on the new places, each on a row the page draws (and Web pages', Sprint 149 PR 4)
-assert.deepEqual(Object.keys(LEGACY_SECTION_LANDINGS).sort(), ['google-ai-key', 'google-docs', 'openai-api-key', 'transcription', 'usage-data', 'web-pages'])
+// Sprint 180 PR 5: Gemini's signed-out card's way in lands on AI accounts and starts Gemini's sign-in (no anchor)
+assert.deepEqual(Object.keys(LEGACY_SECTION_LANDINGS).sort(), ['gemini-sign-in', 'google-ai-key', 'google-docs', 'openai-api-key', 'transcription', 'usage-data', 'web-pages'])
+assert.deepEqual(LEGACY_SECTION_LANDINGS['gemini-sign-in'], { section: 'ai-accounts', signIn: 'gemini' })
 for (const [name, landing] of Object.entries(LEGACY_SECTION_LANDINGS)) {
   if (!landing.anchor) continue
   // A key's way in opens the API keys sheet at its row

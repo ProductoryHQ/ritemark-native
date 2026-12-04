@@ -138,7 +138,7 @@ import { decodeCommentTaskSidebarMessage } from '../commentTasks/protocol';
 import type { AgentRuntime, RuntimeSession, RuntimeSessionConfig } from '../runtime/AgentRuntime';
 import type { OneShotSettings } from '../runtime/oneShotTurn';
 import { presentRuntimeError, type RuntimeErrorHints } from '../runtime/runtimeErrorPresentation';
-import { failureSentence, trustedBillingUrl, turnOutcome } from '../runtime/turnFailureCopy';
+import { failureSentence, isGoogleLink, trustedBillingUrl, turnOutcome } from '../runtime/turnFailureCopy';
 import { appendStreamedText, type ActiveFileContext } from '../agent/types';
 import { RUNTIME_ORDER, isAgentId } from '../runtime/registry';
 import { slideAtSendOf, withSlideAtSend, type CurrentSlide } from '../decks/currentSlide';
@@ -1995,6 +1995,17 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           if (url) await vscode.env.openExternal(vscode.Uri.parse(url));
           break;
         }
+
+        // Sprint 180 PR 5 (R7): a Gemini card's page of Google's own (plans, appeal, verification), google.com only.
+        // It isn't a trusted link domain, so VS Code asks before opening it (the Experience lead: that is fine).
+        case 'turn-failure/open-link':
+          if (isGoogleLink(message.url)) await vscode.env.openExternal(vscode.Uri.parse(message.url));
+          break;
+
+        // Sprint 180 PR 5: Gemini's signed-out card: Settings at Gemini, starting its sign-in (the notice first)
+        case 'turn-failure/gemini-sign-in':
+          await vscode.commands.executeCommand('ritemark.aiSettings', 'gemini-sign-in');
+          break;
 
         case 'agent-setup:check':
           clearSetupCache();

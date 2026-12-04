@@ -52,6 +52,12 @@ export interface AcpAgentProfile {
   isBoardTool?(params: RequestPermissionRequest): boolean;
   /** Before the usual approval rules; null lets them decide. */
   permissionRule?(params: RequestPermissionRequest, workspaceRoot: string): AcpPermissionRule;
+  /**
+   * Sprint 180 PR 5 (R7): the error a turn that ended really failed with, when the agent ended it as a stop reason or
+   * as chat text rather than an ACP error (Gemini: `refusal` when the quota ran out, and Google's failure texts).
+   * Undefined for an answer. Default: none, so OpenCode's turns end as they always have.
+   */
+  failedTurn?(stopReason: string | undefined, lastAgentMessage: string | undefined): string | undefined;
 }
 
 export const OPENCODE_PROFILE: AcpAgentProfile = {

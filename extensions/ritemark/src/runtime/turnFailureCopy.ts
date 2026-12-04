@@ -12,6 +12,7 @@
 
 import type { AgentId } from '../agent/types';
 import type { TurnOutcome } from '../analytics/events';
+import type { GeminiFailureReason } from '../gemini/geminiFailures';
 
 /**
  * The kinds of failure Ritemark tells apart. Stored as `errorKind` on a failed
@@ -77,6 +78,23 @@ export interface RuntimeErrorDetail {
    * refusal is the key's: the card says so and offers the account instead.
    */
   apiKey?: true;
+  /** Sprint 180 PR 5 (R7): Gemini: which of Google's failures it was (set sentences on today's kinds). */
+  reason?: GeminiFailureReason;
+  /** Sprint 180 PR 5: Gemini, `blocked` or `verify`: Google's own page for it, only ever on google.com or a subdomain. */
+  link?: string;
+}
+
+const GEMINI_REASONS: readonly GeminiFailureReason[] = ['quota', 'credits', 'region', 'subscription', 'blocked', 'verify'];
+
+/** A page on google.com or one of its subdomains, over https; nothing else is offered as a button. */
+export function isGoogleLink(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 512) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && (url.hostname === 'google.com' || url.hostname.endsWith('.google.com'));
+  } catch {
+    return false;
+  }
 }
 
 const MAX_DETAIL_TEXT = 256;
@@ -95,6 +113,8 @@ export function decodeRuntimeErrorDetail(value: unknown): RuntimeErrorDetail | u
   if (typeof input.retryAt === 'string' && input.retryAt.length <= 64 && Number.isFinite(Date.parse(input.retryAt))) detail.retryAt = input.retryAt;
   if (input.exited === true) detail.exited = true;
   if (input.apiKey === true) detail.apiKey = true;
+  if (typeof input.reason === 'string' && (GEMINI_REASONS as readonly string[]).includes(input.reason)) detail.reason = input.reason as GeminiFailureReason;
+  if (isGoogleLink(input.link)) detail.link = input.link;
   return Object.keys(detail).length > 0 ? detail : undefined;
 }
 
@@ -306,6 +326,68 @@ function withSendAgain(said: string): string {
   return /(send your message again|try again(?: later)?)\.$/i.test(said) ? said : `${said} ${SEND_AGAIN}`;
 }
 
+// ── Sprint 180 PR 5 (R7): Gemini's failures, in the Experience lead's words (settings README, 4993a8d) ──
+
+/** Jarmo's approved notice words on use past a plan's limit, and where it is switched (no URL is confirmed). */
+const GEMINI_OVERAGE = "If your plan allows use past its limit, that use can cost money. You turn that on or off in Google's Antigravity app.";
+
+/** Google's AI plans page (the Experience lead checked it on 4 December 2026: no redirect, lists AI Plus, Pro, Ultra). */
+export const GEMINI_PLANS_URL = 'https://one.google.com/about/google-ai-plans/';
+
+interface GeminiCard {
+  title: string;
+  message: string;
+  action?: TurnFailureAction;
+}
+
+/** The card for a Gemini failure Google named; undefined for the kinds every AI shares. */
+function geminiCard(kind: RuntimeErrorKind, detail: RuntimeErrorDetail): GeminiCard | undefined {
+  if (kind === 'sign-in') {
+    return {
+      title: 'Gemini is signed out',
+      message: 'Sign in again, then send your message again.',
+      action: { kind: 'sign-in', label: 'Sign in', tooltip: "Opens Settings at Gemini, to sign in with Google." },
+    };
+  }
+  switch (detail.reason) {
+    case 'quota':
+      return {
+        title: "You've used Gemini's limit for now",
+        message: `Your Google plan's limit resets after a while. Try again later, or continue this chat with another AI. ${GEMINI_OVERAGE}`,
+      };
+    case 'credits':
+      return {
+        title: 'Your Google AI credits have run out',
+        message: "Gemini stopped because the credits balance is too low. Add credits in Google's Antigravity app, or try again when your plan's limit resets.",
+      };
+    case 'region':
+      return {
+        title: "Gemini isn't available where you are",
+        message: "Google doesn't offer Gemini for your account's location yet. ChatGPT, Claude and open models still work here.",
+      };
+    case 'subscription':
+      return {
+        title: "Your Google plan doesn't include Gemini here",
+        message: 'Any paid plan works, such as Google AI Pro.',
+        action: { kind: 'open-link', label: "See Google's plans", tooltip: "Opens Google's AI plans in your browser.", url: GEMINI_PLANS_URL },
+      };
+    case 'blocked':
+      return {
+        title: 'Google has blocked this account for Gemini',
+        message: 'Google says the account broke its terms. Only Google can lift it.',
+        ...(detail.link ? { action: { kind: 'open-link' as const, label: "Open Google's appeal page", tooltip: "Opens Google's appeal page in your browser.", url: detail.link } } : {}),
+      };
+    case 'verify':
+      return {
+        title: 'Google needs you to verify your account',
+        message: "Gemini works again once you've verified your Google account with Google.",
+        ...(detail.link ? { action: { kind: 'open-link' as const, label: 'Verify with Google', tooltip: "Opens Google's verification page in your browser.", url: detail.link } } : {}),
+      };
+    default:
+      return undefined;
+  }
+}
+
 /**
  * The turn's one sentence, as the transcript shows it when there is no card
  * and as the conversation record, comment tasks and task cards keep it.
@@ -322,6 +404,9 @@ export function failureSentence(input: {
 }): string {
   const name = aiName(input.runtimeId);
   const detail = input.detail ?? {};
+  // Sprint 180 PR 5: Gemini's named failures say their card's heading and body
+  const gemini = input.runtimeId === 'gemini' ? geminiCard(input.kind, detail) : undefined;
+  if (gemini) return `${gemini.title}. ${gemini.message}`;
   switch (input.kind) {
     case 'sign-in':
       if (input.runtimeId === 'codex' && detail.apiKey) return `${CODEX_KEY_REFUSED.title}. ${CODEX_KEY_REFUSED.message}`;
@@ -364,7 +449,9 @@ export type TurnFailureAction =
   | { kind: 'use-model'; label: string; tooltip: string; modelId: string }
   /** `carryMessage` (Sprint 143, the busy card): the failed message goes back in the box after the switch. */
   | { kind: 'use-runtime'; label: string; tooltip: string; runtimeId: AgentId; carryMessage?: true }
-  | { kind: 'open-billing'; label: string; tooltip: string; url: string };
+  | { kind: 'open-billing'; label: string; tooltip: string; url: string }
+  /** Sprint 180 PR 5: a page of Google's own (google.com only), named by the failure: Gemini's appeal and verification. */
+  | { kind: 'open-link'; label: string; tooltip: string; url: string };
 
 export interface TurnFailureCardCopy {
   title: string;
@@ -400,6 +487,13 @@ export function turnFailureCard(input: {
 }): TurnFailureCardCopy | null {
   const name = aiName(input.runtimeId);
   const detail = input.detail ?? {};
+  const gemini = input.runtimeId === 'gemini' && input.kind ? geminiCard(input.kind, detail) : undefined;
+  if (gemini && detail.reason === 'quota') {
+    // The plan limit's Continue with <AI>, as every AI's
+    const alternative = input.readyAlternative && input.readyAlternative !== input.runtimeId ? input.readyAlternative : undefined;
+    return { ...gemini, ...(alternative ? { action: continueWithRuntime(alternative) } : {}) };
+  }
+  if (gemini) return gemini;
   switch (input.kind) {
     case 'sign-in':
       if (input.runtimeId === 'codex' && detail.apiKey) {

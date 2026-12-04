@@ -167,7 +167,7 @@ const RITEMARK_THEMES = [
 ];
 
 /** Settings sections other features can open the page at. */
-export type SettingsSection = 'google-docs' | 'transcription' | 'usage-data' | 'google-ai-key' | 'openai-api-key' | 'web-pages';
+export type SettingsSection = 'google-docs' | 'transcription' | 'usage-data' | 'google-ai-key' | 'openai-api-key' | 'web-pages' | 'gemini-sign-in';
 
 export function isSettingsSection(value: unknown): value is SettingsSection {
   return value === 'google-docs' || value === 'transcription' || value === 'usage-data'
@@ -176,7 +176,9 @@ export function isSettingsSection(value: unknown): value is SettingsSection {
     // Sprint 145 R5 (#580): an OpenAI step's "Add it in Settings"
     || value === 'openai-api-key'
     // Sprint 149, PR 4 (Codex's review of #668): the bar's Unpublish asking to connect Cloudflare again
-    || value === 'web-pages';
+    || value === 'web-pages'
+    // Sprint 180 PR 5: Gemini's signed-out card opens Settings at Gemini and starts its sign-in
+    || value === 'gemini-sign-in';
 }
 
 export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {

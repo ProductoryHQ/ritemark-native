@@ -44,12 +44,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { AcpManager } from './acpManager';
 import { ACP_QUIET_STREAM_ERROR, presentRuntimeError } from '../runtime/runtimeErrorPresentation';
 import { turnFailureCard } from '../runtime/turnFailureCopy';
+import { GEMINI_QUOTA_TEXT, geminiTurnFailure } from '../gemini/geminiFailures';
 import * as os from 'os';
 import * as path from 'path';
 import { renderCapabilityContext, capabilityDescriptorFor } from '../ai/capabilityContext';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { AcpRuntime, AcpSession, buildAcpPromptText, isBoardToolPermission, ENDED_OPENCODE_TURN_ERROR } = require('./AcpRuntime') as typeof import('./AcpRuntime');
 type AcpRuntime = import('./AcpRuntime').AcpRuntime;
+const { OPENCODE_PROFILE } = require('./acpProfile') as typeof import('./acpProfile');
 type AcpSession = import('./AcpRuntime').AcpSession;
 import type { AgentRuntime, RuntimeSessionConfig } from '../runtime/AgentRuntime';
 import type { RequestPermissionRequest, RequestPermissionResponse, WriteTextFileRequest } from '@agentclientprotocol/sdk';
@@ -168,6 +170,28 @@ async function testNoProviderErrorIsActionable(): Promise<void> {
  * at "Starting OpenCode…" with no way out but Stop. The turn must now settle as
  * an actionable error and cancel the abandoned turn.
  */
+/**
+ * Sprint 180 PR 5 (R7): a Gemini turn agy ended as a refusal, or with Google's failure text as its only words, is a
+ * failure with those words as its error; an answer stays an answer, and OpenCode's turns end as they always have.
+ */
+async function testGeminiFailedTurns(): Promise<void> {
+  const geminiRuntime = new AcpRuntime({ ...OPENCODE_PROFILE, id: 'gemini', name: 'Gemini', failedTurn: geminiTurnFailure });
+  const turn = async (runtime: AcpRuntime, stopReason: string, lastMessage: string) => {
+    let reported: { status: string; error?: string; errorCode?: string } | undefined;
+    const session = addSession(runtime, `conv-${stopReason}-${lastMessage.length}`, { ...dummyConfig, onCodexComplete: (r) => { reported = r; } });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (runtime as any)._manager = { ...mockManager, prompt: async () => ({ stopReason }), lastAgentMessage: () => lastMessage };
+    await session.prompt({ prompt: 'hi' });
+    return reported!;
+  };
+  assert.deepEqual(await turn(geminiRuntime, 'refusal', ''), { status: 'error', error: GEMINI_QUOTA_TEXT, errorCode: 'refusal' });
+  assert.deepEqual(await turn(geminiRuntime, 'end_turn', 'Your AI credits balance is too low to continue.'),
+    { status: 'error', error: 'Your AI credits balance is too low to continue.' });
+  assert.equal((await turn(geminiRuntime, 'end_turn', 'Here is the summary.')).status, 'completed');
+  assert.equal((await turn(new AcpRuntime(), 'refusal', 'You have exhausted your quota on this model.')).status, 'refusal', 'OpenCode is unchanged');
+  console.log('✓ Sprint 180 PR 5: a Gemini refusal or failure text ends the turn as a failure');
+}
+
 async function testHungTurnTimesOut(): Promise<void> {
   const runtime = new AcpRuntime();
   let reported: { status: string; error?: string } | undefined;
@@ -766,6 +790,7 @@ async function run() {
 
   await testNoProviderErrorIsActionable();
 
+  await testGeminiFailedTurns();
   await testHungTurnTimesOut();
 
   // ACP continuation uses session/resume (never session/load) and retains the
