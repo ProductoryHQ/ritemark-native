@@ -164,7 +164,8 @@ interface NoticeAction {
   label: string
   tip: string
   run: () => void
-  icon?: 'folder-open'
+  /** Shown as the bar's 24 px icon button instead of words: Show in folder, or a notice's Dismiss (#1184). */
+  icon?: 'folder-open' | 'x'
   ariaLabel?: string
 }
 
@@ -2372,17 +2373,33 @@ export function DeckView({
               )}
               {notice.name && notice.text.endsWith(notice.name) ? null : [notice.action, notice.secondAction].map(action => action && (
                 <Tooltip key={action.label} label={action.tip} className="deck-notice-act">
-                  <Button
-                    variant="link"
-                    className="deck-line-action"
-                    aria-label={action.ariaLabel}
-                    onClick={() => {
-                      action.run()
-                      setNotice(null)
-                    }}
-                  >
-                    {action.label}
-                  </Button>
+                  {action.icon ? (
+                    // #1184: an icon action (the theme line's Dismiss) is the bar's usual icon button, in its muted grey.
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="deck-notice-icon"
+                      aria-label={action.ariaLabel ?? action.label}
+                      onClick={() => {
+                        action.run()
+                        setNotice(null)
+                      }}
+                    >
+                      <Icon name={action.icon} size={14} />
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="link"
+                      className="deck-line-action"
+                      aria-label={action.ariaLabel}
+                      onClick={() => {
+                        action.run()
+                        setNotice(null)
+                      }}
+                    >
+                      {action.label}
+                    </Button>
+                  )}
                 </Tooltip>
               ))}
               {/* A join (README, "Removing a slide from the handout"): the slide fits itself, and if it's now full, the

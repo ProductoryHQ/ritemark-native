@@ -131,7 +131,9 @@ test('the bar offers each missing reference or newer stamp once and sends the ch
   const missing = { name: 'Productory' }
   const first = themePrompt('productory', { missing }, seen, choose)!
   assert.equal(first.text, "Productory isn't on this computer. Shown in Evening.")
-  assert.deepEqual([first.action.label, first.secondAction.label], ['Choose a theme', '×'])
+  assert.deepEqual([first.action.label, first.secondAction.label], ['Choose a theme', 'Dismiss'])
+  // #1184: Dismiss is the bar's 24 px icon button (×) right after Choose a theme, not words at the end.
+  assert.equal(first.secondAction.icon, 'x')
   first.action.run()
   assert.ok(opened)
   assert.equal(themePrompt('productory', { missing }, seen, choose), null)

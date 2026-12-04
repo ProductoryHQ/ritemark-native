@@ -321,16 +321,17 @@ const SLIDE = '```slide title\nid: t1\ntitle: Harbour\n```\n\nWelcome to the har
   const decks = [EVENING, null, FERN, ` ${FERN} `, 'Slide library/Themes/Gone.theme.md', FERN, '../outside.theme.md']
   const entries = themeEntries([{ path: FERN, text: FERN_TEXT }, { path: PAPER, text: PAPER_TEXT }], decks)
   assert.deepEqual(entries.map(entry => [themeOfEntry(entry).name, entry.path, entry.decks]), [
-    ['Evening', EVENING, 4],
+    ['Evening', EVENING, 3],
     ['Fern Hollow', FERN, 3],
     ['Paper', PAPER, 0],
-  ], 'Evening counts the deck naming it, the one with no line, the missing file and the path outside; sorted by name')
-  assert.equal(entries.reduce((sum, entry) => sum + entry.decks, 0), decks.length)
+  ], 'Evening counts the deck naming it, the one with no line and the path outside; the missing file counts nowhere (#1177); sorted by name')
+  assert.equal(entries.reduce((sum, entry) => sum + entry.decks, 0), decks.length - 1)
   // A project's own Evening file is Evening in that project (step-3-themes.md): listed once, with its own text; a deck
-  // with no line, or naming a file that isn't there, draws it, is counted under it and has its row ticked.
+  // with no line, or naming a file that isn't there, draws it and has its row ticked; only the deck with no line and the
+  // one naming Evening count under it (#1177).
   const ownFile = { path: EVENING, text: '---\nname: Evening\naccent: "#FF8800"\n---\n' }
   const own = themeEntries([ownFile], [null, EVENING, 'Slide library/Themes/Gone.theme.md'])
-  assert.deepEqual(own.map(entry => [entry.path, entry.decks, themeOfEntry(entry).accent]), [[EVENING, 3, '#FF8800']])
+  assert.deepEqual(own.map(entry => [entry.path, entry.decks, themeOfEntry(entry).accent]), [[EVENING, 2, '#FF8800']])
   assert.equal(themeKeyOf(null, own), EVENING)
   assert.equal(themeKeyOf('Slide library/Themes/Gone.theme.md', own), EVENING)
   assert.equal(themeKeyOf(EVENING, own), EVENING)
