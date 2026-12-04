@@ -18,7 +18,7 @@ import { BUILT_IN_THEME_PATH, BUILT_IN_THEME_TEXT, pathKey } from './deckTheme';
 import { convertedPart, saysBlockDeck, withDeckVersion } from './blocks/convertDeck';
 import { agendaOf } from './blocks/slideRenderer';
 import type { AgendaEntry } from './blocks/agenda';
-import { deckFileName, deckNameOf, isDeckPath, LEGACY_DECK_EXTENSION } from './deckFileName';
+import { deckFileName, deckNameOf, isDeckPath, LEGACY_DECK_EXTENSION, nameSafeForFile } from './deckFileName';
 
 export const LIBRARY_FOLDER = 'Slide library';
 
@@ -56,7 +56,7 @@ export function deckName(path: string): string {
  * ending `.deck.md`, keeps its own file (nothing is renamed), so a second one is never made beside it.
  */
 async function topicPathFor(files: DeckFiles, topic: string): Promise<string> {
-  const name = topic.replace(/[\\/:*?"<>|]+/g, ' ').trim();
+  const name = nameSafeForFile(topic);
   const path = `${LIBRARY_FOLDER}/${deckFileName(name)}`;
   // No name is no topic (a file named only `.rtms` would be a dotfile): the callers say "A topic needs a name."
   if (!name) return `${LIBRARY_FOLDER}/`;

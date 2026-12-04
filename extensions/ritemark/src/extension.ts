@@ -81,6 +81,7 @@ import { openPublishSheetHarnessIfAsked } from './publish/devSheetHarness';
 import { registerProjectHeadCommands } from './views/projectHeadCommands';
 import { prepareWelcome, registerWelcome } from './welcome/welcomeHost';
 import { newDocumentFolder, nextUntitledPath } from './newDocumentLocation';
+import { registerNewDocumentTitleNames } from './newDocumentTitleNameHost';
 import { readByokKeys, readProviderKey, snapshotTestKeys } from './ai/providerKeys';
 import { byokProviderFlags } from './acp/acpKeyEnv';
 import { byokKeyChanged, registerByokFlagsReader } from './acp/acpReadiness';
@@ -1021,6 +1022,8 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     RitemarkEditorProvider.register(context, unifiedViewProvider)
   );
+  // #744: a new document or deck still named Untitled takes its title as its name once the person moves on from it
+  registerNewDocumentTitleNames(context);
 
   // Register Excel viewer (read-only)
   context.subscriptions.push(
