@@ -174,6 +174,23 @@ async function run(): Promise<void> {
     h.calls[3].finish(ok('hello'));
     await h.controller.stopDictation();
   }
+  // A chunk shorter than PIN_LANGUAGE_SECONDS is heard in its own language but pins nothing (1–2 s are unreliable)
+  {
+    const h = harness();
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(2, 1));
+    await h.callStarted(1);
+    h.calls[0].finish({ success: true, text: 'jah', language: 'fi' });
+    void h.controller.handleAudioChunk(chunk(5, 2));
+    await h.callStarted(2);
+    assert.equal(h.calls[1].language, 'auto', 'a 2 s chunk pins nothing');
+    h.calls[1].finish({ success: true, text: 'kirjuta lühike kokkuvõte', language: 'et' });
+    void h.controller.handleAudioChunk(chunk(1, 3));
+    await h.callStarted(3);
+    assert.equal(h.calls[2].language, 'et', 'the first chunk of 3 s or more pins the language');
+    h.calls[2].finish(ok('okei'));
+    await h.controller.stopDictation();
+  }
   // A language picked in the editor is never replaced
   {
     const h = harness();
