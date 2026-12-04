@@ -12,7 +12,7 @@ import type { ReactNode } from 'react'
 import { Button } from '../ui/button'
 import { Tooltip } from '../ui/tooltip'
 import { selectStartingPlace, useAISidebarStore } from './store'
-import { startingPointsFor, startingSentence } from './startingPointWords'
+import { pickOrigin, startingPointsFor, startingSentence } from './startingPointWords'
 
 export function StartingPoints({ aiName, notice, onPicked, sentence = true }: { aiName: string; notice?: ReactNode; onPicked?: () => void; sentence?: boolean }) {
   const place = useAISidebarStore(selectStartingPlace)
@@ -45,7 +45,7 @@ export function StartingPoints({ aiName, notice, onPicked, sentence = true }: { 
                   className="h-auto w-full justify-start whitespace-nowrap rounded-lg bg-[var(--r-surface)] px-3 py-2 text-left text-[13px] font-normal leading-5 text-[var(--r-ink-strong)] shadow-[0_0_0_1px_var(--r-hairline)] hover:bg-[var(--r-surface-soft)]"
                   onClick={() => {
                     onPicked?.()
-                    fillComposer(point.text, point.cursor, { startingPoint: place })
+                    fillComposer(point.text, point.cursor, place ? pickOrigin(point, place) : undefined)
                   }}
                 >
                   <span className="truncate">{point.label}</span>

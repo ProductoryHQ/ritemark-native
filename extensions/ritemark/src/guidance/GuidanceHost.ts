@@ -173,6 +173,9 @@ export class GuidanceHost implements vscode.Disposable {
   private placeTimer: ReturnType<typeof setTimeout> | undefined;
   /** Sprint 183 PR 8: the project's list entry, chats and hand-offs, for the empty sheet's ready request; set by the projects host. */
   private readySource: (() => Promise<ReadySourceInput | null>) | null = null;
+  /** Sprint 183 PR 8: the latest place push; an older one that finishes later posts nothing. */
+  private placeGeneration = 0;
+  private disposed = false;
   /** The counts line per folder, listed once and listed again only after a file is created or deleted there (QA). */
   /** The folder's file names, listed once per folder and skip set (the line is made from them on each read). */
   private readonly counts = new Map<string, Promise<{ names: string[]; more: boolean }>>();
@@ -709,16 +712,25 @@ export class GuidanceHost implements vscode.Disposable {
 
   /** Sprint 183 PR 8: the projects host passes how to read the project's entry, chats and hand-offs. */
   setReadySource(source: () => Promise<ReadySourceInput | null>): void {
+    if (this.disposed) return;
     this.readySource = source;
     this.schedulePlace(0);
+  }
+
+  /** Sprint 183 PR 8: read the empty sheet's place again (the chat index changed). */
+  refreshPlace(): void {
+    if (this.disposed) return;
+    this.schedulePlace();
   }
 
   /**
    * Sprint 183 PR 8 (experience 35, "After 2.4", point 2): whether this project's ready request is due, by Home's own
    * rule, so the empty sheet offers it first wherever the person is. Read only: Home records why it went.
    */
-  private async readyDueHere(kind: ReadyKind, sampleProject: boolean): Promise<boolean> {
-    const input = await this.readySource?.().catch(() => null);
+  private async readyDueHere(folderUri: string, kind: ReadyKind, sampleProject: boolean): Promise<boolean> {
+    // Gone for good (answered, a chat of the person's own, hidden): nothing more to read
+    if (!this.readySource || this.store.project(normalizeProjectUri(folderUri)).gone) return false;
+    const input = await this.readySource().catch(() => null);
     if (!input) return false;
     const record = this.store.project(normalizeProjectUri(input.folderUri));
     const ownChats = ownChatsOf(input, record);
@@ -766,7 +778,8 @@ export class GuidanceHost implements vscode.Disposable {
 
   private async pushPlace(): Promise<void> {
     const folder = this.deps.folder;
-    if (!folder) return;
+    if (!folder || this.disposed) return;
+    const generation = ++this.placeGeneration;
     const root = folder.uri.fsPath;
     const [sample, sampleProject, listed, hasAbout] = await Promise.all([
       sampleCardWaits(root),
@@ -775,7 +788,9 @@ export class GuidanceHost implements vscode.Disposable {
       fsp.access(path.join(root, 'AGENTS.md')).then(() => true, () => false),
     ]);
     const kind = readyKindOf({ empty: listed.names.length === 0, sample });
-    const due = await this.readyDueHere(kind, sampleProject);
+    const due = await this.readyDueHere(folder.uri.toString(), kind, sampleProject);
+    // Only the latest push posts: an older read that finished later would put back what is no longer true
+    if (generation !== this.placeGeneration || this.disposed) return;
     this.deps.setStartingPlace(startingPlacesForAgents(this.frontEditor(), kind, process.platform), hasAbout, startingReadyRequest(kind, due));
   }
 
@@ -833,6 +848,7 @@ export class GuidanceHost implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.disposed = true;
     if (this.placeTimer) clearTimeout(this.placeTimer);
     for (const signing of this.signings.values()) signing.wait?.cancel();
     madeSomething.setSink(null);

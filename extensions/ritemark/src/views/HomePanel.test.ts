@@ -7,7 +7,10 @@
  */
 
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
 import Module from 'node:module';
+import * as path from 'node:path';
+import { makeTempDir } from '../testing/tempDir';
 
 const disposed: string[] = [];
 function disposable(name: string, throws = false): { dispose(): void } {
@@ -26,6 +29,7 @@ const vscodeStub = {
   RelativePattern: class { constructor(public base: unknown, public pattern: string) {} },
   Uri: { file: (fsPath: string) => ({ fsPath, toString: () => `file://${fsPath}` }) },
   workspace: {
+    findFiles: async () => [],
     createFileSystemWatcher: () => {
       const index = watcherCount++;
       return {
@@ -293,6 +297,20 @@ async function main(): Promise<void> {
       assert.equal(displayed.at(-1), undefined, 'accepted Star refreshes the slot');
     }
     home.dispose();
+  }
+
+  // Sprint 183 PR 8 (the Experience lead, 4 December): hidden entries don't make a project "with files", as in the chat
+  {
+    const { home } = host();
+    const internal = home as unknown as { deps: { folder: unknown }; recentFiles(): Promise<{ empty: boolean }> };
+    const root = makeTempDir('rm-home-empty-');
+    internal.deps.folder = { uri: { fsPath: root, toString: () => `file://${root}` }, name: 'Board report 2027', index: 0 };
+    fs.writeFileSync(path.join(root, '.gitignore'), 'x');
+    assert.equal((await internal.recentFiles()).empty, true, 'a folder holding only .gitignore is empty');
+    fs.writeFileSync(path.join(root, 'Notes.md'), '# Notes');
+    assert.equal((await internal.recentFiles()).empty, false, 'a document of its own makes it a folder with files');
+    home.dispose();
+    fs.rmSync(root, { recursive: true, force: true });
   }
 
   console.log('HomePanel tests passed');

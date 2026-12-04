@@ -691,6 +691,8 @@ async function main(): Promise<void> {
     const withFiles = makeTempDir('rm-guidance-ready-files-');
     fs.writeFileSync(path.join(withFiles, 'Tender.docx'), 'x');
     const empty = makeTempDir('rm-guidance-ready-empty-');
+    // The Experience lead, 4 December: hidden entries don't count, so a lone .gitignore is still an empty project
+    fs.writeFileSync(path.join(empty, '.gitignore'), 'x');
     const sent: unknown[] = [];
     const placeStore = new GuidanceStore(globalState, '2.2.0', '2.2.0', withFiles);
     const placeHost = (root: string) => new GuidanceHost({
@@ -723,6 +725,12 @@ async function main(): Promise<void> {
     assert.deepEqual(await lastSent(), { kind: 'empty', text: READY_REQUEST_TEXT.empty, cursor: READY_REQUEST_CURSOR_EMPTY },
       'an empty project: the two lines, the cursor after "This project is for "');
     emptyHost.dispose();
+    // Review: a source passed after dispose (opened.then) reads and posts nothing
+    const before = sent.length;
+    emptyHost.setReadySource(source(empty));
+    emptyHost.refreshPlace();
+    await lastSent();
+    assert.equal(sent.length, before, 'a disposed host posts no place');
     fs.rmSync(withFiles, { recursive: true, force: true });
     fs.rmSync(empty, { recursive: true, force: true });
   }

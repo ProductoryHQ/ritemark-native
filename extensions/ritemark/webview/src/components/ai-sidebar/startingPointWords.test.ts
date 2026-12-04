@@ -5,7 +5,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { fillOf, readyPointOf, startingPointsFor, startingSentence } from './startingPointWords'
+import { fillOf, pickOrigin, readyPointOf, startingPointsFor, startingSentence } from './startingPointWords'
 
 import { READ_KINDS_PASSED, startingPlacesForAgents } from '../../../../src/guidance/startingPlace'
 import { createConversationState } from './conversationState'
@@ -34,14 +34,21 @@ const emptyRequest = { kind: 'empty' as const, text: 'This project is for \nThen
 const readyLabels = (place: Parameters<typeof startingPointsFor>[0], readyRequest: Parameters<typeof startingPointsFor>[1]['readyRequest']) =>
   startingPointsFor(place, { hasAbout: false, readyRequest }).map((point) => point.label)
 assert.deepEqual(readyLabels('long_text', filesRequest), ['Sum up this folder', 'Tighten this for a client', 'What is missing?'], 'a document open: the request first, its own two after')
-assert.deepEqual(readyLabels('project', filesRequest), ['Sum up this folder', 'What is here?', 'Find what I wrote about…'], 'Home: the request first')
-assert.deepEqual(startingPointsFor('long_text', { hasAbout: false, readyRequest: filesRequest })[0], { label: 'Sum up this folder', text: filesRequest.text, cursor: 47 }, 'the same request the card sends')
+assert.deepEqual(readyLabels('project', filesRequest), ['Sum up this folder', 'Find what I wrote about…', 'Write “About this project”'], 'files, nothing open: What is here? gives way while the request is due')
+assert.deepEqual(startingPointsFor('project', { hasAbout: true, readyRequest: filesRequest }).map((point) => point.label), ['Sum up this folder', 'Find what I wrote about…'], 'About this project exists')
+assert.deepEqual(readyLabels('project', null), ['What is here?', 'Find what I wrote about…', 'Write “About this project”'], 'answered or hidden: What is here? comes back')
+// Sprint 183 PR 8 (review): the ready point is not a starting point in the per-place counts; a place's own point is
+assert.equal(pickOrigin(startingPointsFor('long_text', { hasAbout: false, readyRequest: filesRequest })[0], 'long_text'), undefined, 'the ready point sends no starting_point_used')
+assert.deepEqual(pickOrigin(startingPointsFor('long_text', { hasAbout: false, readyRequest: filesRequest })[1], 'long_text'), { startingPoint: 'long_text' }, 'a document\'s own point still counts')
+assert.equal(pickOrigin(startingPointsFor('empty_project', { hasAbout: false, readyRequest: emptyRequest })[0], 'empty_project'), undefined, 'the empty project\'s request is not counted as its place\'s point')
+assert.deepEqual(pickOrigin(startingPointsFor('empty_project', { hasAbout: false })[0], 'empty_project'), { startingPoint: 'empty_project' }, 'not due: This project is for… counts as before')
+assert.deepEqual(startingPointsFor('long_text', { hasAbout: false, readyRequest: filesRequest })[0], { label: 'Sum up this folder', text: filesRequest.text, cursor: 47, ready: true }, 'the same request the card sends')
 assert.deepEqual(readyLabels('empty_project', emptyRequest), ['This project is for…', 'Plan a first document with me'], 'the empty project: its own point gives way, no twin')
-assert.deepEqual(startingPointsFor('empty_project', { hasAbout: false, readyRequest: emptyRequest })[0], { label: 'This project is for…', text: emptyRequest.text, cursor: 20 }, 'the two lines, the cursor after the lead')
+assert.deepEqual(startingPointsFor('empty_project', { hasAbout: false, readyRequest: emptyRequest })[0], { label: 'This project is for…', text: emptyRequest.text, cursor: 20, ready: true }, 'the two lines, the cursor after the lead')
 assert.deepEqual(readyLabels('short_text', emptyRequest), ['This project is for…', 'Fill in the outline', 'Write a first draft from my notes'])
 assert.deepEqual(readyLabels('word_or_pdf', { kind: 'sample' }), ['Draft Module 4 from the brief', 'Summarise this in five points', 'Turn this into a one-page brief'], 'the sample\'s own request')
 assert.deepEqual(startingPointsFor('sample', { hasAbout: false, readyRequest: { kind: 'sample' } }).map((point) => point.label), ['Draft Module 4 from the brief', 'Summarise the call with the HR lead', 'What is here?'], 'the sample on Home: no twin')
-assert.deepEqual(startingPointsFor('table', { hasAbout: false, readyRequest: { kind: 'sample' } })[0], { label: 'Draft Module 4 from the brief', text: 'Draft Module 4 from the brief', cursor: 29 })
+assert.deepEqual(startingPointsFor('table', { hasAbout: false, readyRequest: { kind: 'sample' } })[0], { label: 'Draft Module 4 from the brief', text: 'Draft Module 4 from the brief', cursor: 29, ready: true })
 assert.deepEqual(readyLabels('long_text', null), labels('long_text'), 'not due: the place\'s own three')
 for (const place of ['project', 'empty_project', 'word_or_pdf', 'short_text', 'long_text', 'table', 'sample', 'theme'] as const) {
   for (const readyRequest of [filesRequest, emptyRequest, { kind: 'sample' as const }]) {

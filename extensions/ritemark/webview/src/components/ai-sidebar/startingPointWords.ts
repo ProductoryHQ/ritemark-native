@@ -13,9 +13,12 @@ export interface StartingPoint {
   text: string
   /** Where the cursor waits: where the "…" was, else the end. */
   cursor: number
+  /** Sprint 183 PR 8: the ready request's point; not a starting point in the per-place counts. */
+  ready?: true
 }
 
 const WRITE_ABOUT = 'Write “About this project”'
+const WHAT_IS_HERE = 'What is here?'
 
 const POINTS: Record<StartingPlace, readonly string[]> = {
   project: ['What is here?', 'Find what I wrote about…', WRITE_ABOUT],
@@ -50,7 +53,15 @@ export const READY_POINT_LABEL: Record<StartingReadyRequest['kind'], string> = {
 export function readyPointOf(request: StartingReadyRequest): StartingPoint {
   const label = READY_POINT_LABEL[request.kind]
   const fill = fillOf(label)
-  return request.text === undefined ? { label, ...fill } : { label, text: request.text, cursor: request.cursor ?? request.text.length }
+  return request.text === undefined ? { label, ...fill, ready: true } : { label, text: request.text, cursor: request.cursor ?? request.text.length, ready: true }
+}
+
+/**
+ * What a click tells the host the words came from: a place's own point is a starting point (`starting_point_used`);
+ * the ready request's point is none, so the per-place counts keep their meaning (Sprint 183 PR 8, no new data).
+ */
+export function pickOrigin(point: StartingPoint, place: StartingPlace): { startingPoint: StartingPlace } | undefined {
+  return point.ready ? undefined : { startingPoint: place }
 }
 
 /**
@@ -63,6 +74,9 @@ export function startingPointsFor(place: StartingPlace, options: { hasAbout: boo
   const own = POINTS[place]
     .filter((label) => !(label === WRITE_ABOUT && options.hasAbout))
     .filter((label) => label !== ready?.label)
+    // The Experience lead, 4 December: while the request is due, "What is here?" gives way to it on the project's
+    // points (it asks the same); it comes back once the request is answered or hidden
+    .filter((label) => !(ready && place === 'project' && label === WHAT_IS_HERE))
     .slice(0, ready ? 2 : 3)
     .map((label) => ({ label, ...fillOf(label) }))
   return ready ? [ready, ...own] : own
