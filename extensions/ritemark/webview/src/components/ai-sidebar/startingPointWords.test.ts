@@ -118,3 +118,12 @@ try {
 }
 
 console.log('startingPointWords: all assertions passed')
+
+// #1190 (the Experience lead, 4 December 2026): a starting point wraps in a narrow column, never cut with "…"
+{
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('./StartingPoints.tsx', import.meta.url), 'utf8')
+  const button = source.slice(source.indexOf('<Button'), source.indexOf('</Button>'))
+  assert.ok(button.includes('whitespace-normal') && !button.includes('whitespace-nowrap'), 'A starting point may take more than one line')
+  assert.ok(!button.includes('truncate') && !button.includes('text-ellipsis') && !button.includes('line-clamp'), 'A starting point is never cut with "…"')
+}
