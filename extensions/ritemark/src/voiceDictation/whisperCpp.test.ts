@@ -54,6 +54,8 @@ async function run(): Promise<void> {
   const args = dictationArgs({ modelPath: 'm', audioPath: 'a.wav', language: 'et', threads: 6 });
   assert.deepEqual(args.slice(0, 6), ['--model', 'm', '--language', 'et', '--threads', '6']);
   assert.equal(args.at(-1), 'a.wav');
+  // Sprint 182 PR 2c: the prompt box's `auto` reaches whisper-cli as is, so it hears the language itself
+  assert.deepEqual(dictationArgs({ modelPath: 'm', audioPath: 'a.wav', language: 'auto', threads: 6 }).slice(0, 4), ['--model', 'm', '--language', 'auto']);
 
   // R6: failures by how they happened.
   assert.equal(describeWhisperFailure({ spawnErrorCode: 'ENOENT' }), 'missing');

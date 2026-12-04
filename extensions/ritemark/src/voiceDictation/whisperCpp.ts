@@ -246,7 +246,8 @@ export function dictationArgs(options: {
     options.audioPath
   ];
 
-  // Only specify language if explicitly provided, otherwise let Whisper auto-detect
+  // whisper-cli takes English when no language is given; `auto` asks it to hear the language (the prompt box, Sprint
+  // 182 PR 2c), any other code names it (the editor's picker)
   if (options.language) {
     args.splice(2, 0, '--language', options.language);
   }

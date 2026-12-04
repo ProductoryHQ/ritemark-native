@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
-import { createPortal } from 'react-dom'
+import React, { useState, useEffect, useRef } from 'react'
 import { speakPromptTooltip, startsHoldToTalk } from './holdToTalk'
 import { Icon } from './ui/Icon'
 import { useVoiceDictation, type DictationState } from '../hooks/useVoiceDictation'
@@ -10,7 +9,7 @@ import { dictationProblemCopy, dictationStateCopy, type DictationAction } from '
 import { Tooltip } from './ui/tooltip'
 import { webviewPlatform } from '../hooks/usePlatform'
 import { sendToExtension } from '../bridge'
-import { defaultDictationLanguage, defaultRecentLanguages } from './dictationLanguage'
+import { AUTO_DICTATION_LANGUAGE, defaultDictationLanguage, defaultRecentLanguages } from './dictationLanguage'
 
 const KNOWN_LANGUAGES = WHISPER_LANGUAGES.map(l => l.code)
 
@@ -87,10 +86,9 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
   const [lastLanguage, setLastLanguage] = useState<string>(getLastLanguage)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const dropdownTriggerRef = useRef<HTMLButtonElement>(null)
-  // Sprint 182 PR 2b: in the prompt box the menu opens above the caret, outside the composer (whose edge clips), at
-  // the page's level; within the sheet's edges
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [menuPlace, setMenuPlace] = useState<{ bottom: number; right: number } | null>(null)
+  // Sprint 182 PR 2c (Jarmo, 4 December 2026: "auto-detect, as claude does"): the prompt box has no language picker;
+  // Whisper hears the language. The editor keeps its picker and the language picked there.
+  const startLanguage = onText ? AUTO_DICTATION_LANGUAGE : lastLanguage
 
   // Load settings on mount
   useEffect(() => {
@@ -105,26 +103,17 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
       sendToExtension('system:openMicSettings', {})
     } else if (action === 'retry') {
       dismissProblem()
-      startDictation(lastLanguage)
+      startDictation(startLanguage)
     } else {
       dismissProblem()
     }
   }
 
-  useLayoutEffect(() => {
-    if (!showDropdown || !onText) return
-    const rect = dropdownTriggerRef.current?.getBoundingClientRect()
-    if (!rect) return
-    const menuWidth = 160
-    const right = Math.min(Math.max(8, window.innerWidth - rect.right), Math.max(8, window.innerWidth - menuWidth - 8))
-    setMenuPlace({ bottom: window.innerHeight - rect.top + 4, right })
-  }, [showDropdown, onText])
-
   // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node
-      if (dropdownRef.current && !dropdownRef.current.contains(target) && !menuRef.current?.contains(target)) {
+      if (dropdownRef.current && !dropdownRef.current.contains(target)) {
         setShowDropdown(false)
       }
     }
@@ -153,8 +142,8 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
     } else if (state === 'preparing') {
       cancelStart()
     } else if (state === 'idle' || state === 'error') {
-      // Start with last used language
-      startDictation(lastLanguage)
+      // The editor starts with its last used language; the prompt box lets Whisper hear it
+      startDictation(startLanguage)
     }
     // finishing: the button is disabled until the text is in
   }
@@ -168,7 +157,7 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
       if (startsHoldToTalk(event) && document.activeElement === focusRef.current && !heldRef.current && (stateRef.current === 'idle' || stateRef.current === 'error')) {
         event.preventDefault()
         heldRef.current = true
-        void startDictation(lastLanguage)
+        void startDictation(startLanguage)
       }
     }
     const up = (event: KeyboardEvent) => {
@@ -188,7 +177,7 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
     window.addEventListener('keyup', up)
     window.addEventListener('blur', blur)
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur) }
-  }, [focusRef, startDictation, stopDictation, cancelStart, lastLanguage])
+  }, [focusRef, startDictation, stopDictation, cancelStart, startLanguage])
 
   const isActive = state !== 'idle' && state !== 'error'
   const onActiveChangeRef = useRef(onActiveChange)
@@ -216,7 +205,8 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
 
   // Get icon and styling based on state. Tooltips: dictationStateCopy (R12).
   const getStateStyles = (state: DictationState) => {
-    const language = getLanguageName(state === 'idle' ? lastLanguage : (currentLanguage || lastLanguage))
+    // The prompt box names no language: Whisper hears it (Sprint 182 PR 2c)
+    const language = onText ? '' : getLanguageName(state === 'idle' ? lastLanguage : (currentLanguage || lastLanguage))
     switch (state) {
       case 'idle':
         return {
@@ -266,8 +256,8 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
       className={`dictation-split-btn${state === 'listening' ? ' dictation-listening' : ''}`}
       ref={dropdownRef}
       data-busy={finishing ? '' : undefined}
-      // Sprint 182 PR 2b (the Experience lead): in the prompt box, while the microphone is busy, the language chip
-      // folds away (it can't change mid-recording) and the gap tightens, so the row keeps every other item and Send
+      // Sprint 182 PR 2b (the Experience lead): in the prompt box, while the microphone is busy, its label and icon sit
+      // closer, so the row keeps every other item and Send
       data-compact-busy={onText && isActive ? '' : undefined}
       data-prompt={onText ? '' : undefined}
       aria-busy={finishing || undefined}
@@ -286,119 +276,72 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
         </button>
       </Tooltip>
 
-      {/* Dropdown trigger */}
-      <Tooltip suppressed={showDropdown} label={isActive ? 'Stop dictation to change the language' : onText ? `Dictation language: ${getLanguageName(lastLanguage)}` : 'Select language'}>
-        <button
-          ref={dropdownTriggerRef}
-          className="dictation-dropdown-trigger rm-focus-ring"
-          aria-label="Dictation language"
-          aria-expanded={showDropdown}
-          onClick={handleDropdownClick}
-          disabled={finishing}
-          style={{ color: isActive ? color : 'var(--r-ink-strong)' }}
-        >
-          <span className="dictation-label">{shownLanguage.toUpperCase()}</span>
-          <Icon name="caret-down" size={12} />
-        </button>
-      </Tooltip>
+      {/* The editor's language picker: its caret and menu. The prompt box has none (Sprint 182 PR 2c). */}
+      {!onText && (
+        <>
+          <Tooltip suppressed={showDropdown} label={isActive ? 'Stop dictation to change the language' : 'Select language'}>
+            <button
+              ref={dropdownTriggerRef}
+              className="dictation-dropdown-trigger rm-focus-ring"
+              aria-label="Dictation language"
+              aria-expanded={showDropdown}
+              onClick={handleDropdownClick}
+              disabled={finishing}
+              style={{ color: isActive ? color : 'var(--r-ink-strong)' }}
+            >
+              <span className="dictation-label">{shownLanguage.toUpperCase()}</span>
+              <Icon name="caret-down" size={12} />
+            </button>
+          </Tooltip>
 
-      {/* Language dropdown. While dictating nothing in it can change: the rows are unavailable and one line says why;
-          the language in use keeps its check (framework §3, ritemark-dev 76b3a50). */}
-      {showDropdown && (onText ? createPortal(
-        <div
-          ref={menuRef}
-          className="dictation-dropdown"
-          style={menuPlace ? { position: 'fixed', top: 'auto', marginTop: 0, bottom: menuPlace.bottom, right: menuPlace.right } : { visibility: 'hidden' }}
-        >
-          <div className="dictation-dropdown-header">Language</div>
-          {recentLanguages.map(code => (
-            <button
-              key={code}
-              className={`dictation-dropdown-item ${code === shownLanguage ? 'active' : ''}`}
-              aria-current={code === shownLanguage ? 'true' : undefined}
-              disabled={isActive}
-              onClick={() => handleLanguageSelect(code)}
-            >
-              <span className="dictation-dropdown-name">
-                <span className="dictation-dropdown-tick">
-                  {code === shownLanguage ? <Icon name="check" size={14} /> : null}
-                </span>
-                {getLanguageName(code)}
-              </span>
-              <span className="dictation-dropdown-code">{code.toUpperCase()}</span>
-            </button>
-          ))}
-          <div className="dictation-dropdown-divider" />
-          <button
-            className="dictation-dropdown-item dictation-dropdown-more"
-            disabled={isActive}
-            onClick={() => {
-              setShowDropdown(false)
-              setShowFullPicker(true)
-            }}
-          >
-            More languages...
-          </button>
-          <button
-            className="dictation-dropdown-item dictation-dropdown-settings"
-            disabled={isActive}
-            onClick={() => {
-              setShowDropdown(false)
-              setShowSettings(true)
-            }}
-          >
-            Settings...
-          </button>
-          {isActive && <div className="dictation-dropdown-note" role="note">Stop dictation to change the language</div>}
-        </div>,
-        document.body,
-      ) : (
-        <div
-          ref={menuRef}
-          className="dictation-dropdown"
-        >
-          <div className="dictation-dropdown-header">Language</div>
-          {recentLanguages.map(code => (
-            <button
-              key={code}
-              className={`dictation-dropdown-item ${code === shownLanguage ? 'active' : ''}`}
-              aria-current={code === shownLanguage ? 'true' : undefined}
-              disabled={isActive}
-              onClick={() => handleLanguageSelect(code)}
-            >
-              <span className="dictation-dropdown-name">
-                <span className="dictation-dropdown-tick">
-                  {code === shownLanguage ? <Icon name="check" size={14} /> : null}
-                </span>
-                {getLanguageName(code)}
-              </span>
-              <span className="dictation-dropdown-code">{code.toUpperCase()}</span>
-            </button>
-          ))}
-          <div className="dictation-dropdown-divider" />
-          <button
-            className="dictation-dropdown-item dictation-dropdown-more"
-            disabled={isActive}
-            onClick={() => {
-              setShowDropdown(false)
-              setShowFullPicker(true)
-            }}
-          >
-            More languages...
-          </button>
-          <button
-            className="dictation-dropdown-item dictation-dropdown-settings"
-            disabled={isActive}
-            onClick={() => {
-              setShowDropdown(false)
-              setShowSettings(true)
-            }}
-          >
-            Settings...
-          </button>
-          {isActive && <div className="dictation-dropdown-note" role="note">Stop dictation to change the language</div>}
-        </div>
-      ))}
+          {/* While dictating nothing in the menu can change: the rows are unavailable and one line says why; the
+              language in use keeps its check (framework §3, ritemark-dev 76b3a50). */}
+          {showDropdown && (
+            <div className="dictation-dropdown">
+              <div className="dictation-dropdown-header">Language</div>
+              {recentLanguages.map(code => (
+                <button
+                  key={code}
+                  className={`dictation-dropdown-item ${code === shownLanguage ? 'active' : ''}`}
+                  aria-current={code === shownLanguage ? 'true' : undefined}
+                  disabled={isActive}
+                  onClick={() => handleLanguageSelect(code)}
+                >
+                  <span className="dictation-dropdown-name">
+                    <span className="dictation-dropdown-tick">
+                      {code === shownLanguage ? <Icon name="check" size={14} /> : null}
+                    </span>
+                    {getLanguageName(code)}
+                  </span>
+                  <span className="dictation-dropdown-code">{code.toUpperCase()}</span>
+                </button>
+              ))}
+              <div className="dictation-dropdown-divider" />
+              <button
+                className="dictation-dropdown-item dictation-dropdown-more"
+                disabled={isActive}
+                onClick={() => {
+                  setShowDropdown(false)
+                  setShowFullPicker(true)
+                }}
+              >
+                More languages...
+              </button>
+              <button
+                className="dictation-dropdown-item dictation-dropdown-settings"
+                disabled={isActive}
+                onClick={() => {
+                  setShowDropdown(false)
+                  setShowSettings(true)
+                }}
+              >
+                Settings...
+              </button>
+              {isActive && <div className="dictation-dropdown-note" role="note">Stop dictation to change the language</div>}
+            </div>
+          )}
+        </>
+      )}
 
       <style>{`
         .dictation-split-btn {
@@ -458,33 +401,17 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
         }
 
         /* One button, in one tone (Sprint 142): busy is the whole button's */
-        .dictation-split-btn[data-compact-busy] .dictation-dropdown-trigger {
-          display: none;
-        }
         .dictation-split-btn[data-compact-busy] .dictation-primary {
           gap: 2px;
-          padding: 6px 8px;
         }
-        /* Sprint 182 PR 2b (the Experience lead): the compact prompt box's language chip is its caret alone; the
-           language stays in the caret's tooltip and at the top of its menu */
-        @media (max-width: 531px) {
-          .dictation-split-btn[data-prompt] .dictation-dropdown-trigger .dictation-label {
-            display: none;
-          }
-          /* The microphone takes the compact row's own icon size (24 px high, as Attach), with a slim caret:
-             41 px in all, so the default 299 px sheet keeps every item and Send inside the edge */
-          .dictation-split-btn[data-prompt] .dictation-primary {
-            padding: 0 4px;
-            min-width: 24px;
-            height: 24px;
-            justify-content: center;
-          }
-          /* The caret stays a real target (the Experience lead): the full 24 px height, edge to edge with the
-             microphone, its own focus ring, and Enter or Space opens the language menu */
-          .dictation-split-btn[data-prompt] .dictation-dropdown-trigger {
-            padding: 0;
-            height: 24px;
-          }
+        /* Sprint 182 PR 2c (the Experience lead, 4 December 2026): in the prompt box the microphone stands alone, the
+           row's 24 px icon button at every width (as Attach), with no language caret: Whisper hears the language */
+        .dictation-split-btn[data-prompt] .dictation-primary {
+          padding: 0 4px;
+          min-width: 24px;
+          height: 24px;
+          justify-content: center;
+          border-radius: 6px;
         }
         /* Below about 390 px, the busy microphone is its icon alone: red while recording, the turning mark while
            transcribing; its accessible name and tooltip say the state and what a click does */

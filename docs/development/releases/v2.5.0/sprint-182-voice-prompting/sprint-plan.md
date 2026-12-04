@@ -28,13 +28,14 @@ Voice answers, wake words, turn-taking voice mode; dictation in cards or comment
 
 ## Success Criteria
 
-- [ ] The prompt box takes a spoken prompt on the on-computer engine, in the language chosen, on macOS and Windows
+- [ ] The prompt box takes a spoken prompt on the on-computer engine, in the language spoken (heard, not chosen: PR 2c), on macOS and Windows
 - [ ] With the fast engine on: words while speaking, the final text under 1 s after stopping (median), Estonian under 8% and English under 5% word errors (the blind test's prompts)
 - [ ] With it off, nothing leaves the computer (a test that the engine opens no connection)
 
 ## Product Decisions
 
 - **2026-12-04, Jarmo** (through the Chief of Staff, logged in ritemark-dev `decisions/log.md`, d767159): "Yes, 2.5" to the draft (ritemark-dev `agents-team/drafts/2026-12-04-voice-prompting.md`). His ask that started it: "mul on hädasti vaja Writemarki ka promptimist, täpselt sellise kiirusega voice prompting nagu siinsamas tekstis võimalik on ... fast and accurate kõikides keeltes, eriti inglise ja eesti keeles".
+- **2026-12-04, Jarmo** (relayed by the Development manager, looking at #1191's language-menu shot): "nope. this is toooo crowded. we go for auto-detect. as claude does". PR 2c: the prompt box's microphone stands alone, as the row's 24 px icon button at every width, with no language caret or menu, and Whisper hears the language (`whisper-cli --language auto`; checked on the bundled engine with English, Finnish and mixed Finnish and English, and in the contract test on every bundled binary). The editor keeps its picker. The Experience lead's words: idle "Speak your prompt (hold Ctrl+Option)" on a Mac, "(hold Ctrl+Alt)" on Windows, no language anywhere; live recording "Stop" at 392 px and wider, "Dictating. Click to stop."; speak-then-text "Transcribe now" at 392 px and wider, "Recording. Click to stop and get your text."; "Transcribing…" and Send's "Stop dictation to send" unchanged. The user guide says "Speak in any language; Ritemark hears which one." Estonian and mixed detection are checked in Jarmo's RC voice run.
 - **2026-12-04, the Chief of Staff:** Gemini first, then readiness, then this, filling waits; the recordings are asked of Jarmo through the Chief of Staff once the protocol is ready; Team A reviews the engine side (the Chief of Staff until the Development manager's Mac mini session is up).
 
 ## Approval

@@ -3,6 +3,7 @@
  * Run: npx tsx webview/src/components/dictationProblems.test.ts
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { dictationProblemCopy, dictationStateCopy, problemFromCapture, type DictationProblem } from './dictationProblems'
 
 const ALL: DictationProblem[] = [
@@ -111,5 +112,29 @@ assert.match(dictationStateCopy('listening', 'deferred', 'Estonian').tooltip, /E
 assert.equal(dictationStateCopy('listening', 'live', 'English').tooltip, 'Dictating in English. Click to stop.')
 assert.equal(dictationStateCopy('processing', 'live', 'English').tooltip, 'Dictating in English. Click to stop.')
 assert.equal(dictationStateCopy('listening', 'deferred', 'English').tooltip, 'Recording in English. Click to stop and get your text.')
+
+// Sprint 182 PR 2c (Jarmo, 4 December 2026: "auto-detect, as claude does"; the Experience lead's words): the prompt
+// box names no language, since Whisper hears it
+assert.equal(dictationStateCopy('listening', 'live', '').tooltip, 'Dictating. Click to stop.')
+assert.equal(dictationStateCopy('processing', 'live', '').tooltip, 'Dictating. Click to stop.')
+assert.equal(dictationStateCopy('listening', 'deferred', '').tooltip, 'Recording. Click to stop and get your text.')
+assert.equal(dictationStateCopy('listening', 'live', '').label, 'Stop')
+assert.equal(dictationStateCopy('listening', 'deferred', '').label, 'Transcribe now')
+assert.equal(dictationStateCopy('finishing', 'deferred', '').label, 'Transcribing…')
+for (const state of ['idle', 'preparing', 'listening', 'processing', 'finishing'] as const) {
+  for (const mode of ['live', 'deferred'] as const) {
+    assert.doesNotMatch(dictationStateCopy(state, mode, '').tooltip, /\bin\s*[.,]|in $/, `${state}/${mode}: no dangling "in"`)
+  }
+}
+// The prompt box's microphone stands alone and starts with `auto`; the editor keeps its caret and menu
+{
+  const button = readFileSync(new URL('./VoiceDictationButton.tsx', import.meta.url), 'utf8')
+  assert.match(button, /const startLanguage = onText \? AUTO_DICTATION_LANGUAGE : lastLanguage/)
+  assert.match(button, /\{!onText && \(\s*<>\s*<Tooltip suppressed=\{showDropdown\}/, 'the caret is the editor\'s only')
+  assert.doesNotMatch(button, /startDictation\(lastLanguage\)/, 'every start goes through startLanguage')
+  assert.doesNotMatch(button, /createPortal/, 'no menu leaves the composer any more')
+  const language = readFileSync(new URL('./dictationLanguage.ts', import.meta.url), 'utf8')
+  assert.match(language, /AUTO_DICTATION_LANGUAGE = 'auto'/, 'whisper-cli takes `auto` as "hear the language"')
+}
 
 console.log('dictationProblems.test.ts: R12/R13 and Windows-test additions passed')

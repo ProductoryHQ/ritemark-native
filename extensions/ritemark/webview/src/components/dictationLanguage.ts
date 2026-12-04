@@ -28,3 +28,9 @@ export function defaultDictationLanguage(known: readonly string[]): string {
 export function defaultRecentLanguages(known: readonly string[]): string[] {
   return [...new Set([defaultDictationLanguage(known), 'en'])]
 }
+
+/**
+ * Sprint 182 PR 2c (Jarmo, 4 December 2026: "auto-detect, as claude does"): the prompt box has no language picker.
+ * It asks Whisper to hear the language itself (`whisper-cli --language auto`); the editor keeps its picker.
+ */
+export const AUTO_DICTATION_LANGUAGE = 'auto'
