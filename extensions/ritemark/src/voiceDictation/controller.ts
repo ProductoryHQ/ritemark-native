@@ -25,6 +25,7 @@ import * as path from 'path';
 import {
   AVAILABLE_MODELS,
   dictationModeFor,
+  AUTO_LANGUAGE,
   getModelPath,
   getWhisperBinaryPath,
   isSilenceHallucination,
@@ -445,6 +446,9 @@ export class DictationController {
         text = '';
       }
       if (text.length > 0) this.producedText = true;
+      // Sprint 182 PR 2c (the Development manager's review of #1193): the language the first chunk with words was heard
+      // in holds for the rest of this dictation, so a short tail ("jah", "okei") isn't heard as another language
+      if (text.length > 0 && this.language === AUTO_LANGUAGE && result.language) this.language = result.language;
       if (text.length > 0 && !live) {
         this.held.push(text);
       } else if (text.length > 0) {

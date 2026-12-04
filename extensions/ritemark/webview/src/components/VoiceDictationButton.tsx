@@ -9,7 +9,7 @@ import { dictationProblemCopy, dictationStateCopy, type DictationAction } from '
 import { Tooltip } from './ui/tooltip'
 import { webviewPlatform } from '../hooks/usePlatform'
 import { sendToExtension } from '../bridge'
-import { AUTO_DICTATION_LANGUAGE, defaultDictationLanguage, defaultRecentLanguages } from './dictationLanguage'
+import { defaultDictationLanguage, defaultRecentLanguages, dictationStartLanguage, hasLanguagePicker } from './dictationLanguage'
 
 const KNOWN_LANGUAGES = WHISPER_LANGUAGES.map(l => l.code)
 
@@ -88,7 +88,7 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
   const dropdownTriggerRef = useRef<HTMLButtonElement>(null)
   // Sprint 182 PR 2c (Jarmo, 4 December 2026: "auto-detect, as claude does"): the prompt box has no language picker;
   // Whisper hears the language. The editor keeps its picker and the language picked there.
-  const startLanguage = onText ? AUTO_DICTATION_LANGUAGE : lastLanguage
+  const startLanguage = dictationStartLanguage(Boolean(onText), lastLanguage)
 
   // Load settings on mount
   useEffect(() => {
@@ -277,7 +277,7 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
       </Tooltip>
 
       {/* The editor's language picker: its caret and menu. The prompt box has none (Sprint 182 PR 2c). */}
-      {!onText && (
+      {hasLanguagePicker(Boolean(onText)) && (
         <>
           <Tooltip suppressed={showDropdown} label={isActive ? 'Stop dictation to change the language' : 'Select language'}>
             <button
