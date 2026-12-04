@@ -105,8 +105,8 @@ import {
   RUNTIME_LABELS,
   type RuntimeAvailability,
 } from '../runtime/availability';
-import { availabilityOf } from '../runtime/readiness';
-import { ReadinessHub } from '../runtime/readinessHub';
+import { availabilityOf, type Readiness } from '../runtime/readiness';
+import { ReadinessHub, type ReadinessChange } from '../runtime/readinessHub';
 import type {
   CommentTaskAvailability,
   CommentTaskController,
@@ -367,7 +367,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
    * Sprint 144 (P3): the open chat's AI, and whether its last turn on that AI failed on sign-in, as the sheet reports
    * them with `conversation/active`. The status bar's AI item reads it; null when the sheet reported none.
    */
-  private _openChatReport: { agentId: AgentId; signInEnded: boolean } | null = null;
+  private _openChatReport: { agentId: AgentId; signInEnded: boolean; keyRefused?: boolean } | null = null;
   private readonly _openChatListeners: Array<() => void> = [];
   /** Resolvers waiting for the sidebar's first `conversation/active` report. */
   private _activeConversationWaiters: Array<(conversationId: string | null) => void> = [];
@@ -848,7 +848,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           );
           // Sprint 144 (P3): the open chat's AI for the status bar. An older sheet sends no agentId: nothing changes.
           if (isAgentId(message.agentId)) {
-            this._setOpenChatReport({ agentId: message.agentId, signInEnded: message.signInEnded === true });
+            this._setOpenChatReport({ agentId: message.agentId, signInEnded: message.signInEnded === true, keyRefused: message.keyRefused === true });
           }
           if (typeof message.conversationId === 'string') {
             await this._sendAnswerReactions(message.conversationId, { webview: webviewView.webview, generation: viewGeneration });
@@ -2858,7 +2858,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   }
 
   /** Sprint 144 (P3): the open chat's AI as the sheet last reported it, for the status bar's AI item. */
-  public openChatReport(): { agentId: AgentId; signInEnded: boolean } | null {
+  public openChatReport(): { agentId: AgentId; signInEnded: boolean; keyRefused?: boolean } | null {
     return this._openChatReport;
   }
 
@@ -2868,9 +2868,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     return { dispose: () => { const at = this._openChatListeners.indexOf(listener); if (at >= 0) this._openChatListeners.splice(at, 1); } };
   }
 
-  private _setOpenChatReport(report: { agentId: AgentId; signInEnded: boolean } | null): void {
+  private _setOpenChatReport(report: { agentId: AgentId; signInEnded: boolean; keyRefused?: boolean } | null): void {
     const before = this._openChatReport;
-    if (before?.agentId === report?.agentId && before?.signInEnded === report?.signInEnded) return;
+    if (before?.agentId === report?.agentId && before?.signInEnded === report?.signInEnded && before?.keyRefused === report?.keyRefused) return;
     this._openChatReport = report;
     for (const listener of [...this._openChatListeners]) listener();
   }
@@ -2957,6 +2957,17 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   /** Sprint 181: the one readiness answer for every AI, and its one change event. */
   public get readinessHub(): ReadinessHub {
     return this._readinessHub;
+  }
+
+  /** Sprint 181 (PR 2): one AI's readiness answer, how it is connected included. Never rejects. */
+  public readiness(runtimeId: AgentId): Promise<Readiness> {
+    return this._readinessHub.read(runtimeId);
+  }
+
+  /** Sprint 181 (PR 2): heard when any AI's answer changes, never for one that stayed the same. */
+  public onDidChangeReadiness(listener: (change: ReadinessChange) => void): vscode.Disposable {
+    const off = this._readinessHub.onDidChange(listener);
+    return { dispose: off };
   }
 
   /**

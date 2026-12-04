@@ -368,7 +368,7 @@ function deliver(message: Record<string, unknown>): void {
   assert.equal(postedOf('sidebar/ready').length, 1, 'one hydration handshake');
   assert.deepEqual(
     postedOf('conversation/active'),
-    [{ type: 'conversation/active', conversationId: 'first', agentId: 'claude-code', signInEnded: false }],
+    [{ type: 'conversation/active', conversationId: 'first', agentId: 'claude-code', signInEnded: false, keyRefused: false }],
     'readiness reports the open conversation in the same breath (Sprint 144 P3: with its AI)',
   );
 
@@ -409,7 +409,7 @@ function deliver(message: Record<string, unknown>): void {
   useAISidebarStore.setState((s) => ({
     conversations: { ...s.conversations, 'chatgpt-chat': { ...s.conversations['chatgpt-chat'], codexConversation: [failedTurn as never] } },
   }));
-  assert.deepEqual(postedOf('conversation/active').slice(-1)[0], { type: 'conversation/active', conversationId: 'chatgpt-chat', agentId: 'codex', signInEnded: true }, 'a turn that failed on sign-in is reported');
+  assert.deepEqual(postedOf('conversation/active').slice(-1)[0], { type: 'conversation/active', conversationId: 'chatgpt-chat', agentId: 'codex', signInEnded: true, keyRefused: false }, 'a turn that failed on sign-in is reported (an ended sign-in, not a refused key)');
 
   const okTurn = { id: 't2', runtime: 'codex', isRunning: false, timestamp: 2, result: { status: 'completed' } };
   useAISidebarStore.setState((s) => ({
@@ -434,7 +434,7 @@ function deliver(message: Record<string, unknown>): void {
   assert.equal(useAISidebarStore.getState().activeConversationId, 'there', 'the named conversation is shown');
   assert.deepEqual(
     postedOf('conversation/active'),
-    [{ type: 'conversation/active', conversationId: 'there', agentId: 'claude-code', signInEnded: false }],
+    [{ type: 'conversation/active', conversationId: 'there', agentId: 'claude-code', signInEnded: false, keyRefused: false }],
     'the host learns the new destination immediately',
   );
 

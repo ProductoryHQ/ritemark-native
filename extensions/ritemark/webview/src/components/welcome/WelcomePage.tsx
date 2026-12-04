@@ -220,7 +220,7 @@ function StepTwo({ view, newProjectOpen, setNewProjectOpen }: { view: WelcomeSta
       <h1 id="rw-title">{COPY.freshTitle}</h1>
       <p className="rw-one tight">{COPY.freshLine}</p>
       {view.readyProvider && (
-        <div className="rw-done"><Icon name="check-circle" size={14} tone="inherit" />{readyLine(view.readyProvider)}</div>
+        <div className="rw-done"><Icon name="check-circle" size={14} tone="inherit" />{readyLine(view.readyProvider, view.providers.find((provider) => provider.id === view.readyProvider)?.method ?? null)}</div>
       )}
       <MissingTool view={view} />
       <h2>{COPY.whereIsWork}</h2>

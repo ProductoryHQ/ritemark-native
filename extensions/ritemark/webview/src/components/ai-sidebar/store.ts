@@ -3909,11 +3909,11 @@ function reportActiveConversation(state: Pick<AISidebarState, 'activeConversatio
   if (!conversationId) return;
   const conversation = state.conversations[conversationId];
   const ai = conversation ? openChatAiReport(conversation) : null;
-  const aiKey = ai ? `${ai.agentId}:${ai.signInEnded}` : null;
+  const aiKey = ai ? `${ai.agentId}:${ai.signInEnded}:${ai.keyRefused}` : null;
   if (!force && conversationId === lastReportedConversationId && aiKey === lastReportedAiKey) return;
   lastReportedConversationId = conversationId;
   lastReportedAiKey = aiKey;
-  vscode.postMessage({ type: 'conversation/active', conversationId, ...(ai ? { agentId: ai.agentId, signInEnded: ai.signInEnded } : {}) });
+  vscode.postMessage({ type: 'conversation/active', conversationId, ...(ai ? { agentId: ai.agentId, signInEnded: ai.signInEnded, keyRefused: ai.keyRefused } : {}) });
 }
 
 useAISidebarStore.subscribe((state, previous) => {

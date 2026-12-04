@@ -484,10 +484,10 @@ export function activate(context: vscode.ExtensionContext) {
 
   // The status bar's AI item (Sprint 144, P3): the AI the next message goes to, and what Ritemark knows about it.
   initAiStatusItem(context, {
-    runtimeAvailability: (runtimeId) => unifiedViewProvider.runtimeAvailability(runtimeId),
+    readiness: (runtimeId) => unifiedViewProvider.readiness(runtimeId),
+    onDidChangeReadiness: (listener) => unifiedViewProvider.onDidChangeReadiness(listener),
     openChat: () => unifiedViewProvider.openChatReport(),
     onDidChangeOpenChat: (listener) => unifiedViewProvider.onDidChangeOpenChat(listener),
-    onDidUpdateModels: (listener) => modelCatalog.onUpdate(() => listener()),
   });
 
   // ── The feedback door (Sprint 140, R10–R13; was Sprint 126's AI output reporting) ──
@@ -657,6 +657,7 @@ export function activate(context: vscode.ExtensionContext) {
     appRun: process.env.VSCODE_PID,
     folder: guidanceFolder,
     runtimeAvailability: (runtimeId) => unifiedViewProvider.runtimeAvailability(runtimeId),
+    onDidChangeReadiness: (listener) => unifiedViewProvider.onDidChangeReadiness(listener),
     startChat: (request) => unifiedViewProvider.startChat(request),
     startCodexSignIn: (onStatus, onEnd) => unifiedViewProvider.startCodexSignIn(onStatus, onEnd),
     stopCodexSignIn: () => unifiedViewProvider.stopCodexSignIn(),
@@ -908,7 +909,8 @@ export function activate(context: vscode.ExtensionContext) {
   // The welcome (Sprint 133): a window with no folder opens on one sheet, and the
   // landing after it reloads into a folder. Its checks and sign-ins are the AI sheet's.
   registerWelcome(context, welcomeProfileKind, {
-    runtimeAvailability: (runtimeId) => unifiedViewProvider.runtimeAvailability(runtimeId),
+    readiness: (runtimeId) => unifiedViewProvider.readiness(runtimeId),
+    onDidChangeReadiness: (listener) => unifiedViewProvider.onDidChangeReadiness(listener),
     startCodexSignIn: (onStatus, onEnd) => unifiedViewProvider.startCodexSignIn(onStatus, onEnd),
     stopCodexSignIn: () => unifiedViewProvider.stopCodexSignIn(),
     verifyCodexSignIn: () => unifiedViewProvider.verifyCodexSignIn(),

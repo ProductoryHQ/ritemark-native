@@ -8,6 +8,8 @@
  * - Offline comes before every other state: "Offline", no warning background.
  * - "Claude needs a paid plan" from a plan refusal (#496's classifier; nothing sends it yet).
  * - "Claude: sign in again" when the open chat's last turn on that AI failed on sign-in, until a message goes through.
+ * - "Claude: check API key" when that failure was the AI's API key refused (Sprint 181, #746): on a key the AI isn't
+ *   signed in, so the item never says "sign in"; its tooltip names the company and where the key is.
  * - "Claude ready" when that AI is signed in and the internet has answered. Until the internet's first answer the
  *   item claims nothing for a signed-in AI (state `waiting`, drawn hidden): connectivity starts on a guess of online,
  *   and an offline start keeps that guess until its second failed round (QA, Sprint 144).
@@ -19,7 +21,7 @@
  * but only when one status bar item can draw it 6 px from its words with one hover; VS Code's items can't today.
  */
 
-export type AiStatusState = 'offline' | 'paid-plan' | 'sign-in-again' | 'waiting' | 'ready' | 'no-ai' | 'sign-in';
+export type AiStatusState = 'offline' | 'paid-plan' | 'check-key' | 'sign-in-again' | 'waiting' | 'ready' | 'no-ai' | 'sign-in';
 
 export interface AiStatusInput {
   /** The internet answers (the connectivity probe's verdict). */
@@ -32,6 +34,13 @@ export interface AiStatusInput {
   usable: boolean;
   /** The open chat's last turn on that AI failed on sign-in. */
   signInEnded: boolean;
+  /**
+   * Sprint 181 (#746): that failure was its API key refused: by whom, and who holds the key (Ritemark's AI Settings, or
+   * Codex's own login for ChatGPT). Null for a sign-in that ended.
+   */
+  keyRefused?: { company: string; heldBy: 'ritemark' | 'codex' } | null;
+  /** Sprint 181 (#746): the AI is ready on an API key rather than an account sign-in. */
+  onApiKey?: boolean;
   /** That AI refused for the person's plan. Nothing sends this before #496's classifier has the kind. */
   planRefused: boolean;
   /** Some AI is signed in or set up. */
@@ -60,12 +69,28 @@ export function describeAiStatus(input: AiStatusInput): AiStatusView {
       tooltip: `Your ${label} plan doesn't include working in Ritemark`,
     };
   }
+  if (input.signInEnded && input.keyRefused) {
+    // The Experience lead's words (4 December 2026): what to do, never "sign in", where the key is
+    const { company, heldBy } = input.keyRefused;
+    return {
+      state: 'check-key',
+      text: `${label}: check API key`,
+      tooltip: heldBy === 'codex'
+        ? `${company} didn't accept the API key Codex uses. Sign in with your ${label} account instead, or fix the key in Codex.`
+        // the chat card's own words, so one screen names one AI for one problem (the Experience lead, 4 December)
+        : `${label} didn't accept the saved API key. Update it in AI Settings.`,
+    };
+  }
   if (input.signInEnded) {
     return { state: 'sign-in-again', text: `${label}: sign in again`, tooltip: `Your ${label} sign-in has ended` };
   }
   if (input.usable) {
     if (!input.internetAnswered) return { state: 'waiting', text: '', tooltip: '' };
-    return { state: 'ready', text: `${label} ready`, tooltip: `Signed in to ${label}` };
+    return {
+      state: 'ready',
+      text: `${label} ready`,
+      tooltip: input.onApiKey ? `${label} is ready with your API key` : `Signed in to ${label}`,
+    };
   }
   if (!input.anyUsable) {
     return { state: 'no-ai', text: 'No AI yet', tooltip: 'Sign in to an AI to work with it here' };

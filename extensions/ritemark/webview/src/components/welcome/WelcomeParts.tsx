@@ -12,7 +12,7 @@ import { Tooltip } from '../ui/tooltip'
 import { Icon } from '../ui/Icon'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
 import type { ProjectView, ProviderView, WelcomeKeyName, WelcomeProviderId } from '../../../../src/welcome/protocol'
-import { COPY, OPENCODE_SET_UP_TIP, PLAN_LINES, PROVIDER_NAMES, browserOpened, stopWaitingTip } from './welcomeCopy'
+import { COPY, OPENCODE_SET_UP_TIP, PLAN_LINES, PROVIDER_NAMES, browserOpened, readyState, stopWaitingTip } from './welcomeCopy'
 import { send } from './welcomeClient'
 
 export function Spinner() {
@@ -123,7 +123,7 @@ export function ProviderCard({
               primary
               onClick={onContinue}
             />
-            <span className="rw-state" id={`${titleId}-state`}><Icon name="check-circle" size={14} tone="inherit" />{isOpenCode ? COPY.setUpDone : COPY.signedIn}</span>
+            <span className="rw-state" id={`${titleId}-state`}><Icon name="check-circle" size={14} tone="inherit" />{readyState(view)}</span>
           </>
         ) : view.phase === 'unavailable' ? (
           <SheetButton
@@ -182,7 +182,7 @@ export function ProviderRow({ view, onSetUp, onSignIn }: { view: ProviderView; o
         {view.phase === 'signing-in' && <span id={wordsId}>{view.reason ?? browserOpened(view.id)}</span>}
         {view.reason && view.phase !== 'signing-in' && <span id={wordsId}>{view.reason}</span>}
       </span>
-      {view.phase === 'ready' && <span className="rw-state"><Icon name="check-circle" size={14} tone="inherit" />{isOpenCode ? COPY.setUpDone : COPY.signedIn}</span>}
+      {view.phase === 'ready' && <span className="rw-state"><Icon name="check-circle" size={14} tone="inherit" />{readyState(view)}</span>}
       {view.phase === 'checking' && <span className="rw-state quiet"><Spinner />{COPY.checking}</span>}
       {view.phase === 'not-checked' && <span className="rw-state quiet"><Icon name="clock" size={14} tone="inherit" />{COPY.notChecked}</span>}
       {view.phase === 'signing-in' && !isOpenCode && (
