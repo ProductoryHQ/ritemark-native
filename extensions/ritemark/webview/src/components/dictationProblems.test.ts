@@ -3,6 +3,7 @@
  * Run: npx tsx webview/src/components/dictationProblems.test.ts
  */
 import assert from 'node:assert/strict'
+import { AUTO_DICTATION_LANGUAGE, dictationStartLanguage, hasLanguagePicker } from './dictationLanguage'
 import { dictationProblemCopy, dictationStateCopy, problemFromCapture, type DictationProblem } from './dictationProblems'
 
 const ALL: DictationProblem[] = [
@@ -111,5 +112,25 @@ assert.match(dictationStateCopy('listening', 'deferred', 'Estonian').tooltip, /E
 assert.equal(dictationStateCopy('listening', 'live', 'English').tooltip, 'Dictating in English. Click to stop.')
 assert.equal(dictationStateCopy('processing', 'live', 'English').tooltip, 'Dictating in English. Click to stop.')
 assert.equal(dictationStateCopy('listening', 'deferred', 'English').tooltip, 'Recording in English. Click to stop and get your text.')
+
+// Sprint 182 PR 2c (Jarmo, 4 December 2026: "auto-detect, as claude does"; the Experience lead's words): the prompt
+// box names no language, since Whisper hears it
+assert.equal(dictationStateCopy('listening', 'live', '').tooltip, 'Dictating. Click to stop.')
+assert.equal(dictationStateCopy('processing', 'live', '').tooltip, 'Dictating. Click to stop.')
+assert.equal(dictationStateCopy('listening', 'deferred', '').tooltip, 'Recording. Click to stop and get your text.')
+assert.equal(dictationStateCopy('listening', 'live', '').label, 'Stop')
+assert.equal(dictationStateCopy('listening', 'deferred', '').label, 'Transcribe now')
+assert.equal(dictationStateCopy('finishing', 'deferred', '').label, 'Transcribing…')
+for (const state of ['idle', 'preparing', 'listening', 'processing', 'finishing'] as const) {
+  for (const mode of ['live', 'deferred'] as const) {
+    assert.doesNotMatch(dictationStateCopy(state, mode, '').tooltip, /\bin\s*[.,]|in $/, `${state}/${mode}: no dangling "in"`)
+  }
+}
+// The prompt box's microphone stands alone and starts with `auto`; the editor keeps its caret, its menu and its pick
+assert.equal(dictationStartLanguage(true, 'et'), 'auto')
+assert.equal(AUTO_DICTATION_LANGUAGE, 'auto', 'whisper-cli takes `auto` as "hear the language"')
+assert.equal(dictationStartLanguage(false, 'et'), 'et')
+assert.equal(hasLanguagePicker(true), false)
+assert.equal(hasLanguagePicker(false), true)
 
 console.log('dictationProblems.test.ts: R12/R13 and Windows-test additions passed')

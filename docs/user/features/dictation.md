@@ -93,6 +93,12 @@ Ritemark checks that dictation can run on your computer before it offers the dow
 
 ---
 
+## In the AI's Prompt Box
+
+The AI sheet's prompt box has its own microphone. Click it, or hold **Ctrl+Option** on a Mac (**Ctrl+Alt** on Windows) while the box has the cursor, and speak; the words go into the box, ready to edit, and are never sent by themselves. Speak in any language; Ritemark hears which one. The prompt box has no language menu: the language picked in a document's dictation stays with documents.
+
+---
+
 ## Requirements
 
 - A Mac with Apple silicon or an Intel processor (macOS 12 or later), or a Windows PC.

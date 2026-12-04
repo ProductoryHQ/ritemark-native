@@ -264,11 +264,16 @@ export function dictationStateCopy(
   wait: { seconds?: number | null; overdue?: boolean } = {}
 ): DictationStateCopy {
   const deferred = mode === 'deferred'
+  // Sprint 182 PR 2c: with no language (the prompt box, where Whisper hears it), the sentences name none
+  // ("Dictating. Click to stop."; the Experience lead, 4 December 2026)
+  const inLanguage = language ? ` in ${language}` : ''
   switch (state) {
     case 'idle':
       return {
         // The Experience lead, 2026-10-20 (#486): "Dictate, in Estonian".
-        tooltip: deferred ? `Dictate, in ${language}. Your text appears after you stop.` : `Dictate, in ${language}`,
+        tooltip: language
+          ? (deferred ? `Dictate, in ${language}. Your text appears after you stop.` : `Dictate, in ${language}`)
+          : (deferred ? 'Dictate. Your text appears after you stop.' : 'Dictate'),
         placeholder: null,
         label: null,
       }
@@ -277,11 +282,11 @@ export function dictationStateCopy(
     case 'listening':
       // Jarmo, 2026-10-12: while recording the button says what a click does.
       return deferred
-        ? { tooltip: `Recording in ${language}. Click to stop and get your text.`, placeholder: '🎤 Recording... your text appears after you stop', label: 'Transcribe now' }
-        : { tooltip: `Dictating in ${language}. Click to stop.`, placeholder: '🎤 Listening...', label: 'Stop' }
+        ? { tooltip: `Recording${inLanguage}. Click to stop and get your text.`, placeholder: '🎤 Recording... your text appears after you stop', label: 'Transcribe now' }
+        : { tooltip: `Dictating${inLanguage}. Click to stop.`, placeholder: '🎤 Listening...', label: 'Stop' }
     case 'processing':
       // Live only: a part of the speech is being turned into text while recording goes on.
-      return { tooltip: `Dictating in ${language}. Click to stop.`, placeholder: '⏳ Processing...', label: 'Stop' }
+      return { tooltip: `Dictating${inLanguage}. Click to stop.`, placeholder: '⏳ Processing...', label: 'Stop' }
     case 'finishing':
       if (!deferred) {
         return { tooltip: 'Adding your last words. Please wait.', placeholder: '⏳ Adding your last words...', label: 'Finishing…' }

@@ -49,7 +49,7 @@ function contents(wav: Buffer): string {
   return runs.join(' ');
 }
 
-interface Call { wav: Buffer; finish: (result: TranscriptionResult) => void }
+interface Call { wav: Buffer; finish: (result: TranscriptionResult) => void; language?: string }
 
 function harness(overrides: { modelExists?: boolean; mode?: DictationMode; recallCallMs?: number; modelPath?: string; callMs?: number; audioLevel?: (pcm: Buffer) => AudioLevel } = {}) {
   const messages: Array<Record<string, unknown>> = [];
@@ -76,9 +76,9 @@ function harness(overrides: { modelExists?: boolean; mode?: DictationMode; recal
       // The tagged test audio is not speech-like; the speech check has its own tests.
       audioLevel: overrides.audioLevel ?? (() => LOUD),
       onCaptured: () => { captured.push(clock); },
-      transcribe: (wav) => new Promise<TranscriptionResult>((resolve) => {
+      transcribe: (wav, options) => new Promise<TranscriptionResult>((resolve) => {
         clock += overrides.callMs ?? 0;
-        calls.push({ wav, finish: resolve });
+        calls.push({ wav, finish: resolve, language: options.language });
         if (state.autoFinish) resolve(ok(`t${calls.length}`));
         waiting?.();
       }),
@@ -144,6 +144,65 @@ async function run(): Promise<void> {
     assert.equal(h.messages.at(-1)?.status, 'idle');
     // Sprint 139 (R10): a dictation that put text in the document is one capture.
     assert.equal(h.captured.length, 1);
+  }
+
+  // Sprint 182 PR 2c (the Development manager's review of #1193): the prompt box asks Whisper to hear the language.
+  // The language the first chunk with words was heard in holds for the rest of the dictation; a silent first chunk
+  // pins nothing, and a new dictation hears afresh.
+  {
+    const h = harness();
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(5, 1));
+    await h.callStarted(1);
+    assert.equal(h.calls[0].language, 'auto', 'the first chunk asks Whisper to hear the language');
+    h.calls[0].finish({ success: true, text: '', language: 'en' });
+    void h.controller.handleAudioChunk(chunk(5, 2));
+    await h.callStarted(2);
+    assert.equal(h.calls[1].language, 'auto', 'a chunk with no words pins nothing');
+    h.calls[1].finish({ success: true, text: 'Kirjuta lühike kokkuvõte', language: 'et' });
+    void h.controller.handleAudioChunk(chunk(2, 3));
+    await h.callStarted(3);
+    assert.equal(h.calls[2].language, 'et', 'the rest of the dictation is in the language first heard');
+    h.calls[2].finish({ success: true, text: 'jah' });
+    await h.controller.stopDictation();
+    assert.deepEqual(h.texts(), ['Kirjuta lühike kokkuvõte', 'jah']);
+
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(5, 4));
+    await h.callStarted(4);
+    assert.equal(h.calls[3].language, 'auto', 'a new dictation hears the language afresh');
+    h.calls[3].finish(ok('hello'));
+    await h.controller.stopDictation();
+  }
+  // A chunk shorter than PIN_LANGUAGE_SECONDS is heard in its own language but pins nothing (1–2 s are unreliable)
+  {
+    const h = harness();
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(2, 1));
+    await h.callStarted(1);
+    h.calls[0].finish({ success: true, text: 'jah', language: 'fi' });
+    void h.controller.handleAudioChunk(chunk(5, 2));
+    await h.callStarted(2);
+    assert.equal(h.calls[1].language, 'auto', 'a 2 s chunk pins nothing');
+    h.calls[1].finish({ success: true, text: 'kirjuta lühike kokkuvõte', language: 'et' });
+    void h.controller.handleAudioChunk(chunk(1, 3));
+    await h.callStarted(3);
+    assert.equal(h.calls[2].language, 'et', 'the first chunk of 3 s or more pins the language');
+    h.calls[2].finish(ok('okei'));
+    await h.controller.stopDictation();
+  }
+  // A language picked in the editor is never replaced
+  {
+    const h = harness();
+    h.controller.startDictation('et');
+    void h.controller.handleAudioChunk(chunk(5, 1));
+    await h.callStarted(1);
+    h.calls[0].finish({ success: true, text: 'tere', language: 'fi' });
+    void h.controller.handleAudioChunk(chunk(5, 2));
+    await h.callStarted(2);
+    assert.equal(h.calls[1].language, 'et');
+    h.calls[1].finish(ok('kaks'));
+    await h.controller.stopDictation();
   }
 
   // One call never exceeds MAX_CALL_SECONDS; the rest waits for the next one.
