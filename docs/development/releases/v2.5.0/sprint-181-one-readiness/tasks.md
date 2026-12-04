@@ -18,7 +18,7 @@
 - [x] "Claude: check API key", its tooltip and its click to AI Settings; the sheet reports a refused key
 - [x] ChatGPT's late re-read after a login (Home's #694 read-again) moved into its runtime
 - [x] Review minors from #1173: a ChatGPT read overtaken by a sign-out isn't noted; the test doubles
-- [ ] Before-and-after shots for the Experience lead: the welcome's step 2 line, the status item (text and tooltip)
+- [x] Before-and-after shots for the Experience lead (`research/proof/pr-2a/`), and step 1's card, found in the run, fixed too
 
 ## Phase 2b: the sheet and ChatGPT's key case, PR 2b (#746 for ChatGPT)
 - [ ] ChatGPT's refused key classified as a key failure (`usesApiKey` from Codex's sign-in method)
