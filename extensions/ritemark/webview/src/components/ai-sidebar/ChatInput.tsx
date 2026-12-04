@@ -1502,7 +1502,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             - Below a 240 px side bar even the folded row would leave the model
               less than four letters, so "…" and Send take a second row, in the
               same corner; the model, mode and effort keep the first. */}
-        <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent max-[531px]:gap-1 max-[531px]:px-1 max-[238px]:flex-wrap">
+        <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent max-[531px]:gap-[3px] max-[531px]:px-1 max-[238px]:flex-wrap">
           <Select value={runtimeSelectValue} onValueChange={handleRuntimeChange}>
             <SelectTrigger
               className="h-6 w-36 max-w-[42vw] min-w-0 shrink gap-1 data-[dictating=true]:min-w-[2.5rem] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-1 max-[531px]:[&>svg]:hidden max-[238px]:basis-0 max-[238px]:grow max-[238px]:max-w-max"
@@ -1732,7 +1732,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             </span>
           )}
 
-          <div className="ml-auto flex items-center gap-1.5 max-[531px]:gap-1 max-[238px]:basis-full max-[238px]:justify-end">
+          <div className="ml-auto flex items-center gap-1.5 max-[531px]:gap-[3px] max-[238px]:basis-full max-[238px]:justify-end">
             {voiceAvailable && <VoiceDictationButton onText={insertDictation} focusRef={textareaRef} onActiveChange={setDictating} />}
             {/* Without an agent there is nothing to attach, so nothing to fold. */}
             <AIInformationButton

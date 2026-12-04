@@ -256,7 +256,7 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
       {/* Primary button - start/stop dictation */}
       <Tooltip label={title}>
         <button
-          className="dictation-primary"
+          className="dictation-primary rm-focus-ring"
           onClick={handlePrimaryClick}
           disabled={finishing}
           aria-label={title}
@@ -271,7 +271,7 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
       <Tooltip label={isActive ? 'Stop dictation to change the language' : onText ? `Dictation language: ${getLanguageName(lastLanguage)}` : 'Select language'}>
         <button
           ref={dropdownTriggerRef}
-          className="dictation-dropdown-trigger"
+          className="dictation-dropdown-trigger rm-focus-ring"
           aria-label="Dictation language"
           aria-expanded={showDropdown}
           onClick={handleDropdownClick}
@@ -400,6 +400,20 @@ export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
         @media (max-width: 531px) {
           .dictation-split-btn[data-prompt] .dictation-dropdown-trigger .dictation-label {
             display: none;
+          }
+          /* The microphone takes the compact row's own icon size (24 px high, as Attach), with a slim caret:
+             41 px in all, so the default 299 px sheet keeps every item and Send inside the edge */
+          .dictation-split-btn[data-prompt] .dictation-primary {
+            padding: 0 4px;
+            min-width: 24px;
+            height: 24px;
+            justify-content: center;
+          }
+          /* The caret stays a real target (the Experience lead): the full 24 px height, edge to edge with the
+             microphone, its own focus ring, and Enter or Space opens the language menu */
+          .dictation-split-btn[data-prompt] .dictation-dropdown-trigger {
+            padding: 0;
+            height: 24px;
           }
         }
         /* Below about 390 px, the busy microphone is its icon alone: red while recording, the turning mark while
