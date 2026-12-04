@@ -165,6 +165,8 @@ assert.match(css, /\.deck-notice > \.deck-notice-act \{ flex: none; \}/)
 assert.match(css, /\.deck-notice-after \{ display: inline-flex; flex: none; \}/)
 assert.match(view, /className="deck-notice-icon"[\s\S]*?onClick=\{\(\) => \{\s*notice\.action\?\.run\(\)/)
 assert.match(view, /className="deck-line-action"\s+aria-label=\{action\.ariaLabel\}\s+onClick=\{\(\) => \{\s*action\.run\(\)/)
+// #1184: an icon action (the theme line's Dismiss) is the same 24 px ghost icon button, inside the action's own slot.
+assert.match(view, /className="deck-notice-act">\s*\{action\.icon \? \([\s\S]*?variant="ghost"\s+size="icon-xs"\s+className="deck-notice-icon"[\s\S]*?<Icon name=\{action\.icon\} size=\{14\} \/>/)
 assert.match(view, /onClick=\{\(\) => setSplitRequest\(value => value \+ 1\)\}>\s*Split at the cursor/)
 assert.match(css, /\.deck-notice-warning \{ flex: none; color: var\(--r-deck-warning\); \}/)
 
