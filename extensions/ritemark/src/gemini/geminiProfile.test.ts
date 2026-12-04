@@ -216,6 +216,7 @@ void (async () => {
     pathEntries: [],
     env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
     version: '1.5.23',
+    source: 'downloaded',
   }, "Ritemark's own copy runs with agy's self-update off");
   await downloaded();
   assert.equal(checks, 1, 'an accepted copy is not probed again');

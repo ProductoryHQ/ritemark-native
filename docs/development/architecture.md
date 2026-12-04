@@ -1272,6 +1272,12 @@ src/gemini/GeminiRuntime.ts      → AcpRuntime on Google's profile (Sprint 180 
   - Sign-out sends agy's `logout` only when agy advertises it.
   - Either one restarts the agent (`AcpRuntime.restartAgent`), so the next turn resumes on a fresh agy. A session still starting when it happens stops with a plain sentence (a generation count), and the tools' socket goes with the old agent.
   - Ritemark names itself "Ritemark" in Gemini's `clientInfo`; OpenCode's payload is unchanged.
+- **Settings (PR 4b).** There is one `GeminiAuth` per window (`geminiAuth()` in `GeminiRuntime.ts`), shared by the chat's runtime and Settings. `gemini/geminiSetup.ts` is Settings' host side:
+  - the status: where agy is (`resolveAgy`), whether it passed `checkAgy`, its version, an update for Ritemark's own copy (Google's release list, at most once an hour), the sign-in and the notice;
+  - Get Google's agent and Update, through `downloadAgy`;
+  - sign-in only after the notice: the page sends the accepted version, and the host stores `GEMINI_NOTICE_VERSION` itself.
+
+  The provider routes `gemini:*`, and `geminiSettingsTypes.ts` is the dependency-free contract. On the page, `settings/geminiRow.ts` has the row's words by state, `GeminiNoticeDialog.tsx` the gate, and `AiDetailsSheet.tsx` Gemini's sheet. The row shows once Gemini is placed, or in a test-channel launch with `RITEMARK_QA_SHOW_GEMINI=1`.
 - **Readiness.** `disabled` while Gemini is not placed, and it never starts agy. Once placed it is the sign-in state: `ready` (on the person's plan), `needs-auth`, `auth-in-progress`, `not-installed`, `checking` or `error`. `getStatus` finds and checks the copy.
 
 ### Bundled runtime package contract (Sprint 116)

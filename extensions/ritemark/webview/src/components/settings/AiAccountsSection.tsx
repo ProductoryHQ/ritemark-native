@@ -13,13 +13,15 @@ import { AI_INFORMATION_URL } from '../ai-sidebar/aiDisclosure'
 import { PLAN_LINES } from '../welcome/welcomeCopy'
 import { ExternalLink, SettingsGroup, SettingsNote, SettingsRow, TipButton } from './SettingsRow'
 import type { CodexAuthStatus, SettingsData, TestResult } from './RitemarkSettings'
-import { WaitingMark } from '../ui/turning-mark'
+import { TurningMark, WaitingMark } from '../ui/turning-mark'
+import type { GeminiAction, GeminiSettingsStatus } from '../../../../src/gemini/geminiSettingsTypes'
+import { geminiRow } from './geminiRow'
 
 export type ClaudeAction =
   | 'claude:install' | 'claude:repair' | 'claude:login' | 'claude:logout' | 'claude:reload' | 'claude:refreshStatus'
   | 'claude:cancelLogin' | 'claude:enterApiKey'
 export type CodexAction = 'codex:startLogin' | 'codex:logout' | 'codex:refreshStatus' | 'codex:cancelLogin' | 'codex:repair'
-export type AiId = 'claude' | 'chatgpt' | 'opencode'
+export type AiId = 'claude' | 'chatgpt' | 'gemini' | 'opencode'
 
 /** One row's state: its line, and its one button (none on Ready rows, which carry the Ready mark). */
 export interface AiRowState {
@@ -110,22 +112,64 @@ function DetailsButton({ name, onOpen }: { name: string; onOpen: () => void }) {
   )
 }
 
+/** Gemini's row (Sprint 180 PR 4b): ChatGPT's row with Gemini's words (`geminiRow.ts`). */
+function GeminiAccountRow({ status, onGemini, onDetails }: { status: GeminiSettingsStatus | null; onGemini: (action: GeminiAction) => void; onDetails: () => void }) {
+  const row = geminiRow(status)
+  const action = row.action
+  return (
+    <SettingsRow row="G1 G2 G3 G4 G5 G6 G7" mark={<Mark><Icon name="google-logo" size={16} /></Mark>}
+        name="Gemini"
+        line={row.checking ? <WaitingMark label="Checking Gemini" /> : row.note ? <>{row.line}<span className="block">{row.note}</span></> : row.line}
+      >
+        {row.checking ? null
+          : row.ready ? (
+            <>
+              <ReadyMark />
+              {row.update ? <TipButton tip={`Gets Google's agent ${row.update} from Google, and checks it`} variant="ghost" size="sm" onClick={() => onGemini('gemini:getAgent')}>Update</TipButton> : null}
+              <DetailsButton name="Gemini" onOpen={onDetails} />
+              {row.signOut ? <TipButton tip="Signs Gemini out of your Google account here" variant="ghost" size="sm" onClick={() => onGemini('gemini:signOut')}>Sign out</TipButton> : null}
+            </>
+          )
+          : action?.kind === 'getting' ? (
+            <TipButton tip="Google's agent is being downloaded and checked" variant="outline" size="sm" disabled>
+              <span className="flex items-center gap-1.5"><TurningMark />{action.label}</span>
+            </TipButton>
+          )
+          : action ? (
+            <TipButton tip={action.tip} variant="outline" size="sm" onClick={() => onGemini(
+              action.kind === 'get-agent' || action.kind === 'retry-get' ? 'gemini:getAgent'
+                : action.kind === 'check-again' ? 'gemini:refreshStatus'
+                : action.kind === 'cancel' ? 'gemini:cancelSignIn'
+                : 'gemini:signIn',
+            )}>{action.label}</TipButton>
+          ) : null}
+        {!row.ready && !row.checking && status?.install.state === 'installed' ? <DetailsButton name="Gemini" onOpen={onDetails} /> : null}
+      </SettingsRow>
+  )
+}
+
 export function AiAccountsSection({
   settings,
   codexAuth,
   codexSigningIn,
+  gemini,
   testResults,
   onClaude,
   onCodex,
+  onGemini,
   onDetails,
   onKeys,
 }: {
   settings: SettingsData
   codexAuth: CodexAuthStatus
   codexSigningIn: boolean
+  /** Sprint 180 PR 4b: Gemini's status from the host; null until it comes. */
+  gemini?: GeminiSettingsStatus | null
   testResults: Record<string, TestResult>
   onClaude: (action: ClaudeAction) => void
   onCodex: (action: CodexAction) => void
+  /** Gemini's actions; Sign in goes through the notice first (RitemarkSettings). */
+  onGemini?: (action: GeminiAction) => void
   onDetails: (ai: AiId) => void
   onKeys: (opts?: { forOpenCode?: boolean }) => void
 }) {
@@ -163,6 +207,8 @@ export function AiAccountsSection({
             : <TipButton tip="Opens ChatGPT's sign-in in your browser" variant="outline" size="sm" onClick={() => onCodex('codex:startLogin')}>Sign in</TipButton>}
           <DetailsButton name="ChatGPT" onOpen={() => onDetails('chatgpt')} />
         </SettingsRow>
+
+      {settings.geminiShown && onGemini && <GeminiAccountRow status={gemini ?? null} onGemini={onGemini} onDetails={() => onDetails('gemini')} />}
 
       {settings.opencodeEnabled && (
         <SettingsRow row="I30" mark={<Mark><Icon name="cube" size={16} /></Mark>} name="OpenCode" line={opencodeState.line}>

@@ -23,14 +23,9 @@ import type { AcpAgentBinary } from '../acp/acpProfile';
 import { AGY_PERSONAL_SIGN_IN } from './agyBinary';
 import { noticeAccepted } from './notice';
 
-export type GeminiSignInState =
-  | { state: 'checking' }
-  | { state: 'not-installed'; message: string }
-  | { state: 'signed-out' }
-  | { state: 'signing-in' }
-  | { state: 'signed-in'; plan?: string }
-  | { state: 'cancelled' }
-  | { state: 'failed'; message: string };
+import type { GeminiSignInState } from './geminiSettingsTypes';
+
+export type { GeminiSignInState } from './geminiSettingsTypes';
 
 /** What sign-out did. `unsupported`: this agy offers no logout, so the person signs out in Google's own app. */
 export type GeminiSignOutResult = { ok: true } | { ok: false; reason: 'unsupported' | 'failed'; message: string };
@@ -158,6 +153,7 @@ export class GeminiAuth {
   private _check: { client: AuthClient | null; stopped: boolean; done: Promise<GeminiSignInState> } | null = null;
   private _checks = 0;
   private _disposed = false;
+  private _canSignOut: boolean | null = null;
   /** Goes up on each sign-out; a sign-in begun before it never runs its follow-up check (review round 2, nit b). */
   private _signOuts = 0;
 
@@ -165,6 +161,11 @@ export class GeminiAuth {
 
   state(): GeminiSignInState {
     return this._state;
+  }
+
+  /** Whether this agy offers `logout`, as its last `initialize` said; null before Ritemark has asked. */
+  canSignOut(): boolean | null {
+    return this._canSignOut;
   }
 
   onDidChange(listener: (state: GeminiSignInState) => void): () => void {
@@ -214,6 +215,7 @@ export class GeminiAuth {
     try {
       await within((async () => {
         await client.initialize();
+        this._canSignOut = client.supportsLogout();
         opened = (await client.newSession(this.options.checkFolder?.() ?? os.tmpdir(), [])).sessionId;
       })(), this.options.checkTimeoutMs ?? CHECK_TIMEOUT_MS, () => client.dispose());
       next = { state: 'signed-in', ...(this._plan ? { plan: this._plan } : {}) };
@@ -268,6 +270,7 @@ export class GeminiAuth {
       attempt.client = found.client;
       if (attempt.cancelled) return this.set({ state: 'cancelled' });
       await attempt.client.initialize();
+      this._canSignOut = attempt.client.supportsLogout();
       if (!attempt.client.getAuthMethods().some((method) => method.id === AGY_PERSONAL_SIGN_IN)) {
         return this.set({ state: 'failed', message: GEMINI_AUTH_WORDS.noPersonalSignIn });
       }
@@ -311,6 +314,7 @@ export class GeminiAuth {
     const { client } = found;
     try {
       await client.initialize();
+      this._canSignOut = client.supportsLogout();
       if (!client.supportsLogout()) {
         return { ok: false, reason: 'unsupported', message: GEMINI_AUTH_WORDS.signOutUnsupported };
       }
