@@ -85,7 +85,7 @@ const DEFAULT_SIDE_BAR = 300;
 const columnAtDefault = DEFAULT_SIDE_BAR - 1 - railWidth;
 assert.ok(columnAtDefault - 2 * 10 >= 128, 'At the default 300 px side bar a composer menu fits inside the conversation column');
 
-// ── Footer row: labelled, compact, folded, two rows ──
+// ── Footer row: labelled and compact, one row at every width ──
 //
 // A `max-[N px]` rule holds up to and including an N px webview, and the
 // webview is the side bar's width less 1 px.
@@ -95,17 +95,13 @@ const breakpoints = [
 ].sort((a, b) => b - a);
 assert.deepEqual(
   breakpoints,
-  [531, 298, 271],
-  'The footer has three steps: compact up to a 531 px webview, folded up to 298 px, two rows up to 271 px (238 px before the microphone, Sprint 182 PR 2b)',
+  [531, 359, 265, 259],
+  'Compact up to a 531 px webview; the line under the box shortens below 360 px and is its link alone below 260 px; one row down to 266 px, two below (Sprint 182 PR 2d: the fold at 298 px is gone)',
 );
 assert.deepEqual(
   [...new Set([...effortControl.matchAll(/max-\[(\d+)px\]:/g)].map((match) => Number(match[1])))],
   [531],
   'The effort control turns into an icon at the same width as the rest of the footer: its labelled layout is 450 px at its widest ("Plan only", "Effort · Medium") and the composer is 82 px narrower than the webview',
-);
-assert.ok(
-  DEFAULT_SIDE_BAR - 1 > 298,
-  'The default 300 px side bar (a 299 px webview) still shows AI information and attach as buttons',
 );
 
 const classesNear = (marker: string, what: string): string[] => {
@@ -114,60 +110,55 @@ const classesNear = (marker: string, what: string): string[] => {
   return chatInput.slice(at, at + marker.length + 400).match(/className="([^"]*)"/)?.[1].split(' ') ?? [];
 };
 
-// Narrower than the default side bar, AI information and attach fold into one
-// "…" menu (Jarmo, 2026-10-04): the row stays one row and the model name gets
-// their room.
-assert.ok(
-  chatInput.includes(`className={isAgentMode ? 'max-[298px]:hidden' : undefined}`),
-  'AI information folds away below the default side bar width, while there is an attach button to fold with it',
-);
-assert.ok(
-  classesNear(`<Tooltip label={isLoading ? 'Attach files when the current reply has finished' : 'Attach files'}`, 'an attach button').includes('max-[298px]:hidden'),
-  'Attach folds away below the default side bar width',
-);
-const moreTrigger = classesNear('<Tooltip label="Attach files, AI information"', 'a "…" menu');
-assert.ok(
-  moreTrigger.includes('hidden') && moreTrigger.includes('max-[298px]:inline-flex'),
-  'The "…" menu shows only where the two buttons fold into it',
-);
-const moreMenu = chatInput.slice(chatInput.indexOf('<DropdownMenuContent'), chatInput.indexOf('</DropdownMenuContent>'));
-assert.ok(
-  chatInput.includes('onClick={pickFiles}') && moreMenu.includes('onSelect={pickFiles}') && moreMenu.includes('Attach files…'),
-  'The "…" menu attaches files with the same file picker as the attach button',
-);
-assert.ok(
-  moreMenu.includes('onSelect={() => aiInformation.setOpen(true)}') && moreMenu.includes('AI information'),
-  'The "…" menu opens AI information',
-);
-assert.ok(moreMenu.includes('collisionBoundary={menuBoundary}'), 'The "…" menu collides against the conversation column, like the other composer menus');
-
-// Below a 240 px side bar even the folded row would leave the model a few
-// letters, so "…" and Send take a second row in the same corner, and the
-// model, mode and effort keep the first.
+// Sprint 182 PR 2d (the Experience lead's decluttered composer, 4 December 2026): nothing folds into a menu, and one
+// row holds down to a 266 px webview (the row needs about 183 px; the box is the webview less 82 px). Below that the
+// microphone and Send take a second row at its right end. (Spelled as suffixes on purpose: Tailwind scans this file.)
 const footerRow = classesNear('<div className="flex items-center gap-1.5 px-2 py-1.5 border-t', 'the footer row');
-assert.ok(footerRow.includes('max-[271px]:flex-wrap'), 'Below a 272 px sheet the footer may take a second row (the model keeps "Son…" at the least)');
-const actionGroup = classesNear('<div className="ml-auto flex items-center', 'the footer action group');
+assert.deepEqual(footerRow.filter((name) => name.endsWith('flex-wrap')), ['max-[265px]:flex-wrap'], 'The footer row wraps only below a 266 px webview');
+assert.ok(!chatInput.includes('<DropdownMenu'), 'There is no "…" fold menu');
+assert.ok(!chatInput.includes('AIInformationButton'), 'AI information is not a button in the row');
+const rowStart = chatInput.indexOf('<div className="flex items-center gap-1.5 px-2 py-1.5 border-t');
+const attachAt = chatInput.indexOf("label={isLoading ? 'Attach files when the current reply has finished' : 'Attach files'}");
+const modelAt = chatInput.indexOf('<Select value={runtimeSelectValue}');
+assert.ok(rowStart < attachAt && attachAt < modelAt, 'Attach is the first item of the row, before the model');
+assert.ok(chatInput.slice(attachAt, attachAt + 700).includes('<Icon name="plus"'), 'Attach is a +, not a paperclip');
+assert.equal((chatInput.match(/onClick=\{pickFiles\}/g) ?? []).length, 1, 'One attach button');
+const actionGroup = classesNear('<div className="ml-auto flex', 'the footer action group');
+assert.ok(actionGroup.includes('shrink-0'), 'The microphone and Send never give up their room: the model shortens first');
 assert.ok(
-  actionGroup.includes('max-[271px]:basis-full') && actionGroup.includes('max-[271px]:justify-end'),
-  'On two rows, "…" and Send fill the second row from its right end, where Send always is',
+  actionGroup.includes('max-[265px]:basis-full') && actionGroup.includes('max-[265px]:justify-end'),
+  'On two rows, the microphone and Send fill the second row from its right end, where Send always is',
 );
 const modelButton = chatInput.match(/<SelectTrigger\s+className="([^"]*)"\s+title=\{runtimeFooterLabel\}/)?.[1].split(' ') ?? [];
+assert.ok(modelButton.includes('min-w-[2.5rem]'), 'The model shows "Son…" at the least, at every width');
 assert.ok(
-  ['max-[271px]:basis-0', 'max-[271px]:grow', 'max-[271px]:max-w-max'].every((name) => modelButton.includes(name)),
-  'On two rows the model button takes the first row\'s free room, up to the length of its name, so the mode and effort icons stay beside it',
+  ['max-[265px]:basis-0', 'max-[265px]:grow', 'max-[265px]:max-w-max'].every((name) => modelButton.includes(name)),
+  'On two rows the model takes the first row\'s free room, up to the length of its name, beside +, ⚡ and ✦',
 );
 assert.ok(modelButton.includes('max-[531px]:w-auto'), 'The compact model button is as wide as the model name');
-// (Spelled as a suffix on purpose: Tailwind scans this file too, and a literal
-// class name here would put the very rule being ruled out into the bundle.)
 assert.ok(
   !modelButton.some((name) => name.endsWith(':flex-1')),
   'The compact model button does not stretch over the free part of the row, which would push the mode and effort icons against Send',
 );
 
+// AI information: a quiet line under the box, naming the chat's AI, with the link that opens the panel.
+const lineAt = chatInput.indexOf('{aiLineName} can make mistakes.');
+assert.ok(lineAt > chatInput.indexOf('{/* AI information, as a quiet line under the box'), 'The line sits under the box');
+const line = chatInput.slice(lineAt - 200, lineAt + 700);
+assert.ok(line.includes('<span className="max-[259px]:hidden">'), 'Below 260 px the line is its link alone');
+assert.ok(line.includes('<span className="max-[359px]:hidden"> Check its work.</span>'), 'Below 360 px the line drops "Check its work."');
+assert.ok(line.includes('onClick={() => aiInformation.setOpen(true)}') && line.includes('AI info'), 'AI info opens the AI information panel');
+assert.ok(line.includes('<Button') && line.includes('variant="link"'), 'AI info is the shared Button, as a link (no hand-rolled button)');
+const modelLabel = chatInput.slice(chatInput.indexOf('title={runtimeFooterLabel}'), chatInput.indexOf('{runtimeFooterLabel}</span>'));
+assert.ok(modelLabel.includes('leading-none'), "The model's name sits on the row's centre line (its line box is its own height)");
+assert.ok(chatInput.includes("const aiLineName = isAgentMode ? runtimeLabel : 'Claude';"), "The line names the chat's AI");
+
+// The document chip reads by name, not "Active: …" (experience 4: documents by name).
+assert.ok(!chatInput.includes('`Active: '), 'The document chip has no "Active:" prefix');
+
 // "Plan off" (175 px, unbreakable) pushed Send off the card at the default
 // width, and the 5-second effort note was cut to "…": both sit on their own
 // line above the controls row, where they wrap.
-const rowStart = chatInput.indexOf('<div className="flex items-center gap-1.5 px-2 py-1.5 border-t');
 const planOff = chatInput.lastIndexOf('Plan off — not supported by this runtime');
 const effortNote = chatInput.indexOf('{thinkingEffortNotice || localEffortNotice}');
 assert.ok(planOff >= 0 && planOff < rowStart, '"Plan off" is not an item of the controls row');
