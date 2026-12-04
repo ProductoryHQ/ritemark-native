@@ -40,12 +40,12 @@ test('opening and editing an id-less theme does not assign an id, and a written 
   assert.equal(parseTheme(bomCopy).name, 'Fernhollow Bank');
 });
 
-test('a path still counts its own file, and ids count the project entry including Evening', () => {
+test('a path still counts its own file, and ids count the project entry including Evening; a missing id counts nowhere', () => {
   const entries = themeEntries([{ path: fern, text: withThemeMetadata(legacy, { id: 'fern' }) }], ['fern', fern, 'evening', 'unavailable']);
   assert.equal(themePathOf('fern'), 'fern');
   assert.equal(themeKeyOf('fern', entries), fern);
   assert.equal(entries.find(entry => entry.path === fern)?.decks, 2);
-  assert.equal(entries.find(entry => entry.path === BUILT_IN_THEME_PATH)?.decks, 2);
+  assert.equal(entries.find(entry => entry.path === BUILT_IN_THEME_PATH)?.decks, 1, "'unavailable' is drawn in Evening but didn't choose it (#1177)");
 });
 
 test('picking a bare id replaces a quoted path without disturbing comments or reading a numeric id as a number', () => {
