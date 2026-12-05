@@ -1,6 +1,7 @@
 # Release Plan — v2.5.0
 
-**Status:** **Approved by Jarmo on 4 December 2026.** In the Development manager session he said "jah gemini kõigile ja workspace kontodele ei ole vaja google kinitust. 2.5 relese kinnitatud", and he confirmed it in the Chief of Staff session with "kinnitan 2.5" (ritemark-dev `decisions/log.md`, 2026-12-04). 2.4.0 was published on 2 December 2026, so `main` is open.<br>
+**Status:** **Approved by Jarmo on 4 December 2026.** In the Development manager session he said "jah gemini kõigile ja workspace kontodele ei ole vaja google kinitust. 2.5 relese kinnitatud", and he confirmed it in the Chief of Staff session with "kinnitan 2.5" (ritemark-dev `decisions/log.md`, 2026-12-04). 2.4.0 was published on 2 December 2026.<br>
+**Candidate:** feature complete on 5 December 2026: voice auto-detect (#1193), Gemini PR 5 (#1200) and PR 6 (#1201) are on `main`, with Team A's #1178, #1190 and #744. The release candidate is cut from the commit that carries this version bump, and `main` is frozen until publish. #1179, #1076, #768, #1108 and Sprint 181 PRs 2c, 3, 4 and 5 move to 2.6.<br>
 **Target:** v2.5.0<br>
 **Milestone:** v2.5.0 (GitHub milestone 21)<br>
 **Tier:** Shell. Sprint 180 bundles Google's agent, and #1076 changes the Windows installer.<br>
