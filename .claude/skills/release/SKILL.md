@@ -805,6 +805,10 @@ Until Sprint 144 (#506), `build-windows.yml` ran on the paid `windows-8core` lar
 - **If a Windows build fails for a runner reason** (disk, time, signing on the runner), don't go back to the 8-core runner by toggling. The fallbacks, in order: let the public repository use the 8-core runner's group (an organization setting, Jarmo's to change), then a private build repository. Both are in the audit above.
 - `windows-canary.yml` runs the toolchain checks weekly on the same free runner; a red canary means the release build needs attention before the next release.
 
+### `lipo -verify_arch` takes one architecture per call (Xcode 27)
+
+Xcode 27.2's `lipo` reads `-verify_arch arm64 x86_64` as two input files and stops with "-verify_arch requires exactly one input file". The 2.5.0 build on the Mac mini failed at Step 6 for this reason (5 December 2026), in `build-quicklook.sh`. Check each architecture in its own call, as `build-quicklook.sh` and `validate-build-output.sh` now do; that form works on older Xcode too.
+
 ### Node version + architecture
 
 Production builds require **arm64 Node at the version pinned by `vscode/.nvmrc`**. A machine default or Rosetta/x64 Node is not a release input. Always use the `arch -arm64 /bin/zsh` invocation and `nvm use "$(cat vscode/.nvmrc)"`.

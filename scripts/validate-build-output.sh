@@ -77,7 +77,8 @@ EOF
       echo "ERROR: $plist must declare QLIsDataBasedPreview as true" >&2
       return 1
     fi
-    if [[ ! -x "$binary" ]] || ! xcrun lipo "$binary" -verify_arch arm64 x86_64; then
+    # One architecture per -verify_arch (Xcode 27's lipo takes a second name as a second input file)
+    if [[ ! -x "$binary" ]] || ! xcrun lipo "$binary" -verify_arch arm64 || ! xcrun lipo "$binary" -verify_arch x86_64; then
       echo "ERROR: $binary must be executable with arm64 and x86_64 slices" >&2
       return 1
     fi

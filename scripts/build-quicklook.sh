@@ -33,7 +33,9 @@ for kind in Thumbnail Preview; do
   done
   binary="$bundle/MacOS/$executable"
   xcrun lipo -create "$WORK/$executable-arm64" "$WORK/$executable-x86_64" -output "$binary"
-  xcrun lipo "$binary" -verify_arch arm64 x86_64
+  # One architecture per -verify_arch: Xcode 27's lipo reads a second name as a second input file
+  # ("-verify_arch requires exactly one input file"), and both forms work on older Xcode.
+  for arch in arm64 x86_64; do xcrun lipo "$binary" -verify_arch "$arch"; done
   cp "$SOURCE/$kind/Info.plist" "$bundle/"
   plutil -replace RitemarkHostBundleIdentifier -string "$host_id" "$bundle/Info.plist"
   plutil -insert CFBundleShortVersionString -string "$version" "$bundle/Info.plist"
