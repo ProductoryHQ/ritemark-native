@@ -184,16 +184,15 @@ async function permissions(): Promise<void> {
 
 async function readiness(): Promise<void> {
   const runtime = gemini();
-  const before = locates;
+  // Sprint 180 PR 6: placed, its readiness is agy's own answer; here no agent is installed
   const answer = await runtime.readiness();
-  assert.deepEqual(answer, { state: 'disabled', usable: false, detail: null, how: null });
+  assert.deepEqual(answer, { state: 'not-installed', usable: false, detail: "Google's agent isn't on this computer yet.", how: null });
   assert.deepEqual(runtime.lastReadiness(), answer);
-  assert.equal(locates, before, 'readiness never looks for or starts agy');
   assert.equal(runtime.id, 'gemini');
   const status = await runtime.getStatus();
   assert.deepEqual(status, { ready: false, authState: 'not-installed', diagnostics: ["Google's agent isn't on this computer yet."] });
   assert.deepEqual(runtime.profile.clientInfo, { name: 'Ritemark', version: 'unknown' }, 'Ritemark names itself to agy (R3)');
-  assert.deepEqual(runtime.auth.state(), { state: 'checking' }, 'the runtime carries its sign-in');
+  assert.deepEqual(runtime.auth.state(), { state: 'not-installed', message: "Google's agent isn't on this computer yet." }, 'the runtime carries its sign-in (placed: asked at once)');
   runtime.dispose();
   // PR 4: once placed, readiness is the sign-in state
   assert.deepEqual(readinessOfGemini({ state: 'signed-in', plan: 'Google AI Pro' }), { state: 'ready', usable: true, detail: null, how: 'plan' });

@@ -39,14 +39,17 @@ export function runtimeOfConversation(conversation: ConversationState): ThreadRu
   if (lastAgent && lastCodex) {
     return lastAgent.timestamp >= lastCodex.timestamp
       ? 'claude'
-      : (lastCodex.runtime === 'opencode' ? 'opencode' : 'codex');
+      : (lastCodex.runtime ?? 'codex');
   }
   if (lastAgent) return 'claude';
-  if (lastCodex) return lastCodex.runtime === 'opencode' ? 'opencode' : 'codex';
+  // Sprint 180 PR 6: the turn's own runtime (absent = Codex, for saved chats)
+  if (lastCodex) return lastCodex.runtime ?? 'codex';
 
   const pending = conversation.pendingRuntime.runtimeId;
   if (pending === 'codex') return 'codex';
   if (pending === 'opencode') return 'opencode';
+  // Sprint 180 PR 6 (review of #1201): an empty Gemini thread is Gemini's
+  if (pending === 'gemini') return 'gemini';
   return 'claude';
 }
 

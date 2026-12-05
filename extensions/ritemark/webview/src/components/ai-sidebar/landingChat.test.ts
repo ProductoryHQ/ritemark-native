@@ -175,5 +175,22 @@ assert.equal(useAISidebarStore.getState().landingPlaceholder?.runtimeId, 'openco
   }
 }
 
+// Sprint 180 PR 6 (review of #1201): Home's "Ask Gemini" goes out as a Gemini turn, on Gemini's own model, never Claude's
+{
+  reset();
+  const posted: Array<Record<string, unknown>> = [];
+  vscode.postMessage = (message: unknown) => { posted.push(message as Record<string, unknown>); };
+  try {
+    useAISidebarStore.getState().handleExtensionMessage({ type: 'gemini:models', models: [{ value: 'gemini-4-neon', name: 'Gemini 4 Neon' }] });
+    useAISidebarStore.getState().handleExtensionMessage({ type: 'chat/start', runtimeId: 'gemini', text: 'Sum up this folder', send: true });
+    const exec = posted.find((message) => message.type === 'agent-execute');
+    assert.equal(exec?.agentId, 'gemini', 'the first message is a Gemini turn');
+    assert.equal(exec?.model, 'gemini-4-neon', "on agy's first model, never an OpenCode provider/model");
+    assert.equal(useAISidebarStore.getState().pendingLanding, null, 'nothing waits');
+  } finally {
+    vscode.postMessage = () => undefined;
+  }
+}
+
 vscode.postMessage = originalPostMessage;
 console.log('landingChat tests passed.');

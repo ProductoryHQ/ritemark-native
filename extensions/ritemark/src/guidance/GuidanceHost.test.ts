@@ -104,7 +104,7 @@ const signInCounts = () => counts.splice(0).filter((count) => count.event.starts
 const started = (provider: string, from: string) => ({ event: 'ai_signin_started', provider, from, held: false });
 const finished = (provider: string, from: string) => ({ event: 'ai_signin_finished', provider, from, held: false });
 
-type Ai = 'claude-code' | 'codex' | 'opencode';
+type Ai = 'claude-code' | 'codex' | 'opencode' | 'gemini';
 const flush = async () => { for (let i = 0; i < 12; i++) await new Promise((resolve) => setImmediate(resolve)); };
 
 async function main(): Promise<void> {
@@ -119,7 +119,7 @@ async function main(): Promise<void> {
   const { readLastReadyAi, noteLastReadyAi } = await import('./guidanceStore');
 
   // The AIs: ready or not; OpenCode with no key
-  const usable: Record<Ai, boolean> = { 'claude-code': false, codex: false, opencode: false };
+  const usable: Record<Ai, boolean> = { 'claude-code': false, codex: false, opencode: false, gemini: false };
   const availability = async (id: Ai) => ({
     state: usable[id] ? 'ready' as const : id === 'opencode' ? 'needs-configuration' as const : 'needs-auth' as const,
     usable: usable[id],
@@ -227,6 +227,8 @@ async function main(): Promise<void> {
     { id: 'claude-code', name: 'Claude', state: 'sign-in' },
     { id: 'codex', name: 'ChatGPT', state: 'sign-in' },
     { id: 'opencode', name: 'OpenCode', state: 'set-up' },
+    // Sprint 180 PR 6: Gemini, placed, is on Home too
+    { id: 'gemini', name: 'Gemini', state: 'sign-in' },
   ], 'Ask with is unchanged: every AI, the leading one too, each with its state (answer 5)');
 
   // ── Press → sign-in; the AI's sheet restarts the poll; the sign-in finishes; Home settles (finding 1) ──

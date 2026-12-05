@@ -11,6 +11,7 @@
  * below. Views read the visible thread with `useActiveConversation()`.
  */
 
+import type { RuntimeAvailability } from '../../../../src/runtime/availability';
 import { create } from 'zustand';
 import { answerFeedbackStore } from './answerFeedbackState';
 import { defaultCodexModelId } from './modelPresentation';
@@ -541,6 +542,12 @@ interface AISidebarState {
   selectOpenCodeModel: (compositeValue: string) => void;
   /** Send a message to the OpenCode (ACP) runtime. */
   sendOpenCodeMessage: (prompt: string, attachments?: FileAttachment[], options?: { skipActiveFile?: boolean; slideAtSend?: SlideAtSend | null }) => void;
+  /** Sprint 180 PR 6: a Gemini turn, on the same ACP path as OpenCode's. */
+  sendGeminiMessage: (prompt: string, attachments?: FileAttachment[], options?: { skipActiveFile?: boolean; slideAtSend?: SlideAtSend | null }) => void;
+  /** Sprint 180 PR 6: the Gemini models agy offers, by its names (the host sends them; empty before the first answer). */
+  geminiModels: Array<{ value: string; name: string }>;
+  /** Sprint 180 PR 6: Gemini's readiness from the host (agy's own answer); null before the first. */
+  geminiAvailability: RuntimeAvailability | null;
   handleCodexApproval: (requestId: string | number, approved: boolean, alwaysAllow?: boolean) => void;
   /** Respond to a Claude Ask-mode file-write/shell-command approval card. */
   handleAgentToolApproval: (requestId: string, approved: boolean) => void;
@@ -684,6 +691,83 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
   }
 
   /** The conversation the composer is bound to (spec R14: the ACTIVE thread). */
+  /**
+   * Sprint 180 PR 6: one ACP turn, OpenCode's or Gemini's (the same turn shape and host message; `model` bare).
+   * Was sendOpenCodeMessage's body.
+   */
+  function sendAcpTurn(
+    runtime: 'opencode' | 'gemini',
+    model: string,
+    prompt: string,
+    attachments?: FileAttachment[],
+    options?: { skipActiveFile?: boolean; slideAtSend?: SlideAtSend | null },
+  ): void {
+    const conversation = activeConversation();
+    if (!conversation) return;
+    // Sprint 99 (E3): per-conversation guard.
+    const lastTurn = conversation.codexConversation[conversation.codexConversation.length - 1];
+    if (lastTurn?.isRunning) return;
+
+    const selectionBlock = get().buildSelectionContextBlock();
+    const fullPrompt = selectionBlock
+      ? `${selectionBlock}\n\n---\n\n${prompt}`
+      : prompt;
+
+
+    const turn: CodexConversationTurn = {
+      id: nextId(),
+      conversationId: conversation.id,
+      runtime,
+      userPrompt: prompt,
+      thinkingEffort: get().composerThinkingEffortEnabled
+        ? conversation.thinkingEffortByRuntime[runtime] ?? 'auto'
+        : 'auto',
+      requestedPlanMode: false,
+      activeFilePath: options?.skipActiveFile ? undefined : get().activeFilePath || undefined,
+      activeFileLabel: options?.skipActiveFile ? undefined : get().activeFileLabel ?? undefined,
+      attachments,
+      streamingText: '',
+      activities: [],
+      pendingQuestion: undefined,
+      executionContinuation: false,
+      requiresPlanReview: false,
+      planText: '',
+      planExplanation: undefined,
+      planSteps: [],
+      planHandled: false,
+      planDecision: undefined,
+      isRunning: true,
+      timestamp: Date.now(),
+    };
+
+    patchConversation(conversation.id, (c) => ({
+      codexConversation: [...c.codexConversation, turn],
+      transcriptBoundaries: withRuntimeSwitchBoundary(c, runtime, turn.id, turn.timestamp),
+    }));
+    vscode.postMessage({
+      type: 'agent-execute',
+      conversationId: conversation.id,
+      conversationTurnId: turn.id,
+      agentId: runtime,
+      // The chat bubble shows the raw `prompt` (turn.userPrompt); the model
+      // receives the handoff/selection-wrapped `fullPrompt`, same as Codex.
+      prompt: fullPrompt,
+      displayPrompt: prompt,
+      model,
+      approvalMode: conversation.pendingRuntime.mode,
+      thinkingEffort: turn.thinkingEffort ?? 'auto',
+      skipActiveFile: options?.skipActiveFile,
+      slideAtSend: options?.skipActiveFile ? null : options?.slideAtSend,
+      attachments: attachments?.map((attachment) => ({
+        id: attachment.id,
+        kind: attachment.kind,
+        name: attachment.name,
+        data: attachment.data,
+        mediaType: attachment.mediaType,
+      })),
+    });
+  }
+
   function activeConversation(): ConversationState | null {
     const state = get();
     return state.activeConversationId ? state.conversations[state.activeConversationId] ?? null : null;
@@ -852,7 +936,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           conversationId: item.conversationId,
           userPrompt: item.displayText,
           thinkingEffort: item.thinkingEffort,
-          runtime: item.runtimeId === 'opencode' ? 'opencode' : 'codex',
+          // Sprint 180 PR 6 (review of #1201): a queued Gemini prompt is drawn as Gemini's turn
+          runtime: item.runtimeId === 'opencode' || item.runtimeId === 'gemini' ? item.runtimeId : 'codex',
           requestedPlanMode: item.planFirst,
           activeFilePath: item.sourceDisplayPath,
           attachments: item.attachments,
@@ -1134,7 +1219,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       'claude-code': { planFirst: true, liveModeSwitch: true, structuredPlanSteps: false, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: true, unattendedRun: true, placed: true },
       'codex': { planFirst: true, liveModeSwitch: false, structuredPlanSteps: true, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: false, unattendedRun: true, placed: true },
       'opencode': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: true, placed: true },
-      'gemini': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: false, placed: false },
+      'gemini': { planFirst: false, liveModeSwitch: false, structuredPlanSteps: false, thinkingEffortSource: 'runtime-live', browserContext: false, backgroundWork: false, unattendedRun: false, placed: true },
     },
     composerThinkingEffortEnabled: true,
     thinkingEffortCapabilities: {},
@@ -1381,10 +1466,11 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         selectedModel: runtimeId === 'claude-code' ? modelId : current.selectedModel,
         codexSelectedModel: runtimeId === 'codex' ? modelId : current.codexSelectedModel,
         opencodeSelectedModel: openCodeComposite,
+        geminiSelectedModel: runtimeId === 'gemini' ? modelId.replace(/^gemini:/, '') : current.geminiSelectedModel,
         pendingRuntime: {
           ...current.pendingRuntime,
           runtimeId,
-          modelId: pendingModelId,
+          modelId: runtimeId === 'gemini' ? modelId.replace(/^gemini:/, '') : pendingModelId,
         },
       }));
 
@@ -1905,77 +1991,23 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       patchConversation(get().activeConversationId, () => ({ opencodeSelectedModel: compositeValue }));
     },
 
+    geminiModels: [],
+    geminiAvailability: null,
+
     sendOpenCodeMessage: (prompt, attachments?, options?) => {
       const conversation = activeConversation();
       if (!conversation) return;
-
-      // Sprint 99 (E3): per-conversation guard.
-      const lastTurn = conversation.codexConversation[conversation.codexConversation.length - 1];
-      if (lastTurn?.isRunning) return;
-
-      const selectionBlock = get().buildSelectionContextBlock();
-      const fullPrompt = selectionBlock
-        ? `${selectionBlock}\n\n---\n\n${prompt}`
-        : prompt;
-
       // Strip the "opencode:" prefix — host expects bare "provider/model"
       const compositeValue = conversation.opencodeSelectedModel;
-      const model = compositeValue.startsWith('opencode:')
-        ? compositeValue.slice('opencode:'.length)
-        : compositeValue;
+      const model = compositeValue.startsWith('opencode:') ? compositeValue.slice('opencode:'.length) : compositeValue;
+      sendAcpTurn('opencode', model, prompt, attachments, options);
+    },
 
-      const turn: CodexConversationTurn = {
-        id: nextId(),
-        conversationId: conversation.id,
-        runtime: 'opencode',
-        userPrompt: prompt,
-        thinkingEffort: get().composerThinkingEffortEnabled
-          ? conversation.thinkingEffortByRuntime.opencode ?? 'auto'
-          : 'auto',
-        requestedPlanMode: false,
-        activeFilePath: options?.skipActiveFile ? undefined : get().activeFilePath || undefined,
-        activeFileLabel: options?.skipActiveFile ? undefined : get().activeFileLabel ?? undefined,
-        attachments,
-        streamingText: '',
-        activities: [],
-        pendingQuestion: undefined,
-        executionContinuation: false,
-        requiresPlanReview: false,
-        planText: '',
-        planExplanation: undefined,
-        planSteps: [],
-        planHandled: false,
-        planDecision: undefined,
-        isRunning: true,
-        timestamp: Date.now(),
-      };
-
-      patchConversation(conversation.id, (c) => ({
-        codexConversation: [...c.codexConversation, turn],
-        transcriptBoundaries: withRuntimeSwitchBoundary(c, 'opencode', turn.id, turn.timestamp),
-      }));
-      vscode.postMessage({
-        type: 'agent-execute',
-        conversationId: conversation.id,
-        conversationTurnId: turn.id,
-        agentId: 'opencode',
-        // The chat bubble shows the raw `prompt` (turn.userPrompt); the model
-        // receives the handoff/selection-wrapped `fullPrompt`, same as Codex.
-        prompt: fullPrompt,
-        displayPrompt: prompt,
-        model,
-        approvalMode: conversation.pendingRuntime.mode,
-        thinkingEffort: turn.thinkingEffort ?? 'auto',
-        skipActiveFile: options?.skipActiveFile,
-        slideAtSend: options?.skipActiveFile ? null : options?.slideAtSend,
-        attachments: attachments?.map((attachment) => ({
-          id: attachment.id,
-          kind: attachment.kind,
-          name: attachment.name,
-          data: attachment.data,
-          mediaType: attachment.mediaType,
-        })),
-      });
+    sendGeminiMessage: (prompt, attachments?, options?) => {
+      const conversation = activeConversation();
+      if (!conversation) return;
+      const model = conversation.geminiSelectedModel || get().geminiModels[0]?.value || '';
+      sendAcpTurn('gemini', model, prompt, attachments, options);
     },
 
     handleCodexApproval: (requestId, approved, alwaysAllow?) => {
@@ -2412,11 +2444,13 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           claude: conversation.selectedModel,
           codex: conversation.codexSelectedModel,
           opencode: conversation.opencodeSelectedModel,
+          gemini: conversation.geminiSelectedModel,
         }, {
           claude: state.models,
           codex: state.codexModels,
           opencode: state.byokProviderModels,
           acpProviders: state.acpProviders,
+          gemini: state.geminiModels,
         });
         if (!modelId) {
           // Not known yet: the next host message may bring it. Sprint 143 (#551, R2): ChatGPT's and Claude's
@@ -2441,6 +2475,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         if (start.origin) vscode.postMessage({ type: 'guidance/origin', conversationId: conversation.id, readyRequest: start.origin });
         if (start.runtimeId === 'codex') get().sendCodexMessage(start.text);
         else if (start.runtimeId === 'opencode') get().sendOpenCodeMessage(start.text);
+        // Sprint 180 PR 6 (review of #1201): Home's Ask Gemini goes as a Gemini turn, never Claude's
+        else if (start.runtimeId === 'gemini') get().sendGeminiMessage(start.text);
         else get().sendAgentMessage(start.text);
         return;
       }
@@ -2956,7 +2992,10 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
               ? codexSelectedModel
               : incomingRuntimeId === 'opencode'
                 ? opencodeSelectedModel.replace(/^opencode:/, '')
-                : selectedModel;
+                : incomingRuntimeId === 'gemini'
+                  // Sprint 180 PR 6 (review of #1201): Gemini's own model, never Claude's
+                  ? (conversation.geminiSelectedModel || get().geminiModels[0]?.value || '')
+                  : selectedModel;
             conversations[conversation.id] = {
               ...conversation,
               selectedModel,
@@ -3122,7 +3161,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           // running ChatGPT turn in every thread that has one.
           if (message.status.state !== 'ready') {
             for (const id of Object.keys(get().conversations)) {
-              patchCodexTurn(id, (lastTurn) => lastTurn.runtime === 'opencode' ? null : ({
+              // Sprint 180 PR 6: only ChatGPT's own turns; OpenCode's and Gemini's keep running
+              patchCodexTurn(id, (lastTurn) => (lastTurn.runtime ?? 'codex') !== 'codex' ? null : ({
                 ...lastTurn,
                 approval: undefined,
                 isRunning: false,
@@ -3664,6 +3704,20 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           }));
           break;
         }
+
+        // Sprint 180 PR 6: the Gemini models agy offers, by its names (the model menu's Gemini group)
+        // Sprint 180 PR 6: Gemini's readiness (the window's one sign-in state)
+        case 'gemini:availability':
+          if (message.availability && typeof message.availability.state === 'string') set({ geminiAvailability: message.availability });
+          break;
+
+        case 'gemini:models':
+          if (Array.isArray(message.models)) {
+            set({ geminiModels: (message.models as Array<{ value?: unknown; name?: unknown }>)
+              .filter((m): m is { value: string; name: string } => typeof m.value === 'string' && typeof m.name === 'string')
+              .map((m) => ({ value: m.value, name: m.name })) });
+          }
+          break;
 
         case 'codex-result': {
           const targetId = routeInbound(message);

@@ -169,8 +169,10 @@ function click(recorded: Clickable[], words: string, where: string) {
   const secondary = root.querySelectorAll('button').find((b) => b.text.trim() === 'Use API key')
   assert.ok(secondary?.getAttribute('class')?.includes('bg-secondary'), `${where}: Use API key is the secondary Button`)
   // "Installed" in muted ink, its check in ink: green is not used for words (the Experience lead, 3c0a2ae).
-  const installed = root.querySelectorAll('span').filter((el) => el.text.trim() === 'Installed')
+  // Sprint 180 PR 6: Gemini's row is in the list too (the Experience lead), so the two are found by their rows
+  const installed = root.querySelectorAll('span').filter((el) => el.text.trim() === 'Installed' && !(el.parentNode?.parentNode?.text ?? '').includes('Gemini'))
   assert.equal(installed.length, 2, `${where}: Claude and ChatGPT both read Installed`)
+  assert.ok(root.text.includes('Gemini'), `${where}: Gemini is in the AI ASSISTANTS list`)
   for (const el of installed) assert.ok(el.getAttribute('class')?.includes('--r-ink-muted'), `${where}: Installed is muted ink`)
   assert.ok(!root.toString().includes('testing-iconPassed'), `${where}: no green on the sign-in card`)
   // Sprint 145 (#578): the checks are drawn in the ink their class names (fill="currentColor"); while an Icon's tone

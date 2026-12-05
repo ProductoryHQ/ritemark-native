@@ -16,7 +16,7 @@ export type ReadyKind = ReadyCardKind;
 /** The `ready_request_used` event's `kind` (R15). */
 export type ReadyEventKind = 'what_is_here' | 'what_for' | 'module_4';
 
-export type AiName = 'Claude' | 'ChatGPT' | 'OpenCode';
+export type AiName = 'Claude' | 'ChatGPT' | 'OpenCode' | 'Gemini';
 
 /** The sample's own task for the AI; every copy of the sample since 2.0 holds it. */
 export const SAMPLE_CARD_ID = 'm4d7r2';
@@ -24,8 +24,8 @@ export const SAMPLE_CARD_ID = 'm4d7r2';
 /** The order the card falls back through when the sheet's AI is not ready (R4). */
 export const AI_ORDER: readonly AgentId[] = RUNTIME_ORDER.filter((id) => capabilitiesFor(id).placed);
 
-/** Home's names for its AIs. Gemini is not on Home before its placement (Sprint 180 PR 6), so it has none yet. */
-export const AI_NAMES: Record<AgentId, AiName | null> = { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode', gemini: null };
+/** Home's names for its AIs (Gemini on Home since its placement, Sprint 180 PR 6). */
+export const AI_NAMES: Record<AgentId, AiName | null> = { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode', gemini: 'Gemini' };
 
 /** Home's name for an AI that is on Home (every id in `AI_ORDER` is); refuses one that isn't. */
 export function homeAiName(id: AgentId): AiName {
@@ -52,7 +52,7 @@ export const READY_REQUEST_TEXT = {
  * ChatGPT has run, and it passed both; an AI not yet run is not promised more than the names (the Experience lead,
  * 26 October). Changes when the spike's open runs are made.
  */
-export const FIRST_LOOK_READS_DOCUMENTS: Record<AiName, boolean> = { ChatGPT: true, Claude: false, OpenCode: false };
+export const FIRST_LOOK_READS_DOCUMENTS: Record<AiName, boolean> = { ChatGPT: true, Claude: false, OpenCode: false, Gemini: false };
 
 /** Where the cursor waits in the empty project's request: after "This project is for ". */
 export const READY_REQUEST_CURSOR_EMPTY = EMPTY_LEAD.length;
@@ -100,11 +100,14 @@ export const PLAN_LINES: Record<'chatgpt' | 'claude' | 'opencode', string> = {
   opencode: 'Open models, with an API key of your own.',
 };
 
-const PLAN_KEY: Record<AiName, keyof typeof PLAN_LINES> = { ChatGPT: 'chatgpt', Claude: 'claude', OpenCode: 'opencode' };
+/** Sprint 180 PR 6: Gemini's plan line, the Experience lead's words (its Settings row and the sheet's card); not the welcome's. */
+const GEMINI_PLAN_LINE = 'Any paid plan works, such as Google AI Pro.';
+const PLAN_KEY: Record<Exclude<AiName, 'Gemini'>, keyof typeof PLAN_LINES> = { ChatGPT: 'chatgpt', Claude: 'claude', OpenCode: 'opencode' };
 
 /** Sprint 156: the main part with no AI ready, in the AI's sheet's own words ("Sign in with Claude", not Claude.ai). */
 export function signInWords(ai: AiName): string {
-  return ai === 'OpenCode' ? 'Set up OpenCode' : `Sign in with ${ai}`;
+  // Sprint 180 PR 6: Gemini signs in with a Google account (the Experience lead's "Sign in with Google")
+  return ai === 'OpenCode' ? 'Set up OpenCode' : ai === 'Gemini' ? 'Sign in with Google' : `Sign in with ${ai}`;
 }
 
 /**
@@ -114,7 +117,7 @@ export function signInWords(ai: AiName): string {
  */
 export function readyRequestWords(kind: ReadyKind, ai: AiName, projectName: string, counts: string | null, ready = true): ReadyRequestWords {
   const words = requestWords(kind, ai, projectName, counts);
-  return ready ? words : { ...words, button: signInWords(ai), note: PLAN_LINES[PLAN_KEY[ai]] };
+  return ready ? words : { ...words, button: signInWords(ai), note: ai === 'Gemini' ? GEMINI_PLAN_LINE : PLAN_LINES[PLAN_KEY[ai]] };
 }
 
 function requestWords(kind: ReadyKind, ai: AiName, projectName: string, counts: string | null): ReadyRequestWords {

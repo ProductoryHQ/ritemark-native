@@ -164,6 +164,8 @@ function conversation(overrides: Partial<ConversationState> = {}): ConversationS
     runtimeOfConversation(conversation({ pendingRuntime: { runtimeId: 'codex', modelId: '', mode: 'auto' } })),
     'codex',
   );
+// Sprint 180 PR 6 (review of #1201): an empty Gemini thread is Gemini's, never Claude's
+assert.equal(runtimeOfConversation(conversation({ pendingRuntime: { runtimeId: 'gemini', modelId: '', mode: 'auto' } })), 'gemini');
   assert.equal(
     runtimeOfConversation(conversation({ codexConversation: [codexTurn({ runtime: 'opencode' })] })),
     'opencode',

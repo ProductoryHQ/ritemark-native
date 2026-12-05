@@ -38,18 +38,22 @@ const ACTION_ICONS: Record<string, PhosphorIconName> = {
  * both take it, so the two offer the same AI the same way.
  */
 export function useReadyAlternative(runtimeId: AgentId): { runtimeId: AgentId; modelId: string } | null {
+  // Sprint 180 PR 6: Gemini's readiness, as the host sends it
+  const geminiAvailability = useAISidebarStore((s) => s.geminiAvailability);
   const runtimeHydration = useAISidebarStore((s) => s.runtimeHydration);
   const setupStatus = useAISidebarStore((s) => s.setupStatus);
   const codexStatus = useAISidebarStore((s) => s.codexStatus);
   const opencodeEnabled = useAISidebarStore((s) => s.opencodeEnabled);
   const acpProviders = useAISidebarStore((s) => s.acpProviders);
   const byokProviderModels = useAISidebarStore((s) => s.byokProviderModels);
+  const geminiModels = useAISidebarStore((s) => s.geminiModels);
   const models = useAISidebarStore((s) => s.models);
   const codexModels = useAISidebarStore((s) => s.codexModels);
   const conversation = useActiveConversation();
 
   const candidate = listReadyAlternatives(deriveRuntimeAvailabilities({
     runtimeHydration,
+    geminiAvailability: geminiAvailability ?? undefined,
     setupStatus,
     codexStatus,
     opencodeEnabled,
@@ -61,11 +65,13 @@ export function useReadyAlternative(runtimeId: AgentId): { runtimeId: AgentId; m
     claude: conversation.selectedModel,
     codex: conversation.codexSelectedModel,
     opencode: conversation.opencodeSelectedModel,
+    gemini: conversation.geminiSelectedModel,
   }, {
     claude: models,
     codex: codexModels,
     opencode: byokProviderModels,
     acpProviders,
+    gemini: geminiModels,
   });
   return modelId ? { runtimeId: candidate, modelId } : null;
 }

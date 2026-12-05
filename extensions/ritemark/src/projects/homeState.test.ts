@@ -32,7 +32,7 @@ assert.deepEqual(
 
 // ── The AI's name: ChatGPT, never Codex (R22) ──
 
-assert.deepEqual(['claude-code', 'codex', 'opencode', 'ritemark-agent', '', null, undefined].map(aiNameOf), ['Claude', 'ChatGPT', 'OpenCode', null, null, null, null]);
+assert.deepEqual(['claude-code', 'codex', 'opencode', 'gemini', 'ritemark-agent', '', null, undefined].map(aiNameOf), ['Claude', 'ChatGPT', 'OpenCode', 'Gemini', null, null, null, null]); // Gemini since Sprint 180 PR 6
 
 // ── Last changed (R4, R8, S13, S28) ──
 

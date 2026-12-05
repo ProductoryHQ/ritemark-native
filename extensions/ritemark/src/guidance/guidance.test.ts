@@ -120,7 +120,7 @@ for (const file of ['Brief.docx', 'CLAUDE.md', 'AGENTS.md', '.DS_Store', 'Sub/Pl
   assert.equal(readyRequestWords('files', 'ChatGPT', 'Training work', null).body, 'Nothing in it is moved or changed; ChatGPT works only inside it.', 'S16: the AI renames the body; no counts until they are read');
   assert.equal(readyRequestWords('files', 'ChatGPT', 'Training work', null).note, 'Reads the names, then the five newest documents.', 'ChatGPT passed the spike for Word and PDF');
   assert.equal(readyRequestWords('files', 'OpenCode', 'Training work', null).note, 'Reads the names first.');
-  assert.deepEqual(FIRST_LOOK_READS_DOCUMENTS, { ChatGPT: true, Claude: false, OpenCode: false }, 'the spike so far (research/word-spike.md)');
+  assert.deepEqual(FIRST_LOOK_READS_DOCUMENTS, { ChatGPT: true, Claude: false, OpenCode: false, Gemini: false }, 'the spike so far (research/word-spike.md); Gemini not run');
   assert.deepEqual(readyRequestWords('empty', 'Claude', 'Board report 2027', null), {
     icon: 'pencil-simple-line',
     heading: "Claude can write this project's first outline",
@@ -144,7 +144,7 @@ for (const file of ['Brief.docx', 'CLAUDE.md', 'AGENTS.md', '.DS_Store', 'Sub/Pl
   assert.equal(READY_REQUEST_TEXT.empty, 'This project is for \nThen write About this project from it, and a first outline as a document.');
   assert.equal(READY_REQUEST_CURSOR_EMPTY, 'This project is for '.length);
   assert.deepEqual(EVENT_KIND, { files: 'what_is_here', empty: 'what_for', sample: 'module_4' });
-  assert.deepEqual(AI_NAMES, { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode', gemini: null }, 'never Codex; Gemini has no Home name until it is placed');
+  assert.deepEqual(AI_NAMES, { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode', gemini: 'Gemini' }, 'never Codex; Gemini named since its placement (Sprint 180 PR 6)');
 
   // ── When it shows, and when it goes (R6, S24–S29) ──
 

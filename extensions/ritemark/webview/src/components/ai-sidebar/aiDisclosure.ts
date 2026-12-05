@@ -28,6 +28,8 @@ export interface ResolveAIIdentityInput {
   claudeModels?: ModelOption[];
   codexModels?: ModelOption[];
   byokProviderModels?: Record<string, ModelOption[]>;
+  /** Sprint 180 PR 6: Gemini's models by agy's names (the model menu's Gemini group). */
+  geminiModels?: ReadonlyArray<{ value: string; name: string }>;
 }
 
 export interface DisclosureContextInput {
@@ -139,6 +141,20 @@ export function resolveAIIdentity(input: ResolveAIIdentityInput): AIIdentity {
       modelId,
       modelLabel: modelLabel(input.byokProviderModels?.[providerId], modelId),
       providerInformationUrl: provider.informationUrl,
+    };
+  }
+
+  if (input.runtimeId === 'gemini') {
+    // Sprint 180 PR 6: Gemini, through Google's own agent; the AI Act notice names the AI actually in use
+    const modelId = input.pendingModelId?.replace(/^gemini:/, '') || input.geminiModels?.[0]?.value || '';
+    return {
+      runtimeId: 'gemini',
+      runtimeLabel: 'Gemini',
+      providerId: 'google',
+      providerLabel: PROVIDERS.google.label,
+      modelId,
+      modelLabel: input.geminiModels?.find((model) => model.value === modelId)?.name ?? modelId,
+      providerInformationUrl: PROVIDERS.google.informationUrl,
     };
   }
 

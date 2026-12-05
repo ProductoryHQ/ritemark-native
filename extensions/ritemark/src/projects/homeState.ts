@@ -56,6 +56,8 @@ export function aiNameOf(runtimeId: string | null | undefined): AiName | null {
     case 'claude-code': return 'Claude';
     case 'codex': return 'ChatGPT';
     case 'opencode': return 'OpenCode';
+    // Sprint 180 PR 6 (review of #1201): Home names Gemini since its placement
+    case 'gemini': return 'Gemini';
     default: return null;
   }
 }

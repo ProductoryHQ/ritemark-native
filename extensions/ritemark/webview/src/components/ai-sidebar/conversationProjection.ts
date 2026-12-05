@@ -93,7 +93,10 @@ export function reconcileRestoredModels(conversation: ConversationState, catalog
     ? selectedModel
     : runtimeId === 'codex'
       ? codexSelectedModel
-      : opencodeSelectedModel.replace(/^opencode:/, '');
+      : runtimeId === 'gemini'
+        // Sprint 180 PR 6: Gemini's own pick; its list is agy's, so it isn't reconciled against a catalog here
+        ? (conversation.geminiSelectedModel || conversation.pendingRuntime.modelId)
+        : opencodeSelectedModel.replace(/^opencode:/, '');
   return {
     ...conversation,
     selectedModel,
@@ -197,11 +200,14 @@ export function projectionToConversation(
   const selectedModel = saved['claude-code'] ?? previous?.selectedModel ?? '';
   const codexSelectedModel = saved.codex ?? previous?.codexSelectedModel ?? '';
   const opencodeSelectedModel = saved.opencode ? `opencode:${saved.opencode.replace(/^opencode:/, '')}` : previous?.opencodeSelectedModel ?? '';
+  const geminiSelectedModel = saved.gemini?.replace(/^gemini:/, '') ?? previous?.geminiSelectedModel ?? '';
   const pendingModelId = selectedAgent === 'claude-code'
     ? (saved['claude-code'] ?? previous?.pendingRuntime.modelId ?? '')
     : selectedAgent === 'codex'
       ? (saved.codex ?? previous?.pendingRuntime.modelId ?? '')
-      : (saved.opencode?.replace(/^opencode:/, '') ?? previous?.pendingRuntime.modelId ?? '');
+      : selectedAgent === 'gemini'
+        ? (geminiSelectedModel || (previous?.pendingRuntime.modelId ?? ''))
+        : (saved.opencode?.replace(/^opencode:/, '') ?? previous?.pendingRuntime.modelId ?? '');
   const transcriptBoundaries = projection.events
     .filter((event): event is Extract<typeof event, { kind: 'boundary' }> => (
       event.kind === 'boundary' && event.boundaryKind === 'context-restored'
@@ -221,6 +227,7 @@ export function projectionToConversation(
     selectedModel,
     codexSelectedModel,
     opencodeSelectedModel,
+    geminiSelectedModel,
     pendingRuntime: {
       runtimeId: selectedAgent,
       modelId: pendingModelId,

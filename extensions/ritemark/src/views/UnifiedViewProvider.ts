@@ -139,6 +139,8 @@ import type { AgentRuntime, RuntimeSession, RuntimeSessionConfig } from '../runt
 import type { OneShotSettings } from '../runtime/oneShotTurn';
 import { presentRuntimeError, type RuntimeErrorHints } from '../runtime/runtimeErrorPresentation';
 import { failureSentence, isGoogleLink, trustedBillingUrl, turnOutcome } from '../runtime/turnFailureCopy';
+import { geminiAuth, readinessOfGemini } from '../gemini/GeminiRuntime';
+import { geminiMenuModels, onGeminiModels } from '../gemini/geminiModels';
 import { appendStreamedText, type ActiveFileContext } from '../agent/types';
 import { RUNTIME_ORDER, isAgentId } from '../runtime/registry';
 import { slideAtSendOf, withSlideAtSend, type CurrentSlide } from '../decks/currentSlide';
@@ -334,6 +336,10 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   private _sidebarReady = false;
   private _hydratedViewGeneration = 0;
   private _legacySidebarViewGeneration = 0;
+  /** Sprint 180 PR 6: stops forwarding agy's model list to the sheet. */
+  private _geminiModelsOff: (() => void) | undefined;
+  /** Sprint 180 PR 6: stops sending Gemini's readiness to the sheet. */
+  private _geminiAuthOff: (() => void) | undefined;
   private readonly _sidebarStatusRevisions: Record<AgentId | 'discovery', number> = {
     'claude-code': 0,
     codex: 0,
@@ -640,6 +646,21 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             message.type === 'ready' ? 'agent:config' : 'agent:bootstrap',
           );
           if (!delivered || !this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          // Sprint 180 PR 6: the model menu's Gemini group, now and whenever agy names its models
+          void webviewView.webview.postMessage({ type: 'gemini:models', models: geminiMenuModels() });
+          this._geminiModelsOff?.();
+          this._geminiModelsOff = onGeminiModels(() => {
+            void this._view?.webview.postMessage({ type: 'gemini:models', models: geminiMenuModels() });
+          });
+          // Sprint 180 PR 6: Gemini's readiness from the window's one sign-in state, now and on every change; one
+          // check (shared, so a check Settings or the chat already runs is reused) makes it known
+          const sendGemini = () => {
+            void this._view?.webview.postMessage({ type: 'gemini:availability', availability: readinessOfGemini(geminiAuth().state()) });
+          };
+          this._geminiAuthOff?.();
+          this._geminiAuthOff = geminiAuth().onDidChange(sendGemini);
+          sendGemini();
+          void geminiAuth().check().catch(() => { /* its state says why */ });
           this._sendChatFontSize();
           this._sendActiveFile();
           // Sprint 155 (PR 2): a sheet resolved again (moved, Reload Webviews, its process restarted) lost its copy
@@ -2007,6 +2028,11 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
         // Sprint 180 PR 5: Gemini's signed-out card: Settings at Gemini, starting its sign-in (the notice first)
         case 'turn-failure/gemini-sign-in':
           await vscode.commands.executeCommand('ritemark.aiSettings', 'gemini-sign-in');
+          break;
+
+        // Sprint 180 PR 6: "Almost there!"'s Gemini card, waiting: stop waiting for the sign-in (the window's one GeminiAuth)
+        case 'gemini:cancelSignIn':
+          geminiAuth().cancelSignIn();
           break;
 
         case 'agent-setup:check':

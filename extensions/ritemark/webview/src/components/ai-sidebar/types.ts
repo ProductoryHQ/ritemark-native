@@ -1,3 +1,4 @@
+import type { RuntimeAvailability } from '../../../../src/runtime/availability';
 import type { AnswerFeedbackResult, AnswerReactionResult, AnswerReactionsMessage, OpenAnswerFeedbackResult } from '../../../../src/feedback/answerFeedbackProtocol';
 /**
  * AI Sidebar Types
@@ -594,6 +595,10 @@ export type ExtensionMessage =
   | ({ type: 'codex-question'; requestId: string | number; questions: Array<AgentQuestionItem & { id: string }> } & ConversationScopedMessage)
   | ({ type: 'codex-plan-text-delta'; delta: string } & ConversationScopedMessage)
   | ({ type: 'codex-plan-update'; explanation?: string | null; plan: CodexPlanStep[] } & ConversationScopedMessage)
+  /** Sprint 180 PR 6: Gemini's readiness. */
+  | { type: 'gemini:availability'; availability: RuntimeAvailability }
+  /** Sprint 180 PR 6: the Gemini models agy offers, by its names. */
+  | { type: 'gemini:models'; models: Array<{ value: string; name: string }> }
   | ({ type: 'codex-result'; turnId?: string; liveDeckSteps?: LiveDeckStep[]; status?: string; error?: string; errorKind?: RuntimeErrorKind; errorDetail?: RuntimeErrorDetail; rawError?: string } & ConversationScopedMessage)
   | ({ type: 'codex-approval'; approvalType: 'command' | 'fileChange'; requestId: string | number; command?: string; workingDir?: string; fileChanges?: Record<string, unknown> } & ConversationScopedMessage)
   // Onboarding messages

@@ -64,6 +64,7 @@ export function RuntimeAvailabilityNotice({
   const models = useAISidebarStore((s) => s.models);
   const codexModels = useAISidebarStore((s) => s.codexModels);
   const byokProviderModels = useAISidebarStore((s) => s.byokProviderModels);
+  const geminiModels = useAISidebarStore((s) => s.geminiModels);
   const acpProviders = useAISidebarStore((s) => s.acpProviders);
   const setupStatus = useAISidebarStore((s) => s.setupStatus);
   const selectRuntimeModel = useAISidebarStore((s) => s.selectRuntimeModel);
@@ -82,13 +83,15 @@ export function RuntimeAvailabilityNotice({
       claude: conversation.selectedModel,
       codex: conversation.codexSelectedModel,
       opencode: conversation.opencodeSelectedModel,
+      gemini: conversation.geminiSelectedModel,
     }, {
       claude: models,
       codex: codexModels,
       opencode: byokProviderModels,
       acpProviders,
+      gemini: geminiModels,
     }) ?? '';
-  }, [acpProviders, alternativeRuntime, byokProviderModels, codexModels, conversation.codexSelectedModel, conversation.opencodeSelectedModel, conversation.selectedModel, models]);
+  }, [acpProviders, alternativeRuntime, byokProviderModels, codexModels, conversation.codexSelectedModel, conversation.opencodeSelectedModel, conversation.geminiSelectedModel, conversation.selectedModel, geminiModels, models]);
 
   const alternativeAction: RuntimeNoticeAction | undefined = alternativeRuntime && alternativeModel
     ? {
