@@ -1,0 +1,38 @@
+/**
+ * The composer's words for its mode and its thinking effort (Sprint 182, the Experience lead's "⚡ and ✦ in words",
+ * 4 December 2026, for Jarmo's "these two icons next to dropdown are not self evident what they do").
+ */
+import type { ThinkingEffort, ThinkingEffortCapability } from './types';
+
+/** The mode's words (Sprint 182, the Experience lead's "⚡ and ✦ in words"): "Manual" never shows */
+export const MODE_WORDS = { ask: 'Asks first', auto: 'Auto', plan: 'Plans first' } as const;
+export type ComposerModeValue = keyof typeof MODE_WORDS;
+
+/** What each mode does, naming the chat's AI */
+export function modeLine(mode: ComposerModeValue, ai: string): string {
+  if (mode === 'ask') return `${ai} asks before each change to your files and each command.`;
+  if (mode === 'auto') return `${ai} works without asking. You review what it did.`;
+  return `${ai} writes a plan and waits for your approval. It turns off when you approve a plan.`;
+}
+
+export const EFFORT_LABELS: Record<ThinkingEffort, string> = {
+  auto: 'Auto',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra',
+  max: 'Max',
+  ultra: 'Ultra',
+};
+
+/** The Thinking section's stops: Auto, then the levels the model has. None when it has no levels: no section. */
+export function effortStops(capability: ThinkingEffortCapability | null | undefined): ThinkingEffort[] {
+  const levels = capability?.selectable ?? [];
+  return levels.length > 0 ? ['auto', ...levels] : [];
+}
+
+/** What follows the model's name in its label: " · High", or nothing on Auto or for a model without that level. */
+export function effortSuffix(value: ThinkingEffort, capability: ThinkingEffortCapability | null | undefined): string {
+  if (value === 'auto') return '';
+  return effortStops(capability).includes(value) ? ` · ${EFFORT_LABELS[value]}` : '';
+}

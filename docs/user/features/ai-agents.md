@@ -255,30 +255,30 @@ plan review, question, or approval is waiting for you — the next item sends au
   thread's agent finishes, even if you're looking elsewhere.
 - The queue is session-local: it does not survive closing the app.
 
-### Modes: Manual / Auto + Plan
+### Modes: Asks first, Auto and Plans first
 
-> Redesigned in v1.8.6 (Sprint 103).
+> Words instead of icons in v2.5.0.
 
-The composer footer has two independent controls instead of the old three-button `Auto / Ask / Plan` strip:
+Next to the model under the message box, the mode says how the AI works. Click it to change it:
 
-- **Autonomy select — Manual or Auto.**
-  - **Manual** — the agent asks you before each file change and shell command.
-  - **Auto** — the agent works without asking; you review the result.
-  Switching between them mid-thread keeps the conversation memory — the agent does not forget what you discussed.
-- **Plan chip.** Turn it on and the next message runs **plan-first**: the agent works in an enforced read-only phase, then presents a reviewable plan. Nothing in your workspace changes until you approve. The chip stays on until a plan is **approved** (then it turns itself off); cancelling a plan leaves it on.
+- **Asks first** — the AI asks before each change to your files and each command.
+- **Auto** — the AI works without asking. You review what it did.
+- **Plans first** — the AI writes a plan and waits for your approval. Nothing in your workspace changes until you approve. It turns off when you approve a plan; cancelling a plan leaves it on.
 
-The Plan chip only appears for runtimes that can genuinely enforce it (Claude and ChatGPT). OpenCode has no plan contract yet, so it shows no Plan control — by design, not omission.
+Each line in the menu names the chat's AI, such as "Claude asks before each change…". Switching mid-thread keeps the conversation memory: the AI does not forget what you discussed.
 
-### Thinking effort
+**Plans first** is offered only for AIs that can genuinely enforce it (Claude and ChatGPT). OpenCode and Gemini have no plan contract yet, so their menu has only Asks first and Auto — by design, not omission.
 
-> New in v1.10.0.
+### Thinking
 
-For models that support it, **Effort** in the Composer opens a compact Faster → More thorough scale. Drag the handle, click a point, or use the arrow keys to choose the effort for the next message. **Auto** is the default and lets the selected model decide.
+> New in v1.10.0. In v2.5.0 it moved into the model's menu.
 
-- Available points follow the selected model's real capability; Ritemark does not show unsupported levels.
+For models that support it, the model's menu has a **Thinking** section under the models: **Auto**, then the levels the model has, from Faster to More thorough. Click a level, or use the arrow keys, to choose the effort for the next message. **Auto** is the default and lets the selected model decide. When it isn't Auto, the level shows after the model's name, such as **Sonnet 5.5 · High**.
+
+- Available levels follow the selected model's real capability; Ritemark does not show unsupported levels.
 - The choice is saved per conversation and agent, while every queued message keeps the effort it had when you accepted it.
 - Returning to Auto restores the model's default, including after a manual choice in a warm session.
-- OpenCode shows the control only after its live ACP session advertises compatible thought levels. Merely opening or selecting a conversation never starts OpenCode to discover them.
+- OpenCode shows the Thinking section only after its live ACP session advertises compatible thought levels. Merely opening or selecting a conversation never starts OpenCode to discover them.
 - Higher effort can take longer and use more provider quota. It is a compute preference, not a promise of a better answer.
 
 ### Plan review
@@ -286,7 +286,7 @@ For models that support it, **Effort** in the Composer opens a compact Faster �
 When a plan is ready, a review card appears in the sidebar:
 
 - It shows **who asked for the plan** ("Requested by you · Plan" — or "Claude chose to plan first" when the agent decided to plan on its own), the **full plan as rendered markdown**, and a verified **"No files changed yet."** line.
-- **Approve & continue** — the agent executes the plan in the same conversation, under your chosen autonomy mode.
+- **Approve & continue** — the agent executes the plan in the same conversation, under your chosen mode, Asks first or Auto.
 - **Keep planning** — type feedback and the agent revises the plan without executing anything.
 - Cancelling the run at the review leaves your workspace untouched.
 

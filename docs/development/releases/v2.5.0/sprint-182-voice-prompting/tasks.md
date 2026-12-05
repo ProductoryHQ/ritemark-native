@@ -35,5 +35,12 @@
 - [ ] A dropped connection falls back to the on-computer engine, and says so
 - [ ] Team A's review
 
+## Phase 4: the mode and effort in words, #1204 (the Experience lead's "⚡ and ✦ in words", 4 December 2026)
+- [x] The mode is its word: Asks first, Auto, and Plans first for an AI that can plan; each menu line names the chat's AI
+- [x] Thinking moves into the model's menu, Auto first, then the levels the model has; a raised level follows the name ("Sonnet 5.5 · High")
+- [x] The user guide in the same words
+- [x] Shots at 392, 299, 290, 272 and 240 px in Light and Dark, both menus, a level set; the row wraps by its contents and the level is never cut — proof in `research/proof/words`
+- [ ] The Experience lead's ok on the shots
+
 ## Close-out
 - [ ] `architecture.md`; release-notes input (a headline, "Speak your prompt")
