@@ -26,6 +26,7 @@ Sign in with your Google account, and Gemini works on your documents, just like 
 
 - **Find new files by their title.** A new document or deck takes its first heading or title slide as its file name when you close it. A name you chose yourself stays as it is.
 - **Start a new project with one click.** Home's first card says what your AI can do for you, such as "Claude can sum up this folder and suggest two next steps". The AI chat offers the same request.
+- **See what each setting does.** The AI's mode and its thinking level now show as words: Asks first, Auto, Plans first.
 - **Write in a tidier prompt box.** Attach files with the **+** on the left. A short line under the box names your AI, with **AI info** beside it.
 - **Read every starting point in full.** A long starting point wraps onto a second line instead of being cut short.
 
