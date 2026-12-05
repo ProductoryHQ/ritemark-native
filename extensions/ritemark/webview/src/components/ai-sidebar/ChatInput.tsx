@@ -15,10 +15,7 @@ import { Tooltip } from '../ui/tooltip';
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
-  SelectSeparator,
   SelectTrigger,
 } from '../ui/select';
 import { useAISidebarStore, useActiveConversation } from './store';
@@ -37,7 +34,8 @@ import { QueuePanel } from './QueuePanel';
 import { composerBounds, forgetComposerHeight, rememberComposerHeight, rememberedComposerHeight } from '../comment/ResizableComposer';
 import { ComposerResizeHandle } from './ComposerResizeHandle';
 import { dragCeiling } from './composerResize';
-import { ThinkingEffortControl } from './ThinkingEffortControl';
+import { ModelMenu, type ModelMenuGroup } from './ModelMenu';
+import { EFFORT_LABELS, MODE_WORDS, modeLine, type ComposerModeValue } from './composerWords';
 import { isAgentId } from '../../../../src/runtime/registry';
 import { deriveRuntimeAvailabilities, RUNTIME_LABELS } from './runtimeAvailability';
 import { AgentMentionPopup, type AgentMentionPopupHandle } from './AgentMentionPopup';
@@ -135,6 +133,7 @@ function getDisplayPath(fullPath: string): string {
 // than 8rem, though: in a side bar under about 195 px it runs on over the rail,
 // which is why it sits one layer above it (rail z-60, menus z-70).
 const COMPOSER_MENU = 'z-[70] max-w-[var(--radix-select-content-available-width)]';
+
 // The footer's icon buttons: 28 px, 24 px in the compact footer (the smallest
 // target the composer allows).
 const FOOTER_ICON_BUTTON = 'size-7 rounded p-0 focus-visible:ring-2 max-[531px]:size-6';
@@ -318,6 +317,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     : 'auto';
   // R6: the Plan chip renders only for runtimes with an enforceable plan contract.
   const planCapable = runtimeCapabilities[pendingRuntime.runtimeId]?.planFirst === true;
+  const modeValue: ComposerModeValue = composerPolicy.planFirst && planCapable ? 'plan' : composerPolicy.autonomy === 'ask' ? 'ask' : 'auto';
   // The chip — and the disclosure's browser row — show only when the host will
   // send the page: the runtime takes browser context (capability map) and the
   // person allowed "Share with Agent?" for this tab. A declined tab shows
@@ -352,7 +352,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   // Sprint 74 R2 (#82): while an agent runs, the composer stays unlocked and
   // Enter queues the next prompt instead of sending it.
   const runtimeLabel = RUNTIME_LABELS[pendingRuntime.runtimeId];
-  // The AI the line under the box names: the chat's AI, as the effort control names it
+  // The AI the line under the box and the mode's menu name: the chat's AI
   const aiLineName = isAgentMode ? runtimeLabel : 'Claude';
   const landing = useAISidebarStore((s) => s.landingPlaceholder);
   const landingText = landing
@@ -1129,9 +1129,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   useEffect(() => {
     if (!effortCapability || composerThinkingEffort === 'auto') return;
     if (effortCapability.selectable.includes(composerThinkingEffort)) return;
-    const labels: Record<string, string> = { xhigh: 'Extra', low: 'Low', medium: 'Medium', high: 'High', max: 'Max', ultra: 'Ultra' };
     setThinkingEffort('auto');
-    setLocalEffortNotice(`${labels[composerThinkingEffort] ?? composerThinkingEffort} isn’t available for this model. Using Auto.`);
+    setLocalEffortNotice(`${EFFORT_LABELS[composerThinkingEffort] ?? composerThinkingEffort} isn’t available for this model. Using Auto.`);
   }, [composerThinkingEffort, effortCapability, setThinkingEffort]);
 
   useEffect(() => {
@@ -1158,6 +1157,41 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       ? modelDisplayName(currentCodexModel) || codexSelectedModel || 'Model'
       : modelDisplayName(currentClaudeModel, true) || selectedModel || 'Model';
   const runtimeFooterLabel = `${isAgentMode ? runtimeLabel : 'Claude'} · ${runtimeModelLabel}`;
+  // The model menu's groups, in the order the picker has always had: Claude, ChatGPT, OpenCode (Sprint 76 R6/R7,
+  // flag-gated), Gemini (Sprint 180 PR 6: its models by agy's names)
+  const describedItem = (value: string, label: string, description?: string, isDefault = false) => {
+    const { versionLine, tagline } = parseModelDescription(description);
+    const primary = versionLine || label;
+    return { value, primary, ...(tagline ? { tagline } : {}), ...(isDefault ? { isDefault, defaultNote: `${primary} — Claude default` } : {}) };
+  };
+  const modelMenuGroups: ModelMenuGroup[] = [
+    ...(canUseClaude && models.length > 0
+      ? [{ label: 'Claude', items: models.filter((model) => !model.hidden).map((model) => describedItem(`claude-code:${model.id}`, model.label, model.description, model.isDefault)) }]
+      : []),
+    ...(canUseCodex && codexModels.length > 0
+      ? [{ label: 'ChatGPT', items: codexModels.map((model) => describedItem(`codex:${model.id}`, model.label, model.description)) }]
+      : []),
+    ...(opencodeEnabled
+      ? [{
+        label: 'OpenCode',
+        items: openCodeModels.filter((entry) => !entry.hidden).map((entry) => ({
+          value: entry.compositeValue,
+          primary: entry.label,
+          ...(entry.description ? { tagline: entry.description } : {}),
+        })),
+        // A2: no provider keys configured
+        empty: (
+          <div className="flex items-center gap-1.5 px-2 py-1.5">
+            <span className="text-[11px] text-[var(--r-ink-muted)]">Add API keys to use OpenCode</span>
+            <Button variant="link" className="h-auto p-0 text-[11px]" onClick={openAgentSettings}>Open Settings</Button>
+          </div>
+        ),
+      }]
+      : []),
+    ...(geminiModels.length > 0
+      ? [{ label: 'Gemini', items: geminiModels.map((model) => ({ value: `gemini:${model.value}`, primary: model.name })) }]
+      : []),
+  ];
   // 2026-08-05 Jarmo: no "N context" here — the context chips above the
   // composer already show exactly what's included; counting them again is noise.
   const contextSummary = [
@@ -1528,7 +1562,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             at the least. One row holds down to a 266 px webview: the row needs about 183 px (+, the model at "Son…",
             ⚡, ✦, the microphone, Send) and the box is the webview less 82 px. Below that the microphone and Send take a
             second row at its right end, and +, the model, ⚡ and ✦ keep the first (the Experience lead, (a)). */}
-        <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent max-[531px]:gap-[3px] max-[531px]:px-1 max-[265px]:flex-wrap max-[265px]:gap-y-1">
+        <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent max-[531px]:gap-[3px] max-[531px]:px-1 max-[289px]:flex-wrap max-[289px]:gap-y-1">
           {/* Attach, as the + at the row's left (borrowed: Claude and ChatGPT put it there). Without an agent there is
               nothing to attach. */}
           {isAgentMode && (
@@ -1546,166 +1580,25 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               </Button>
             </Tooltip>
           )}
-          <Select value={runtimeSelectValue} onValueChange={handleRuntimeChange}>
-            <SelectTrigger
-              className="h-6 w-36 max-w-[42vw] shrink gap-1 min-w-[2.5rem] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-0.5 max-[531px]:[&>svg]:hidden max-[265px]:basis-0 max-[265px]:grow max-[265px]:max-w-max"
-              title={runtimeFooterLabel}
-              data-model-value={runtimeSelectValue}
-            >
-              {/* leading-none: the label's line box is its own 11 px, so the name sits on the row's centre line with
-                  +, the chevron and the icons (Jarmo, 4 December 2026: "Text Sonnet 5.5 is not properly middle aligned";
-                  its ink was 0.9 px high in the 16.5 px line box) */}
-              <div className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left leading-none">
-                <span className="max-[531px]:hidden">{runtimeFooterLabel}</span>
-                <span className="hidden max-[531px]:inline">{runtimeModelLabel}</span>
-              </div>
-            </SelectTrigger>
-            <SelectContent
-              collisionBoundary={menuBoundary}
-              className={[
-                COMPOSER_MENU,
-                'max-h-[min(72vh,28rem)]',
-                '[&_[data-radix-select-viewport]]:max-h-[min(72vh,28rem)]',
-                '[&_[data-radix-select-viewport]]:overflow-y-scroll',
-                '[&_[data-radix-select-viewport]]:pr-1',
-                '[&_[data-radix-select-viewport]]:[scrollbar-gutter:stable]',
-                '[&_[data-radix-select-viewport]]:[scrollbar-width:thin]',
-                '[&_[data-radix-select-viewport]]:[scrollbar-color:var(--vscode-scrollbarSlider-background,rgba(120,120,120,0.45))_transparent]',
-                '[&_[data-radix-select-viewport]::-webkit-scrollbar]:w-1.5',
-                '[&_[data-radix-select-viewport]::-webkit-scrollbar-track]:bg-transparent',
-                '[&_[data-radix-select-viewport]::-webkit-scrollbar-thumb]:rounded-full',
-                '[&_[data-radix-select-viewport]::-webkit-scrollbar-thumb]:bg-[var(--vscode-scrollbarSlider-background,rgba(120,120,120,0.45))]',
-                '[&_[data-radix-select-viewport]::-webkit-scrollbar-thumb:hover]:bg-[var(--vscode-scrollbarSlider-hoverBackground,rgba(120,120,120,0.65))]',
-              ].join(' ')}
-            >
-              {canUseClaude && models.length > 0 && (
-                <SelectGroup>
-                  <SelectLabel className="text-[10px]">Claude</SelectLabel>
-                  {models.filter((model) => !model.hidden).map((model) => {
-                    const { versionLine, tagline } = parseModelDescription(model.description);
-                    const primary = versionLine || model.label;
-                    return (
-                      <SelectItem
-                        key={model.id}
-                        value={`claude-code:${model.id}`}
-                        title={model.isDefault ? `${primary} — Claude default` : undefined}
-                        className="items-start py-1.5"
-                      >
-                        <div className="block w-full">
-                          <div className="text-[13px] font-medium text-[var(--r-ink-strong)] leading-tight">
-                            {primary}
-                            {model.isDefault && (
-                              <>
-                                <span aria-hidden="true" className="text-[var(--r-ink-muted)]"> *</span>
-                                <span className="sr-only"> (Claude default)</span>
-                              </>
-                            )}
-                          </div>
-                          {tagline && (
-                            <div className="text-[11px] text-[var(--r-ink-muted)] leading-snug mt-0.5">
-                              {tagline}
-                            </div>
-                          )}
-                        </div>
-                      </SelectItem>
-                    );
-                  })}
-                </SelectGroup>
-              )}
-              {canUseClaude && models.length > 0 && canUseCodex && codexModels.length > 0 && <SelectSeparator />}
-              {canUseCodex && codexModels.length > 0 && (
-                <SelectGroup>
-                  <SelectLabel className="text-[10px]">ChatGPT</SelectLabel>
-                  {codexModels.map((model) => {
-                    const { versionLine, tagline } = parseModelDescription(model.description);
-                    const primary = versionLine || model.label;
-                    return (
-                      <SelectItem
-                        key={model.id}
-                        value={`codex:${model.id}`}
-                        className="items-start py-1.5"
-                      >
-                        <div className="block w-full">
-                          <div className="text-[13px] font-medium text-[var(--r-ink-strong)] leading-tight">
-                            {primary}
-                          </div>
-                          {tagline && (
-                            <div className="text-[11px] text-[var(--r-ink-muted)] leading-snug mt-0.5">
-                              {tagline}
-                            </div>
-                          )}
-                        </div>
-                      </SelectItem>
-                    );
-                  })}
-                </SelectGroup>
-              )}
-              {/* Sprint 76 R6/R7: OpenCode — provider/model rows, flag-gated */}
-              {opencodeEnabled && ((canUseClaude && models.length > 0) || (canUseCodex && codexModels.length > 0)) && <SelectSeparator />}
-              {opencodeEnabled && (
-                <SelectGroup>
-                  <SelectLabel className="text-[10px]">OpenCode</SelectLabel>
-                  {openCodeModels.length > 0 ? (
-                    openCodeModels.filter((entry) => !entry.hidden).map((entry) => (
-                      <SelectItem
-                        key={entry.compositeValue}
-                        value={entry.compositeValue}
-                        data-model-value={entry.compositeValue}
-                        className="items-start py-1.5"
-                      >
-                        <div className="block w-full">
-                          <div className="text-[13px] font-medium text-[var(--r-ink-strong)] leading-tight">
-                            {entry.label}
-                          </div>
-                          {entry.description && (
-                            <div className="text-[11px] text-[var(--r-ink-muted)] leading-snug mt-0.5">
-                              {entry.description}
-                            </div>
-                          )}
-                        </div>
-                      </SelectItem>
-                    ))
-                  ) : (
-                    /* A2: no provider keys configured — non-selectable row */
-                    <div className="px-2 py-1.5 flex items-center gap-1.5">
-                      <span className="text-[11px] text-[var(--r-ink-muted)]">Add API keys to use OpenCode</span>
-                      <button
-                        className="text-[11px] text-[var(--r-accent-deep)] cursor-pointer hover:underline bg-transparent border-none p-0"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          openAgentSettings();
-                        }}
-                      >
-                        Open Settings
-                      </button>
-                    </div>
-                  )}
-                </SelectGroup>
-              )}
-              {/* Sprint 180 PR 6: Gemini, its three models by agy's names (Jarmo: Gemini models only, in 2.5) */}
-              {geminiModels.length > 0 && <SelectSeparator />}
-              {geminiModels.length > 0 && (
-                <SelectGroup>
-                  <SelectLabel className="text-[10px]">Gemini</SelectLabel>
-                  {geminiModels.map((model) => (
-                    <SelectItem key={model.value} value={`gemini:${model.value}`} className="items-start py-1.5">
-                      <div className="block w-full">
-                        <div className="text-[13px] font-medium text-[var(--r-ink-strong)] leading-tight">{model.name}</div>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              )}
-            </SelectContent>
-          </Select>
+          <ModelMenu
+            value={runtimeSelectValue}
+            onSelect={handleRuntimeChange}
+            groups={modelMenuGroups}
+            wideLabel={runtimeFooterLabel}
+            narrowLabel={runtimeModelLabel}
+            effort={composerThinkingEffortEnabled
+              ? { capability: effortCapability, value: composerThinkingEffort, onChange: setThinkingEffort, running: isLoading }
+              : null}
+            boundary={menuBoundary}
+            triggerClassName="flex h-6 w-36 max-w-[42vw] shrink min-w-[2.5rem] items-center gap-[3px] rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-1 max-[289px]:basis-0 max-[289px]:grow max-[289px]:max-w-max"
+          />
 
-          {/* Sprint 103 R8 + 2026-08-05 Jarmo: ONE mode select — Manual / Auto /
-              Plan only. "Plan only" is planFirst on top of the last autonomy;
-              approving a plan auto-resets it (D2), so the select falls back to
-              showing Manual/Auto. */}
+          {/* Sprint 103 R8 + 2026-08-05 Jarmo: ONE mode select. Sprint 182 (the Experience lead's "⚡ and ✦ in words",
+              4 December 2026): the mode is its word, "Asks first" or "Auto", a dropdown like the model's; "Manual" never
+              shows. "Plans first" (planFirst on top of the last autonomy) is its third item for an AI that can plan;
+              approving a plan turns it off (D2), so the control falls back to the autonomy. The lines name the chat's AI. */}
           <Select
-            value={composerPolicy.planFirst && planCapable ? 'plan' : composerPolicy.autonomy}
+            value={modeValue}
             onValueChange={(v) => {
               if (v === 'plan') {
                 setPendingRuntime({ mode: composerPolicy.autonomy, planFirst: true });
@@ -1714,79 +1607,25 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               }
             }}
           >
-            <Tooltip label={composerPolicy.planFirst && planCapable
-                ? 'Plan only — the agent plans and waits for your approval. Turns off when a plan is approved.'
-                : composerPolicy.autonomy === 'ask'
-                  ? 'Manual — approves each file change and command with you'
-                  : 'Auto — makes changes without asking; you review the result'} className="shrink-0">
-              <SelectTrigger
-                className="h-6 w-auto shrink-0 gap-1 border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] [&>svg]:h-3 [&>svg]:w-3 [&>svg]:shrink-0 max-[531px]:w-6 max-[531px]:justify-center max-[531px]:gap-0 max-[531px]:px-1 max-[531px]:[&>svg]:hidden"
-                aria-label={`Permission mode: ${composerPolicy.planFirst && planCapable ? 'Plan only' : composerPolicy.autonomy === 'ask' ? 'Manual' : 'Auto'}`}
-              >
-                {/* div, not span — the SelectTrigger base applies [&>span]:line-clamp-1,
-                    whose -webkit-box/vertical layout stacks the icon above the label. */}
-                <div className="flex items-center gap-1 whitespace-nowrap">
-                  <Icon
-                    name={composerPolicy.planFirst && planCapable ? 'clipboard-text' : composerPolicy.autonomy === 'ask' ? 'shield-check' : 'lightning'}
-                    size={12}
-                  />
-                  <span className="max-[531px]:sr-only">
-                    {composerPolicy.planFirst && planCapable ? 'Plan only' : composerPolicy.autonomy === 'ask' ? 'Manual' : 'Auto'}
-                  </span>
-                </div>
-              </SelectTrigger>
-            </Tooltip>
+            <SelectTrigger
+              className="h-6 w-auto shrink-0 gap-[3px] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] [&>svg]:ml-0 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:shrink-0 [&>svg]:opacity-70 max-[531px]:px-1"
+              aria-label={`Mode: ${MODE_WORDS[modeValue]}`}
+            >
+              {/* div, not span — the SelectTrigger base applies [&>span]:line-clamp-1 */}
+              <div className="whitespace-nowrap leading-none">{MODE_WORDS[modeValue]}</div>
+            </SelectTrigger>
             <SelectContent collisionBoundary={menuBoundary} className={COMPOSER_MENU}>
-              <SelectItem value="ask">
-                <div className="flex flex-col">
-                  <span className="flex items-center gap-1.5 text-[13px]">
-                    <Icon name="shield-check" size={14} />
-                    Manual
-                  </span>
-                  <span className="text-[11px] text-[var(--r-ink-muted)] leading-snug mt-0.5">Approves each file change and command with you.</span>
-                </div>
-              </SelectItem>
-              <SelectItem value="auto">
-                <div className="flex flex-col">
-                  <span className="flex items-center gap-1.5 text-[13px]">
-                    <Icon name="lightning" size={14} />
-                    Auto
-                  </span>
-                  <span className="text-[11px] text-[var(--r-ink-muted)] leading-snug mt-0.5">Makes changes without asking. You review the result.</span>
-                </div>
-              </SelectItem>
-              {planCapable && (
-                <SelectItem value="plan">
+              {(['ask', 'auto', ...(planCapable ? ['plan'] as const : [])] as const).map((mode) => (
+                <SelectItem key={mode} value={mode} className="items-start py-1.5">
                   <div className="flex flex-col">
-                    <span className="flex items-center gap-1.5 text-[13px]">
-                      <Icon name="clipboard-text" size={14} />
-                      Plan only
-                    </span>
-                    <span className="text-[11px] text-[var(--r-ink-muted)] leading-snug mt-0.5">Plans and waits for your approval. Resets after a plan is approved.</span>
+                    <span className="text-[13px] font-medium leading-tight">{MODE_WORDS[mode]}</span>
+                    <span className="mt-0.5 text-[11px] leading-snug text-[var(--r-ink-muted)]">{modeLine(mode, aiLineName)}</span>
                   </div>
                 </SelectItem>
-              )}
+              ))}
             </SelectContent>
           </Select>
 
-          {composerThinkingEffortEnabled ? (
-            <ThinkingEffortControl
-              runtimeLabel={isAgentMode ? runtimeLabel : 'Claude'}
-              modelLabel={pendingRuntime.runtimeId === 'codex'
-                ? currentCodexModel?.label ?? 'Model'
-                : pendingRuntime.runtimeId === 'opencode'
-                  ? currentOpenCodeEntry?.label ?? 'Model'
-                  // Sprint 180 PR 6 (review of #1201): Gemini's model, never Claude's
-                  : pendingRuntime.runtimeId === 'gemini'
-                    ? currentGeminiModel?.name ?? 'Model'
-                    : currentClaudeModel?.label ?? 'Model'}
-              capability={effortCapability}
-              value={composerThinkingEffort}
-              onChange={setThinkingEffort}
-              running={isLoading}
-              boundary={menuBoundary}
-            />
-          ) : null}
 
           {contextSummary && (
             <span className="min-w-0 truncate text-[10px] text-[var(--r-ink-faint)]">
@@ -1794,7 +1633,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             </span>
           )}
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 max-[531px]:gap-[3px] max-[265px]:basis-full max-[265px]:justify-end">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 max-[531px]:gap-[3px] max-[289px]:basis-full max-[289px]:justify-end">
             {voiceAvailable && <VoiceDictationButton onText={insertDictation} focusRef={textareaRef} onActiveChange={setDictating} />}
             {isLoading ? (
               <Tooltip label="Stop" side="top">

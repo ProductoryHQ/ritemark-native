@@ -91,7 +91,7 @@ const render = (element: ReturnType<typeof createElement>) => parse(renderToStat
   const NATIVE_TITLE_ON_A_BUTTON_KEPT: Array<{ file: string; title: string; why: string }> = [
     { file: 'components/InlineTableOfContents.tsx', title: '{heading.text}', why: "a heading's whole words when the outline cuts them" },
     { file: 'components/MarginCommentRail.tsx', title: '{markerLabel}', why: "the marker's note: pointing at the marker opens the card with the whole note" },
-    { file: 'components/ai-sidebar/ChatInput.tsx', title: '{runtimeFooterLabel}', why: "the AI picker's whole words when the message box's footer cuts them" },
+    { file: 'components/ai-sidebar/ModelMenu.tsx', title: '{`${wideLabel}${suffix}`}', why: "the AI picker's whole words when the message box's footer cuts them" },
     { file: 'components/DragHandleWithMenu.tsx', title: '"Add block"', why: 'nothing renders it (Editor.tsx draws the block plus itself)' },
   ]
   /** The JSX element a `title=` belongs to: back from it to the `<Tag` outside every `{…}`. */

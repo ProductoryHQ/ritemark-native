@@ -42,7 +42,7 @@ const { AgentMentionPopup } = await import('./AgentMentionPopup');
 
 const source = (file: string): string => readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf-8');
 const chatInput = source('./ChatInput.tsx');
-const effortControl = source('./ThinkingEffortControl.tsx');
+const modelMenu = source('./ModelMenu.tsx');
 const sidebar = source('./AISidebar.tsx');
 
 // ── The rail the composer shares the side bar with ──
@@ -66,13 +66,16 @@ assert.ok(
   'A composer menu paints above the thread rail, so the part that cannot fit the column in a very narrow side bar stays visible',
 );
 
-const menus = chatInput.split('<SelectContent').slice(1).map((rest) => rest.slice(0, rest.search(/<Select(?:Group|Item|Label|Separator)/)));
-assert.equal(menus.length, 2, 'The composer has two menus: model and permission mode');
-for (const [index, menu] of menus.entries()) {
-  const which = index === 0 ? 'The model menu' : 'The permission mode menu';
-  assert.ok(menu.includes('collisionBoundary={menuBoundary}'), `${which} collides against the conversation column, not the whole webview`);
-  assert.ok(menu.includes('COMPOSER_MENU'), `${which} takes the composer menu width and layer`);
-}
+const menus = chatInput.split('<SelectContent').slice(1).map((rest) => rest.slice(0, rest.search(/<Select(?:Group|Item|Label|Separator)|\{\(/)));
+assert.equal(menus.length, 1, 'The mode is the composer\'s one Select; the model and its Thinking are the ModelMenu popover');
+assert.ok(menus[0].includes('collisionBoundary={menuBoundary}'), 'The mode menu collides against the conversation column, not the whole webview');
+assert.ok(menus[0].includes('COMPOSER_MENU'), 'The mode menu takes the composer menu width and layer');
+const modelMenuAt = chatInput.indexOf('<ModelMenu');
+assert.ok(chatInput.slice(modelMenuAt, modelMenuAt + 700).includes('boundary={menuBoundary}'), 'The model menu is handed the conversation column');
+const popover = modelMenu.slice(modelMenu.indexOf('<Popover.Content'), modelMenu.indexOf('<div\n            ref={listRef}'));
+assert.ok(popover.includes('collisionBoundary={boundary ?? undefined}'), 'The model menu collides against the conversation column');
+assert.ok(popover.includes('w-[min(18rem,var(--radix-popover-content-available-width))]'), 'The model menu is no wider than the room its boundary gives it');
+assert.ok(Number(popover.match(/(?:^| |")z-\[(\d+)\]/)?.[1]) > railLayer, 'The model menu paints above the thread rail');
 assert.ok(
   sidebar.includes('ref={setConversationColumn}') && sidebar.includes('menuBoundary={conversationColumn}'),
   'The side bar hands the composer the conversation column as its menu boundary',
@@ -95,13 +98,13 @@ const breakpoints = [
 ].sort((a, b) => b - a);
 assert.deepEqual(
   breakpoints,
-  [531, 359, 265, 259],
-  'Compact up to a 531 px webview; the line under the box shortens below 360 px and is its link alone below 260 px; one row down to 266 px, two below (Sprint 182 PR 2d: the fold at 298 px is gone)',
+  [531, 359, 289, 259],
+  'Compact up to a 531 px webview; the line under the box shortens below 360 px and is its link alone below 260 px; one row down to 290 px, two below (Sprint 182, "⚡ and ✦ in words": the mode is a word, about 25 px more than its icon)',
 );
 assert.deepEqual(
-  [...new Set([...effortControl.matchAll(/max-\[(\d+)px\]:/g)].map((match) => Number(match[1])))],
+  [...new Set([...modelMenu.matchAll(/max-\[(\d+)px\]:/g)].map((match) => Number(match[1])))],
   [531],
-  'The effort control turns into an icon at the same width as the rest of the footer: its labelled layout is 450 px at its widest ("Plan only", "Effort · Medium") and the composer is 82 px narrower than the webview',
+  'The model\'s label drops the AI\'s name at the same width as the rest of the footer',
 );
 
 const classesNear = (marker: string, what: string): string[] => {
@@ -114,31 +117,31 @@ const classesNear = (marker: string, what: string): string[] => {
 // row holds down to a 266 px webview (the row needs about 183 px; the box is the webview less 82 px). Below that the
 // microphone and Send take a second row at its right end. (Spelled as suffixes on purpose: Tailwind scans this file.)
 const footerRow = classesNear('<div className="flex items-center gap-1.5 px-2 py-1.5 border-t', 'the footer row');
-assert.deepEqual(footerRow.filter((name) => name.endsWith('flex-wrap')), ['max-[265px]:flex-wrap'], 'The footer row wraps only below a 266 px webview');
+assert.deepEqual(footerRow.filter((name) => name.endsWith('flex-wrap')), ['max-[289px]:flex-wrap'], 'The footer row wraps only below a 290 px webview');
 assert.ok(!chatInput.includes('<DropdownMenu'), 'There is no "…" fold menu');
 assert.ok(!chatInput.includes('AIInformationButton'), 'AI information is not a button in the row');
 const rowStart = chatInput.indexOf('<div className="flex items-center gap-1.5 px-2 py-1.5 border-t');
 const attachAt = chatInput.indexOf("label={isLoading ? 'Attach files when the current reply has finished' : 'Attach files'}");
-const modelAt = chatInput.indexOf('<Select value={runtimeSelectValue}');
+const modelAt = chatInput.indexOf('<ModelMenu');
 assert.ok(rowStart < attachAt && attachAt < modelAt, 'Attach is the first item of the row, before the model');
 assert.ok(chatInput.slice(attachAt, attachAt + 700).includes('<Icon name="plus"'), 'Attach is a +, not a paperclip');
 assert.equal((chatInput.match(/onClick=\{pickFiles\}/g) ?? []).length, 1, 'One attach button');
 const actionGroup = classesNear('<div className="ml-auto flex', 'the footer action group');
 assert.ok(actionGroup.includes('shrink-0'), 'The microphone and Send never give up their room: the model shortens first');
 assert.ok(
-  actionGroup.includes('max-[265px]:basis-full') && actionGroup.includes('max-[265px]:justify-end'),
+  actionGroup.includes('max-[289px]:basis-full') && actionGroup.includes('max-[289px]:justify-end'),
   'On two rows, the microphone and Send fill the second row from its right end, where Send always is',
 );
-const modelButton = chatInput.match(/<SelectTrigger\s+className="([^"]*)"\s+title=\{runtimeFooterLabel\}/)?.[1].split(' ') ?? [];
+const modelButton = chatInput.slice(modelAt).match(/triggerClassName="([^"]*)"/)?.[1].split(' ') ?? [];
 assert.ok(modelButton.includes('min-w-[2.5rem]'), 'The model shows "Son…" at the least, at every width');
 assert.ok(
-  ['max-[265px]:basis-0', 'max-[265px]:grow', 'max-[265px]:max-w-max'].every((name) => modelButton.includes(name)),
-  'On two rows the model takes the first row\'s free room, up to the length of its name, beside +, ⚡ and ✦',
+  ['max-[289px]:basis-0', 'max-[289px]:grow', 'max-[289px]:max-w-max'].every((name) => modelButton.includes(name)),
+  'On two rows the model takes the first row\'s free room, up to the length of its name, beside + and the mode',
 );
 assert.ok(modelButton.includes('max-[531px]:w-auto'), 'The compact model button is as wide as the model name');
 assert.ok(
   !modelButton.some((name) => name.endsWith(':flex-1')),
-  'The compact model button does not stretch over the free part of the row, which would push the mode and effort icons against Send',
+  'The compact model button does not stretch over the free part of the row, which would push the mode against Send',
 );
 
 // AI information: a quiet line under the box, naming the chat's AI, with the link that opens the panel.
@@ -149,7 +152,7 @@ assert.ok(line.includes('<span className="max-[259px]:hidden">'), 'Below 260 px 
 assert.ok(line.includes('<span className="max-[359px]:hidden"> Check its work.</span>'), 'Below 360 px the line drops "Check its work."');
 assert.ok(line.includes('onClick={() => aiInformation.setOpen(true)}') && line.includes('AI info'), 'AI info opens the AI information panel');
 assert.ok(line.includes('<Button') && line.includes('variant="link"'), 'AI info is the shared Button, as a link (no hand-rolled button)');
-const modelLabel = chatInput.slice(chatInput.indexOf('title={runtimeFooterLabel}'), chatInput.indexOf('{runtimeFooterLabel}</span>'));
+const modelLabel = modelMenu.slice(modelMenu.indexOf('<Popover.Trigger'), modelMenu.indexOf('{wideLabel}</span>'));
 assert.ok(modelLabel.includes('leading-none'), "The model's name sits on the row's centre line (its line box is its own height)");
 assert.ok(chatInput.includes("const aiLineName = isAgentMode ? runtimeLabel : 'Claude';"), "The line names the chat's AI");
 
