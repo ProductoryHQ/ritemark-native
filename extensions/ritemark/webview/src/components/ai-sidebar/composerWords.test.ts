@@ -52,5 +52,10 @@ assert.ok(
     && modelMenu.includes('<span className="shrink-0 text-[var(--r-ink-faint)]">{suffix}</span>'),
   'The name shortens before the level, so a raised effort shows at every width',
 );
+assert.ok(
+  modelMenu.includes('<Tooltip label={`${wideLabel}${suffix}`} side="top" asChild suppressed={open}>') && !/\btitle=/.test(modelMenu),
+  "The whole name shows in the shared tooltip, never a native title, and not while the menu is open",
+);
+assert.ok(modelMenu.includes("from '../ui/popover'"), 'The menu is the shared Popover');
 
 console.log('composerWords: all assertions passed');

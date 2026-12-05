@@ -72,7 +72,7 @@ assert.ok(menus[0].includes('collisionBoundary={menuBoundary}'), 'The mode menu 
 assert.ok(menus[0].includes('COMPOSER_MENU'), 'The mode menu takes the composer menu width and layer');
 const modelMenuAt = chatInput.indexOf('<ModelMenu');
 assert.ok(chatInput.slice(modelMenuAt, modelMenuAt + 700).includes('boundary={menuBoundary}'), 'The model menu is handed the conversation column');
-const popover = modelMenu.slice(modelMenu.indexOf('<Popover.Content'), modelMenu.indexOf('<div\n            ref={listRef}'));
+const popover = modelMenu.slice(modelMenu.indexOf('<PopoverContent'), modelMenu.indexOf('<div\n          ref={listRef}'));
 assert.ok(popover.includes('collisionBoundary={boundary ?? undefined}'), 'The model menu collides against the conversation column');
 assert.ok(popover.includes('w-[min(18rem,var(--radix-popover-content-available-width))]'), 'The model menu is no wider than the room its boundary gives it');
 assert.ok(Number(popover.match(/(?:^| |")z-\[(\d+)\]/)?.[1]) > railLayer, 'The model menu paints above the thread rail');
@@ -152,7 +152,7 @@ assert.ok(line.includes('<span className="max-[259px]:hidden">'), 'Below 260 px 
 assert.ok(line.includes('<span className="max-[359px]:hidden"> Check its work.</span>'), 'Below 360 px the line drops "Check its work."');
 assert.ok(line.includes('onClick={() => aiInformation.setOpen(true)}') && line.includes('AI info'), 'AI info opens the AI information panel');
 assert.ok(line.includes('<Button') && line.includes('variant="link"'), 'AI info is the shared Button, as a link (no hand-rolled button)');
-const modelLabel = modelMenu.slice(modelMenu.indexOf('<Popover.Trigger'), modelMenu.indexOf('{wideLabel}</span>'));
+const modelLabel = modelMenu.slice(modelMenu.indexOf('<PopoverTrigger'), modelMenu.indexOf('{wideLabel}</span>'));
 assert.ok(modelLabel.includes('leading-none'), "The model's name sits on the row's centre line (its line box is its own height)");
 assert.ok(chatInput.includes("const aiLineName = isAgentMode ? runtimeLabel : 'Claude';"), "The line names the chat's AI");
 

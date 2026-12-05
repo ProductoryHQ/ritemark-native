@@ -8,7 +8,8 @@
  * "Sonnet 5.5 · High", and the name shortens before the level, so a raised effort shows at every width.
  */
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import * as Popover from '@radix-ui/react-popover';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
+import { Tooltip } from '../ui/tooltip';
 import { Icon } from '../ui/Icon';
 import type { ThinkingEffort, ThinkingEffortCapability } from './types';
 import { EFFORT_LABELS, effortStops, effortSuffix } from './composerWords';
@@ -85,136 +86,136 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
   };
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          className={triggerClassName}
-          title={`${wideLabel}${suffix}`}
-          aria-label={`Model: ${wideLabel}${suffix ? `, thinking ${EFFORT_LABELS[effort!.value]}` : ''}`}
-          data-model-value={value}
-        >
-          {/* leading-none: the label's line box is its own 11 px, so the name sits on the row's centre line with +,
-              the chevron and the icons (Jarmo, 4 December 2026: "Text Sonnet 5.5 is not properly middle aligned") */}
-          <span className="flex min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap text-left leading-none">
-            <span className="min-w-[1.75rem] overflow-hidden text-ellipsis">
-              <span className="max-[531px]:hidden">{wideLabel}</span>
-              <span className="hidden max-[531px]:inline">{narrowLabel}</span>
-            </span>
-            {suffix ? <span className="shrink-0 text-[var(--r-ink-faint)]">{suffix}</span> : null}
-          </span>
-          <Icon name="caret-down" size={12} className="size-2.5 shrink-0 opacity-70" />
-        </button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          side="top"
-          align="start"
-          sideOffset={6}
-          collisionPadding={10}
-          collisionBoundary={boundary ?? undefined}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            const all = options();
-            (all.find((option) => option.getAttribute('aria-selected') === 'true') ?? all[0])?.focus();
-          }}
-          className="z-[70] flex max-h-[min(72vh,30rem)] w-[min(18rem,var(--radix-popover-content-available-width))] flex-col rounded-md border border-hairline bg-surface p-1 text-ink-strong shadow-md focus:outline-none"
-        >
-          <div
-            ref={listRef}
-            role="listbox"
-            aria-label="Model"
-            onKeyDown={onListKeyDown}
-            className="min-h-0 flex-1 overflow-y-auto pr-0.5 [scrollbar-width:thin] [scrollbar-color:var(--vscode-scrollbarSlider-background,rgba(120,120,120,0.45))_transparent]"
+    <Popover open={open} onOpenChange={setOpen}>
+      {/* The whole words on hover, when the footer cuts the name ("Son…"); closed while the menu is open */}
+      <Tooltip label={`${wideLabel}${suffix}`} side="top" asChild suppressed={open}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className={triggerClassName}
+            aria-label={`Model: ${wideLabel}${suffix ? `, thinking ${EFFORT_LABELS[effort!.value]}` : ''}`}
+            data-model-value={value}
           >
-            {groups.map((group, index) => (
-              <div key={group.label} role="group" aria-label={group.label}>
-                {index > 0 ? <div className="mx-0.5 my-1 h-px bg-[var(--r-hairline)]" /> : null}
-                <div className="px-2 pb-1 pt-1.5 text-[10px] font-semibold text-ink-muted">{group.label}</div>
-                {group.items.length > 0 ? group.items.map((item) => {
-                  const selected = item.value === value;
-                  return (
-                    <button
-                      key={item.value}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      tabIndex={selected ? 0 : -1}
-                      data-model-value={item.value}
-                      onClick={() => {
-                        onSelect(item.value);
-                        setOpen(false);
-                      }}
-                      className="relative flex w-full items-start rounded-sm py-1.5 pl-2 pr-7 text-left outline-none hover:bg-accent-soft focus:bg-accent-soft focus:text-accent-deep"
-                    >
-                      <span className="block w-full">
-                        <span className="block text-[13px] font-medium leading-tight text-[var(--r-ink-strong)]">
-                          {item.primary}
-                          {item.isDefault ? (
-                            <>
-                              <span aria-hidden="true" className="text-[var(--r-ink-muted)]"> *</span>
-                              <span className="sr-only"> ({item.defaultNote})</span>
-                            </>
-                          ) : null}
-                        </span>
-                        {item.tagline ? (
-                          <span className="mt-0.5 block text-[11px] leading-snug text-[var(--r-ink-muted)]">{item.tagline}</span>
+            {/* leading-none: the label's line box is its own 11 px, so the name sits on the row's centre line with +,
+                the chevron and the icons (Jarmo, 4 December 2026: "Text Sonnet 5.5 is not properly middle aligned") */}
+            <span className="flex min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap text-left leading-none">
+              <span className="min-w-[1.75rem] overflow-hidden text-ellipsis">
+                <span className="max-[531px]:hidden">{wideLabel}</span>
+                <span className="hidden max-[531px]:inline">{narrowLabel}</span>
+              </span>
+              {suffix ? <span className="shrink-0 text-[var(--r-ink-faint)]">{suffix}</span> : null}
+            </span>
+            <Icon name="caret-down" size={12} className="size-2.5 shrink-0 opacity-70" />
+          </button>
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={6}
+        collisionPadding={10}
+        collisionBoundary={boundary ?? undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          const all = options();
+          (all.find((option) => option.getAttribute('aria-selected') === 'true') ?? all[0])?.focus();
+        }}
+        className="z-[70] flex max-h-[min(72vh,30rem)] w-[min(18rem,var(--radix-popover-content-available-width))] flex-col rounded-md border border-hairline bg-surface p-1 text-ink-strong shadow-md focus:outline-none"
+      >
+        <div
+          ref={listRef}
+          role="listbox"
+          aria-label="Model"
+          onKeyDown={onListKeyDown}
+          className="min-h-0 flex-1 overflow-y-auto pr-0.5 [scrollbar-width:thin] [scrollbar-color:var(--vscode-scrollbarSlider-background,rgba(120,120,120,0.45))_transparent]"
+        >
+          {groups.map((group, index) => (
+            <div key={group.label} role="group" aria-label={group.label}>
+              {index > 0 ? <div className="mx-0.5 my-1 h-px bg-[var(--r-hairline)]" /> : null}
+              <div className="px-2 pb-1 pt-1.5 text-[10px] font-semibold text-ink-muted">{group.label}</div>
+              {group.items.length > 0 ? group.items.map((item) => {
+                const selected = item.value === value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
+                    data-model-value={item.value}
+                    onClick={() => {
+                      onSelect(item.value);
+                      setOpen(false);
+                    }}
+                    className="relative flex w-full items-start rounded-sm py-1.5 pl-2 pr-7 text-left outline-none hover:bg-accent-soft focus:bg-accent-soft focus:text-accent-deep"
+                  >
+                    <span className="block w-full">
+                      <span className="block text-[13px] font-medium leading-tight text-[var(--r-ink-strong)]">
+                        {item.primary}
+                        {item.isDefault ? (
+                          <>
+                            <span aria-hidden="true" className="text-[var(--r-ink-muted)]"> *</span>
+                            <span className="sr-only"> ({item.defaultNote})</span>
+                          </>
                         ) : null}
                       </span>
-                      {selected ? (
-                        <span className="absolute right-2 top-2 flex h-3.5 w-3.5 items-center justify-center text-[var(--r-accent)]">
-                          <Icon name="check" size={14} />
-                        </span>
+                      {item.tagline ? (
+                        <span className="mt-0.5 block text-[11px] leading-snug text-[var(--r-ink-muted)]">{item.tagline}</span>
                       ) : null}
+                    </span>
+                    {selected ? (
+                      <span className="absolute right-2 top-2 flex h-3.5 w-3.5 items-center justify-center text-[var(--r-accent)]">
+                        <Icon name="check" size={14} />
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              }) : group.empty}
+            </div>
+          ))}
+        </div>
+
+        {effort && stops.length > 0 ? (
+          <div className="shrink-0">
+            <div className="mx-0.5 my-1 h-px bg-[var(--r-hairline)]" />
+            <div id="composer-thinking-label" className="px-2 pb-1 pt-1.5 text-[10px] font-semibold text-ink-muted">Thinking</div>
+            <div className="px-2 pb-2">
+              <div
+                role="radiogroup"
+                aria-labelledby="composer-thinking-label"
+                onKeyDown={onStopsKeyDown}
+                className="flex flex-wrap gap-0.5 rounded-[7px] bg-[var(--r-surface-muted)] p-0.5"
+              >
+                {stops.map((stop) => {
+                  const on = stop === effort.value;
+                  return (
+                    <button
+                      key={stop}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      tabIndex={on ? 0 : -1}
+                      onClick={() => effort.onChange(stop)}
+                      className={`h-6 min-w-fit flex-1 rounded-[5px] px-1 text-center text-[11px] font-medium leading-6 outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] ${on
+                        ? 'bg-[var(--r-surface)] text-[var(--r-ink-strong)] shadow-[0_1px_2px_rgba(30,27,75,0.12)]'
+                        : 'text-[var(--r-ink-body)] hover:text-[var(--r-ink-strong)]'}`}
+                    >
+                      {EFFORT_LABELS[stop]}
                     </button>
                   );
-                }) : group.empty}
+                })}
               </div>
-            ))}
-          </div>
-
-          {effort && stops.length > 0 ? (
-            <div className="shrink-0">
-              <div className="mx-0.5 my-1 h-px bg-[var(--r-hairline)]" />
-              <div id="composer-thinking-label" className="px-2 pb-1 pt-1.5 text-[10px] font-semibold text-ink-muted">Thinking</div>
-              <div className="px-2 pb-2">
-                <div
-                  role="radiogroup"
-                  aria-labelledby="composer-thinking-label"
-                  onKeyDown={onStopsKeyDown}
-                  className="flex flex-wrap gap-0.5 rounded-[7px] bg-[var(--r-surface-muted)] p-0.5"
-                >
-                  {stops.map((stop) => {
-                    const on = stop === effort.value;
-                    return (
-                      <button
-                        key={stop}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        tabIndex={on ? 0 : -1}
-                        onClick={() => effort.onChange(stop)}
-                        className={`h-6 min-w-fit flex-1 rounded-[5px] px-1 text-center text-[11px] font-medium leading-6 outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] ${on
-                          ? 'bg-[var(--r-surface)] text-[var(--r-ink-strong)] shadow-[0_1px_2px_rgba(30,27,75,0.12)]'
-                          : 'text-[var(--r-ink-body)] hover:text-[var(--r-ink-strong)]'}`}
-                      >
-                        {EFFORT_LABELS[stop]}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="mt-1 flex justify-between text-[11px] text-[var(--r-ink-muted)]">
-                  <span>Faster</span>
-                  <span>More thorough</span>
-                </div>
-                <p className="sr-only" aria-live="polite">
-                  {effort.running ? 'Changes apply to the next message, not the turn already running.' : ''}
-                </p>
+              <div className="mt-1 flex justify-between text-[11px] text-[var(--r-ink-muted)]">
+                <span>Faster</span>
+                <span>More thorough</span>
               </div>
+              <p className="sr-only" aria-live="polite">
+                {effort.running ? 'Changes apply to the next message, not the turn already running.' : ''}
+              </p>
             </div>
-          ) : null}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+          </div>
+        ) : null}
+      </PopoverContent>
+    </Popover>
   );
 }
