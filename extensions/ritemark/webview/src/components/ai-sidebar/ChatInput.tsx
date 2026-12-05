@@ -1553,16 +1553,18 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         {/* Two layouts, by the webview's width, which is the side bar's width less 1 px. The composer is 82 px
             narrower than the webview (thread rail 56, padding 24, border 2). A `max-[Npx]` rule holds up to and
             including N px.
-            - 532 px and wider: labelled. The row is 450 px at its widest ("Plan only" and "Effort · Medium" beside the
-              144 px model button).
-            - Narrower: compact — the model name, with mode and effort as icons — so no label is cut short.
-            Sprint 182 PR 2d (the Experience lead's decluttered composer, 4 December 2026, for Jarmo's "declutter the
-            composer area"): nothing folds into a menu. Attach is the + at the row's left, AI information is the line
-            under the box, the language chip went with auto-detect (PR 2c), and the model name shortens first, to "Son…"
-            at the least. One row holds down to a 266 px webview: the row needs about 183 px (+, the model at "Son…",
-            ⚡, ✦, the microphone, Send) and the box is the webview less 82 px. Below that the microphone and Send take a
-            second row at its right end, and +, the model, ⚡ and ✦ keep the first (the Experience lead, (a)). */}
-        <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent max-[531px]:gap-[3px] max-[531px]:px-1 max-[289px]:flex-wrap max-[289px]:gap-y-1">
+            - 532 px and wider: labelled, the model's button 144 px ("Claude · Sonnet 5.5").
+            - Narrower: the model's name alone.
+            Sprint 182 PR 2d (the Experience lead's decluttered composer, 4 December 2026): nothing folds into a menu.
+            Attach is the + at the row's left, AI information is the line under the box, and the model's name shortens
+            first, to "Son…" at the least. Sprint 182 words (5 December 2026): the mode is a word ("Plans first" is
+            70 px) and a raised effort follows the name (" · Medium" is 52 px), so the row's least width depends on what
+            it shows: from about 179 px ("Auto", no level) to about 256 px ("Plans first", "· Medium"). The row wraps by
+            its contents, not at a fixed width: the model's button starts at its least width (--model-min, measured in
+            ModelMenu) and grows to its whole name, so the name shortens before anything wraps, and a level is never
+            cut. When the row can't hold everything, the microphone and Send go to a second row at its right end (the
+            Experience lead, (a)), then the mode to its left. */}
+        <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent flex-wrap gap-y-1 max-[531px]:gap-[3px] max-[531px]:px-1">
           {/* Attach, as the + at the row's left (borrowed: Claude and ChatGPT put it there). Without an agent there is
               nothing to attach. */}
           {isAgentMode && (
@@ -1590,7 +1592,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               ? { capability: effortCapability, value: composerThinkingEffort, onChange: setThinkingEffort, running: isLoading }
               : null}
             boundary={menuBoundary}
-            triggerClassName="flex h-6 w-36 max-w-[42vw] shrink min-w-[2.5rem] items-center gap-[3px] rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] max-[531px]:w-auto max-[531px]:max-w-none max-[531px]:px-1 max-[289px]:basis-0 max-[289px]:grow max-[289px]:max-w-max"
+            triggerClassName="flex h-6 w-36 max-w-[42vw] shrink min-w-[var(--model-min,2.5rem)] items-center gap-[3px] rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] max-[531px]:w-auto max-[531px]:basis-[var(--model-min,2.5rem)] max-[531px]:grow max-[531px]:max-w-max max-[531px]:px-1"
           />
 
           {/* Sprint 103 R8 + 2026-08-05 Jarmo: ONE mode select. Sprint 182 (the Experience lead's "⚡ and ✦ in words",
@@ -1633,7 +1635,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             </span>
           )}
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 max-[531px]:gap-[3px] max-[289px]:basis-full max-[289px]:justify-end">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 max-[531px]:gap-[3px]">
             {voiceAvailable && <VoiceDictationButton onText={insertDictation} focusRef={textareaRef} onActiveChange={setDictating} />}
             {isLoading ? (
               <Tooltip label="Stop" side="top">

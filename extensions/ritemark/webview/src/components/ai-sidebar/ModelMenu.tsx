@@ -7,7 +7,7 @@
  * 15 October), and reads as ChatGPT and Claude show thinking: with the model. When it isn't Auto the label says so,
  * "Sonnet 5.5 · High", and the name shortens before the level, so a raised effort shows at every width.
  */
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Tooltip } from '../ui/tooltip';
 import { Icon } from '../ui/Icon';
@@ -55,8 +55,31 @@ interface ModelMenuProps {
 export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, effort, boundary, triggerClassName }: ModelMenuProps) {
   const [open, setOpen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const suffixRef = useRef<HTMLSpanElement>(null);
   const stops = effort ? effortStops(effort.capability) : [];
   const suffix = effort ? effortSuffix(effort.value, effort.capability) : '';
+
+  // The button's least width: the name at "Son…" (1.75rem), the level, the chevron, the gap and the button's own
+  // padding and border. The footer row starts the button at this width and lets it grow to the whole name, so the row
+  // wraps only when the name can shorten no further, and the level is never cut (ChatInput's footer row).
+  useLayoutEffect(() => {
+    const button = triggerRef.current;
+    if (!button) return;
+    const measure = () => {
+      const style = getComputedStyle(button);
+      const px = (value: string) => parseFloat(value) || 0;
+      const caret = button.querySelector('svg')?.getBoundingClientRect().width ?? 0;
+      const least = 28 + (suffixRef.current?.getBoundingClientRect().width ?? 0) + caret + px(style.columnGap)
+        + px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth);
+      button.style.setProperty('--model-min', `${Math.ceil(least)}px`);
+    };
+    measure();
+    // The padding changes at 532 px
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(button);
+    return () => observer?.disconnect();
+  }, [suffix]);
 
   const options = (): HTMLButtonElement[] => Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []);
   const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -91,6 +114,7 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
       <Tooltip label={`${wideLabel}${suffix}`} side="top" asChild suppressed={open}>
         <PopoverTrigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             className={triggerClassName}
             aria-label={`Model: ${wideLabel}${suffix ? `, thinking ${EFFORT_LABELS[effort!.value]}` : ''}`}
@@ -103,7 +127,8 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
                 <span className="max-[531px]:hidden">{wideLabel}</span>
                 <span className="hidden max-[531px]:inline">{narrowLabel}</span>
               </span>
-              {suffix ? <span className="shrink-0 text-[var(--r-ink-faint)]">{suffix}</span> : null}
+              {/* whitespace-pre: the space before "·" is the item's first character, which a flex item would drop */}
+            {suffix ? <span ref={suffixRef} className="shrink-0 whitespace-pre text-[var(--r-ink-faint)]">{suffix}</span> : null}
             </span>
             <Icon name="caret-down" size={12} className="size-2.5 shrink-0 opacity-70" />
           </button>
@@ -196,7 +221,7 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
                       aria-checked={on}
                       tabIndex={on ? 0 : -1}
                       onClick={() => effort.onChange(stop)}
-                      className={`h-6 min-w-fit flex-1 rounded-[5px] px-1 text-center text-[11px] font-medium leading-6 outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] ${on
+                      className={`h-6 min-w-fit flex-1 rounded-[5px] px-0.5 text-center text-[11px] font-medium leading-6 outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] ${on
                         ? 'bg-[var(--r-surface)] text-[var(--r-ink-strong)] shadow-[0_1px_2px_rgba(30,27,75,0.12)]'
                         : 'text-[var(--r-ink-body)] hover:text-[var(--r-ink-strong)]'}`}
                     >

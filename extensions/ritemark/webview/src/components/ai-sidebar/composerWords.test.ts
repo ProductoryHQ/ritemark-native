@@ -49,7 +49,7 @@ assert.ok(modelMenu.includes('>Thinking</div>') && modelMenu.includes('role="rad
 assert.ok(modelMenu.includes('<span>Faster</span>') && modelMenu.includes('<span>More thorough</span>'), 'The scale runs Faster to More thorough');
 assert.ok(
   modelMenu.includes('<span className="min-w-[1.75rem] overflow-hidden text-ellipsis">')
-    && modelMenu.includes('<span className="shrink-0 text-[var(--r-ink-faint)]">{suffix}</span>'),
+    && modelMenu.includes('<span ref={suffixRef} className="shrink-0 whitespace-pre text-[var(--r-ink-faint)]">{suffix}</span>'),
   'The name shortens before the level, so a raised effort shows at every width',
 );
 assert.ok(

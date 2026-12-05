@@ -98,8 +98,8 @@ const breakpoints = [
 ].sort((a, b) => b - a);
 assert.deepEqual(
   breakpoints,
-  [531, 359, 289, 259],
-  'Compact up to a 531 px webview; the line under the box shortens below 360 px and is its link alone below 260 px; one row down to 290 px, two below (Sprint 182, "⚡ and ✦ in words": the mode is a word, about 25 px more than its icon)',
+  [531, 359, 259],
+  'Compact up to a 531 px webview; the line under the box shortens below 360 px and is its link alone below 260 px; the row wraps by its contents, at no fixed width (Sprint 182, "⚡ and ✦ in words": the mode is a word and a raised level follows the name, so the least width depends on what the row shows)',
 );
 assert.deepEqual(
   [...new Set([...modelMenu.matchAll(/max-\[(\d+)px\]:/g)].map((match) => Number(match[1])))],
@@ -117,7 +117,7 @@ const classesNear = (marker: string, what: string): string[] => {
 // row holds down to a 266 px webview (the row needs about 183 px; the box is the webview less 82 px). Below that the
 // microphone and Send take a second row at its right end. (Spelled as suffixes on purpose: Tailwind scans this file.)
 const footerRow = classesNear('<div className="flex items-center gap-1.5 px-2 py-1.5 border-t', 'the footer row');
-assert.deepEqual(footerRow.filter((name) => name.endsWith('flex-wrap')), ['max-[289px]:flex-wrap'], 'The footer row wraps only below a 290 px webview');
+assert.deepEqual(footerRow.filter((name) => name.endsWith('flex-wrap')), ['flex-wrap'], 'The footer row wraps by its contents, when it can hold no more');
 assert.ok(!chatInput.includes('<DropdownMenu'), 'There is no "…" fold menu');
 assert.ok(!chatInput.includes('AIInformationButton'), 'AI information is not a button in the row');
 const rowStart = chatInput.indexOf('<div className="flex items-center gap-1.5 px-2 py-1.5 border-t');
@@ -128,16 +128,14 @@ assert.ok(chatInput.slice(attachAt, attachAt + 700).includes('<Icon name="plus"'
 assert.equal((chatInput.match(/onClick=\{pickFiles\}/g) ?? []).length, 1, 'One attach button');
 const actionGroup = classesNear('<div className="ml-auto flex', 'the footer action group');
 assert.ok(actionGroup.includes('shrink-0'), 'The microphone and Send never give up their room: the model shortens first');
-assert.ok(
-  actionGroup.includes('max-[289px]:basis-full') && actionGroup.includes('max-[289px]:justify-end'),
-  'On two rows, the microphone and Send fill the second row from its right end, where Send always is',
-);
+assert.ok(actionGroup.includes('ml-auto'), 'On two rows, the microphone and Send fill the second row from its right end, where Send always is');
 const modelButton = chatInput.slice(modelAt).match(/triggerClassName="([^"]*)"/)?.[1].split(' ') ?? [];
-assert.ok(modelButton.includes('min-w-[2.5rem]'), 'The model shows "Son…" at the least, at every width');
+assert.ok(modelButton.includes('min-w-[var(--model-min,2.5rem)]'), 'The model shows "Son…" and its level at the least, at every width');
 assert.ok(
-  ['max-[289px]:basis-0', 'max-[289px]:grow', 'max-[289px]:max-w-max'].every((name) => modelButton.includes(name)),
-  'On two rows the model takes the first row\'s free room, up to the length of its name, beside + and the mode',
+  ['max-[531px]:basis-[var(--model-min,2.5rem)]', 'max-[531px]:grow', 'max-[531px]:max-w-max'].every((name) => modelButton.includes(name)),
+  'The model starts at its least width and takes the row\'s free room up to the length of its name, so the name shortens before the row wraps',
 );
+assert.ok(modelMenu.includes("button.style.setProperty('--model-min'"), 'ModelMenu measures the least width: "Son…", the level, the chevron, padding and border');
 assert.ok(modelButton.includes('max-[531px]:w-auto'), 'The compact model button is as wide as the model name');
 assert.ok(
   !modelButton.some((name) => name.endsWith(':flex-1')),
