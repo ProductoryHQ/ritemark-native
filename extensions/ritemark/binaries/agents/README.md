@@ -2,17 +2,17 @@
 
 Ritemark ships app-owned Claude, Codex, and OpenCode runtimes. A clean install does not depend on a user-installed runtime or `PATH` tool.
 
-## Approved v2.3.0 snapshot
+## Approved v2.5.0 snapshot
 
 | Runtime | Version | Companion dependency | Source rows |
 |---|---:|---|---:|
-| Codex | 0.171.0 | Complete official app-server package; bundled ripgrep 15.2.0, the exec-server and platform resources | 3 |
-| Claude Code | 2.1.310 | `@anthropic-ai/claude-agent-sdk` 0.3.310 with all eight optional platform packages | 3 |
-| OpenCode | 1.19.4 | ACP SDK 1.4.0 and runtime-owned ripgrep 15.1.0 | 6 |
+| Codex | 0.174.0 | Complete official app-server package; bundled ripgrep 16.0.0, the exec-server and platform resources | 3 |
+| Claude Code | 2.1.337 | `@anthropic-ai/claude-agent-sdk` 0.3.337 with all eight optional platform packages | 3 |
+| OpenCode | 1.19.6 | ACP SDK 1.4.0 and runtime-owned ripgrep 15.1.0 | 6 |
 
 The schema-v3 manifest contains 12 downloaded source rows. They produce 26 approved installed files: 17 Codex package members (five on each Mac, seven on Windows), three Claude runtimes, three OpenCode runtimes, and three OpenCode ripgrep binaries. Every archive and installed file has an exact SHA-256.
 
-Claude Code and its Agent SDK move in lockstep: runtime `2.1.310` pairs with SDK `0.3.310`. The validator also requires every SDK optional platform package at that exact version. Anthropic runtime redistribution remains covered by the product-owner decision recorded on 2026-05-06 and the legal URL in each manifest row.
+Claude Code and its Agent SDK move in lockstep: runtime `2.1.337` pairs with SDK `0.3.337`. The validator also requires every SDK optional platform package at that exact version. Anthropic runtime redistribution remains covered by the product-owner decision recorded on 2026-05-06 and the legal URL in each manifest row.
 
 ## Installed layout
 
@@ -55,6 +55,8 @@ The fetcher validates the manifest before network access, caches archives by dig
 ## Update and rollback
 
 Update the manifest, validator allowlist, SDK pin, lockfile, evidence, and this notice in one sprint. Inspect the complete upstream package and first-use behavior before approving a new snapshot. Never mix Codex app-server with members from another package version.
+
+To undo the runtime update for Ritemark 2.5 (Claude Code 2.1.337 with SDK 0.3.337, Codex 0.174.0, OpenCode 1.19.6), revert its pull request: that restores the nine manifest rows, the validator's allowlist and its tests, the SDK pin and the lockfile together, then run `./scripts/fetch-agent-runtimes.sh --all-platforms`. The snapshot before it is commit `b382802da8fd4a89209e44ab8f8a68272a071304`: Codex 0.171.0, Claude Code 2.1.310 with SDK 0.3.310, OpenCode 1.19.4, and ACP SDK 1.4.0. It is a shell-tier change both ways: an extension release cannot ship it.
 
 To undo the Codex 0.171.0 update (Ritemark 2.3), revert its pull request: that restores Codex 0.164.0's three manifest rows, the validator's allowlist and its tests together, then run `./scripts/fetch-agent-runtimes.sh --all-platforms`. The snapshot before it is commit `cc54f1786ca4e916966d7584264ac40a5369e734`: Codex 0.164.0, Claude Code 2.1.310 with SDK 0.3.310, OpenCode 1.19.4, and ACP SDK 1.4.0. It is a shell-tier change both ways: an extension release cannot ship it.
 
