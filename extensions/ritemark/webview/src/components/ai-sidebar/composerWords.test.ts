@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { effortStops, effortSuffix, MODE_WORDS, modeLine } from './composerWords';
+import { effortStops, effortSuffix, MODE_WORDS, modeLine, planFirstPlaceholder } from './composerWords';
 import type { ThinkingEffortCapability } from './types';
 
 const capability = (selectable: ThinkingEffortCapability['selectable']): ThinkingEffortCapability => ({
@@ -21,6 +21,8 @@ assert.equal(modeLine('ask', 'Claude'), 'Claude asks before each change to your 
 assert.equal(modeLine('auto', 'Claude'), 'Claude works without asking. You review what it did.');
 assert.equal(modeLine('plan', 'ChatGPT'), 'ChatGPT writes a plan and waits for your approval. It turns off when you approve a plan.');
 assert.equal(modeLine('auto', 'Gemini'), 'Gemini works without asking. You review what it did.', "The lines name the chat's AI");
+assert.equal(planFirstPlaceholder('Claude'), 'Describe the task — Claude will plan first and wait for your approval…');
+assert.equal(planFirstPlaceholder('ChatGPT'), 'Describe the task — ChatGPT will plan first and wait for your approval…', "Plans first's placeholder names the chat's AI, not \"the agent\" (#1206)");
 
 // ── Thinking: Auto first, then the levels the model really has ──
 assert.deepEqual(effortStops(capability(['low', 'medium', 'high', 'max'])), ['auto', 'low', 'medium', 'high', 'max']);

@@ -15,6 +15,11 @@ export function modeLine(mode: ComposerModeValue, ai: string): string {
   return `${ai} writes a plan and waits for your approval. It turns off when you approve a plan.`;
 }
 
+/** The prompt box's placeholder with Plans first on, naming the chat's AI as the mode's lines do (#1206) */
+export function planFirstPlaceholder(ai: string): string {
+  return `Describe the task — ${ai} will plan first and wait for your approval…`;
+}
+
 export const EFFORT_LABELS: Record<ThinkingEffort, string> = {
   auto: 'Auto',
   low: 'Low',
