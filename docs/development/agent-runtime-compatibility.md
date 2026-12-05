@@ -10,6 +10,37 @@ Ritemark now depends on these Claude Code behaviours (Phase 0 on 2.1.289 / SDK 0
 - `perTaskStopAffordance: true` makes `interrupt()` spare background tasks; `Query.stopTask` stops one (`status: 'stopped'`).
 - `session_state_changed` is emitted only with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS` (not used).
 
+## v2.5.0 — Claude Code 2.1.337 / SDK 0.3.337, Codex 0.174.0, OpenCode 1.19.6 — 2026-12-05
+
+**Change:**
+- Claude Code `2.1.310` → `2.1.337`, with Claude Agent SDK `0.3.310` → `0.3.337` in lockstep;
+- Codex `0.171.0` → `0.174.0`, whose package now carries ripgrep `16.0.0` (was `15.2.0`);
+- OpenCode `1.19.4` → `1.19.6`.
+
+OpenCode's own ripgrep `15.1.0` and the ACP SDK `1.4.0` are unchanged. The Codex package layout is unchanged: the same members on every target.
+
+**Why:** the Development manager's 2.5 RC runtime check, 2026-12-05: each was npm `latest`, or the latest Codex GitHub release, that day. `check:anthropic-models` was already OK at 2.1.310, so this is currency, not a fix. The Development manager's rule: if a bump breaks anything, 2.5 ships on the current one.
+- **Claude Code** (changelog 2.1.311–2.1.337), what touches an SDK host:
+  - SDK sessions end background commands, monitors and wakeups once the host is gone and no subagent runs; stream-json adds `keep_alive` lines. Ritemark's host stays up for the conversation.
+  - SDK and `-p` runs end with `is_error: true` when auto mode could not check an action. Ritemark doesn't run Claude Code in auto mode.
+  - Mid-turn messages count as the user's where feature flags aren't fetched; relayed text is marked `isSynthetic: true`.
+  - SDK model switches retry an "overloaded" answer for up to 2.5 s.
+- **Codex:** additive app-server changes; Code Mode talks gRPC to its host (0.172.0); approvals and Guardian policy reload on sign-in and config change; the same signing identifiers.
+- **OpenCode:** 1.19.5 answers a failed TUI worker request instead of hanging; 1.19.6 trims sessions whose images pass 25 MiB and compacts on a too-large request. Nothing on ACP or permissions.
+
+| Check | Result |
+|---|---|
+| Manifest rows (darwin-arm64, darwin-x64, win32-x64) | pass. Nine rows moved, every value measured by script from the published artifacts. Each npm integrity matched the registry's `dist.integrity`, and each Codex archive matched GitHub's asset digest and holds exactly the listed members. `fetch-agent-runtimes.mjs --all-platforms` gives PASS for all twelve rows. |
+| Lockstep pins | pass. `validate-agent-runtime-manifest.mjs` approves `2.1.337` / `0.3.337`, `0.174.0` (Codex's ripgrep `16.0.0`) and `1.19.6`; its tests, `fetch-agent-runtimes.test.mjs`, `list-agent-runtime-files.test.mjs` and `verify-codex-methods.test.mjs` pass (28/28). |
+| SDK type surface | pass. `npm run compile` (tsc and esbuild) is clean against 0.3.337, and the full `npm test` passes, with `anthropicCatalogCheck.test.ts`'s pin at 2.1.337. |
+| `check:anthropic-models` | OK: catalog v6924; Opus 5.5 (2.1.280+), Sonnet 5.5, Fable 5.2 (2.1.290+), Haiku 5.5. |
+| Sprint 127 probes (`model-picker-probe.mjs`, with and without `modelPicker`; `request-capture.mjs --model claude-opus-5-5`; isolated, no credentials) | pass. `supportedModels()` lists default and `opus` → `claude-opus-5-5`, `fable` → `claude-fable-5-2`, `sonnet` → `claude-sonnet-5-5`, `haiku` → `claude-haiku-5-5`, each with `low`–`max` effort and adaptive thinking; the picker setting doesn't change the rows. The captured request names `claude-opus-5-5` with adaptive thinking, effort `medium` and `max_tokens` 128000. |
+| `verify-agent-runtimes.sh` on darwin-arm64 (OpenCode's homes isolated under `/private/tmp`) | pass with a named model. Versions: Claude Code 2.1.337, OpenCode 1.19.6, OpenCode's ripgrep 15.1.0, `codex-app-server` 0.174.0; the code-mode host starts; the exec-server reports 0.174.0; app-server answers every Ritemark JSON-RPC method. OpenCode's gate (pauses, denies, allows) and `session/cancel` pass with `opencode/deepseek-v4.1-flash-free` and with `opencode/nemotron-3.5-lightning-free`. The unnamed run picked `opencode/beam-free`, which OpenCode answers "has been deprecated", so its deny run never reached a write; `opencode/glm-5.3-flash-free` was "unavailable" upstream. Both are free-model churn, not the gate. The Windows sandbox helpers are win32-only: SKIP. |
+| Codex code signature | `codesign -dv` on 0.174.0 (darwin-arm64, darwin-x64): `codex-app-server`, `codex-exec-server` and `codex-code-mode-host` keep their identifiers, `TeamIdentifier=2DC432GLL2`. |
+| Sprint 128 background probes | **not proven here.** They need Jarmo's Claude sign-in: on the candidate. |
+| Authenticated turns (Claude, Codex, OpenCode) | **not proven here.** On the candidate. |
+| Native execution (darwin-x64, win32-x64) | **not proven here.** PR CI (Agent Runtime Matrix) and the candidate's builds. |
+
 ## v2.3.0 (RC2) — Codex 0.171.0 — 2026-11-22
 
 **Change:** Codex `0.164.0` → `0.171.0` only. Claude Code 2.1.310 / SDK 0.3.310, OpenCode 1.19.4, OpenCode's ripgrep 15.1.0, Codex's ripgrep 15.2.0 and the ACP SDK 1.4.0 are unchanged.
