@@ -21,3 +21,17 @@ export function reachesLiveLevel(samples: ArrayLike<number>): boolean {
   }
   return false
 }
+
+/**
+ * #1217: one block of samples as the waveform's 0 to 1. Speech peaks around -20 dBFS and room noise sits below -60, so
+ * the bars span -60 to -10 dBFS; silence gives 0, and the bars sink.
+ */
+export function levelOf(samples: ArrayLike<number>): number {
+  if (samples.length === 0) return 0
+  let sum = 0
+  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i]
+  const rms = Math.sqrt(sum / samples.length)
+  if (rms <= 0) return 0
+  const db = 20 * Math.log10(rms)
+  return Math.max(0, Math.min(1, (db + 60) / 50))
+}

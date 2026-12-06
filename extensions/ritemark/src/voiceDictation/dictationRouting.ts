@@ -31,6 +31,14 @@ export class DictationRouting {
         if (controller) void controller.stopDictation();
         else void webview.postMessage({ type: 'dictation:status', status: 'idle' });
       },
+      // #1217: Cancel drops the audio and the held words, then winds down as Stop does: a call already running ends and
+      // "idle" follows. The webview ignores everything this recording still sends until that "idle".
+      cancel: () => {
+        const controller = this.dictationControllers.get(webview);
+        if (!controller) { void webview.postMessage({ type: 'dictation:status', status: 'idle' }); return; }
+        controller.cleanup();
+        void controller.stopDictation();
+      },
       mode: () => { void webview.postMessage({ type: 'dictation:mode', mode: dictationModeFor() }); },
       modelStatus: () => { void this.getModelStatus(webview); },
       removeModel: () => { void this.removeModel(webview); },
