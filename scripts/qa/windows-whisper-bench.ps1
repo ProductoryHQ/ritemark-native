@@ -147,6 +147,8 @@ function Invoke-Whisper {
 }
 
 # Dictation's flags (voiceDictation/whisperCpp.ts dictationArgs), with -d for a 5 s or 10 s chunk.
+# Not mirrored: since #1218 dictation also passes --vad --vad-model <binaries/models/ggml-silero-v5.1.2.bin>
+# --vad-speech-pad-ms 500. This bench measures the decoder's speed on speech, so it runs without them.
 function Get-DictationArgs([string]$File, [string]$Lang, [int]$Threads, [int]$Beam, [int]$DurationMs, [int]$AudioCtx = 0) {
   $list = @('--model', $model, '--language', $Lang, '--threads', "$Threads", '--no-timestamps', '--no-fallback',
     '--beam-size', "$Beam", '--entropy-thold', '2.4', '--logprob-thold', '-1.0', '--max-len', '0',

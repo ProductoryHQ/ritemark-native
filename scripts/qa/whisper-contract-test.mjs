@@ -182,6 +182,27 @@ function timings(stderr) {
   return { load: pick('load'), encode: pick('encode'), decode: pick('decode'), batchd: pick('batchd'), total: pick('total') };
 }
 
+/** #1218: low-passed white noise at a given RMS level, 16 kHz mono 16-bit, the same every run (seeded). */
+function roomNoiseWav(seconds, dbfs) {
+  const n = 16000 * seconds;
+  const raw = new Float64Array(n);
+  let seed = 1218;
+  let y = 0;
+  for (let i = 0; i < n; i++) {
+    seed = (seed * 1103515245 + 12345) >>> 0;
+    y = 0.97 * y + (seed / 2 ** 31 - 1);
+    raw[i] = y;
+  }
+  const rms = Math.sqrt(raw.reduce((sum, v) => sum + v * v, 0) / n);
+  const scale = 32768 * 10 ** (dbfs / 20) / rms;
+  const wav = Buffer.alloc(44 + n * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVE', 8); wav.write('fmt ', 12);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24);
+  wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) wav.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(raw[i] * scale))), 44 + i * 2);
+  return wav;
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const binary = path.resolve(options.binary);
@@ -236,14 +257,27 @@ async function main() {
   check('transcribe flags: per-word confidence', words > 0, `${words} words`);
   check('transcribe flags: progress on stderr', /progress\s*=\s*\d+%/.test(transcribe.stderr));
 
-  // Dictation: the exact dictation arguments; the text arrives on stdout.
-  const dictate = run(binary, dictation.dictationArgs({ modelPath: model, audioPath: sample, language: 'en' }));
+  // Dictation: the exact dictation arguments, voice detection included (#1218); the text arrives on stdout.
+  const vadModel = path.join(repoRoot, 'extensions/ritemark/binaries/models', dictation.VAD_MODEL_FILE);
+  check('voice-activity model is in the repository', fs.existsSync(vadModel), vadModel);
+  const dictate = run(binary, dictation.dictationArgs({ modelPath: model, audioPath: sample, language: 'en', vadModelPath: vadModel }));
   check('dictation flags: text on stdout', dictate.status === 0 && EXPECTED_PHRASE.test(dictate.stdout),
     `exit ${dictate.status}, ${dictate.ms} ms`);
   // Sprint 182 PR 2c: the prompt box asks Whisper to hear the language itself.
-  const detect = run(binary, dictation.dictationArgs({ modelPath: model, audioPath: sample, language: 'auto' }));
+  const detect = run(binary, dictation.dictationArgs({ modelPath: model, audioPath: sample, language: 'auto', vadModelPath: vadModel }));
   check('dictation flags: the language heard (auto)', detect.status === 0 && EXPECTED_PHRASE.test(detect.stdout)
     && /auto-detected language:\s*en\b/.test(detect.stderr), `exit ${detect.status}, ${detect.ms} ms`);
+  check('dictation flags: voice detection is on', /VAD is enabled/.test(dictate.stderr), `exit ${dictate.status}`);
+
+  // #1218: room noise with no speech gives no words, in a named language and when whisper hears it itself.
+  const noise = path.join(work, 'room-noise.wav');
+  fs.writeFileSync(noise, roomNoiseWav(10, -45));
+  for (const language of ['et', 'auto']) {
+    const quiet = run(binary, dictation.dictationArgs({ modelPath: model, audioPath: noise, language, vadModelPath: vadModel }));
+    const heard = dictation.parseDictationStdout(quiet.stdout).trim();
+    check(`dictation flags: room noise gives no words (${language})`, quiet.status === 0 && !/\p{L}/u.test(heard),
+      `exit ${quiet.status}, ${quiet.ms} ms: "${heard}"`);
+  }
 
   // Exit codes the engine maps to messages.
   const missing = run(binary, engine.transcribeArgs({ modelPath: model, audioPath: path.join(work, 'nope.wav'), outBase }));
@@ -266,6 +300,12 @@ async function main() {
     ? engine.parseWhisperJson(fs.readFileSync(`${uniBase}.json`, 'utf8')).segments.map(s => s.text).join(' ')
     : '';
   check(`Unicode paths (${UNICODE_FOLDER})`, EXPECTED_PHRASE.test(uniText), `exit ${unicode.status}`);
+  fs.copyFileSync(vadModel, path.join(uni, 'hääl õ.bin'));
+  const uniDictate = run(binary, dictation.dictationArgs({
+    modelPath: path.join(uni, 'mudel õ.bin'), audioPath: path.join(uni, 'heli ä.wav'), language: 'en', vadModelPath: path.join(uni, 'hääl õ.bin'),
+  }));
+  check('dictation flags: Unicode paths with voice detection', uniDictate.status === 0 && EXPECTED_PHRASE.test(uniDictate.stdout),
+    `exit ${uniDictate.status}`);
 
   const systemInfo = /system_info:.*$/m.exec(transcribe.stderr)?.[0] ?? '';
   const report = {
