@@ -58,6 +58,8 @@ import {
 import { canonicalJson } from '../../src/editorSync/state'
 import { onDocChanged } from './lib/docChange'
 import { setDictationSystemLanguage } from './components/dictationLanguage'
+import { SEND_AT_ONCE_VALUE, setSendAtOnceFromHost } from './components/comment/sendAtOnce'
+import { DocumentSettleWaiters, provideDocumentSettled } from './lib/documentSettled'
 
 // Word documents open in the Office preview bundle (Sprint 124), not here.
 type FileType = 'markdown' | 'csv' | 'xlsx' | 'pdf'
@@ -169,6 +171,8 @@ function App() {
   const currentRevisionRef = useRef(0)
   const clientSequenceRef = useRef(0)
   const pendingClientSequenceRef = useRef<number | undefined>()
+  // Sprint 185: who waits for the host to have this view's last edit (a comment sent at once)
+  const settleWaitersRef = useRef(new DocumentSettleWaiters())
   const inFlightEditRef = useRef<DocumentEditPayload | undefined>()
   const queuedEditRef = useRef<DocumentEditPayload | undefined>()
   const contentRef = useRef('')
@@ -213,6 +217,7 @@ function App() {
       setHasProperties(payload.hasProperties)
       setImageMappings(payload.imageMappings)
       setDictationSystemLanguage(payload.systemLanguage)
+      setSendAtOnceFromHost(payload.commentSendAtOnce)
       // Before the editor is made: it reads the switch then.
       setTableHandlesEnabled(payload.features.tableHandles !== false)
       setPictureEditorEnabled(payload.features.pictureEditor !== false)
@@ -283,6 +288,11 @@ function App() {
             const nextEdit = message.status === 'accepted' ? queued : undefined
             if (nextEdit) postDocumentEdit(nextEdit)
           }
+          // Sprint 185: a comment sent at once waits for the host to have it
+          settleWaitersRef.current.result(
+            message.status === 'accepted',
+            pendingClientSequenceRef.current !== undefined || queuedEditRef.current !== undefined,
+          )
         } else {
           dispatchDocumentViewSync(message)
           // #454: the person chose Review changes in Ritemark's notification.
@@ -319,6 +329,10 @@ function App() {
         // Sprint 134 (R8): the host says whether About this project shows its note
         case 'about:note':
           setAboutNote(message.show === true ? 'shown' : 'hidden')
+          return
+        // Sprint 185: "Send to Claude now", changed in another editor or window
+        case SEND_AT_ONCE_VALUE:
+          setSendAtOnceFromHost(message.value)
           return
         case 'load':
           setContent(message.content as string)
@@ -528,6 +542,15 @@ function App() {
         break
     }
   }, [selection])
+
+  useEffect(() => {
+    const waiters = settleWaitersRef.current
+    provideDocumentSettled(() => waiters.wait(pendingClientSequenceRef.current !== undefined || queuedEditRef.current !== undefined))
+    return () => {
+      provideDocumentSettled(null)
+      waiters.reset()
+    }
+  }, [])
 
   const sendDocumentEdit = useCallback((payload: DocumentEditPayload) => {
     if (!documentSync) return false

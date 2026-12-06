@@ -69,6 +69,8 @@ import { sendToExtension } from '../bridge'
 import type { CommentTaskError } from '../../../src/commentTasks/protocol'
 import { onDocChanged } from '../lib/docChange'
 import { Tooltip } from './ui/tooltip'
+import { chooseSendAtOnce, useSendAtOnce } from './comment/sendAtOnce'
+import { whenDocumentSettled, type SettleOutcome } from '../lib/documentSettled'
 
 interface RailMarker {
   key: string
@@ -188,6 +190,7 @@ export async function sendCommentTask(
   editor: TipTapEditor,
   markerKey: string,
   report: { state: (key: string, state: SendState | null) => void; moved?: (from: string, to: string) => void },
+  settle: () => Promise<SettleOutcome> = whenDocumentSettled,
 ): Promise<void> {
   let key = markerKey
   report.state(key, { status: 'pending' })
@@ -234,6 +237,14 @@ export async function sendCommentTask(
     return
   }
 
+  // Sprint 185: the host looks the comment up in its own copy, so it must have the edit that holds it (a note saved a
+  // moment ago, an id just minted). Past the wait, Send's failure card and Retry; never a silent drop.
+  const unsaved = await waitForHostCopy(settle)
+  if (unsaved) {
+    report.state(key, unsaved)
+    return
+  }
+
   const outcome = await requestCommentTask('comment-task/accept', {
     batchId: null,
     surface: 'rail',
@@ -246,6 +257,25 @@ export async function sendCommentTask(
   // Success is not announced here: the host's projection is what says the
   // task exists, and it arrives on its own (audit F18).
   report.state(key, outcome.ok ? null : { status: 'rejected', error: outcome.error })
+}
+
+/**
+ * Sprint 185: wait until the host has the edit that holds the comment. Null once it has; otherwise the card's
+ * failure, Send's own "still saving" with Retry.
+ */
+export async function waitForHostCopy(settle: () => Promise<SettleOutcome>): Promise<SendState | null> {
+  if ((await settle()) === 'settled') return null
+  return {
+    status: 'rejected',
+    error: { code: 'document-not-synced', message: 'The document is still saving. Try again in a moment.', retryable: true, recovery: 'retry' },
+  }
+}
+
+/** Sprint 185: claim a comment's send at once; false when one is already on its way for that key. */
+export function sendOnce(inFlight: Set<string>, key: string): boolean {
+  if (inFlight.has(key)) return false
+  inFlight.add(key)
+  return true
 }
 
 /** A card's recovery (sign in, settings): those live on the host side; the editor only asks for them. */
@@ -487,11 +517,13 @@ export function ComposeBubble({
   handleRef,
   onDirtyChange,
   on,
+  sendable = true,
 }: {
   initial?: string
   width: number
   offset: number
-  onSave: (text: string) => void
+  /** `sendNow`: the comment names an AI and "Send to … now" is ticked (Sprint 185) */
+  onSave: (text: string, sendNow: boolean) => void
   onCancel: () => void
   /** Filled while this box is mounted, so the rail can bring it forward. */
   handleRef: { current: ComposeBoxHandle | null }
@@ -499,6 +531,8 @@ export function ComposeBubble({
   onDirtyChange: (dirty: boolean) => void
   /** What the comment is on, under the head (a slide's comment). */
   on?: string
+  /** False for a note whose task has already run: an edit never sends it again, so the box doesn't show (Sprint 185). */
+  sendable?: boolean
 }) {
   const [text, setText] = useState(initial)
   const [caret, setCaret] = useState(initial.length)
@@ -550,9 +584,12 @@ export function ComposeBubble({
   // H1: a literal `-->` cannot be stored inside an HTML comment — reject at input.
   const terminator = hasCommentTerminator(text)
   const alias = detectAgentAlias(text)
+  const sendAtOnce = useSendAtOnce()
+  const offersSend = sendable && !!alias
+  const sendAtOnceId = useId()
   const save = () => {
     if (terminator) return
-    onSave(text)
+    onSave(text, offersSend && sendAtOnce)
   }
 
   const choose = (written: string) => {
@@ -641,6 +678,22 @@ export function ComposeBubble({
           </>
         }
       />
+      {/* Sprint 185, the Experience lead's "Send at once": one line under Cancel / Comment while the comment names an
+          AI; ticked, Comment saves and sends in one press. Remembered on this computer. */}
+      {offersSend && alias ? (
+        <Tooltip label={`Comment also sends this to ${ALIAS_LABEL[alias]}, so you don't have to open it and press Send`} side="bottom" hoverOnly>
+          <label htmlFor={sendAtOnceId} className="rm-send-at-once" onMouseDown={(e) => e.preventDefault()}>
+            <input
+              id={sendAtOnceId}
+              type="checkbox"
+              className="rm-check"
+              checked={sendAtOnce}
+              onChange={(e) => chooseSendAtOnce(e.target.checked)}
+            />
+            Send to {ALIAS_LABEL[alias]} now
+          </label>
+        </Tooltip>
+      ) : null}
     </div>
   )
 }
@@ -847,7 +900,7 @@ function RailItem({
   onTogglePin: () => void
   onEdit: () => void
   onRemove: () => void
-  onSave: (text: string) => void
+  onSave: (text: string, sendNow: boolean) => void
   onCancelCompose: () => void
   onSend: () => void
   onRecovery: (recovery: CommentTaskError['recovery'], alias: CommentAgentAlias | null) => void
@@ -925,6 +978,7 @@ function RailItem({
           onCancel={onCancelCompose}
           handleRef={boxHandle}
           onDirtyChange={onDirtyChange}
+          sendable={!projection}
         />
       ) : (
         <>
@@ -1303,6 +1357,21 @@ export function MarginCommentRail({
     [editor, setSendState],
   )
 
+  // Sprint 185: one press sends once. A second Comment press, or a comment whose send is already on its way, never
+  // sends again (the guard holds until the host has answered).
+  const sendingAtOnce = useRef(new Set<string>())
+  const sendAtOnce = useCallback(
+    async (m: RailMarker) => {
+      if (!sendOnce(sendingAtOnce.current, m.key)) return
+      try {
+        await send(m)
+      } finally {
+        sendingAtOnce.current.delete(m.key)
+      }
+    },
+    [send],
+  )
+
   const onRecovery = recoverCommentTask
 
   const density = railDensity(containerWidth)
@@ -1367,9 +1436,11 @@ export function MarginCommentRail({
               setComposeKey(target)
             }}
             onRemove={() => remove(m)}
-            onSave={(text) => {
+            onSave={(text, sendNow) => {
               applyNote(m, text)
               setComposeKey(null)
+              // Sprint 185: "Send to Claude now" ticked: the same send as Send, after the save
+              if (sendNow && text.trim()) void sendAtOnce(m)
             }}
             onCancelCompose={() => {
               // Editing an existing note → revert to read; a brand-new
