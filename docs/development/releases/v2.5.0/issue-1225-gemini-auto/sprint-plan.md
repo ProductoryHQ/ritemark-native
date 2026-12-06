@@ -43,5 +43,5 @@ Extension code only, but it rides in the next 2.5 RC. The branch is `issue-1225-
 
 ## Approvals
 
-- Development manager: pending
+- Development manager: OK, 6 December 2026 (an unknown kind passes in Auto too: with commands running freely it adds no risk)
 - Experience lead: OK, 6 December 2026, with the answer above
