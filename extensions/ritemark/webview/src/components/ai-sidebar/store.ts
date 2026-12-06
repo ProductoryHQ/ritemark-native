@@ -2023,7 +2023,9 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         ),
       }));
       if (typeof requestId === 'string' && requestId.startsWith('acp-')) {
-        const agentId = asking?.runtime === 'gemini' ? 'gemini' : 'opencode';
+        // A turn no longer in the list (after a reload) falls back to the chat's own runtime, never to a fixed name.
+        const runtime = asking?.runtime ?? conversation.pendingRuntime.runtimeId;
+        const agentId = runtime === 'gemini' ? 'gemini' : 'opencode';
         vscode.postMessage({ type: 'agent-approve', conversationId: conversation.id, agentId, requestId, approved, alwaysAllow });
       } else {
         vscode.postMessage({ type: 'agent-approve', conversationId: conversation.id, agentId: 'codex', requestId, approved, alwaysAllow: false });

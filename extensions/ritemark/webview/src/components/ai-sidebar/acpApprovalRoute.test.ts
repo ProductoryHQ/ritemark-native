@@ -47,4 +47,20 @@ assert.equal(answer('gemini', 'acp-2', false).agentId, 'gemini', "and so does Ge
 assert.equal(answer('opencode', 'acp-1', true).agentId, 'opencode', 'OpenCode is unchanged');
 assert.equal(answer('codex', '17', true).agentId, 'codex', 'ChatGPT is unchanged');
 
+// The asking turn is gone (a reload): the chat's own runtime decides, never a fixed "opencode"
+{
+  useAISidebarStore.setState({
+    activeConversationId: 'chat',
+    conversations: {
+      chat: createConversationState('chat', {
+        pendingRuntime: { runtimeId: 'gemini', modelId: '', mode: 'ask' },
+        codexConversation: [],
+      }),
+    },
+  });
+  posted.length = 0;
+  useAISidebarStore.getState().handleCodexApproval('acp-3', true);
+  assert.equal(posted.find((message) => message.type === 'agent-approve')?.agentId, 'gemini', 'a Gemini chat without the asking turn');
+}
+
 console.log("✓ the card's answer goes to the AI whose turn asked (#1227)");
