@@ -34,11 +34,11 @@ Writing a comment to an AI and sending it is one press. Under Cancel / Comment, 
 
 **The remembered choice** (host): `ritemark.comments.sendAtOnce` in the extension's `globalState`, true until the person unticks. The editor's `load` message carries it. An untick or tick sends one message to the host, which stores it and tells the other open editors, so a second window or document follows at once.
 
-**Editing a saved note.** The spec speaks of a new comment. My reading: the box also shows when editing a note that was never sent. A note whose task has already run doesn't send again from an edit; Send stays its way to run again. The Experience lead confirms or corrects this with the OK.
+**Editing a saved note** (the Experience lead, 6 December 2026). The box also shows when editing a note that was never sent. When editing a note whose task has already run, the box doesn't show at all, so it never promises a send that won't happen; Send stays the way to run it again.
 
 ## Tests
 
-- The composer: the line shows only with an AI named, names the first AI, and follows a changed @. Ticked by default; an untick reaches the host.
+- The composer: the line shows only with an AI named and never on a note whose task has run, names the first AI, and follows a changed @. Ticked by default; an untick reaches the host.
 - One press: Comment with the box ticked saves, then sends once; unticked, it only saves. A save not yet on the host never shows "still saving" for an immediate send.
 - The host: the choice defaults to true, is stored on change, rides in `load`, and reaches the other open editors.
 - Slide comments: the same box and the same one press.
