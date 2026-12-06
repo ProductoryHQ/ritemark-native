@@ -4,7 +4,7 @@
 **Release:** v2.6.0, unless Jarmo places it otherwise (asked 6 December).<br>
 **Request:** Jarmo, 6 December 2026, on the comment composer while the "Claude" pill shows: "lisa nupurea alla veel üks pisike checkbox -> Send to Claude/Chatgpt immediately jne siis ei pea ma nö uuesti avama ja send vajutama. Vajadusel saab uncheckida (siis ka uue kommentaari lisamisel on unchecked)".<br>
 **Spec:** the Experience lead's "Send at once", ritemark-dev `product/design/experience/experiences/comments/README.md` (0a82ac7).<br>
-**Approval:** a small sprint plan, by the Development manager and the Experience lead together (`ritemark-dev/governance/dev-manager.md` §4 rule 2).<br>
+**Approval:** a small sprint plan, by the Development manager and the Experience lead together (`ritemark-dev/governance/dev-manager.md` §4 rule 2). **Approved 6 December 2026** by the Experience lead ("ok on the Sprint 185 plan … with your reading") and the Development manager ("approved from my side"; review tier Standard).<br>
 **Branch:** `sprint-185-send-at-once`. The PR stays open until 2.5.0 publishes.
 
 ## Goal
@@ -35,6 +35,12 @@ Writing a comment to an AI and sending it is one press. Under Cancel / Comment, 
 **The remembered choice** (host): `ritemark.comments.sendAtOnce` in the extension's `globalState`, true until the person unticks. The editor's `load` message carries it. An untick or tick sends one message to the host, which stores it and tells the other open editors, so a second window or document follows at once.
 
 **Editing a saved note** (the Experience lead, 6 December 2026). The box also shows when editing a note that was never sent. When editing a note whose task has already run, the box doesn't show at all, so it never promises a send that won't happen; Send stays the way to run it again.
+
+## The Development manager's build notes
+
+1. The wait for the saved note uses the editor's own save acknowledgement, not a retry where it can. A retry stays bounded and retries only `document-not-synced`; when it runs out, Send's failure card with Retry shows, never a silent drop. A test covers running out.
+2. One press sends exactly once: a double Comment press, or a comment that already has a running task, never sends twice. A test presses twice fast.
+3. The checkbox is the shadcn checkbox if the webview has one, otherwise the existing pattern; one line, with a tooltip saying what it does.
 
 ## Tests
 
