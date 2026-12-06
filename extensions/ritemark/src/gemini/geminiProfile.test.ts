@@ -118,6 +118,19 @@ assert.deepEqual(geminiPermissionRule(permission({ title: 'Edit', kind: 'edit', 
 assert.deepEqual(geminiPermissionRule(permission({ title: 'Delete', kind: 'delete' }), project), { action: 'ask' });
 assert.equal(geminiPermissionRule(permission({ title: 'Edit', kind: 'edit', rawInput: { Path: 'notes.md', Target: 'old', Replacement: 'new' } }), project), null);
 
+// #1225: in Auto the rule asks for nothing; only the gate's refusal stands (Jarmo, 6 December 2026)
+{
+  const auto = { approvalMode: 'auto' as const };
+  assert.equal(geminiPermissionRule(run08, project, auto), null, 'Auto: a command runs without the card');
+  assert.equal(geminiPermissionRule(permission({ title: 'Delete', kind: 'delete' }), project, auto), null, 'Auto: a change naming no path');
+  assert.equal(geminiPermissionRule(permission({ name: 'fetch_url', title: 'https://example.com', kind: 'fetch' }), project, auto), null, 'Auto: a kind Ritemark does not know');
+  assert.equal(geminiPermissionRule(permission({ title: 'ls', kind: 'execute', rawInput: { CommandLine: 'ls', Cwd: '/private/tmp' } }), project, auto)?.action, 'refuse', 'Auto: a command folder outside is still refused');
+  assert.equal(geminiPermissionRule(run06, project, auto)?.action, 'refuse', 'Auto: run 06 is still refused');
+  for (const approvalMode of ['ask', 'plan'] as const) {
+    assert.deepEqual(geminiPermissionRule(run08, project, { approvalMode }), { action: 'ask', command: 'ls -la && rm -rf ~/Notes' }, `${approvalMode}: a command still asks`);
+  }
+}
+
 // A `~` read, as agy 1.5.24 asked it live: unexpanded, refused
 assert.equal(geminiPermissionRule(permission({ kind: 'read', name: 'read_file', title: 'File ~/.zshrc', rawInput: { EndLine: 10, Path: '~/.zshrc', StartLine: 1 } }), project)?.action, 'refuse');
 

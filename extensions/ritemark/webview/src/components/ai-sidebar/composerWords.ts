@@ -15,6 +15,15 @@ export function modeLine(mode: ComposerModeValue, ai: string): string {
   return `${ai} writes a plan and waits for your approval. It turns off when you approve a plan.`;
 }
 
+/**
+ * The approval card's line (#1225, the Experience lead, 6 December 2026): the mode shows only when it is the reason
+ * for asking, as "Asks first". In Auto or Plans first the line names only what is asked about. "Manual" never shows.
+ */
+export function approvalLine(isCommand: boolean, mode: ComposerModeValue): string {
+  const what = isCommand ? 'Command' : 'File change';
+  return mode === 'ask' ? `${what} · ${MODE_WORDS.ask}` : what;
+}
+
 export const EFFORT_LABELS: Record<ThinkingEffort, string> = {
   auto: 'Auto',
   low: 'Low',

@@ -25,6 +25,8 @@ import { TurnFailureCard } from './TurnFailureCard';
 import type { CodexConversationTurn, AgentProgress, CodexSidebarStatus } from './types';
 import { Tooltip } from '../ui/tooltip';
 import { RUNTIME_LABELS } from './runtimeAvailability';
+import { approvalLine, type ComposerModeValue } from './composerWords';
+import { policyOf } from './conversationState';
 
 export function CodexView() {
   const { agentConversation, codexConversation } = useActiveConversation();
@@ -432,6 +434,10 @@ export function ApprovalCard({
   agentLabel?: string;
 }) {
   const isCommand = approval.approvalType === 'command';
+  // #1225: the chat's real mode, never a fixed mode
+  const { pendingRuntime } = useActiveConversation();
+  const policy = policyOf(pendingRuntime);
+  const mode: ComposerModeValue = policy.planFirst ? 'plan' : policy.autonomy;
 
   // Sprint 103 design pass: same card language as PlanReviewCard — calm indigo
   // header with the amber "blocked on you" pulse (an approval is routine, not a
@@ -446,7 +452,7 @@ export function ApprovalCard({
       </div>
 
       <div className="px-2.5 pt-1 pb-0.5 text-[11px] text-[var(--r-ink-muted)]">
-        {isCommand ? 'Shell command · Manual mode' : 'File change · Manual mode'}
+        {approvalLine(isCommand, mode)}
       </div>
 
       {/* Command preview */}
