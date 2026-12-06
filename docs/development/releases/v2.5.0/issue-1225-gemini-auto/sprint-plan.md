@@ -14,9 +14,9 @@ With Gemini set to Auto, Gemini still stops for approval before every command, s
 4. **The approval card shows the chat's real mode.** Today it says "Manual mode" whatever the mode (`webview/src/components/ai-sidebar/CodexView.tsx:449`). New words (the Experience lead, 6 December): "Command 路 Asks first" and "File change 路 Asks first". "Shell command" becomes "Command", and "Manual" never shows. The card applies to every AI.
 5. **Gemini's Auto line stays** "Gemini works without asking. You review what it did.": with this change it is true.
 
-## Question for the Experience lead
+## Outside Asks first (the Experience lead's answer, 6 December)
 
-A card can still show outside Asks first: ChatGPT's own approval setting can ask in Auto, and a card can show in Plans first. My proposal: the card names the mode it is in, "Command 路 Auto" or "Command 路 Plans first", since in those cases the AI really did ask. Or should it show only "Command" there?
+A card can still show outside Asks first: ChatGPT's own approval setting can ask in Auto, and a card can show in Plans first. There the line is only "Command" or "File change". The mode shows only when it is the reason for asking, as "路 Asks first": "Command 路 Auto" on a card that is asking reads as a contradiction.
 
 ## Risk (Jarmo accepted it)
 
@@ -35,7 +35,7 @@ The OS sandbox for all three AIs, and parsing commands (easy to fool, `ls; rm 鈥
 
 ## Proof
 
-A Light shot of the card in Asks first in a test window (throwaway profile, no AI signed in, the approval from a stand-in agent). Auto letting a command through is shown by the runtime tests. A live Gemini run needs Jarmo's Google sign-in, so it is his RC check: in Auto, ask Gemini to list a folder, and no card appears.
+A Light shot of the card in Asks first, and one in Auto showing "Command" alone, in a test window (throwaway profile, no AI signed in, the approval from a stand-in agent). Auto letting a command through is shown by the runtime tests. A live Gemini run needs Jarmo's Google sign-in, so it is his RC check: in Auto, ask Gemini to list a folder, and no card appears.
 
 ## Release
 
@@ -44,4 +44,4 @@ Extension code only, but it rides in the next 2.5 RC. The branch is `issue-1225-
 ## Approvals
 
 - Development manager: pending
-- Experience lead: pending
+- Experience lead: OK, 6 December 2026, with the answer above
