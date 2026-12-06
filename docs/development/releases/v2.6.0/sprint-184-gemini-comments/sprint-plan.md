@@ -2,7 +2,7 @@
 
 **Planned 6 December 2026 by the Agents team.** Lightweight track: one issue, one PR.<br>
 **Release:** v2.6.0. Issue #1213 (major), owner the Agents team, target 2.6.<br>
-**Approval:** a small sprint plan, by the Development manager and the Experience lead together (`ritemark-dev/governance/dev-manager.md` §4 rule 2). The spec it builds is the Experience lead's words on #1213 (6 December 2026).<br>
+**Approval:** a small sprint plan, by the Development manager and the Experience lead together (`ritemark-dev/governance/dev-manager.md` §4 rule 2). The spec it builds is the Experience lead's words on #1213 (6 December 2026). **Approved 6 December 2026** by the Experience lead ("ok on the Sprint 184 plan … with no icon on any row in the @ list") and the Development manager ("approved from my side"; review tier Standard).<br>
 **Branch:** `sprint-184-gemini-comments`. The PR stays open until 2.5.0 publishes (main is frozen at 5730feac).
 
 ## Goal
@@ -33,9 +33,9 @@ Gemini is a comment agent like Claude, ChatGPT and OpenCode. Typing @ in a comme
 3. The @ list: Gemini third.
 4. `capabilityContext.ts` (the agents' guide) and the code comment in `SlideComments.tsx`: `@gemini` after `@chatgpt`.
 
-## Open question for the Experience lead
+## The icon question, answered
 
-Point 3 says "with its Google icon as in the model menu". The @ list has no icons today, for any AI, and the model menu shows no runtime logos. Home's cards are the one place with runtime logos (`GuidanceCards.tsx`: `open-ai-logo`, `google-logo`, `cube`). My recommendation: no icon for any row now, so Gemini's row looks like the other three, and icons for all four later, if wanted, as their own change. Otherwise, tell me which icon each of the four rows takes.
+No row in the @ list gets an icon, so Gemini's row looks like the other three (the Experience lead, 6 December 2026: point 3 was wrong about the model menu, which shows no runtime logos).
 
 ## Tests
 
@@ -48,6 +48,6 @@ Point 3 says "with its Google icon as in the model menu". The @ list has no icon
 ## Done means
 
 - Two Light shots, as the Experience lead asked: the @ list with Gemini third, and the empty Comments menu with the new line.
-- A real run in a test window: a comment with `@gemini` goes to a Gemini chat. That needs a signed-in Gemini, which no test profile on this Mac has; if none exists by then, the routing tests stand in and the PR says so.
+- A real run in a test window: a comment with `@gemini` goes to a Gemini chat, and its write asks on the approval card. The Development manager: Jarmo's Google sign-in on this Mac (4 December, check E2) is in his home folder, shared with Antigravity, so the window keeps its own profile, extensions and shared-data folders but not an isolated AI home for Gemini. Never sign out in the run. If Gemini can't be reached (quota, region), the PR says so and the routing tests stand in.
 - Every finding of the PR's review answered, with a Review record on the PR.
 - A line for 2.6's release notes: "You can give a comment to Gemini: type @gemini, as with Claude, ChatGPT and OpenCode."

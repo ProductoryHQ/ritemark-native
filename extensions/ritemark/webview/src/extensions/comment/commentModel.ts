@@ -12,14 +12,16 @@
  *    never silently stripped — silent stripping is data loss.
  */
 
-/** The agent aliases a comment may be assigned to. Order is not significant. */
-export const COMMENT_AGENT_ALIASES = ['claude', 'codex', 'opencode'] as const
+/** The agent aliases a comment may be assigned to, in the app's order (Claude, ChatGPT, Gemini, OpenCode): the
+ *  @ list and the Comments menu's groups show them in this order (#1213). */
+export const COMMENT_AGENT_ALIASES = ['claude', 'codex', 'gemini', 'opencode'] as const
 export type CommentAgentAlias = (typeof COMMENT_AGENT_ALIASES)[number]
 
 /** Map a recognized alias to the runtime AgentId used by the AI sidebar. */
 export const ALIAS_TO_AGENT_ID: Record<CommentAgentAlias, string> = {
   claude: 'claude-code',
   codex: 'codex',
+  gemini: 'gemini',
   opencode: 'opencode',
 }
 
@@ -33,6 +35,7 @@ export const ALIAS_TO_AGENT_ID: Record<CommentAgentAlias, string> = {
 export const ALIAS_LABEL: Record<CommentAgentAlias, string> = {
   claude: 'Claude',
   codex: 'ChatGPT',
+  gemini: 'Gemini',
   opencode: 'OpenCode',
 }
 
@@ -47,6 +50,7 @@ export const ALIAS_LABEL: Record<CommentAgentAlias, string> = {
 export const ALIAS_MENTION: Record<CommentAgentAlias, string> = {
   claude: 'claude',
   codex: 'chatgpt',
+  gemini: 'gemini',
   opencode: 'opencode',
 }
 
@@ -103,7 +107,7 @@ export function parseCommentBody(raw: string): ParsedCommentBody {
 
 /**
  * Detect which agent a comment is assigned to — the first `@claude`/`@chatgpt`/
- * `@codex`/`@opencode` mention ANYWHERE in the body (case-insensitive), not just a leading
+ * `@codex`/`@gemini`/`@opencode` mention ANYWHERE in the body (case-insensitive), not just a leading
  * prefix. This drives the assigned state + the Send-to-AI action, so writing
  * `@claude` mid-note (or after editing) also assigns it.
  */

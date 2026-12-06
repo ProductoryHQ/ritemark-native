@@ -31,12 +31,13 @@ export const COMMENT_TASK_SCHEMA_VERSION = 1;
  *  `COMMENT_AGENT_ALIASES` in `webview/src/extensions/comment/commentModel.ts`.
  *  Duplicated because the host bundle must not import webview modules;
  *  `types.test.ts` reads that file and fails if the two lists drift apart. */
-export const COMMENT_TASK_ALIASES = ['claude', 'codex', 'opencode'] as const;
+export const COMMENT_TASK_ALIASES = ['claude', 'codex', 'gemini', 'opencode'] as const;
 export type CommentTaskAlias = (typeof COMMENT_TASK_ALIASES)[number];
 
 export const ALIAS_TO_RUNTIME_ID: Record<CommentTaskAlias, AgentId> = {
   claude: 'claude-code',
   codex: 'codex',
+  gemini: 'gemini',
   opencode: 'opencode',
 };
 
