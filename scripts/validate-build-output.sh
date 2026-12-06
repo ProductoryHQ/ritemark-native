@@ -611,15 +611,19 @@ print(vad["path"] + "\t" + vad["sha256"])
     vad_rel="${vad_row%%$'\t'*}"
     vad_sha="${vad_row#*$'\t'}"
     printf "  %-40s " "$vad_rel"
-    vad_actual=$(file_sha256 "$EXT_PATH/binaries/$vad_rel" || true)
     if [[ ! -f "$EXT_PATH/binaries/$vad_rel" ]]; then
       echo -e "${RED}FAIL${NC} (missing)"
       ERRORS=$((ERRORS + 1))
-    elif [[ "$vad_actual" != "$vad_sha" ]]; then
-      echo -e "${RED}FAIL${NC} (SHA-256 differs from whisper-manifest.json)"
-      ERRORS=$((ERRORS + 1))
     else
-      echo -e "${GREEN}OK${NC}"
+      vad_actual=$(file_sha256 "$EXT_PATH/binaries/$vad_rel" || true)
+      if [[ "$vad_actual" != "$vad_sha" ]]; then
+        echo -e "${RED}FAIL${NC} (SHA-256 differs from whisper-manifest.json)"
+        echo "    Expected: $vad_sha"
+        echo "    Got:      ${vad_actual:-<unavailable>}"
+        ERRORS=$((ERRORS + 1))
+      else
+        echo -e "${GREEN}OK${NC}"
+      fi
     fi
   fi
 fi
