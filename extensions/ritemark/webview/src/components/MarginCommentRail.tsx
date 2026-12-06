@@ -1439,8 +1439,13 @@ export function MarginCommentRail({
             onSave={(text, sendNow) => {
               applyNote(m, text)
               setComposeKey(null)
-              // Sprint 185: "Send to Claude now" ticked: the same send as Send, after the save
-              if (sendNow && text.trim()) void sendAtOnce(m)
+              // Sprint 185: "Send to Claude now" ticked: the same send as Send, after the save, and the card stays open
+              // (latched) so its Sending, and then the task or a failure with Retry, show where the person looks
+              if (sendNow && text.trim()) {
+                setOpenKey(m.key)
+                setPinnedKey(m.key)
+                void sendAtOnce(m)
+              }
             }}
             onCancelCompose={() => {
               // Editing an existing note → revert to read; a brand-new

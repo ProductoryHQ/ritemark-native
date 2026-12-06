@@ -102,7 +102,7 @@ async function main(): Promise<void> {
     assert.match(rail, /Send to \{ALIAS_LABEL\[alias\]\} now/, 'it names the AI the @ names')
     assert.match(rail, /onSave\(text, offersSend && sendAtOnce\)/, 'Comment sends only when the line shows and is ticked')
     assert.match(rail, /sendable=\{!projection\}/, 'the rail hides it on a note whose task has run')
-    assert.match(rail, /if \(sendNow && text\.trim\(\)\) void sendAtOnce\(m\)/, 'the rail sends after the save')
+    assert.match(rail, /if \(sendNow && text\.trim\(\)\) \{\s+setOpenKey\(m\.key\)\s+setPinnedKey\(m\.key\)\s+void sendAtOnce\(m\)/, 'the rail sends after the save, its card kept open for Sending')
     assert.match(rail, /const unsaved = await waitForHostCopy\(settle\)/, 'every send waits for the host to have the comment')
     assert.match(slides, /sendable=\{!boxProjection\}/, 'slide comments hide it the same way')
     assert.match(slides, /sendAtOnce\(boxMarker\.key\)/, 'and send after the save the same way')
