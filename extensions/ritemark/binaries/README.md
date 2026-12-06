@@ -6,6 +6,7 @@ Two kinds of native payload live here:
 |---|---|---|
 | `agents/` | Claude Code, Codex and OpenCode runtimes | Fetched at build time and pinned by `agents/manifest.json` (see `agents/README.md`) |
 | `darwin-arm64/`, `darwin-x64/`, `win32-x64/` | The whisper.cpp speech engine for voice dictation and Transcribe's on-device engine | Built in CI and **committed**. Every file's SHA-256 is in `whisper-manifest.json` |
+| `models/` | `ggml-silero-v5.1.2.bin`, the voice-activity model dictation passes to whisper-cli (`--vad`, #1218), one file for every target | Downloaded once from a pinned Hugging Face revision and **committed**. Its source, licence and SHA-256 are in `whisper-manifest.json` (`vadModel`) |
 
 Everything under `binaries/` is shell-tier (`CLAUDE.md`, Release Tiers): it reaches users only with a full app release.
 
@@ -36,3 +37,5 @@ Everything under `binaries/` is shell-tier (`CLAUDE.md`, Release Tiers): it reac
 - whisper.cpp and ggml: MIT, © 2023–2026 The ggml authors (https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE).
 - `win32-x64/VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, `MSVCP140.dll`: Microsoft Visual C++ runtime, redistributed app-locally as "Distributable Code" under the Visual Studio licence terms, unmodified and Microsoft-signed.
 - Speech models are not bundled. They are downloaded on first use from a pinned Hugging Face revision and checked by size and SHA-256 (`src/voiceDictation/modelManager.ts`).
+- `models/ggml-silero-v5.1.2.bin`: Silero VAD v5.1.2 (MIT, snakers4/silero-vad), in ggml-org's ggml conversion (`ggml-org/whisper-vad`, MIT), revision `9ffd54a1e1ee413ddf265af9913beaf518d1639b`. Bundled rather than downloaded because it is under 1 MB and dictation needs it from the first recording, offline too. Without it, room noise came out as "Kõige? Kõige?" (#1218).
+- **Checked at release** (Check 5b): the file's SHA-256 must match `vadModel` in `whisper-manifest.json`. It is a data file, so signing never changes it.
