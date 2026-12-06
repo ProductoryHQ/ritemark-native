@@ -37,4 +37,4 @@ Webview code only; it rides in the next 2.5 RC with #1225. Branch `issue-1227-ge
 ## Approvals
 
 - Development manager: pending
-- Experience lead: pending (no words change)
+- Experience lead: OK, 6 December 2026 (nothing for design: no words or looks change)
