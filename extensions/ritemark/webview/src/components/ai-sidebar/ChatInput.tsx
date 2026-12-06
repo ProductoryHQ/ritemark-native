@@ -587,7 +587,14 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       // ✕ Cancel: what this recording added comes out; what was in the box before stays
       if (session) setValue(current => cancelledValue(session, current));
       dictation.cancelDictation();
-      requestAnimationFrame(() => textareaRef.current?.focus());
+      // The cursor goes to the end of what stays, so the next recording adds there, not at the start (seen in the
+      // dev window: the restored text put the cursor at 0)
+      requestAnimationFrame(() => {
+        const field = textareaRef.current;
+        if (!field) return;
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+      });
     } else {
       dictation.stopDictation();
     }

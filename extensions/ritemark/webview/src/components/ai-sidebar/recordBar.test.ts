@@ -173,6 +173,9 @@ const chatInput = readFileSync('webview/src/components/ai-sidebar/ChatInput.tsx'
 assert.match(chatInput, /recordBar && e\.key === 'Escape'[\s\S]{0,120}finishDictation\('cancel'\)/);
 assert.match(chatInput, /recordBar === 'recording'\)\s*\{\s*finishDictation\('send'\)/);
 assert.match(chatInput, /finishAction\(previous, next, finish\)/);
+// Seen in the dev window: after Cancel the cursor sat at 0 and the next recording went in at the start
+const cancelPath = chatInput.slice(chatInput.indexOf("if (finish === 'cancel') {"), chatInput.indexOf('dictation.stopDictation();'));
+assert.match(cancelPath, /setSelectionRange\(field\.value\.length, field\.value\.length\)/, 'Cancel puts the cursor at the end');
 assert.match(chatInput, /<VoiceDictationControl dictation=\{dictation\}/, 'the microphone stays mounted while the bar shows');
 const bar = readFileSync('webview/src/components/ai-sidebar/PromptRecordBar.tsx', 'utf8');
 for (const tip of ['Cancel · Esc', 'Stop and edit', 'Send now · Enter', 'Transcribing…']) assert.ok(bar.includes(tip), tip);
