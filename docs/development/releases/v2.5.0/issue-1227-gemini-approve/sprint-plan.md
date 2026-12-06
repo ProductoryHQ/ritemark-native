@@ -12,7 +12,7 @@ The answer on the approval card never reached Gemini. Gemini and OpenCode both r
 
 ## The fix
 
-The sidebar sends the answer with the agentId of the turn that asked: `gemini` for a Gemini turn, `opencode` for OpenCode as before. ChatGPT and Claude are unchanged.
+The sidebar sends the answer with the agentId of the turn that asked: `gemini` for a Gemini turn, `opencode` for OpenCode as before. If that turn is no longer in the list (after a reload), the chat's own runtime decides. ChatGPT and Claude are unchanged.
 
 ## Why the Gemini checks missed it (Jarmo: "kas te ise testisite üldse?")
 
@@ -36,5 +36,5 @@ Webview code only; it rides in the next 2.5 RC with #1225. Branch `issue-1227-ge
 
 ## Approvals
 
-- Development manager: pending
+- Development manager: OK, 6 December 2026 (nit taken: the fallback is the chat's own runtime)
 - Experience lead: OK, 6 December 2026 (nothing for design: no words or looks change)
