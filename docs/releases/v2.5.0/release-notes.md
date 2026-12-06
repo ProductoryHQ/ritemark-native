@@ -19,6 +19,7 @@ Sign in with your Google account, and Gemini works on your documents, just like 
 <!-- screenshot: The AI's prompt box with its microphone, while recording -->
 
 - **Speak your question.** Press the microphone in the prompt box, or hold Ctrl+Option on a Mac (Ctrl+Alt on Windows). Your words appear in the box, and you send them when you're ready.
+- **Stop when you're done.** While you speak, the box shows the time and your voice. Choose **Stop** to edit your words, **Send** to send them right away, or **Cancel** to throw them away.
 - **Speak in your own language.** Ritemark hears which language you speak. You don't have to pick one first.
 - **Keep your voice on your computer.** Your speech is turned into text on your own computer and is never sent anywhere.
 

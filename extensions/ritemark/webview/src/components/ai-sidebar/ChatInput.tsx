@@ -1,6 +1,9 @@
-import { VoiceDictationButton } from '../VoiceDictationButton';
+import { VoiceDictationControl, getLanguageName } from '../VoiceDictationButton';
+import { useVoiceDictation, type DictationState } from '../../hooks/useVoiceDictation';
 import { onMessage, sendToExtension } from '../../bridge';
 import { dictationHoldsSend, joinDictatedText } from './dictatedText';
+import { PromptRecordBar } from './PromptRecordBar';
+import { cancelledValue, finishAction, recordBarView, startSession, type DictationSession, type RecordBarFinish } from './recordBar';
 /**
  * ChatInput — shared textarea + Send/Stop buttons for both agent modes.
  * Supports file attachments (images, PDFs, text files) when Claude Code agent is selected.
@@ -199,11 +202,12 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     sendToExtension('voice:availability', {});
     return unsubscribe;
   }, []);
-  // Sprint 182 PR 2b (the Experience lead): while the microphone records, Send waits, and the row keeps every item
-  const [dictating, setDictating] = useState(false);
+  /** #1217: the recording in progress: what the box held before it and the words it put in (✕ Cancel takes them out). */
+  const dictationSessionRef = useRef<DictationSession | null>(null);
 
   const insertDictation = useCallback((text: string) => {
     const field = textareaRef.current;
+    if (dictationSessionRef.current && text.trim()) dictationSessionRef.current.inserted.push(text.trim());
     setValue(current => {
       const start = field?.selectionStart ?? current.length;
       const end = field?.selectionEnd ?? start;
@@ -212,6 +216,22 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       return result.value;
     });
   }, []);
+
+  // #1217: the prompt box holds its own dictation, so its record bar can stop, cancel and send it. Sprint 182 PR 2b (the
+  // Experience lead): while the microphone is busy, Send waits.
+  const dictation = useVoiceDictation(getLanguageName, insertDictation, voiceAvailable);
+  const dictating = dictation.state !== 'idle' && dictation.state !== 'error';
+  const recordBar = recordBarView(dictation.state);
+  // How the recording ends: Send sends once the words are in, Stop puts the cursor after them, Cancel takes them out
+  const [dictationFinish, setDictationFinish] = useState<RecordBarFinish>(null);
+  const previousDictationStateRef = useRef<DictationState>(dictation.state);
+  useEffect(() => {
+    // A new recording starts from the box as it is now
+    if (dictation.state === 'preparing' && !dictationSessionRef.current) {
+      dictationSessionRef.current = startSession(value);
+      setDictationFinish(null);
+    }
+  }, [dictation.state, value]);
 
   const mentionPopupRef = useRef<AgentMentionPopupHandle>(null);
   const commandPopupRef = useRef<SlashCommandPopupHandle>(null);
@@ -536,6 +556,43 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     // the text is what shrinks it back.
   }, [dictating, buildFinalPrompt, attachments, isOnline, isLoading, isRuntimeOperational, isAgentMode, isClaudeCode, isCodex, isOpenCode, openCodeHasNoKeys, hideActiveFile, skipBrowserContext, slideAtSend, pendingRuntime.mode, sendAgentMessage, sendCodexMessage, sendOpenCodeMessage, clearPinnedAgentContent, clearPinnedAgentDismissal, pinnedAgent, pinnedAgentContent, pinnedAgentDismissal, discoveredAgents, value]);
 
+  // #1217: when the microphone settles, ↑ Send sends (once), ■ Stop leaves the cursor at the end of the words
+  useEffect(() => {
+    const previous = previousDictationStateRef.current;
+    const next = dictation.state;
+    previousDictationStateRef.current = next;
+    if (previous === next) return;
+    if (next !== 'idle' && next !== 'error') return;
+    const finish = dictationSessionRef.current?.finish ?? null;
+    dictationSessionRef.current = null;
+    setDictationFinish(null);
+    const action = finishAction(previous, next, finish);
+    if (action === 'send') {
+      handleSend();
+    } else if (action === 'cursor-end') {
+      requestAnimationFrame(() => {
+        const field = textareaRef.current;
+        if (!field) return;
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+      });
+    }
+  }, [dictation.state, handleSend]);
+
+  const finishDictation = useCallback((finish: Exclude<RecordBarFinish, null>) => {
+    const session = dictationSessionRef.current;
+    if (session) session.finish = finish;
+    setDictationFinish(finish);
+    if (finish === 'cancel') {
+      // ✕ Cancel: what this recording added comes out; what was in the box before stays
+      if (session) setValue(current => cancelledValue(session, current));
+      dictation.cancelDictation();
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    } else {
+      dictation.stopDictation();
+    }
+  }, [dictation]);
+
   // Sprint 74 R2 (#82): auto-send the queued prompt on the running → idle
   // transition. The ref-based transition check prevents double-sends on
   // unrelated re-renders while idle.
@@ -663,8 +720,18 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         return;
       }
 
+      // #1217: while the record bar shows, Esc is its ✕ Cancel and Enter its ↑ Send
+      if (recordBar && e.key === 'Escape' && !showMentionPopup && !showCommandPopup) {
+        e.preventDefault();
+        finishDictation('cancel');
+        return;
+      }
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
+        if (recordBar === 'recording') {
+          finishDictation('send');
+          return;
+        }
         if (dictationHoldsSend(dictating, false)) return;
 
         // Check if this is a complete slash command
@@ -700,7 +767,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         setShowCommandPopup(false);
       }
     },
-    [dictating, handleSend, showMentionPopup, showCommandPopup, value, executeCommandAction, isLoading, isAgentMode]
+    [dictating, recordBar, finishDictation, handleSend, showMentionPopup, showCommandPopup, value, executeCommandAction, isLoading, isAgentMode]
   );
 
   // Handle text changes, @ mention detection, and / command detection
@@ -708,6 +775,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     const newValue = e.target.value;
     const cursorPos = e.target.selectionStart;
     setValue(newValue);
+    // Typed while recording: Cancel then takes out only the dictated words (#1217)
+    if (dictationSessionRef.current) dictationSessionRef.current.typed = true;
 
     const textBeforeCursor = newValue.slice(0, cursorPos);
 
@@ -1305,7 +1374,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         />
       )}
 
-      <div className="relative overflow-hidden rounded-lg border border-[var(--r-hairline)] bg-[var(--vscode-input-background)] shadow-[0_1px_2px_rgba(30,27,75,0.04)] focus-within:border-[var(--r-hairline-strong)] focus-within:shadow-[0_0_0_1px_rgba(100,116,139,0.08)]">
+      {/* #1217: while the microphone listens, the box's edge takes the accent */}
+      <div className={`relative overflow-hidden rounded-lg border bg-[var(--vscode-input-background)] shadow-[0_1px_2px_rgba(30,27,75,0.04)] focus-within:shadow-[0_0_0_1px_rgba(100,116,139,0.08)] ${recordBar === 'recording' ? 'border-[var(--r-accent)]' : 'border-[var(--r-hairline)] focus-within:border-[var(--r-hairline-strong)]'}`}>
         <ComposerResizeHandle
           currentHeight={() => textareaRef.current?.getBoundingClientRect().height ?? fieldMetrics.floorPx}
           valueNow={userHeight ?? textareaRef.current?.getBoundingClientRect().height ?? fieldMetrics.floorPx}
@@ -1565,6 +1635,30 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             cut. When the row can't hold everything, the microphone and Send go to a second row at its right end (the
             Experience lead, (a)), then the mode to its left. */}
         <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent flex-wrap gap-y-1 max-[531px]:gap-[3px] max-[531px]:px-1">
+          {/* #1217: while the microphone listens, the record bar takes the row; the model and the mode come back after
+              it. The microphone's own button stays mounted (hidden), so holding Ctrl+Option and its problem dialog
+              keep working. */}
+          {recordBar ? (
+            <PromptRecordBar
+              view={recordBar}
+              subscribeLevel={dictation.subscribeLevel}
+              onCancel={() => finishDictation('cancel')}
+              onStop={() => finishDictation('stop')}
+              onSend={() => finishDictation('send')}
+              sending={dictationFinish === 'send'}
+              sendBlocked={isRuntimeChecking
+                ? 'Checking runtime status…'
+                : isRuntimeError
+                  ? 'Runtime check failed — try again above'
+                  : !isRuntimeOperational
+                    ? `${runtimeLabel} is not ready — choose another model or use the action above`
+                    : !isOnline
+                      ? 'You are offline'
+                      : null}
+              buttonClassName={FOOTER_ICON_BUTTON}
+            />
+          ) : null}
+          {!recordBar ? (<>
           {/* Attach, as the + at the row's left (borrowed: Claude and ChatGPT put it there). Without an agent there is
               nothing to attach. */}
           {isAgentMode && (
@@ -1634,9 +1728,12 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               {contextSummary}
             </span>
           )}
+          </>) : null}
 
+          {/* While the record bar shows, this group is out of sight but stays mounted (the microphone's keys and dialog) */}
+          <div className={recordBar ? 'hidden' : 'contents'}>
           <div className="ml-auto flex shrink-0 items-center gap-1.5 max-[531px]:gap-[3px]">
-            {voiceAvailable && <VoiceDictationButton onText={insertDictation} focusRef={textareaRef} onActiveChange={setDictating} />}
+            {voiceAvailable && <VoiceDictationControl dictation={dictation} onText={insertDictation} focusRef={textareaRef} />}
             {isLoading ? (
               <Tooltip label="Stop" side="top">
                 <Button
@@ -1680,6 +1777,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                 </Button>
               </Tooltip>
             )}
+          </div>
           </div>
         </div>
       </div>
