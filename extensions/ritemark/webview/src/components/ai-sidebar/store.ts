@@ -2013,15 +2013,20 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     handleCodexApproval: (requestId, approved, alwaysAllow?) => {
       const conversation = activeConversation();
       if (!conversation) return;
+      // #1227: the answer goes to the runtime whose turn asked. Gemini and OpenCode both run on ACP ("acp-" ids), and
+      // the host finds the session by this agentId: a Gemini answer sent as "opencode" never arrived, and Gemini waited.
+      const asking = conversation.codexConversation.find((t) => t.approval?.requestId === requestId);
       // Clear the approval from the turn that raised it
       patchConversation(conversation.id, (c) => ({
         codexConversation: c.codexConversation.map((t) =>
           t.approval?.requestId === requestId ? { ...t, approval: undefined } : t
         ),
       }));
-      // ACP approvals (requestId starts with "acp-") use a different agentId
       if (typeof requestId === 'string' && requestId.startsWith('acp-')) {
-        vscode.postMessage({ type: 'agent-approve', conversationId: conversation.id, agentId: 'opencode', requestId, approved, alwaysAllow });
+        // A turn no longer in the list (after a reload) falls back to the chat's own runtime, never to a fixed name.
+        const runtime = asking?.runtime ?? conversation.pendingRuntime.runtimeId;
+        const agentId = runtime === 'gemini' ? 'gemini' : 'opencode';
+        vscode.postMessage({ type: 'agent-approve', conversationId: conversation.id, agentId, requestId, approved, alwaysAllow });
       } else {
         vscode.postMessage({ type: 'agent-approve', conversationId: conversation.id, agentId: 'codex', requestId, approved, alwaysAllow: false });
       }
