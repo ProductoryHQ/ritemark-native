@@ -5,40 +5,45 @@
 **Milestone:** v2.6.0<br>
 **Tier:** Shell. #1234 changes patch 018 (dialogs), and #1076 changes the Windows installer.<br>
 **Platforms:** darwin-arm64, darwin-x64, win32-x64 and the Microsoft Store.<br>
-**Teams:** the same two teams as 2.5. The 🤖 Agents team builds Sprints 184 and 186. Team A, the Development manager, builds Sprints 185 and 187–190 and is merge and release captain for both.
+**Teams:** the same two teams as 2.5. Each builds its own roadmap delivery for 2.6 (ritemark-dev `dev-manager/roadmap.md` and `agents-team/roadmap.md`, both pencil). The fixes from 2.5's testing ride along. Team A is merge and release captain for both.
 
 ## Release Thesis
 
-In pencil until Jarmo keeps or changes it.
+In pencil, from the two roadmaps' 2.6 lines, until Jarmo keeps or changes them.
 
 **In public:**
 
-> Every AI in Ritemark can use the same skills and tools, and you can see what each one can reach.
+> Give work to a role that remembers, on the AI you choose; and your lists, tables and comments come back exactly as you wrote them.
 
 **Inside the team:**
 
-> 2.6: one folder of skills for every AI, comments that go straight to the AI, and the rough edges 2.5's testing found in voice and decks.
+> 2.6: the Agents team's Roles, first slice, and Team A's editor on TipTap 3 with the border skills, plus 2.5's rough edges in voice and decks.
 
-## Sprints
+## The two roadmap deliveries
 
-| Sprint | Team | Issues | Scope | Status |
-|---|---|---|---|---|
-| 184 · Gemini takes comments | Agents | #1213 | @gemini in a comment's @ list, the same as Claude, Codex and OpenCode. | PR #1215 open, held for 2.6. |
-| 185 · Send at once | A | (PR #1219) | A comment that names an AI is sent in one press, with a "Send to Claude now" line that remembers its choice. | Small plan approved 6 Dec (Development manager and Experience lead). PR #1219 open. |
-| 186 · What each AI can reach | Agents | #1241, #541, #703 | All four steps (Jarmo, via Feedback triage: "Kõik 4, .agents/skills"): the table in Settings, the / list, the note when switching AI, and project skills and connectors for every AI from one shared `.agents/skills` folder. Design: ritemark-dev 4290ae1. Also Sprint 181's two sign-in leftovers. | To plan. The main sprint of 2.6. |
-| 187 · Decks | A | #1223, #1235, #1236, #1242, #1108 | Slide thumbnails in the slides panel; the session start time takes 9:30, 9.30, 930, 0930 and 10 and sits on top; an edited slide on a published page stays an edit, not a removal; a section slide's thumbnail shows 0 min; a deck's folder folds under it. | To plan. #1236's likely cause: the published page keys a slide by its title. |
-| 188 · Voice | A | #1240, #1238, #1237, #1232, #1221 | Prompt-box dictation on Windows from 40–65 s to about 10 s (a known language, a fitted audio window, threads with headroom); Esc and Enter after a mouse start; a space before dictated words; dictating a comment; the Parakeet test against Whisper. | To plan. #1240 first: Jarmo found it unusable on Windows. |
-| 189 · Dialogs and Project home | A | #1234, #1231, #1230 | Dialog buttons on one row, Cancel as a text button on the left, the main action last (design ritemark-dev e253a50). Project home redesign (design ritemark-dev db623e4). After Reject, the row stops saying the folder may not exist. | To plan. #1234 is shell-tier (patch 018). |
-| 190 · Office leftovers | A | #1179, #1076, #768 | A notice without an empty second row; Windows "Open with" keeps Ritemark; a document conflict lets you choose. | Carried over from 2.5's Sprint 183. #1076 is shell-tier (installer). |
+| Sprint | Team | Roadmap delivery | Issues | Scope | Status |
+|---|---|---|---|---|---|
+| 186 · Roles, first slice | Agents | Agents roadmap #2 | (the Agents team opens it), #1241 | A role from a starter (Researcher, Writer, Checker), a card given to it, its notes read first. #1241 lays the ground: one shared `.agents/skills` folder that every AI reads, and one view of what each AI can reach. A role uses skills, so the folder comes first (Jarmo, via Feedback triage: "Kõik 4, .agents/skills"; design ritemark-dev 4290ae1). | The Agents team plans it. |
+| 187 · The editor on TipTap 3, and the border skills | A | Team A roadmap #2 | #243 | TipTap 3 (upstream 3.35.1) with the fidelity corpus as the gate, so lists, tables and comments come back exactly as written. Starter-pack skills put a document on the client's Word template, compare a returned Word file with what was sent, put a deck on a PowerPoint template, turn a transcript into a memo, and ask another maker's AI to check the claims. Plus a guard so Ritemark's search and indexing never download a cloud-only OneDrive or SharePoint file. | To plan. |
 
-Also held for 2.6, merged once each has a review record at its current head: #1208, #1209, #1211, #1216 and #1239 (#1237's fix, which Sprint 188 takes over).
+## Fixes that ride along
+
+| Sprint | Team | Issues | Scope |
+|---|---|---|---|
+| 184 · Gemini takes comments | Agents | #1213 | @gemini in a comment's @ list. PR #1215 open. |
+| 185 · Send at once | A | (PR #1219) | A comment that names an AI sent in one press. Small plan approved 6 Dec. |
+| 188 · Voice | A | #1240, #1238, #1237, #1232 | Prompt-box dictation on Windows from 40–65 s to about 10 s, first: Jarmo found it unusable there. Then Esc and Enter after a mouse start, a space before dictated words, and dictating a comment. The Parakeet test (#1221) is only a test: the voice pieces are February–June on Team A's roadmap. |
+| 189 · Decks | A | #1236, #1235, #1242, #1223, #1108 | An edited slide title no longer reads as a removed slide on the published page (Jarmo confirmed the title changed; it happened before 2.5 too). The start time takes and sits on top; a section slide shows 0 min; slide thumbnails; a deck's folder folds under it. |
+| 190 · Small things you trip on | A | #1234, #1230, #1179, #1076, #768, #541, #703 | Dialog buttons on one row (shell-tier, patch 018); after Reject, the row stops blaming the folder; the notice's empty row; Windows "Open with" (shell-tier, installer); the conflict dialog's real choice; Claude's two sign-in readings. |
+
+#1231 (Project home redesign) is on neither roadmap. It goes to the Experience lead, who decides its first step (Jarmo, 4 Dec: UX questions are the Experience lead's).
+
+Also held for 2.6, merged once each has a review record at its current head: #1208, #1209, #1211, #1216 and #1239 (#1237's fix).
 
 ## Order
 
-Gemini's and #1241's PRs come first, as Gemini's did in 2.5. In Team A, #1240 comes first, then decks. Each PR has an issue in the v2.6.0 milestone and is reviewed at the tier its changed paths set (REVIEW.md). The full test set runs on every PR and every merge to `main`.
+Each team's roadmap delivery comes first. The fixes go in between, with #1240 first in Team A. Each PR has an issue in the v2.6.0 milestone and is reviewed at the tier its changed paths set (REVIEW.md). The full test set runs on every PR and every merge to `main`.
 
-## Jarmo's calls
+## For Jarmo
 
-1. **The shape:** Sprints 184–190 in 2.6, with #1241 as its main story. Or should #1241 get a release of its own (2.7), so that 2.6 ships the fixes sooner?
-2. **Parakeet (#1221):** if Parakeet wins the test, does 2.6 switch the on-computer engine, or does the switch wait for 2.7?
-3. **Project home (#1231):** the full redesign in 2.6, or only its first step?
+Both roadmaps are still pencil (Jarmo, 4 Dec: "ei veel ei kinnita roadmappi"). This plan follows their 2.6 lines. His yes to the roadmaps' 2.6 line is the one call here.
