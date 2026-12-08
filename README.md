@@ -62,9 +62,9 @@ You can now use Gemini in Ritemark, with the Google plan you already pay for, su
 
 | Platform | Download |
 | --- | --- |
-| Mac with Apple silicon (M1 and later) | [Ritemark-arm64.dmg](https://github.com/ProductoryHQ/ritemark-native/releases/download/v2.5.0/Ritemark-arm64.dmg) |
-| Mac with Intel | [Ritemark-x64.dmg](https://github.com/ProductoryHQ/ritemark-native/releases/download/v2.5.0/Ritemark-x64.dmg) |
-| Windows | [Microsoft Store](https://apps.microsoft.com/detail/xp9k8sp24trnk4), or the installer [Ritemark-Setup.exe](https://github.com/ProductoryHQ/ritemark-native/releases/download/v2.5.0/Ritemark-Setup.exe) |
+| Mac with Apple silicon (M1 and later) | [Ritemark-arm64.dmg](https://github.com/ProductoryHQ/ritemark-native/releases/latest/download/Ritemark-arm64.dmg) |
+| Mac with Intel | [Ritemark-x64.dmg](https://github.com/ProductoryHQ/ritemark-native/releases/latest/download/Ritemark-x64.dmg) |
+| Windows | [Microsoft Store](https://apps.microsoft.com/detail/xp9k8sp24trnk4), or the installer [Ritemark-Setup.exe](https://github.com/ProductoryHQ/ritemark-native/releases/latest/download/Ritemark-Setup.exe) |
 
 Ritemark tells you when a new version is out. A version from the Microsoft Store updates from the Store.
 
