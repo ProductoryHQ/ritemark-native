@@ -941,6 +941,8 @@ body {
 }
 .rm-compose-input:focus { outline: none; border-color: var(--r-accent); box-shadow: 0 0 0 4px var(--r-ring-color); }
 .rm-compose-err { margin-top: 5px; font-size: 11px; color: var(--r-error); }
+/* Sprint 185: "Send to Claude now" under Cancel / Comment, at its left edge; one line, 12 px, muted */
+.rm-send-at-once { display: flex; width: fit-content; max-width: 100%; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--r-ink-muted); white-space: nowrap; }
 .rm-compose-foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 /* the agent shown explicitly while composing */
