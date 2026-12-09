@@ -16,6 +16,8 @@
    is doubled so a control's own `focus:outline-none` or `focus-visible:outline-none`, which Tailwind emits after this
    file's rules, can't hide it (the Select's trigger did). */
 :where(:root:not([data-input-mode="pointer"])) .rm-focus-ring.rm-focus-ring:focus-visible { outline: 2px solid var(--r-focus-ring); outline-offset: 2px; }
+/* Sprint 186: a rail slot draws nothing outside its 40px (the Experience lead), so its focus ring sits inside. */
+:where(:root:not([data-input-mode="pointer"])) .rm-focus-ring.rm-focus-ring.rm-focus-inset:focus-visible { outline-offset: -2px; }
 
 /* Leave older answer actions in the tab order. Reveal them for the answer itself,
    its controls, or a draft that still has the person's attention. */

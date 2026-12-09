@@ -51,7 +51,7 @@ export function ThreadRail() {
     return (
       <div key={id} className="group relative h-10 w-10 shrink-0">
         <ConversationTooltip label={tooltip}>
-          <button type="button" aria-label={label} aria-current={isActive ? 'true' : undefined} onClick={() => openConversations[id] ? switchConversation(id) : loadSavedConversation(id)} className={`flex h-10 w-10 items-center justify-center rounded-[11px] outline-none transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-[var(--r-accent)] ${isActive ? 'bg-[var(--r-accent-soft)]' : 'hover:bg-[var(--r-surface-soft)]'}`}>
+          <button type="button" aria-label={label} aria-current={isActive ? 'true' : undefined} onClick={() => openConversations[id] ? switchConversation(id) : loadSavedConversation(id)} className={`flex h-10 w-10 items-center justify-center rounded-[11px] outline-none transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-[var(--r-accent)] ${isActive ? 'bg-[var(--r-accent-soft)]' : 'hover:bg-[var(--r-hairline)]'}`}>
             <ConversationBubbleIcon identityColorSlot={summary.identityColorSlot} />
             {(mark === 'needs-you' || mark === 'unread') && <span className="absolute bottom-[3px] right-[3px] h-2 w-2 rounded-full bg-[var(--r-warning)] ring-2 ring-[var(--r-surface-muted)]" aria-hidden="true" />}
             {mark === 'working' && <span className="absolute bottom-[3px] right-[3px] h-2 w-2 animate-pulse rounded-full bg-[var(--r-accent)] ring-2 ring-[var(--r-surface-muted)] motion-reduce:animate-none" aria-hidden="true" />}
@@ -107,7 +107,7 @@ export function ThreadRail() {
         )}
 
         <ConversationTooltip label={allConversationsLabel}>
-          <button type="button" aria-label={allConversationsLabel} aria-pressed={showPanel} onClick={togglePanel} className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] text-[var(--r-ink-muted)] outline-none transition-colors motion-reduce:transition-none hover:text-[var(--r-ink-strong)] focus-visible:ring-2 focus-visible:ring-[var(--r-accent)] ${showPanel ? 'bg-[var(--r-accent-soft)] text-[var(--r-accent)]' : 'hover:bg-[var(--r-surface-soft)]'}`}>
+          <button type="button" aria-label={allConversationsLabel} aria-pressed={showPanel} onClick={togglePanel} className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] text-[var(--r-ink-muted)] outline-none transition-colors motion-reduce:transition-none hover:text-[var(--r-ink-strong)] focus-visible:ring-2 focus-visible:ring-[var(--r-accent)] ${showPanel ? 'bg-[var(--r-accent-soft)] text-[var(--r-accent)]' : 'hover:bg-[var(--r-hairline)]'}`}>
             <Icon name="clock-counter-clockwise" size={16} tone="inherit" />
             {needsYouCount > 0 && <span className="absolute bottom-[3px] right-[3px] h-2 w-2 rounded-full bg-[var(--r-warning)] ring-2 ring-[var(--r-surface-muted)]" aria-hidden="true" />}
             {needsYouCount === 0 && workingCount > 0 && <span className="absolute bottom-[3px] right-[3px] h-2 w-2 animate-pulse rounded-full bg-[var(--r-accent)] ring-2 ring-[var(--r-surface-muted)] motion-reduce:animate-none" aria-hidden="true" />}
