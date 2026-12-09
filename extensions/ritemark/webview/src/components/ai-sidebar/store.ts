@@ -503,6 +503,11 @@ interface AISidebarState {
    */
   mentionedRole: { conversationId: string; roleId: string } | null;
   setMentionedRole: (roleId: string | null) => void;
+  /**
+   * The AI the person last chose (the host's `selectedAgent`): a role that names no AI starts a new chat there, as
+   * a comment's @writer does (review of #1261: one rule).
+   */
+  lastChosenAgent: AgentId;
   /** The message on its way into the role's chat: taken by that chat's send (`takeRoleHandoff`). */
   roleHandoff: { conversationId: string; from?: { conversationId: string; title: string }; context?: string } | null;
   /**
@@ -1388,13 +1393,14 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     discoveredCommands: [],
     mentionedRole: null,
     roleHandoff: null,
+    lastChosenAgent: 'claude-code',
     roleSendRuntime: (roleId) => {
       const state = get();
       const role = state.teamRoles.find((r) => r.id === roleId);
       if (!role) return null;
       if (role.runsOn) return role.runsOn.runtime;
-      const chat = freeRoleChat(state, roleId) ?? (state.activeConversationId ? state.conversations[state.activeConversationId] : undefined);
-      return chat?.pendingRuntime.runtimeId ?? null;
+      // Its chat's AI, or for a new chat the AI last chosen (one rule with a comment's @writer).
+      return freeRoleChat(state, roleId)?.pendingRuntime.runtimeId ?? state.lastChosenAgent;
     },
 
     sendToRole: (roleId, prompt, options) => {
@@ -1423,6 +1429,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         set({ roleCardOpen: false, showHistoryPanel: false });
       } else {
         get().openRoleChat(roleId, { fresh: true });
+        // A role that names no AI: a new chat starts on the AI last chosen.
+        if (!state.teamRoles.find((r) => r.id === roleId)?.runsOn) get().selectRoleRuntime(state.lastChosenAgent);
       }
       const target = activeConversation();
       if (!target) return false;
@@ -1611,6 +1619,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     // ── Actions ──
 
     selectAgent: (agentId) => {
+      set({ lastChosenAgent: agentId });
       patchConversation(get().activeConversationId, () => ({ selectedAgent: agentId }));
       vscode.postMessage({ type: 'ai-select-agent', agentId, conversationId: get().activeConversationId });
     },
@@ -1657,6 +1666,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       }));
 
       if (conversation.selectedAgent !== runtimeId) {
+        set({ lastChosenAgent: runtimeId });
         vscode.postMessage({ type: 'ai-select-agent', agentId: runtimeId, conversationId: conversation.id });
       }
       if (runtimeId === 'claude-code' && conversation.selectedModel !== modelId) {
@@ -3348,6 +3358,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
               ...(!inlineLoginCompleted ? { claudeLoginTurnId: null } : {}),
             } : {}),
             hasSeenWelcome: message.hasSeenWelcome ?? get().hasSeenWelcome,
+            lastChosenAgent: incomingRuntimeId,
             discoveredAgents: legacyConfig?.discoveredAgents ?? get().discoveredAgents,
             discoveredCommands: legacyConfig?.discoveredCommands ?? get().discoveredCommands,
             claudeSdkVersion: message.claudeSdkVersion ?? get().claudeSdkVersion,

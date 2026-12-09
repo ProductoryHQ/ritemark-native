@@ -499,7 +499,36 @@ async function main(): Promise<void> {
     const gone = await h3.controller.handleRequest({ ...accept('rw3', [[C3, 'x']]), roleId: 'editor' }, doc());
     assert.equal(gone.ok, false);
     assert.equal(h3.enqueued.length, 0);
-    console.log('✓ @writer: Writer’s AI, Writer’s chat (or a new one), a gone role refused');
+
+    // Review of #1261: Retry of a task sent to a role that has since left the team is refused, never run by the AI alone.
+    let writerOnTeam = true;
+    const h4 = harness({}, {
+      roleFor: () => (writerOnTeam ? { name: 'Writer', runtimeId: 'opencode' } : null),
+      roleConversation: async () => null,
+    });
+    await h4.controller.handleRequest({ ...accept('rw4', [[C1, 'Warmer']]), roleId: 'writer' }, doc());
+    const taskId = h4.enqueued[0].taskId;
+    writerOnTeam = false;
+    const retried = await h4.controller.handleRequest({ type: 'comment-task/retry', requestId: 'rw4r', taskId }, doc());
+    assert.equal(retried.ok, false);
+    assert.equal(!retried.ok && retried.error.message, 'That role is no longer on the team.');
+    assert.equal(h4.enqueued.length, 1, 'nothing ran again');
+    console.log('✓ @writer: Writer’s AI, Writer’s chat (or a new one), a gone role refused (send and retry)');
+
+    // Review of #1261 (one rule with the composer): a role that names no AI runs on its chat's AI, a new chat on the
+    // AI last chosen.
+    const CHECKER: CommentTaskDestination & { isOpen: boolean } = { conversationId: 'conv-checker', bindingGeneration: 1, title: 'Checker’s chat', created: false, runtimeId: 'codex', isOpen: false };
+    const h5 = harness({ records: new Map([['conv-checker', CHECKER]]) }, {
+      roleFor: () => ({ name: 'Checker' }),
+      roleConversation: async () => CHECKER,
+      chosenRuntime: () => 'gemini',
+    });
+    await h5.controller.handleRequest({ ...accept('rc1', [[C1, 'Check it']]), roleId: 'checker' }, doc());
+    assert.equal(h5.enqueued[0].runtimeId, 'codex', 'its chat’s AI');
+    const h6 = harness({}, { roleFor: () => ({ name: 'Checker' }), roleConversation: async () => null, chosenRuntime: () => 'gemini' });
+    await h6.controller.handleRequest({ ...accept('rc2', [[C2, 'Check it']]), roleId: 'checker' }, doc());
+    assert.equal(h6.enqueued[0].runtimeId, 'gemini', 'a new chat: the AI last chosen');
+    console.log('✓ a role with no AI: its chat’s AI, or the AI last chosen');
   }
 
   if (failures.length) {

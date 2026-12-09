@@ -455,7 +455,8 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
       // Sprint 185: whether a comment to an AI is sent when Comment is pressed (remembered on this computer)
       commentSendAtOnce: readSendAtOnce(this.context.globalState),
       // Sprint 186 R8: the team, for `@writer` in a comment
-      commentRoles: commentRoles(vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath, chosenAI()),
+      // Review of #1261: the folder the sidebar reads roles from (one root), cached
+      commentRoles: commentRoles(RitemarkEditorProvider._unifiedViewProvider?.roleProjectRoot() ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, chosenAI()),
       ...agentFields,
       ...(cardMode ? { cardMode } : {}),
       ...(deckMode ? { deckMode: true } : {}),

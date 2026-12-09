@@ -95,11 +95,12 @@ export function filterAgentOptions(
 ): AgentMentionOption[] {
   const needle = query.trim().toLowerCase()
   if (!needle) return [...options]
-  return options.filter(
-    (option) =>
-      option.mention.startsWith(needle) ||
-      option.alias.startsWith(needle) ||
-      option.label.toLowerCase().startsWith(needle),
+  return options.filter((option) =>
+    // Review of #1261: a role is found by its id and its name, never by its AI's alias, or @claude would pick
+    // the first role that runs on Claude.
+    option.roleId
+      ? option.mention.startsWith(needle) || option.label.toLowerCase().startsWith(needle)
+      : option.mention.startsWith(needle) || option.alias.startsWith(needle) || option.label.toLowerCase().startsWith(needle),
   )
 }
 

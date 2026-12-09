@@ -177,6 +177,13 @@ try {
   saveRole(p9, { ...STARTERS.writer, extra: {} });
   assert.deepEqual(fs.readdirSync(path.join(p9, '.agents', 'roles', 'writer')).sort(), ['notes.md', 'role.md'], 'no temp file left behind');
 
+  // Review of #1261: a role can't take an AI's @ word as its id.
+  const pAi = project('ainame');
+  for (const name of ['Claude', 'ChatGPT', 'Gemini', 'OpenCode', 'codex']) {
+    assert.throws(() => saveRole(pAi, { ...STARTERS.writer, name, extra: {} }), /an AI’s/, name);
+  }
+  assert.equal(saveRole(pAi, { ...STARTERS.writer, name: 'Claude Helper', extra: {} }), 'claude-helper');
+
   // A link anywhere on the way is refused, even one that stays inside the project (lstat walk).
   const p10 = project('agentslink');
   fs.mkdirSync(path.join(p10, 'real', 'roles', 'writer'), { recursive: true });

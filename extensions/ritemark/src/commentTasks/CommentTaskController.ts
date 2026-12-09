@@ -175,7 +175,12 @@ export interface CommentTaskControllerDependencies {
    * Sprint 186 R8: a role `@writer` names, while it is on the team: its name and the AI it runs on (its own, or the
    * AI the person last chose when it names none). Null when it is gone.
    */
-  roleFor?(roleId: string): { name: string; runtimeId: AgentId } | null;
+  roleFor?(roleId: string): { name: string; runtimeId?: AgentId } | null;
+  /**
+   * Review of #1261, one rule with the composer's @Writer: a role that names no AI runs on the AI of its chat the
+   * task lands in, and a new chat on the AI the person last chose (this).
+   */
+  chosenRuntime?(): AgentId;
   /** The role's latest chat when it is free (not working or waiting on the person); null for a new one. */
   roleConversation?(roleId: string): Promise<(CommentTaskDestination & { isOpen: boolean }) | null>;
   /** Frozen per-turn settings for the destination conversation. */
@@ -397,8 +402,13 @@ export class CommentTaskController {
     if (request.roleId && !role) {
       return reject(commentTaskError('unsupported-alias', 'That role is no longer on the team.'));
     }
-    const runtimeId = role ? role.runtimeId : ALIAS_TO_RUNTIME_ID[request.alias];
-    const alias = role ? RUNTIME_ID_TO_ALIAS[role.runtimeId] : request.alias;
+    const commentText = request.comments.map((comment) => comment.instruction).join(' ');
+    // The role's chat first: a role that names no AI runs on that chat's AI (or the AI last chosen for a new one).
+    const roleRouted = request.roleId ? await this.resolveRoleDestination(request.roleId, commentText) : null;
+    const runtimeId: AgentId = role
+      ? role.runtimeId ?? (roleRouted?.destination.runtimeId as AgentId | null | undefined) ?? this.dependencies.chosenRuntime?.() ?? ALIAS_TO_RUNTIME_ID[request.alias]
+      : ALIAS_TO_RUNTIME_ID[request.alias];
+    const alias = role ? RUNTIME_ID_TO_ALIAS[runtimeId] : request.alias;
     const availability = await this.dependencies.checkAvailability(runtimeId);
     if (!availability.usable) {
       // Gated BEFORE the queue, so a signed-out runtime fails where the user is
@@ -416,10 +426,7 @@ export class CommentTaskController {
     // document, so a second comment sent at once sees the first one's chat.
     let storedWaiting = false;
     const result = await this.serializeDocument(document.uri, async () => {
-      const commentText = request.comments.map((comment) => comment.instruction).join(' ');
-      const routed = request.roleId
-        ? await this.resolveRoleDestination(request.roleId, commentText)
-        : await this.resolveDestination(runtimeId, document, commentText, false);
+      const routed = roleRouted ?? await this.resolveDestination(runtimeId, document, commentText, false);
       if (!routed) {
         return reject(commentTaskError('sidebar-unreachable', 'The AI sidebar is not responding. Try again.'));
       }
@@ -673,6 +680,14 @@ export class CommentTaskController {
         requestId,
         'comment-task/retry',
         commentTaskError('unknown-task', 'That task no longer exists.'),
+      );
+    }
+    // Review of #1261: a task sent to a role is retried by that role, or not at all; never by its old AI alone.
+    if (record.assignment.roleId && !this.dependencies.roleFor?.(record.assignment.roleId)) {
+      return commentTaskFailure(
+        requestId,
+        'comment-task/retry',
+        commentTaskError('unsupported-alias', 'That role is no longer on the team.'),
       );
     }
     const availability = await this.dependencies.checkAvailability(record.assignment.runtimeId);

@@ -155,7 +155,10 @@ export function removeComment(editor: TipTapEditor, m: CommentTarget): void {
 /** Save (or cancel) a note into a comment (mark or node): an empty one removes a new comment. */
 export function applyCommentNote(editor: TipTapEditor, m: CommentTarget, text: string): void {
   const note = text.trim()
-  const alias = note ? detectAssignee(note)?.alias ?? null : null
+  // Review of #1261: a role's comment writes no data-agent into the file; the body names the role, and the AI is the
+  // host's to read again.
+  const assignee = note ? detectAssignee(note) : null
+  const alias = assignee && !assignee.roleId ? assignee.alias : null
   if (m.kind === 'mark') {
     // Apply to EVERY range (audit H-A for link splits; #150 for multi-block)
     // so a comment fills/clears all its fragments, not just the first. The

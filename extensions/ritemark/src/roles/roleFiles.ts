@@ -216,6 +216,9 @@ export function listRoles(projectRoot: string): RoleEntry[] {
 
 export class RoleNameError extends Error {}
 
+/** The words `@` already gives an AI (the comment @'s spellings): no role takes one of them as its id. */
+const AI_MENTIONS: ReadonlySet<string> = new Set(['claude', 'codex', 'chatgpt', 'gemini', 'opencode']);
+
 /**
  * Write a role. A new role takes the id `roleIdFromName(role.name)`; that id
  * must be free. An existing role keeps its id (its folder is not renamed).
@@ -237,6 +240,8 @@ export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?
     if (/^\s*\./.test(role.name) || /[\\/]/.test(role.name)) throw new RoleNameError('A name can’t start with a dot or have / or \\ in it.');
     const made = roleIdFromName(role.name);
     if (!made) throw new RoleNameError('Use letters or digits in the name.');
+    // Review of #1261: `@claude` names the AI, so a role can't be called that (in a comment or the composer's @).
+    if (AI_MENTIONS.has(made)) throw new RoleNameError('That name is an AI’s. Choose another name for the role.');
     id = made;
   }
   if (!isRoleId(id!)) throw new RoleNameError('This name cannot be a folder.');
