@@ -69,7 +69,7 @@ The sprint is extension-tier as planned: only `out/**/*.js`, `media/webview.js` 
 - **2026-12-08, Jarmo (issue 1241):** all four reach steps; the project's skills folder is `.agents/skills`.
 - **2026-12-09, Jarmo:** option B for the rail, the team on top of the right rail; faces are line drawings (Notionists by Zoish, CC0); a role writes first in a reasonable amount (pending Jarmo's call, proposed for 2.7).
 - **2026-12-08/09, Agents team with the Experience lead:** the agreed scope for 186 (sprint-plan "MVP Scope" and "Out").
-- **For Jarmo, one call:** the left place's name once roles leave it. The Experience lead recommends "Skills" (with Connectors and Scheduled inside); the Development manager agrees "Team" no longer fits there.
+- **For Jarmo, one call:** the left place's name once roles leave it. The Experience lead recommends "Toolbox" (holding Skills, Connectors and later Scheduled; "Skills" would read twice); the Development manager agrees "Team" no longer fits there.
 
 ## Approval
 
