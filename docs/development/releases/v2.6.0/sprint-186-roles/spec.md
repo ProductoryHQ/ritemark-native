@@ -72,7 +72,7 @@ Acceptance criteria:
 - The Team section sits at the top of the AI sidebar: each role's face; a green dot while a turn runs; a red badge while an approval card is open for that role (only that in 186); a ring on the face of the current chat.
 - Every face has its name beside it or in a tooltip that says name and status in words ("Writer · waiting for your yes").
 - Below the faces: the small +, then plain chats and the history, as today.
-- With no roles, the section shows only the +.
+- With no roles, the section shows the + and beside it a faded Writer face whose tooltip reads "Add Writer" (the Experience lead, 9 December 2026: a first message is what brings people back). One click writes the Writer starter to the folder (only then) and opens its conversation with "Draft … from this folder in my voice" already typed in the box; nothing is sent until the person presses Send.
 - Colour is never the only signal: the badge and dot also have a word in the tooltip.
 - Clicking a face opens that role's latest conversation (a new one if it has none). Each role keeps its own past conversations in the history, marked with its face.
 - A face's right-click menu has Edit role (opens the sheet), New conversation with <name>, and Remove from team. Remove asks first and moves the role's folder to the system trash, never a hard delete.

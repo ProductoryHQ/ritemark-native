@@ -68,6 +68,16 @@ Then Writer's face has a ring, and no other face does
 Given no roles
 Then the section shows only the +, and plain chats and history are as before
 
+### Scenario: Add Writer from the empty state
+Given no roles
+Then the section shows the + and a faded Writer face, and hovering the face shows "Add Writer"
+And `.agents/roles/` does not exist yet
+When the person clicks the faded face
+Then `.agents/roles/writer/role.md` is written from the starter, the face becomes a normal Writer face, and Writer's conversation opens
+And the box holds "Draft … from this folder in my voice", and nothing has been sent
+When the person presses Send
+Then the first turn runs as Writer
+
 ### Scenario: A face opens the latest conversation
 Given Writer has two past conversations
 When the person clicks Writer's face

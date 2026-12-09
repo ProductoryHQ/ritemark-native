@@ -33,7 +33,8 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. The branch
 - [ ] Right-click menu: Edit role, New conversation, Remove from team (asks, moves the folder to the system trash)
 - [ ] Section scrolls after 6 faces; + and plain chats stay in view
 - [ ] The head's face and name open the card
-- [ ] `ux-expert` consulted; shots to the Experience lead before merge, light and dark: rail, head, card, right-click menu, and a hover on a red badge
+- [ ] Empty state: faded Writer face beside the + ("Add Writer"); one click writes the starter and opens Writer with the starting point typed, unsent
+- [ ] `ux-expert` consulted; shots to the Experience lead before merge, light and dark: rail, the empty state with the faded Writer face and its tooltip, Writer's conversation opened from it with the typed starting point, head, card, right-click menu, and a hover on a red badge
 - [ ] `webview.js` rebuilt
 
 ## Phase 4: Give to and @ (R8), PR 4
