@@ -6,8 +6,9 @@ function duration(minutes: number): string {
   return `${Math.floor(minutes / 60)} h${remainder ? ` ${remainder} min` : ''}`;
 }
 
+/** A slide's own planned minutes. A section title slide has none: its section total is never its own time (#1242). */
 export function slideMinutesText(slide: TimetableSlide | undefined): string | null {
-  const minutes = slide?.minutes ?? (slide?.sectionMinutes || null);
+  const minutes = slide?.minutes ?? null;
   return minutes === null ? null : `${minutes} min`;
 }
 
