@@ -1100,6 +1100,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           // Sprint 99: every conversation-scoped message carries its conversation.
           // A missing id means a webview path that has not been migrated yet.
           const clientConversationId: string = message.conversationId ?? DEFAULT_CONVERSATION_ID;
+          // Sprint 186 R8: one turn run as a role (a card given to a role, @Writer in the composer). The chat's own
+          // role, if any, stays; a new chat started by such a turn becomes that role's chat.
+          const messageRoleId: string | undefined = typeof message.roleId === 'string' && isRoleId(message.roleId) ? message.roleId : undefined;
           // Sprint 127 R6 (S28): a saved Claude model the catalog no longer offers is
           // replaced, and the transcript says so before the turn runs. The sidebar
           // usually sends the replacement itself, so compare against the saved model.
@@ -1189,7 +1192,11 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
                     thinkingEffort,
                     ...(turnModelId ? { modelId: turnModelId } : {}),
                     // Sprint 186 (R3): a chat opened for a role is created as that role's chat.
-                    ...(this._pendingRoleChats.has(clientConversationId) ? { roleId: this._pendingRoleChats.get(clientConversationId) } : {}),
+                    ...(this._pendingRoleChats.has(clientConversationId)
+                      ? { roleId: this._pendingRoleChats.get(clientConversationId) }
+                      : messageRoleId ? { roleId: messageRoleId } : {}),
+                    // Sprint 186 R8: @Writer sent this message here from another chat (checked in the controller).
+                    ...(message.from && typeof message.from === 'object' ? { from: message.from } : {}),
                     attachments: Array.isArray(attachments)
                       ? attachments.map((attachment: { name?: string; kind?: string; mediaType?: string; data?: string }) => ({
                           name: attachment.name ?? 'Attachment',
@@ -1222,6 +1229,14 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           const conversationId = acceptedConversation?.conversationId ?? clientConversationId;
           // Sprint 186: the role binding has done its work once the turn is accepted (PR 1251 review).
           if (acceptedConversation) this._pendingRoleChats.delete(clientConversationId);
+          // Sprint 186 R8: the chat @Writer was typed in notes "Sent to Writer ↗", now the role's chat has its id.
+          if (acceptedConversation?.roleId && message.from && typeof message.from === 'object'
+              && typeof (message.from as { conversationId?: unknown }).conversationId === 'string') {
+            void this._conversationController.addSentTo((message.from as { conversationId: string }).conversationId, {
+              roleId: acceptedConversation.roleId,
+              conversationId: acceptedConversation.conversationId,
+            }).catch((error) => console.warn('[Roles] sent-to note failed:', error));
+          }
           // Sprint 140 (R6, R15): the first day's guidance hears about every accepted turn.
           for (const listener of this._turnListeners) {
             try {
@@ -1238,8 +1253,10 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           }
           const bindingGeneration = acceptedConversation?.bindingGeneration ?? 0;
           // Sprint 186 (R3): a chat run as a role reads its role file and notes again every turn.
-          const roleTurn = acceptedConversation?.roleId
-            ? roleTurnFor(this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', acceptedConversation.roleId)
+          // The chat's own role wins: a chat runs as one role (a card given to another role gets a new chat).
+          const turnRoleId = acceptedConversation?.roleId ?? messageRoleId;
+          const roleTurn = turnRoleId
+            ? roleTurnFor(this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', turnRoleId)
             : null;
           const conversationTurnId = typeof message.conversationTurnId === 'string' && message.conversationTurnId.length <= 128
             ? message.conversationTurnId

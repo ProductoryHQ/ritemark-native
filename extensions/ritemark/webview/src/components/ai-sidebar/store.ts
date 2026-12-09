@@ -388,6 +388,11 @@ interface AISidebarState {
   roleTurnContexts: Record<string, { roleId: string; notesCount?: number; notesTruncated?: boolean; unreadable?: string }>;
   /** Open a role's latest chat, or a new one; `fresh` always starts a new one; `fill` puts words in its box. */
   openRoleChat: (roleId: string, options?: { fresh?: boolean; fill?: string }) => void;
+  /**
+   * A role's Runs on with no model: the open chat moves to that AI with the chat's own model for it, or the first
+   * one it offers, so the head and the next turn both say that AI (not just `selectedAgent`).
+   */
+  selectRoleRuntime: (runtimeId: AgentId) => void;
   /** Make a role (a starter, or the sheet's fields) and, when asked, open its chat. */
   makeRole: (input: { starter?: StarterIdV1; fields?: RoleFieldsV1 }, then?: { open: boolean; fill?: string }) => void;
   saveRole: (roleId: string, fields: RoleFieldsV1) => void;
@@ -492,6 +497,22 @@ interface AISidebarState {
   discoveredCommands: DiscoveredCommand[];
 
   // ── Pinned agent (set via Launch Chat from Agent Library) (APP-GLOBAL) ──
+  /**
+   * Sprint 186 R8: @Writer in the composer: Send takes the message to that role's own chat (the Experience lead,
+   * 9 December: "@ someone = take it to them"). The chip shows it until it is sent or removed.
+   */
+  mentionedRole: { conversationId: string; roleId: string } | null;
+  setMentionedRole: (roleId: string | null) => void;
+  /** The message on its way into the role's chat: taken by that chat's send (`takeRoleHandoff`). */
+  roleHandoff: { conversationId: string; from?: { conversationId: string; title: string }; context?: string } | null;
+  /**
+   * Open the role's chat (its latest, or a new one when that is busy) and send `prompt` there on the role's AI, with
+   * a "From:" chip and this chat's last answer as context. The source chat changes nothing; the host notes
+   * "Sent to Writer" in it. False when the role is gone.
+   */
+  sendToRole: (roleId: string, prompt: string, options?: RoleSendOptions) => boolean;
+  /** The AI an @role message would run on now: the role's own, else the chat it would land in (review of #1260, E). */
+  roleSendRuntime: (roleId: string) => AgentId | null;
   pinnedAgent: string | null;
   pinnedAgentContent: string | null;
   pinnedAgentDismissal: string | null;
@@ -630,6 +651,28 @@ function postConversationRequest(message: ConversationRequestWithoutId): void {
 }
 
 /** Sprint 186 (R6): the role's newest chat, open or saved. */
+/** A chat id the host minted (a UUID): only such a chat can be opened from a "From:" chip. */
+const SAVED_CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function conversationIsBusy(conversation: ConversationState): boolean {
+  return conversation.agentConversation.some((t) => t.isRunning) || conversation.codexConversation.some((t) => t.isRunning);
+}
+
+/** What a composer send carries besides its words; an @role send passes it on (review of #1260, B). */
+export interface RoleSendOptions {
+  attachments?: FileAttachment[];
+  skipActiveFile?: boolean;
+  skipBrowserContext?: boolean;
+  slideAtSend?: SlideAtSend | null;
+}
+
+/** The role's latest chat when it is loaded and free: an @role message lands there, else in a new chat. */
+function freeRoleChat(state: Pick<AISidebarState, 'conversations' | 'hostConversations'>, roleId: string): ConversationState | undefined {
+  const latest = latestRoleConversationId(state, roleId);
+  const chat = latest ? state.conversations[latest] : undefined;
+  return chat && !conversationIsBusy(chat) ? chat : undefined;
+}
+
 function latestRoleConversationId(state: Pick<AISidebarState, 'conversations' | 'hostConversations'>, roleId: string): string | null {
   let best: { id: string; at: number } | null = null;
   for (const summary of state.hostConversations) {
@@ -737,6 +780,27 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
    * Sprint 180 PR 6: one ACP turn, OpenCode's or Gemini's (the same turn shape and host message; `model` bare).
    * Was sendOpenCodeMessage's body.
    */
+  /**
+   * Sprint 186 R8: the message @Writer carried into Writer's chat. Taken once by the send that goes there: the
+   * prompt gets the source chat's last answer as context, and the turn (and its record) say where it came from.
+   */
+  function takeRoleHandoff(conversationId: string, turnId: string, fullPrompt: string): { prompt: string; from?: { conversationId: string; title: string } } {
+    const handoff = get().roleHandoff;
+    if (!handoff || handoff.conversationId !== conversationId) return { prompt: fullPrompt };
+    set({ roleHandoff: null });
+    if (handoff.from) {
+      const from = handoff.from;
+      patchConversation(conversationId, (c) => ({
+        agentConversation: c.agentConversation.map((t) => (t.id === turnId ? { ...t, from } : t)),
+        codexConversation: c.codexConversation.map((t) => (t.id === turnId ? { ...t, from } : t)),
+      }));
+    }
+    return {
+      prompt: handoff.context ? `${handoff.context}\n\n---\n\n${fullPrompt}` : fullPrompt,
+      ...(handoff.from ? { from: handoff.from } : {}),
+    };
+  }
+
   function sendAcpTurn(
     runtime: 'opencode' | 'gemini',
     model: string,
@@ -793,7 +857,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       agentId: runtime,
       // The chat bubble shows the raw `prompt` (turn.userPrompt); the model
       // receives the handoff/selection-wrapped `fullPrompt`, same as Codex.
-      prompt: fullPrompt,
+      ...takeRoleHandoff(conversation.id, turn.id, fullPrompt),
       displayPrompt: prompt,
       model,
       approvalMode: conversation.pendingRuntime.mode,
@@ -969,6 +1033,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           // its own document. Composer items send neither, so the host keeps
           // resolving the active file for them exactly as before.
           ...(item.taskId ? { taskId: item.taskId } : {}),
+          ...(item.roleId ? { roleId: item.roleId } : {}),
           ...(item.source === 'card' ? { taskKind: 'card' } : {}),
           ...(item.sourceDisplayPath ? { sourceDisplayPath: item.sourceDisplayPath } : {}),
         });
@@ -1016,6 +1081,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           slideAtSend: item.skipActiveFile ? null : item.slideAtSend,
           attachments: item.attachments?.map((att) => ({ id: att.id, kind: att.kind, name: att.name, data: att.data, mediaType: att.mediaType })),
           ...(item.taskId ? { taskId: item.taskId } : {}),
+          ...(item.roleId ? { roleId: item.roleId } : {}),
           ...(item.source === 'card' ? { taskKind: 'card' } : {}),
           ...(item.sourceDisplayPath ? { sourceDisplayPath: item.sourceDisplayPath } : {}),
         });
@@ -1151,6 +1217,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       ...(message.sourceDisplayPath ? { sourceDisplayPath: message.sourceDisplayPath } : {}),
       // Sprint 161: a comment on a deck's slide names its slide, as the composer's chip names one (checked field by field).
       ...(message.slideAtSend ? { slideAtSend: slideAtSendOf(message.slideAtSend) } : {}),
+      ...(typeof message.roleId === 'string' && message.roleId ? { roleId: message.roleId } : {}),
     });
 
     // Audit F17: the queue's `full` answer used to be dropped on the floor and
@@ -1319,6 +1386,71 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     chatFontSize: 13,
     discoveredAgents: [],
     discoveredCommands: [],
+    mentionedRole: null,
+    roleHandoff: null,
+    roleSendRuntime: (roleId) => {
+      const state = get();
+      const role = state.teamRoles.find((r) => r.id === roleId);
+      if (!role) return null;
+      if (role.runsOn) return role.runsOn.runtime;
+      const chat = freeRoleChat(state, roleId) ?? (state.activeConversationId ? state.conversations[state.activeConversationId] : undefined);
+      return chat?.pendingRuntime.runtimeId ?? null;
+    },
+
+    sendToRole: (roleId, prompt, options) => {
+      const state = get();
+      if (!state.teamRoles.some((r) => r.id === roleId)) return false;
+      const source = state.activeConversationId ? state.conversations[state.activeConversationId] : null;
+      // Review of #1260 (C): a chat's own role is not sent to itself.
+      if (source?.roleId === roleId) return false;
+      const sourceTurns = source ? [...source.agentConversation, ...source.codexConversation].sort((a, b) => a.timestamp - b.timestamp) : [];
+      const title = (state.hostConversations.find((c) => c.conversationId === source?.id)?.title || sourceTurns[0]?.userPrompt || 'a chat')
+        .replace(/\s+/g, ' ').trim().slice(0, 200);
+      // Only a saved chat can be opened from the chip; an empty one has nothing to point back to.
+      const from = source && sourceTurns.length > 0 && SAVED_CHAT_ID.test(source.id) ? { conversationId: source.id, title } : undefined;
+      // Review of #1260 (G): the last finished answer, never one still streaming.
+      const finished = sourceTurns.filter((t) => !t.isRunning);
+      const last = finished[finished.length - 1];
+      const lastAnswer = last ? ('result' in last && last.result && 'text' in last.result ? last.result.text : 'streamingText' in last ? last.streamingText : '') : '';
+      const context = lastAnswer?.trim()
+        ? `[This message was sent from the chat "${title}". That chat's last answer, for context:]\n\n${lastAnswer.trim().slice(-6000)}`
+        : undefined;
+      set({ mentionedRole: null });
+      // The role's latest chat when it is here and free, else a new one (a busy chat would hold the message back).
+      const latestChat = freeRoleChat(get(), roleId);
+      if (latestChat) {
+        get().switchConversation(latestChat.id);
+        set({ roleCardOpen: false, showHistoryPanel: false });
+      } else {
+        get().openRoleChat(roleId, { fresh: true });
+      }
+      const target = activeConversation();
+      if (!target) return false;
+      set({ roleHandoff: { conversationId: target.id, ...(from ? { from } : {}), ...(context ? { context } : {}) } });
+      const runtime = target.pendingRuntime.runtimeId;
+      const attachments = options?.attachments?.length ? options.attachments : undefined;
+      const sendOptions = { skipActiveFile: options?.skipActiveFile, slideAtSend: options?.slideAtSend };
+      if (runtime === 'opencode') get().sendOpenCodeMessage(prompt, attachments, sendOptions);
+      else if (runtime === 'gemini') get().sendGeminiMessage(prompt, attachments, sendOptions);
+      else if (runtime === 'codex') get().sendCodexMessage(prompt, attachments, target.pendingRuntime.mode, options?.skipBrowserContext, options?.skipActiveFile, options?.slideAtSend);
+      else get().sendAgentMessage(prompt, attachments, { ...sendOptions, skipBrowserContext: options?.skipBrowserContext });
+      // Review of #1260 (D): a send that could not start leaves nothing half-taken, and the words stay in the box.
+      if (get().roleHandoff?.conversationId === target.id) {
+        set({ roleHandoff: null });
+        return false;
+      }
+      // The source chat shows "Sent to Writer ↗" at once; the host saves the same note when Writer's chat has its id.
+      if (from) {
+        patchConversation(from.conversationId, (c) => ({
+          sentTo: [...(c.sentTo ?? []), { at: Date.now(), roleId, conversationId: target.id }].slice(-50),
+        }));
+      }
+      return true;
+    },
+    setMentionedRole: (roleId) => {
+      const conversationId = get().activeConversationId;
+      set({ mentionedRole: roleId && conversationId ? { conversationId, roleId } : null });
+    },
     pinnedAgent: null,
     pinnedAgentContent: null,
     pinnedAgentDismissal: null,
@@ -1652,7 +1784,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         conversationId: conversation.id,
         conversationTurnId: turn.id,
         agentId: 'claude-code',
-        prompt: fullPrompt,
+        ...takeRoleHandoff(conversation.id, turn.id, fullPrompt),
         displayPrompt: prompt,
         // Model drift fix: always pin the UI-selected model.
         model: conversation.selectedModel || undefined,
@@ -2012,7 +2144,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         conversationId: conversation.id,
         conversationTurnId: turn.id,
         agentId: 'codex',
-        prompt: fullPrompt,
+        ...takeRoleHandoff(conversation.id, turn.id, fullPrompt),
         displayPrompt: prompt,
         model: conversation.codexSelectedModel,
         // Sprint 103 R1: autonomy + planFirst on the wire — the host maps them
@@ -2522,11 +2654,40 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       // The role's AI (and model) when it names one; empty means the chat's AI.
       if (role.runsOn) {
         if (role.runsOn.model) get().selectRuntimeModel(role.runsOn.runtime, role.runsOn.model);
-        else get().selectAgent(role.runsOn.runtime);
+        else get().selectRoleRuntime(role.runsOn.runtime);
       }
       // The cursor waits at the "…" the person replaces, or at the end.
       if (options?.fill) get().fillComposer(options.fill, options.fill.includes('…') ? options.fill.indexOf('…') : options.fill.length);
       focusComposerSoon();
+    },
+
+    selectRoleRuntime: (runtimeId) => {
+      const state = get();
+      const conversation = activeConversation();
+      if (!conversation) return;
+      const modelId = resolveAvailableRuntimeModel(runtimeId, {
+        claude: conversation.selectedModel,
+        codex: conversation.codexSelectedModel,
+        opencode: conversation.opencodeSelectedModel,
+        gemini: conversation.geminiSelectedModel,
+      }, {
+        claude: state.models,
+        codex: state.codexModels,
+        opencode: state.byokProviderModels,
+        acpProviders: state.acpProviders,
+        gemini: state.geminiModels,
+      });
+      if (modelId) {
+        get().selectRuntimeModel(runtimeId, modelId);
+        return;
+      }
+      // No model known yet (OpenCode without keys, lists still coming): still name the AI, so the head and the
+      // set-up notice speak of the role's AI and never fall back to Claude in silence.
+      patchConversation(conversation.id, (current) => ({
+        selectedAgent: runtimeId,
+        pendingRuntime: { ...current.pendingRuntime, runtimeId, modelId: '' },
+      }));
+      vscode.postMessage({ type: 'ai-select-agent', agentId: runtimeId, conversationId: conversation.id });
     },
 
     makeRole: (input, then) => {
@@ -2745,6 +2906,15 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           if (!local) break;
           const conversations = { ...current.conversations };
           delete conversations[message.clientConversationId];
+          // Sprint 186 R8: a "Sent to Writer" note that points at the chat's client id follows it to its canonical id.
+          for (const [id, other] of Object.entries(conversations)) {
+            if (other.sentTo?.some((note) => note.conversationId === message.clientConversationId)) {
+              conversations[id] = {
+                ...other,
+                sentTo: other.sentTo.map((note) => (note.conversationId === message.clientConversationId ? { ...note, conversationId: message.conversationId } : note)),
+              };
+            }
+          }
           conversations[message.conversationId] = {
             ...local,
             id: message.conversationId,

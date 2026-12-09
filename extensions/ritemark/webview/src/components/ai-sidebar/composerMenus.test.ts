@@ -172,7 +172,7 @@ assert.ok(
 // ── Context chips: a narrow side bar shortens the name, never the × ──
 
 const chipClasses = [...chatInput.matchAll(/className=[{"`]+(inline-flex[^"`]*rounded-md text-\[10px\][^"`]*)/g)].map((match) => match[1].split(' '));
-assert.equal(chipClasses.length, 5, 'The composer has five kinds of context chip: active file, browser, path, pinned agent, @ mention');
+assert.equal(chipClasses.length, 6, 'The composer has six kinds of context chip: active file, browser, path, @ role (Sprint 186), pinned agent, @ mention');
 for (const classes of chipClasses) {
   assert.ok(
     classes.includes('min-w-0') && classes.includes('max-w-full'),

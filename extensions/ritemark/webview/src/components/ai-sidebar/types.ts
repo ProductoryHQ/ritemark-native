@@ -285,6 +285,8 @@ export interface ThemeChangeChipView {
 
 export interface AgentConversationTurn {
   id: string;
+  /** Sprint 186 R8: @Writer sent this message here from another chat ("From: <title>"). */
+  from?: { conversationId: string; title: string };
   /** Sprint 162 PR 5: the theme changes this turn made. */
   themeChanges?: ThemeChangeChipView[];
   /**
@@ -412,6 +414,8 @@ export interface CodexSidebarStatus {
 
 export interface CodexConversationTurn {
   id: string;
+  /** Sprint 186 R8: @Writer sent this message here from another chat ("From: <title>"). */
+  from?: { conversationId: string; title: string };
   /** Sprint 162 PR 5: the theme changes this turn made. */
   themeChanges?: ThemeChangeChipView[];
   /**

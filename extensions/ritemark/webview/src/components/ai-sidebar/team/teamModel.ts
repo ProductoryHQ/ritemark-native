@@ -91,3 +91,16 @@ export const STARTER_LINES = {
   researcher: 'Finds and cites sources',
   checker: 'Checks a draft before you sign',
 } as const;
+
+/**
+ * Sprint 186 R8: one line on what a role does, for the @ list (the Experience lead, PR 1260): a starter's own line,
+ * else the first sentence of its instructions, else a plain fallback.
+ */
+export function roleLine(role: Pick<TeamRoleV1, 'id' | 'body'>): string {
+  const starter = (STARTER_LINES as Record<string, string>)[role.id];
+  if (starter) return starter;
+  const first = role.body.split('\n').map((l) => l.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean);
+  if (!first) return 'A role on your team';
+  const sentence = first.split(/(?<=[.!?])\s/)[0].replace(/[.!?]$/, '');
+  return sentence.length > 48 ? `${sentence.slice(0, 47).trimEnd()}…` : sentence;
+}

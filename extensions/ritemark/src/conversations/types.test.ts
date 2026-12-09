@@ -284,6 +284,33 @@ function run(): void {
   assert.equal(withSavedModel(unchanged, 'codex', 'gpt-6-luna'), unchanged, 'the same model is no change');
   assert.equal(withSavedModel(unchanged, 'codex', undefined), unchanged);
 
+  // Sprint 186 R8: @Writer's "From:" on the message and "Sent to" on the source chat, read leniently.
+  {
+    const other = '00000000-0000-4000-8000-000000000002';
+    const withFields = JSON.parse(JSON.stringify(record())) as Record<string, unknown> & { events: Array<Record<string, unknown>> };
+    withFields.events[0].from = { conversationId: other, title: 'x'.repeat(500) };
+    withFields.sentTo = [
+      ...Array.from({ length: 60 }, (_, i) => ({ at: new Date(Date.UTC(2026, 11, 9, 10, i)).toISOString(), roleId: 'writer', conversationId: other })),
+      { at: 'not a time', roleId: 'writer', conversationId: other },
+      { at: '2026-12-09T12:00:00.000Z', roleId: '../evil', conversationId: other },
+      { at: '2026-12-09T12:00:00.000Z', roleId: 'writer', conversationId: 'not-an-id' },
+    ];
+    const read = decodeConversationRecordV1(withFields);
+    const from = (read.events[0] as { from?: { conversationId: string; title: string } }).from;
+    assert.equal(from?.conversationId, other);
+    assert.equal(from?.title.length, 200, 'the title is capped');
+    assert.equal(read.sentTo?.length, 50, 'the last 50, bad entries dropped');
+    assert.equal(read.sentTo?.[49].at, new Date(Date.UTC(2026, 11, 9, 10, 59)).toISOString());
+    // A bad `from` is dropped, never a reason to refuse the chat.
+    withFields.events[0].from = { conversationId: '../x', title: 'Plan' };
+    withFields.sentTo = 'nonsense';
+    const lenient = decodeConversationRecordV1(withFields);
+    assert.equal((lenient.events[0] as { from?: unknown }).from, undefined);
+    assert.equal(lenient.sentTo, undefined);
+    // A record from before 186 reads as before.
+    assert.deepEqual(decodeConversationRecordV1(JSON.parse(JSON.stringify(record()))), record());
+  }
+
   console.log('types.test.ts: all tests passed');
 }
 

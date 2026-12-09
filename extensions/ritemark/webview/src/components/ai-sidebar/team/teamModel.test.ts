@@ -68,6 +68,8 @@ assert.equal(roleHeadLine({ serves: '' }, 'OpenCode', 'Gemini 3.8 Flash'), 'Open
 const head = fs.readFileSync(path.join(here, '..', 'ConversationHeader.tsx'), 'utf8');
 assert.ok(head.includes('state.composerModelLabel'), 'the head names the model as the composer does');
 assert.ok(head.includes('<RoleHeadLine ai={roleParts.ai} model={roleParts.model} serves={roleParts.serves} />'));
+// PR 1260: the head line's column takes the head's room, so a model once left out comes back when it fits.
+assert.ok(head.includes('<span className="flex min-w-0 flex-1 flex-col">'), 'the head line measures against the room, not its own text');
 const line = fs.readFileSync(path.join(here, 'RoleHeadLine.tsx'), 'utf8');
 assert.ok(line.includes('[ai, fits ? model : null, serves]'), 'the model whole or not at all; only serves is cut');
 assert.ok(head.includes('<Tooltip label={roleParts ? roleHeadLine(role, roleParts.ai, roleParts.model) : role.name}'), 'the whole line in the head\'s tooltip');

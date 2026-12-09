@@ -50,6 +50,13 @@ export interface ConversationContinuationNotice {
   unansweredPriorRequest: boolean;
 }
 
+/** Sprint 186 R8: a message this chat sent to a role's chat ("Sent to Writer ↗"). */
+export interface ConversationSentToNote {
+  at: number;
+  roleId: string;
+  conversationId: string;
+}
+
 /** Durable, read-only history marker projected from a canonical boundary event. */
 export interface ConversationTranscriptBoundary {
   id: string;
@@ -118,6 +125,8 @@ export interface ConversationState {
   continuationNotice: ConversationContinuationNotice | null;
   /** Canonical transcript-restoration boundaries survive close/reopen and restart. */
   transcriptBoundaries: ConversationTranscriptBoundary[];
+  /** Sprint 186 R8: messages this chat sent to a role's chat with @Writer, shown as "Sent to Writer ↗". */
+  sentTo?: ConversationSentToNote[];
   /**
    * Sprint 128: Claude's work still running in the background in this
    * conversation, replace semantics. Session-only; never persisted.

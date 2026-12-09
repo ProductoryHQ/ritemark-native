@@ -183,7 +183,7 @@ export function CodexTurn({
       )}
 
       {/* User message */}
-      <UserPromptBubble attachments={turn.attachments} activeFilePath={turn.activeFilePath} activeFileLabel={turn.activeFileLabel}>
+      <UserPromptBubble attachments={turn.attachments} activeFilePath={turn.activeFilePath} activeFileLabel={turn.activeFileLabel} from={turn.from}>
         {turn.userPrompt}
       </UserPromptBubble>
 
