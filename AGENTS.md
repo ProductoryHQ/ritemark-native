@@ -85,7 +85,7 @@ These are different object types: a Claude role agent maps to a `.codex/agents/*
 
 - Use `vscode-development` for VS Code OSS builds, extension activation/loading, patch application, upstream updates, Node/toolchain issues, and `scripts/code.sh` or production build problems.
 - Use `webview-development` for `extensions/ritemark/webview/`, TipTap, React, Vite, Tailwind, webview bundle issues, blank editor problems, and VS Code <-> webview bridge debugging.
-- Use `qa-validation` before any commit/release readiness decision and after substantial build-sensitive changes.
+- Use `qa-validation` before a sprint-end merge or a release, or when asked. The pre-commit hook is what blocks a commit.
 - Use `release-process` for release planning, versioning, DMG/notarization, GitHub releases, and extension-only update packaging.
 - Use `ritemark-flows` when creating or editing `.ritemark/flows/*.flow.json` or backend/frontend flow node integrations.
 - Use `feature-flags` when adding gated, experimental, platform-specific, premium, or kill-switch features.
