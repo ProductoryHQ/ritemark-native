@@ -23,7 +23,7 @@
   <a href="https://github.com/ProductoryHQ/ritemark-native/discussions">Discussions</a>
 </p>
 
-![Ritemark 2.4 with a deck at slide 4 in its Harbour theme, and the deck's page beside it at the same slide with the same words](docs/assets/readme/ritemark-2.4-deck-hero.jpg)
+![Ritemark 2.5 with a shift handover brief open, and ChatGPT's answer beside it naming the three documents in the folder, with a microphone in the prompt box](docs/assets/readme/ritemark-2.5-chatgpt-answer.jpg)
 
 ## What Ritemark is
 
@@ -31,13 +31,13 @@ Your notes, transcripts, sources and drafts sit in one folder. In Ritemark, Chat
 
 Your documents stay plain Markdown files on your computer, and you need no Ritemark account. Ritemark works with any ChatGPT account, Free included, or a paid Claude plan. It is free and open source, for Mac and Windows.
 
-## New in 2.4: a published deck that keeps up
+## New in 2.5: Gemini on your own Google plan
 
-You can now keep a published deck up to date as you save it, so the page your participants or clients already have shows your latest slides. 2.4 also shows the charts and colour rules in your Excel workbooks, and ChatGPT or Claude can read the Word files, PDFs and slides in your project, and an answer that draws on a document links to the passage it read. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
+You can now use Gemini in Ritemark, with the Google plan you already pay for, such as Google AI Pro. Sign in with your Google account, and Gemini works on your documents in chat, just like ChatGPT and Claude, and asks before it changes a file. You can also speak your question to the AI instead of typing it: your words appear in the prompt box, and your voice is turned into text on your own computer. 2.5 also names a new document after its first heading, shows the AI's mode in words (Asks first, Auto, Plans first) and tidies the prompt box. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
 
 ## What you can do
 
-- **Your AI in your documents.** ChatGPT or Claude works directly in your files, on its own sheet beside the document. With **Plan only**, it shows its plan and changes nothing until you approve.
+- **Your AI in your documents.** ChatGPT or Claude works directly in your files, on its own sheet beside the document. Speak your question instead of typing it, and your voice stays on your computer. With **Plans first**, it shows its plan and changes nothing until you approve.
 - **Projects with their own Home.** Each folder you work in is a project with its own Home: what waits for you, what changed last, and where to start.
 - **Slides.** Make a deck as you write a document, present it, and publish a page every participant can work through. Turn on **Update on every save**, and the page follows your deck.
 - **Task board.** Give a task to your AI, keep working, and review what comes back before you call it done.
