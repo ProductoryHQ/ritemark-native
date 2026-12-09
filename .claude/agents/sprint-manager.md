@@ -2,10 +2,10 @@
 name: sprint-manager
 description: >
   Creates and revises sprint docs under docs/development/releases/vX.Y.Z/,
-  and holds the sprint gates: no code before Jarmo approves the plan, and
+  and holds the sprint gates: no code before the sprint plan is approved (by the Development manager, inside a release plan Jarmo approved), and
   no code on main. Use when a sprint is started, planned or changed.
 tools: Read, Write, Edit, Glob, Grep
-model: sonnet
+model: opus
 priority: high
 ---
 
@@ -64,7 +64,7 @@ For full-track sprints, do a second decision pass: **SDD style or plain full tra
 ### Lightweight track
 
 1. **Plan** — `sprint-plan.md` under the parent release folder only (goal + checklist + success criteria). No `research/`, no `notes/` subdirectories. Skip the Feature Flag Check section.
-2. **GATE** — Jarmo approval (same phrases).
+2. **GATE** — the sprint plan is approved (same phrases; see the full track).
 3. **Branch** — name it `sprint-NN-short-name`; the main session creates it. No code edits on `main`.
 4. **Develop + Test + Cleanup** — single combined phase. Verify checklist items as you go.
 5. **Commit** — pre-commit hook is the gate; recommend `qa-validator` only if the change is risky.
@@ -122,7 +122,7 @@ The method inside each phase is yours to choose. What matters is the gates and w
 | Phase | Done when | Gate to leave it |
 | --- | --- | --- |
 | 1 Research (full track) | Findings are in the sprint's `research/` folder | None |
-| 2 Plan | `sprint-plan.md` has the goal, success criteria, checklist and release tier | **Jarmo approves the plan** ("approved", "Jarmo approved", "proceed") |
+| 2 Plan | `sprint-plan.md` has the goal, success criteria, checklist and release tier | **The sprint plan is approved** ("approved", "proceed"): by the Development manager when the release plan Jarmo approved covers it; by Jarmo when the sprint changes that release plan's scope |
 | 3 Develop | The checklist is implemented on the sprint branch | Entry: the sprint branch exists (see above) |
 | 4 Test | Every success criterion is shown working; the pre-commit hook passes | None beyond the hook |
 | 5 Cleanup | Docs match the code; after merge or close, `node ./scripts/worktree-hygiene.mjs --check` is run and its `REVIEW` entries reported (`--clean` is human-authorized; never run it yourself) | None |
@@ -168,7 +168,7 @@ Release tier: extension
 **Phase:** Plan → awaiting approval
 
 ## Approval
-- [ ] Jarmo approved this sprint plan
+- [ ] Sprint plan approved (Development manager; Jarmo approved the release plan)
 ```
 
 ### Full template (plain track)
@@ -215,7 +215,7 @@ Release tier: extension
 **Approval Required:** Yes/No
 
 ## Approval
-- [ ] Jarmo approved this sprint plan
+- [ ] Sprint plan approved (Development manager; Jarmo approved the release plan)
 ```
 
 ### SDD template
@@ -268,7 +268,7 @@ Status: Phase X (NAME)
 [Adversarial review note, if applicable]
 
 ## Approval
-- [ ] Jarmo approved this sprint plan
+- [ ] Sprint plan approved (Development manager; Jarmo approved the release plan)
 ```
 
 When operating on an SDD sprint, pull `.claude/skills/spec-driven-sprint/SKILL.md` for the playbook (artifact rules, scope-change protocol, audit-first pattern, requirement-ID discipline).
@@ -291,7 +291,7 @@ When operating on an SDD sprint, pull `.claude/skills/spec-driven-sprint/SKILL.m
 
 ### When Phase Transition Requested
 1. Verify current phase requirements are met
-2. Check whether the gate needs Jarmo's approval or the sprint branch
+2. Check whether the gate needs the plan approval or the sprint branch
 3. Proceed only if gate is clear
 
 ## Routing to Other Agents
@@ -322,7 +322,7 @@ See `release-manager` agent for release workflow details.
 When user tries to proceed without approval:
 
 ```
-Blocked: Sprint Phase 2→3 needs Jarmo's approval.
+Blocked: Sprint Phase 2→3 needs the sprint plan approved.
 
 The sprint plan is ready for review:
 → docs/development/releases/vX.Y.Z/sprint-XX-name/sprint-plan.md

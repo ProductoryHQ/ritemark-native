@@ -5,7 +5,7 @@ description: >
   Reports which Ritemark Git worktrees could be reclaimed and why the rest are held back.
   Never deletes anything: removal is a separate, human-authorized step.
 tools: Read, Bash, Grep
-model: sonnet
+model: opus
 priority: low
 ---
 

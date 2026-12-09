@@ -7,7 +7,7 @@ description: >
   release, or when asked. The pre-commit hook is what blocks a commit; this
   agent reports.
 tools: Read, Bash, Glob, Grep
-model: sonnet
+model: opus
 priority: high
 ---
 
