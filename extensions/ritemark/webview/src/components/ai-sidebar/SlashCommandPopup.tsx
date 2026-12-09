@@ -17,7 +17,7 @@
 import { useState, useEffect, useRef, useMemo, forwardRef, useImperativeHandle } from 'react';
 import { Icon, type PhosphorIconName } from '../ui/Icon';
 import { type SlashCommand, chatCommands, filterCommands } from './slashCommands';
-import { AGENTS } from '../../../../src/agent/types';
+import { AGENTS, type AgentId } from '../../../../src/agent/types';
 import { useAISidebarStore } from './store';
 
 // Map lucide icon names (as stored in SlashCommand.icon) to Phosphor icon names
@@ -55,9 +55,9 @@ export const SlashCommandPopup = forwardRef<SlashCommandPopupHandle, SlashComman
     const discoveredCommands = useAISidebarStore((s) => s.discoveredCommands);
     // Sprint 186 R9: THIS chat's list: its AI decides what is its own, and what it reported fills the list in
     const runtimeId = useAISidebarStore((s) => (s.activeConversationId ? s.conversations[s.activeConversationId]?.pendingRuntime.runtimeId : undefined) ?? 'claude-code');
-    const reach = useAISidebarStore((s) => (s.activeConversationId ? s.reachByConversation[s.activeConversationId] : undefined));
+    const reach = useAISidebarStore((s) => (s.activeConversationId ? s.reachByConversation[s.activeConversationId]?.[runtimeId as AgentId] : undefined));
     const allCommands = useMemo(
-      () => chatCommands(discoveredCommands, reach?.runtimeId === runtimeId ? reach.items : undefined, runtimeId),
+      () => chatCommands(discoveredCommands, reach, runtimeId),
       [discoveredCommands, reach, runtimeId]
     );
 

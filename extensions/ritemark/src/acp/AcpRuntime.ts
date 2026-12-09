@@ -587,7 +587,7 @@ export class AcpRuntime implements AgentRuntime {
     this._sessions.set(conversationId, session);
     this._sessionsByAcpId.set(acpSessionId, session);
     // Sprint 186 R9: a command list the session sent while it was being set up
-    const early = manager.availableCommands(acpSessionId);
+    const early = manager.availableCommands?.(acpSessionId);
     if (early) config.onReach?.(acpReach(early, listProjectSkillNames(config.workspacePath)));
     config.onThinkingEffortCapability?.(manager.getThinkingEffortCapability(acpSessionId));
     const compatibility = config.continuation?.compatibility;
@@ -731,8 +731,17 @@ export class AcpRuntime implements AgentRuntime {
     this._sessionsByAcpId.delete(previousId);
     this._sessionsByAcpId.set(nextId, session);
     // Sprint 186 R9: the new session's own command list, if it sent one while restarting
-    const early = manager.availableCommands(nextId);
+    const early = manager.availableCommands?.(nextId);
     if (early) session.config.onReach?.(acpReach(early, listProjectSkillNames(manager.workspaceRoot)));
+  }
+
+  /** Sprint 186 R9: an ACP session's commands go to the chat that session belongs to, and no other. */
+  _routeAvailableCommands(
+    commands: Array<{ name?: unknown; description?: unknown; input?: { hint?: unknown } | null }>,
+    acpSessionId: string,
+    workspacePath: string | undefined,
+  ): void {
+    this._sessionsByAcpId.get(acpSessionId)?.config.onReach?.(acpReach(commands, listProjectSkillNames(workspacePath)));
   }
 
   private _stopIpcServer(): void {
@@ -884,10 +893,7 @@ export class AcpRuntime implements AgentRuntime {
         this._sessionsByAcpId.get(sessionId)?.config.onThinkingEffortCapability?.(capability);
       },
       // Sprint 186 R9: the commands go to the chat whose ACP session sent them, never another.
-      onAvailableCommands: (commands, sessionId) => {
-        const session = this._sessionsByAcpId.get(sessionId);
-        session?.config.onReach?.(acpReach(commands, listProjectSkillNames(config.workspacePath)));
-      },
+      onAvailableCommands: (commands, sessionId) => this._routeAvailableCommands(commands, sessionId, config.workspacePath),
     });
   }
 

@@ -49,7 +49,7 @@ import { AGENTS } from '../../../../src/agent/types';
 import type { TeamRoleV1 } from '../../../../src/roles/teamTypes';
 import { SlashCommandPopup, type SlashCommandPopupHandle } from './SlashCommandPopup';
 import { type AgentDefinition, parseMentions, findAgent } from './agentRegistry';
-import { type SlashCommand, type CommandAction, parseCommand, mergeCommands } from './slashCommands';
+import { type SlashCommand, type CommandAction, parseCommand, chatCommands } from './slashCommands';
 import type { FileAttachment, PickChatFilesMessage, ThinkingEffortCapability } from './types';
 import { currentSlideChipLabel, currentSlideChipTooltip, type SlideAtSend } from '../../../../src/decks/currentSlide';
 
@@ -308,7 +308,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const selection = useAISidebarStore((s) => s.selection);
 
   // Merge built-in + discovered commands
-  const allCommands = useMemo(() => mergeCommands(discoveredCommands), [discoveredCommands]);
+  // Sprint 186 R9 (review of #1265): a typed command is read against THIS chat's list, the one the / popup shows
+  const chatReach = useAISidebarStore((s) => (s.activeConversationId ? s.reachByConversation[s.activeConversationId]?.[pendingRuntime.runtimeId] : undefined));
+  const allCommands = useMemo(() => chatCommands(discoveredCommands, chatReach, pendingRuntime.runtimeId), [discoveredCommands, chatReach, pendingRuntime.runtimeId]);
 
   const sendCodexMessage = useAISidebarStore((s) => s.sendCodexMessage);
   const sendOpenCodeMessage = useAISidebarStore((s) => s.sendOpenCodeMessage);

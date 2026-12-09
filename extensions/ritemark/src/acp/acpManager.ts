@@ -578,6 +578,8 @@ export class AcpManager {
   async cancel(sessionId: string): Promise<void> {
     const cancelling = this.cancelTurn(sessionId);
     this.sessions.delete(sessionId);
+    // Review of #1265: a stopped and discarded session's command list goes too (it leaked)
+    this.commandLists.delete(sessionId);
     await cancelling;
   }
 
@@ -673,7 +675,7 @@ export class AcpManager {
       this.commandLists.set(sessionId, commands);
       while (this.commandLists.size > 64) this.commandLists.delete(this.commandLists.keys().next().value!);
       if (this.sessions.has(sessionId)) this.config.onAvailableCommands?.(commands, sessionId);
-      return;
+      // A known session goes on through the usual path below (activity, thought flush); review of #1265
     }
     const state = this.sessions.get(sessionId);
     if (!state) {
@@ -784,8 +786,11 @@ export class AcpManager {
         }
         break;
       }
+      case 'available_commands_update':
+        // Kept and reported at the top of this method, before the unknown-session check (Sprint 186 R9)
+        break;
       default:
-        // available_commands_update, usage_update, etc. —
+        // usage_update, etc. —
         // not surfaced in the baseline UI.
         traceAcp('manager', 'session-update:ignored', { sessionId, type: update.sessionUpdate });
         break;

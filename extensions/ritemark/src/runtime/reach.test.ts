@@ -3,11 +3,15 @@
  * from ACP's available_commands_update. Run: npx tsx src/runtime/reach.test.ts
  */
 import assert from 'node:assert/strict';
-import { acpReach, claudeReach } from './reach';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { acpReach, claudeReach, REACH_LIMIT } from './reach';
+import { discoverCommands, listProjectClaudeNames, listProjectSkillNames } from '../agent/discovery';
 
 // Claude: a real-shaped init (SDK 0.3.337 SDKSystemMessage), names only.
 const init = {
-  type: 'system', subtype: 'init', model: 'claude-sonnet-5-5', session_id: 's1',
+  type: 'system', subtype: 'init', session_id: 's1',
   tools: ['Read', 'Edit', 'mcp__ritemark-board__card_add'],
   skills: ['project:cite-sources', 'pdf'],
   slash_commands: ['project:cite-sources', 'pdf', 'review', 'compact'],
@@ -41,5 +45,40 @@ assert.deepEqual(acpReach([
   { kind: 'command', name: 'init', origin: 'ai-own', description: 'Create AGENTS.md' },
   { kind: 'skill', name: 'cite-sources', origin: 'project', description: 'Cite every claim', hint: '<file>' },
 ]);
+
+// Review of #1265: the project's own .claude skills (no prefix in init) are the project's, not Claude's own.
+assert.deepEqual(claudeReach({ skills: ['house-style'], slash_commands: ['deploy'] }, null, [], ['house-style', 'deploy']).map((i) => i.origin), ['project', 'project']);
+
+// Bounds: names are identifiers, words are cut, lists capped.
+const long = 'x'.repeat(500);
+const bounded = acpReach([
+  { name: 'ok', description: long, input: { hint: long } },
+  { name: 'has space' }, { name: 'a'.repeat(65) }, { name: '<script>' },
+  ...Array.from({ length: 300 }, (_, i) => ({ name: `c${i}` })),
+], []);
+assert.equal(bounded[0].description?.length, 200);
+assert.equal(bounded[0].hint?.length, 200);
+assert.ok(bounded.every((i) => /^[\w:.-]{1,64}$/.test(i.name)), 'odd names dropped');
+assert.ok(bounded.length <= REACH_LIMIT);
+
+// Through the real discovery (review of #1265): ids, not display names, so ACP's `cite-sources` is the project's.
+const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-reach-'));
+fs.mkdirSync(path.join(ws, '.agents', 'skills', 'cite-sources'), { recursive: true });
+// `name` as the Agent Skills spec has it (the folder's name); the list shows it as "Cite Sources"
+fs.writeFileSync(path.join(ws, '.agents', 'skills', 'cite-sources', 'SKILL.md'), '---\nname: cite-sources\ndescription: Cite every claim\n---\nBody\n');
+// no `name` at all: the hyphenated folder is the id
+fs.mkdirSync(path.join(ws, '.agents', 'skills', 'meeting-notes'), { recursive: true });
+fs.writeFileSync(path.join(ws, '.agents', 'skills', 'meeting-notes', 'SKILL.md'), '---\ndescription: Notes from a meeting\n---\nBody\n');
+fs.mkdirSync(path.join(ws, '.claude', 'skills', 'house-style'), { recursive: true });
+fs.writeFileSync(path.join(ws, '.claude', 'skills', 'house-style', 'SKILL.md'), '---\nname: house-style\ndescription: Our style\n---\nBody\n');
+assert.deepEqual(listProjectSkillNames(ws).sort(), ['cite-sources', 'meeting-notes']);
+assert.ok(discoverCommands(ws).some((c) => c.id === 'cite-sources' && c.name !== c.id), 'the display name differs from the id ACP sends');
+assert.deepEqual(acpReach([{ name: 'cite-sources', description: 'x', input: null }], listProjectSkillNames(ws))[0].origin, 'project');
+assert.ok(listProjectClaudeNames(ws).includes('house-style'));
+// 'shared' only for a skill in .agents too: a Claude-only skill stays Claude's (it used to read "This project" everywhere)
+const found = discoverCommands(ws);
+assert.equal(found.find((c) => c.id === 'house-style')?.provenance, 'claude');
+assert.equal(found.find((c) => c.id === 'cite-sources')?.provenance, 'codex');
+fs.rmSync(ws, { recursive: true, force: true });
 
 console.log('reach: ok');

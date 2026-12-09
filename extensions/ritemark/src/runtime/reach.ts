@@ -37,33 +37,46 @@ export interface ClaudeCommandLike {
 /** The project's skills are given to Claude as the plugin `project` (agent/projectSkills.ts). */
 const PROJECT_PREFIX = 'project:';
 
-const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v.length > 0) : []);
+/** What an AI sends is bounded (review of #1265): a name is a short identifier, words are cut, lists are capped. */
+const NAME = /^[\w:.-]{1,64}$/;
+const TEXT_LIMIT = 200;
+export const REACH_LIMIT = 200;
+const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value.slice(0, TEXT_LIMIT) : undefined);
+const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && NAME.test(v)) : []);
 
 /**
  * Claude's reach from its init message (names) and, when it came, `supportedCommands()` (descriptions).
  * `ritemarkServers` are the MCP servers Ritemark itself gives Claude: their tools are Ritemark's, not Claude's own.
  */
-export function claudeReach(init: ClaudeInitLike, commands: ClaudeCommandLike[] | null, ritemarkServers: readonly string[]): ReachItem[] {
+export function claudeReach(
+  init: ClaudeInitLike,
+  commands: ClaudeCommandLike[] | null,
+  ritemarkServers: readonly string[],
+  /** The project's own `.claude` skills and commands: Claude names them with no prefix, but they are the project's. */
+  projectNames: readonly string[] = [],
+): ReachItem[] {
+  const ownProject = new Set(projectNames);
   const described = new Map<string, { description?: string; hint?: string }>();
-  for (const command of commands ?? []) {
+  for (const command of (commands ?? []).slice(0, REACH_LIMIT)) {
     if (typeof command.name !== 'string') continue;
-    described.set(command.name.replace(/^\//, ''), {
-      ...(typeof command.description === 'string' && command.description ? { description: command.description } : {}),
-      ...(typeof command.argumentHint === 'string' && command.argumentHint ? { hint: command.argumentHint } : {}),
-    });
+    const description = text(command.description);
+    const hint = text(command.argumentHint);
+    described.set(command.name.replace(/^\//, ''), { ...(description ? { description } : {}), ...(hint ? { hint } : {}) });
   }
   const items: ReachItem[] = [];
   const skills = new Set(strings(init.skills));
   for (const skill of skills) {
-    const project = skill.startsWith(PROJECT_PREFIX);
-    const name = project ? skill.slice(PROJECT_PREFIX.length) : skill;
+    const prefixed = skill.startsWith(PROJECT_PREFIX);
+    const name = prefixed ? skill.slice(PROJECT_PREFIX.length) : skill;
+    const project = prefixed || ownProject.has(name);
     items.push({ kind: 'skill', name, origin: project ? 'project' : 'ai-own', ...(described.get(skill) ?? described.get(name) ?? {}) });
   }
   for (const command of strings(init.slash_commands)) {
     // A skill is also offered as a command; it is listed once, as the skill.
     if (skills.has(command)) continue;
-    const project = command.startsWith(PROJECT_PREFIX);
-    const name = project ? command.slice(PROJECT_PREFIX.length) : command;
+    const prefixed = command.startsWith(PROJECT_PREFIX);
+    const name = prefixed ? command.slice(PROJECT_PREFIX.length) : command;
+    const project = prefixed || ownProject.has(name);
     items.push({ kind: 'command', name, origin: project ? 'project' : 'ai-own', ...(described.get(command) ?? {}) });
   }
   for (const agent of strings(init.agents)) items.push({ kind: 'agent', name: agent, origin: 'ai-own' });
@@ -71,11 +84,11 @@ export function claudeReach(init: ClaudeInitLike, commands: ClaudeCommandLike[] 
   if (Array.isArray(init.mcp_servers)) {
     for (const server of init.mcp_servers) {
       const name = (server as { name?: unknown })?.name;
-      if (typeof name !== 'string' || !name || ritemark.has(name)) continue;
+      if (typeof name !== 'string' || !NAME.test(name) || ritemark.has(name)) continue;
       items.push({ kind: 'connector', name, origin: 'ai-own' });
     }
   }
-  return items;
+  return items.slice(0, REACH_LIMIT);
 }
 
 /** The part of ACP's `AvailableCommand` the reach reads. */
@@ -91,14 +104,15 @@ export interface AcpCommandLike {
  */
 export function acpReach(commands: AcpCommandLike[], projectSkills: readonly string[]): ReachItem[] {
   const project = new Set(projectSkills);
-  return commands.flatMap((command) => {
-    if (typeof command.name !== 'string' || !command.name) return [];
-    const hint = command.input && typeof command.input.hint === 'string' && command.input.hint ? command.input.hint : undefined;
+  return commands.slice(0, REACH_LIMIT).flatMap((command) => {
+    if (typeof command.name !== 'string' || !NAME.test(command.name)) return [];
+    const hint = command.input ? text(command.input.hint) : undefined;
+    const description = text(command.description);
     return [{
       kind: project.has(command.name) ? 'skill' as const : 'command' as const,
       name: command.name,
       origin: project.has(command.name) ? 'project' as const : 'ai-own' as const,
-      ...(typeof command.description === 'string' && command.description ? { description: command.description } : {}),
+      ...(description ? { description } : {}),
       ...(hint ? { hint } : {}),
     }];
   });

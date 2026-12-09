@@ -386,7 +386,11 @@ interface AISidebarState {
   dismissTeamNotice: () => void;
   setComposerModelLabel: (label: string) => void;
   /** Sprint 186 R9: per chat, what its AI said it can reach (skills, commands, agents, connectors), for its / list. */
-  reachByConversation: Record<string, { runtimeId: AgentId; items: Array<{ kind: string; name: string; description?: string; hint?: string; origin: 'ritemark' | 'project' | 'ai-own' }> }>;
+  /**
+   * Keyed by chat AND AI (review of #1265): a late report from a chat's earlier AI never replaces what its current
+   * AI said.
+   */
+  reachByConversation: Record<string, Partial<Record<AgentId, Array<{ kind: string; name: string; description?: string; hint?: string; origin: 'ritemark' | 'project' | 'ai-own' }>>>>;
   /** Sprint 186 R3: per chat, what its latest role turn read first; `turnId` places the step at the top of that turn. */
   roleTurnContexts: Record<string, { roleId: string; turnId?: string; notesCount?: number; notesTruncated?: boolean; startsWithSkills?: string[]; unreadable?: string }>;
   /** Open a role's latest chat, or a new one; `fresh` always starts a new one; `fill` puts words in its box. */
@@ -3178,6 +3182,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
               pinnedConversationIds: current.pinnedConversationIds.filter((id) => id !== data.conversationId),
               // Review of #1263: a deleted chat's role step goes with it.
               roleTurnContexts: Object.fromEntries(Object.entries(current.roleTurnContexts).filter(([id]) => id !== data.conversationId)),
+              // Review of #1265: a deleted chat's reach goes with it
+              reachByConversation: Object.fromEntries(Object.entries(current.reachByConversation).filter(([id]) => id !== data.conversationId)),
             });
             postConversationRequest({ type: 'conversation/list' });
             if (!nextOpenId && nextSummary) postConversationRequest({ type: 'conversation/get', conversationId: nextSummary.conversationId });
@@ -4082,7 +4088,12 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
                 ...(typeof item.hint === 'string' ? { hint: item.hint } : {}),
               }];
             }).slice(0, 500);
-            set((st) => ({ reachByConversation: { ...st.reachByConversation, [message.conversationId]: { runtimeId: message.runtimeId, items } } }));
+            set((st) => ({
+              reachByConversation: {
+                ...st.reachByConversation,
+                [message.conversationId]: { ...st.reachByConversation[message.conversationId], [message.runtimeId]: items },
+              },
+            }));
           }
           break;
         case 'role/turn-context':

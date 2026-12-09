@@ -3,7 +3,7 @@
 Tick only when the change is on the sprint branch `sprint-186-roles`. Approved by the Development manager, the Experience lead and Jarmo (9 December 2026). Commit and PR titles carry requirement IDs, for example `feat(sprint-186): R3 role turn reads notes first`.
 
 ## Phase 0: Entry gate (results into `research/live-checks.md`)
-- [ ] G1: live probe-skill run in Claude, ChatGPT, OpenCode and Gemini, with versions — Gemini/OpenCode run blocked 9 Dec: the Gemini test key hit its quota ("Add credits in Google AI Studio"); Claude and ChatGPT on the 2.6 RC checklist
+- [ ] G1: live probe-skill run in Claude, ChatGPT, OpenCode and Gemini, with versions — Gemini/OpenCode run blocked 9 Dec: the Gemini test key hit its quota ("Add credits in Google AI Studio"); Claude and ChatGPT on the 2.6 RC checklist — RC: live (no OpenAI or Gemini test keys, Jarmo 9 Dec: "pole neid võtmeid hetkel"; ritemark-dev 03c2a2f)
 - [x] G2: Claude's way to get `.agents/skills`: try SDK `plugins` (local path), then `additionalDirectories`, then a link, then prompt-only; record which works on the shipped SDK
 - [x] Tier check: does the winning option need a newer SDK (external, shell release)? Tell Jarmo before going on if so
 - [x] Check at start: is 2.6's comment @gemini path in main? Decides roles in the comment @ (R8). Yes: `commentModel.ts` aliases, `AgentMentionPicker.tsx`, `CommentTaskController` (9 December)
@@ -22,7 +22,7 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. Approved b
 - [x] Role's `runsOn` picks the AI and model: the rail opens a role's chat on its AI (PR 3); empty = chat's AI. The host checks the id with the registry's `isAgentId` (verified on main 900bbac0)
 - [x] Steps: "read its notes" and the skill used, where the runtime reports one. PR 2 sends `role/turn-context` (notes count, older notes left out, starting skills, or why the role file can't be read); PR 3 shows it as the step — drawn at the top of its turn: "Writer read the role and 12 notes (older notes left out). Starts with cite-sources." (UnifiedConversationView, teamModel.roleStepLine; the skills are the ones the role starts with, as no runtime reports a skill used)
 - [x] Never goes in as text only; the gate unchanged (test)
-- [ ] Live role turn on each AI recorded — same block (Gemini key quota); OpenCode/Gemini role turns ran earlier on 9 Dec (card to Writer in 19s; comment @writer completed)
+- [ ] Live role turn on each AI recorded — same block (Gemini key quota); OpenCode/Gemini role turns ran earlier on 9 Dec (card to Writer in 19s; comment @writer completed) — RC: live (same)
 
 ## Phase 3: Rail, head, card, faces (R6, R7, R10, R2), PR 3
 - [x] Bundled Notionists faces inlined into the webview bundle; licence line in the notices; offline check — faces inlined (team/faces.ts, no fetch); credit first in media/webview.NOTICES.txt (shipped by release-extension.sh, checked by check-bundled-extension-complete.sh)
@@ -47,7 +47,7 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. Approved b
 - [x] Later: a `rail-slot` variant in `ui/button.tsx` for the team faces instead of className overrides (Development manager's nit on #1258) — `variant="rail-slot" size="slot"` in ui/button.tsx
 
 ## Phase 5: The / list and the Reach table (R9), PR 5
-- [x] Read Claude's `system/init`; keep ACP `available_commands_update` for OpenCode and Gemini — PR 5a: runtime/reach.ts; AgentRunner reads init then `supportedCommands()`; acpManager keeps each session's list before the unknown/cancelled checks, for that session only
+- [x] Read Claude's `system/init`; keep ACP `available_commands_update` for OpenCode and Gemini — PR 5a: runtime/reach.ts; AgentRunner reads init then `supportedCommands()`; acpManager keeps each session's list before the unknown/cancelled checks, for that session only — RC: live: read each AI's own list once (Claude, Gemini; OpenCode on a working key)
 - [x] / list with where each item comes from — PR 5a: per chat (Ritemark / This project / <AI>'s own); `.claude` commands no longer show in non-Claude chats
 - [ ] Settings › AI Reach table; Codex and agy columns say "Manage in ChatGPT ↗" and "Manage in Gemini ↗"
 - [ ] Claude's own agents and commands moved to Settings › AI "Each AI's own" (moved, not removed)

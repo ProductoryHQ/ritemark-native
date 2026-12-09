@@ -12,6 +12,7 @@
  */
 
 import { claudeReach, type ClaudeCommandLike, type ClaudeInitLike, type ReachItem } from '../runtime/reach';
+import { listProjectClaudeNames } from './discovery';
 import { projectSkillsPlugins, type ProjectSkillsPlugin } from './projectSkills';
 import { documentReadReasonOf, isDocumentReadTool, toolStepResult, type ToolStep } from '../runtime/toolStep';
 import type {
@@ -1162,14 +1163,15 @@ export class AgentSession {
   /** Sprint 186 R9: Claude's reach from init, then again with `supportedCommands()`' descriptions. */
   private async _reportReach(init: unknown): Promise<void> {
     if (!this._onReach) return;
-    const ritemarkServers = Object.keys(this._mcpServers ?? {});
-    const initLike = init as ClaudeInitLike;
-    this._onReach(claudeReach(initLike, null, ritemarkServers));
     try {
+      const ritemarkServers = Object.keys(this._mcpServers ?? {});
+      const projectNames = listProjectClaudeNames(this._workspacePath);
+      const initLike = init as ClaudeInitLike;
+      this._onReach(claudeReach(initLike, null, ritemarkServers, projectNames));
       const qs = this._queryStream as { supportedCommands?: () => Promise<ClaudeCommandLike[]> } | undefined;
       if (qs && typeof qs.supportedCommands === 'function') {
         const commands = await qs.supportedCommands();
-        if (Array.isArray(commands)) this._onReach(claudeReach(initLike, commands, ritemarkServers));
+        if (Array.isArray(commands)) this._onReach(claudeReach(initLike, commands, ritemarkServers, projectNames));
       }
     } catch (error) {
       traceClaude('sdk', 'reach:commands-failed', { error: error instanceof Error ? error.message : String(error) });

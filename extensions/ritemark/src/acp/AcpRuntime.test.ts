@@ -478,6 +478,21 @@ async function testQuietStream(mode: 'silent' | 'stuck-cancel' | 'busy' | 'progr
   }
 }
 
+/** Sprint 186 R9 (review of #1265): an ACP session's commands reach its own chat only. */
+async function testAvailableCommandsRouteToTheirOwnChat(): Promise<void> {
+  const runtime = new AcpRuntime();
+  const heardA: unknown[] = [];
+  const heardB: unknown[] = [];
+  const a = addSession(runtime, 'chat-a', { ...dummyConfig, onReach: (items) => heardA.push(items) });
+  addSession(runtime, 'chat-b', { ...dummyConfig, onReach: (items) => heardB.push(items) });
+  runtime._routeAvailableCommands([{ name: 'init', description: 'Create AGENTS.md', input: null }], a.acpSessionId, undefined);
+  assert.deepEqual(heardA, [[{ kind: 'command', name: 'init', origin: 'ai-own', description: 'Create AGENTS.md' }]]);
+  assert.deepEqual(heardB, [], 'the other chat hears nothing');
+  runtime._routeAvailableCommands([{ name: 'x' }], 'ses-unknown', undefined);
+  assert.equal(heardA.length + heardB.length, 1, 'an unknown session reaches nobody');
+  console.log('✓ ACP commands reach their own chat only');
+}
+
 async function run() {
   for (const mode of ['silent', 'stuck-cancel', 'busy', 'progress', 'permission', 'permission-ceiling', 'tool', 'tool-ceiling', 'prepare-drain', 'prepare-hang', 'prepare-late', 'stop-prepare', 'stop-model'] as const) {
     await testQuietStream(mode);
@@ -792,6 +807,7 @@ async function run() {
 
   await testGeminiFailedTurns();
   await testHungTurnTimesOut();
+  await testAvailableCommandsRouteToTheirOwnChat();
 
   // ACP continuation uses session/resume (never session/load) and retains the
   // provider session id as a host-only checkpoint.
