@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { isRoleId } from '../roles/roleId';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
 import type { AgentId } from '../agent/types';
@@ -166,6 +167,7 @@ function decodeIndex(value: unknown): ConversationIndexV1 {
       integrity: entry.integrity,
       lastVerifiedAt: entry.lastVerifiedAt as string,
       ...(typeof entry.readAt === 'string' ? { readAt: entry.readAt } : {}),
+      ...(typeof entry.roleId === 'string' && isRoleId(entry.roleId) ? { roleId: entry.roleId } : {}),
       ...(typeof entry.lastReplyAt === 'string' ? { lastReplyAt: entry.lastReplyAt } : {}),
       ...(entry.titleIsFirstMessage === true ? { titleIsFirstMessage: true as const } : {}),
       ...(() => {
@@ -283,6 +285,7 @@ export class ConversationStore {
         composerPreferences: input.composerPreferences ?? { thinkingEffortByRuntime: {} },
         ...(input.continuations ? { continuations: input.continuations } : {}),
         ...(input.migration ? { migration: input.migration } : {}),
+        ...(input.roleId ? { roleId: input.roleId } : {}),
       });
 
       await this.writeRecord(record);

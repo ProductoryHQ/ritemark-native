@@ -1,0 +1,297 @@
+/**
+ * Sprint 186 R1, R3: a role is a file in the person's folder.
+ *
+ *   <project>/.agents/roles/<id>/role.md    frontmatter + the role's instructions
+ *   <project>/.agents/roles/<id>/notes.md   dated lines, newest at the end
+ *
+ * vscode-free, so the tests run without the host. Every path goes through
+ * `roleDir`, which takes only an id made by `roleIdFromName` and checks that
+ * the resolved folder stays inside `<project>/.agents/roles/` (links included).
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import matter from 'gray-matter';
+import { isRoleId, roleIdFromName } from './roleId';
+
+export { isRoleId, roleIdFromName };
+import type { AgentId } from '../agent/types';
+import { isAgentId } from '../runtime/registry';
+
+export const ROLES_DIR = path.join('.agents', 'roles');
+export const ROLE_FILE = 'role.md';
+export const NOTES_FILE = 'notes.md';
+/** Only the last 16 KB of notes are read (Development manager, 9 December 2026). */
+export const NOTES_READ_LIMIT = 16 * 1024;
+
+/** js-yaml through gray-matter, as the task board does (`src/taskBoard/cardFile.ts`). */
+const yamlEngine = (matter as unknown as {
+  engines: { yaml: { stringify(data: unknown, options: Record<string, unknown>): string } };
+}).engines.yaml;
+
+type Fields = Record<string, unknown>;
+
+const KNOWN_FIELDS = new Set(['name', 'serves', 'runsOn', 'startsWithSkills', 'never', 'getsWorkFrom', 'signedBy', 'face']);
+
+export interface RoleRunsOn {
+  runtime: AgentId;
+  model?: string;
+}
+
+export interface RoleFile {
+  id: string;
+  name: string;
+  serves: string;
+  /** Empty: the chat's current AI. */
+  runsOn?: RoleRunsOn;
+  startsWithSkills: string[];
+  never: string;
+  getsWorkFrom: string;
+  signedBy: string;
+  face: string;
+  /** The role's instructions (Markdown after the frontmatter). */
+  body: string;
+  /** Fields Ritemark does not know, kept as written when it saves. */
+  extra: Fields;
+}
+
+export type RoleEntry =
+  | { ok: true; role: RoleFile; modifiedMs: number }
+  | { ok: false; id: string; reason: string };
+
+export interface RoleNotes {
+  /** Dated lines read (within the read limit). */
+  count: number;
+  /** The newest line, if any. */
+  last?: string;
+  /** The text read: the whole file, or its last NOTES_READ_LIMIT bytes cut at a line start. */
+  text: string;
+  /** True when older notes were left out. */
+  truncated: boolean;
+}
+
+/** The project's roles folder, resolved. */
+export function rolesRoot(projectRoot: string): string {
+  return path.resolve(projectRoot, ROLES_DIR);
+}
+
+/**
+ * A role's folder, or null when the id is not a role id or the folder
+ * (after following links) is not inside the project's roles folder.
+ */
+export function roleDir(projectRoot: string, id: string): string | null {
+  if (!isRoleId(id)) return null;
+  const root = rolesRoot(projectRoot);
+  const dir = path.join(root, id);
+  if (path.dirname(dir) !== root) return null;
+  if (!insideRealRoot(projectRoot, dir)) return null;
+  return dir;
+}
+
+/** False when `target` exists and its real path leaves `<project>/.agents/roles`. */
+function insideRealRoot(projectRoot: string, target: string): boolean {
+  let realRoot: string;
+  try {
+    realRoot = fs.realpathSync(projectRoot);
+  } catch {
+    return false;
+  }
+  const expectedRoot = path.join(realRoot, ROLES_DIR);
+  // Walk from the target up to the first part that exists and check its real path.
+  let probe = target;
+  for (;;) {
+    let real: string | undefined;
+    try {
+      real = fs.realpathSync(probe);
+    } catch {
+      real = undefined;
+    }
+    if (real !== undefined) {
+      const rest = path.relative(probe, target);
+      const resolved = rest ? path.join(real, rest) : real;
+      return isWithin(realRoot, resolved) && (isWithin(expectedRoot, resolved) || isWithin(resolved, expectedRoot));
+    }
+    const parent = path.dirname(probe);
+    if (parent === probe) return false;
+    probe = parent;
+  }
+}
+
+function isWithin(root: string, p: string): boolean {
+  const rel = path.relative(root, p);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function str(fm: Fields, key: string): string {
+  const v = fm[key];
+  return typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '';
+}
+
+function list(fm: Fields, key: string): string[] {
+  const v = fm[key];
+  if (Array.isArray(v)) return v.map((s) => String(s).trim()).filter(Boolean);
+  if (typeof v === 'string' && v.trim()) return v.split(',').map((s) => s.trim()).filter(Boolean);
+  return [];
+}
+
+function runsOnOf(fm: Fields): RoleRunsOn | undefined {
+  const raw = fm.runsOn;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const v = raw as Record<string, unknown>;
+  const runtime = String(v.runtime ?? '').trim();
+  if (!isAgentId(runtime)) return undefined;
+  const model = typeof v.model === 'string' && v.model.trim() ? v.model.trim() : undefined;
+  return { runtime, ...(model ? { model } : {}) };
+}
+
+/** Parse a role.md text. Throws when it has no frontmatter block, its YAML does not parse, or it has no name. */
+export function parseRole(id: string, text: string): RoleFile {
+  const normalized = text.replace(/\r\n/g, '\n');
+  if (!/^---[ \t]*\n/.test(normalized)) throw new Error('no frontmatter');
+  const parsed = matter(normalized, {});
+  const fm: Fields = parsed.data && typeof parsed.data === 'object' ? (parsed.data as Fields) : {};
+  const name = str(fm, 'name').trim();
+  if (!name) throw new Error('no name');
+  const extra: Fields = {};
+  for (const [k, v] of Object.entries(fm)) if (!KNOWN_FIELDS.has(k)) extra[k] = v;
+  return {
+    id,
+    name,
+    serves: str(fm, 'serves'),
+    runsOn: runsOnOf(fm),
+    startsWithSkills: list(fm, 'startsWithSkills'),
+    never: str(fm, 'never'),
+    getsWorkFrom: str(fm, 'getsWorkFrom') || 'you',
+    signedBy: str(fm, 'signedBy') || 'you',
+    face: str(fm, 'face'),
+    body: parsed.content.replace(/^\n+/, ''),
+    extra,
+  };
+}
+
+/** The role.md text for a role; unknown fields are written after the known ones. */
+export function serializeRole(role: RoleFile): string {
+  const fm: Fields = { name: role.name };
+  if (role.serves) fm.serves = role.serves;
+  if (role.runsOn) fm.runsOn = { runtime: role.runsOn.runtime, ...(role.runsOn.model ? { model: role.runsOn.model } : {}) };
+  if (role.startsWithSkills.length) fm.startsWithSkills = [...role.startsWithSkills];
+  if (role.never) fm.never = role.never;
+  fm.getsWorkFrom = role.getsWorkFrom || 'you';
+  fm.signedBy = role.signedBy || 'you';
+  if (role.face) fm.face = role.face;
+  for (const [k, v] of Object.entries(role.extra)) if (!KNOWN_FIELDS.has(k)) fm[k] = v;
+  const yaml = yamlEngine.stringify(fm, { lineWidth: -1, noRefs: true }).replace(/\n+$/, '');
+  const body = role.body.replace(/\r\n/g, '\n').replace(/^\n+/, '');
+  return `---\n${yaml}\n---\n\n${body}${body.endsWith('\n') || !body ? '' : '\n'}`;
+}
+
+/** Read one role. Unreadable files come back as `{ ok: false }`, never dropped. */
+export function readRole(projectRoot: string, id: string): RoleEntry {
+  const dir = roleDir(projectRoot, id);
+  if (!dir) return { ok: false, id, reason: 'not inside the roles folder' };
+  const file = path.join(dir, ROLE_FILE);
+  try {
+    const st = fs.lstatSync(file);
+    if (!st.isFile()) return { ok: false, id, reason: "can't read this role file" };
+    return { ok: true, role: parseRole(id, fs.readFileSync(file, 'utf8')), modifiedMs: st.mtimeMs };
+  } catch {
+    return { ok: false, id, reason: "can't read this role file" };
+  }
+}
+
+/** Every folder under `.agents/roles/`, sorted by name; unsafe names and links are skipped. */
+export function listRoles(projectRoot: string): RoleEntry[] {
+  let names: fs.Dirent[];
+  try {
+    if (!insideRealRoot(projectRoot, rolesRoot(projectRoot))) return [];
+    names = fs.readdirSync(rolesRoot(projectRoot), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const entries = names
+    .filter((d) => d.isDirectory() && isRoleId(d.name))
+    .map((d) => readRole(projectRoot, d.name));
+  return entries.sort((a, b) => (a.ok ? a.role.name : a.id).localeCompare(b.ok ? b.role.name : b.id));
+}
+
+export class RoleNameError extends Error {}
+
+/**
+ * Write a role. A new role takes the id `roleIdFromName(role.name)`; that id
+ * must be free. An existing role keeps its id (its folder is not renamed).
+ * Returns the id written.
+ */
+export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?: string }): string {
+  let id = role.id;
+  const isNew = !id;
+  if (isNew) {
+    const made = roleIdFromName(role.name);
+    if (!made) throw new RoleNameError('Use letters or digits in the name.');
+    id = made;
+  }
+  const dir = roleDir(projectRoot, id!);
+  if (!dir) throw new RoleNameError('This name cannot be a folder.');
+  if (isNew && fs.existsSync(dir)) throw new RoleNameError('A role with this name is already on the team.');
+  const taken = listRoles(projectRoot).some((e) => e.ok && e.role.id !== id && e.role.name.trim().toLowerCase() === role.name.trim().toLowerCase());
+  if (taken) throw new RoleNameError('A role with this name is already on the team.');
+  fs.mkdirSync(dir, { recursive: true });
+  // Check again now the folder exists: a link made in between is refused.
+  if (!roleDir(projectRoot, id!)) throw new RoleNameError('This name cannot be a folder.');
+  const file = path.join(dir, ROLE_FILE);
+  if (fs.existsSync(file) && !fs.lstatSync(file).isFile()) throw new RoleNameError("can't write this role file");
+  fs.writeFileSync(file, serializeRole({ ...role, id: id! }), 'utf8');
+  return id!;
+}
+
+/** The role's notes: a missing file is an empty memory. Only the last 16 KB are read. */
+export function readNotes(projectRoot: string, id: string): RoleNotes {
+  const empty: RoleNotes = { count: 0, text: '', truncated: false };
+  const dir = roleDir(projectRoot, id);
+  if (!dir) return empty;
+  const file = path.join(dir, NOTES_FILE);
+  let fd: number | undefined;
+  try {
+    const st = fs.lstatSync(file);
+    if (!st.isFile()) return empty;
+    fd = fs.openSync(file, 'r');
+    const start = Math.max(0, st.size - NOTES_READ_LIMIT);
+    const buf = Buffer.alloc(st.size - start);
+    fs.readSync(fd, buf, 0, buf.length, start);
+    let text = buf.toString('utf8').replace(/\r\n/g, '\n');
+    const truncated = start > 0;
+    if (truncated) {
+      const nl = text.indexOf('\n');
+      text = nl >= 0 ? text.slice(nl + 1) : '';
+    }
+    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+    return { count: lines.length, last: lines[lines.length - 1], text: lines.join('\n'), truncated };
+  } catch {
+    return empty;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+/**
+ * The context put first in a role's turn: who it is, its instructions, Never,
+ * where to begin and its notes. Never is an instruction, not a lock: the
+ * approval setting and the path gate still decide what runs (R4).
+ */
+export function buildRoleContext(role: RoleFile, notes: RoleNotes): string {
+  const parts: string[] = [];
+  parts.push(`<ritemark-role name="${escapeAttr(role.name)}">`);
+  parts.push(`You are working as "${role.name}", a role on this person's team in Ritemark.${role.serves ? ` It serves: ${role.serves}.` : ''} The person gives you the work and signs what you make.`);
+  if (role.body.trim()) parts.push(`Instructions (from .agents/roles/${role.id}/role.md):\n${role.body.trim()}`);
+  if (role.never.trim()) parts.push(`Never: ${role.never.trim()}`);
+  if (role.startsWithSkills.length) parts.push(`Begin with these skills where they fit: ${role.startsWithSkills.join(', ')}.`);
+  if (notes.count > 0) {
+    parts.push(`Your notes (from .agents/roles/${role.id}/notes.md, newest last${notes.truncated ? '; older notes not read' : ''}):\n${notes.text}`);
+  } else {
+    parts.push('You have no notes yet.');
+  }
+  parts.push('</ritemark-role>');
+  return parts.join('\n\n');
+}
+
+function escapeAttr(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}

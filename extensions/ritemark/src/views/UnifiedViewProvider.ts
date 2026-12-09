@@ -176,6 +176,7 @@ import {
   SINGLE_RUNTIME_ATTACHMENT_LIMIT,
 } from '../conversations/runtimeAttachmentPolicy';
 import { buildNormalizedContextPack } from '../conversations/contextPack';
+import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
 import {
   buildAgentSidebarBootstrap,
   buildLegacyAgentSidebarConfig,
@@ -355,6 +356,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
    * the nesting rather than a flat map.
    */
   private readonly _runtimeSessions = new Map<string, Map<AgentId, RuntimeSession>>();
+  /** Sprint 186 (R3): the role text each warm runtime session started with, by `conversationId::agentId` ('' = none). */
+  private readonly _roleContextHashes = new Map<string, string>();
   /** Latest accepted execution per conversation; stale provider callbacks are ignored. */
   private _liveDeckPublisher?: DeckPublisher;
   private readonly _liveDeckTurns = new Map<string, ReturnType<typeof trackLiveDeckTurn>>();
@@ -1159,6 +1162,20 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             }
           }
           const bindingGeneration = acceptedConversation?.bindingGeneration ?? 0;
+          // Sprint 186 (R3): a chat run as a role reads its role file and notes again every turn.
+          const roleTurn = acceptedConversation?.roleId
+            ? roleTurnFor(this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', acceptedConversation.roleId)
+            : null;
+          if (roleTurn) {
+            void this._view?.webview.postMessage({
+              type: 'role/turn-context',
+              conversationId,
+              roleId: roleTurn.roleId,
+              ...(roleTurn.ok
+                ? { notesCount: roleTurn.notesCount, notesTruncated: roleTurn.notesTruncated, startsWithSkills: roleTurn.startsWithSkills }
+                : { unreadable: roleTurn.reason }),
+            });
+          }
           const conversationTurnId = typeof message.conversationTurnId === 'string' && message.conversationTurnId.length <= 128
             ? message.conversationTurnId
             : acceptedConversation && (acceptedConversation.lifecycle.state === 'working' || acceptedConversation.lifecycle.state === 'needs-user')
@@ -1422,6 +1439,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
                   approvalPolicy: codexApprovalPolicy ?? null,
                   authBinding,
                   capabilityContextVersion: CAPABILITY_CONTEXT_VERSION,
+                  ...(roleTurn?.ok ? { roleContext: roleTurn.contextHash } : {}),
                   // A Codex thread resumes only with the tools it started with (P2).
                   ...(isCodex && codexDynamicTools ? { toolSet: toolSetKey(codexDynamicTools) } : {}),
                 },
@@ -1548,11 +1566,11 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             // follows the same `browser-agent-control` flag that hands each
             // runtime its browser tools (Claude: in-process MCP server, Codex:
             // dynamic tools, OpenCode: the MCP adapter AcpRuntime attaches).
-            extraSystemPrompt: renderCapabilityContext(
+            extraSystemPrompt: withRoleContext(renderCapabilityContext(
               // Sprint 159 (PR 2): the board's and the decks' guidance from this turn's own tool groups, asked once, so the
               // instructions and the tools can't disagree (the flag or the folder changing between two asks)
               capabilityDescriptorFor(agentId as AgentId, { browser: browserEnabled, board: toolGroups.includes(BOARD_TOOL_GROUP), deck: toolGroups.includes(DECK_TOOL_GROUP) }),
-            ),
+            ), roleTurn),
             mcpServers,
             allowedTools: isClaudeCode && toolGroups.length
               ? [...DEFAULT_TOOLS, ..._toolsInjector.claudeAllowedTools(toolGroups)]
@@ -1872,6 +1890,13 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             break;
           }
           try {
+            // Sprint 186 (R3): a warm session that started with another role text (or none) is released, so the
+            // new text reaches the AI; the next session gets the chat so far as context.
+            const roleKey = `${conversationId}::${agentId}`;
+            if (roleSessionIsStale(this._roleContextHashes.get(roleKey), roleTurn)) {
+              this._disposeRuntimeSession(conversationId, agentId as AgentId);
+            }
+            this._roleContextHashes.set(roleKey, roleTurn?.ok ? roleTurn.contextHash : '');
             const session = await this._openRuntimeSession(conversationId, agentId as AgentId, runtime, sessionConfig);
             if (isCurrentRuntimeTurn() && hostConversationEnabled && conversationTurnId) {
               await this._queueConversationCheckpoint(conversationId, () => (
@@ -4585,6 +4610,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
 
   private _disposeRuntimeSession(conversationId: string, agentId: AgentId): void {
     this._runtimeRegistry.get(agentId)?.disposeSession(conversationId);
+    this._roleContextHashes.delete(`${conversationId}::${agentId}`);
     const byAgent = this._runtimeSessions.get(conversationId);
     byAgent?.delete(agentId);
     if (byAgent?.size === 0) this._runtimeSessions.delete(conversationId);
