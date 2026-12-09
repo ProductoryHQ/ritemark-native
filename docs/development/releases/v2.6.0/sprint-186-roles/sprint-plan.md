@@ -5,7 +5,7 @@ Release: v2.6.0 (delivery 2 of the agents roadmap, first slice)
 Release tier: extension (see "What would break the extension tier" below)
 Owner: Agents team
 Branch: sprint-186-roles (plan documents only; no code before Jarmo's yes)
-Status: DRAFT, awaiting the Development manager's and the Experience lead's OK, then Jarmo's yes (sprint start is his). Number 186 assigned by the Development manager. No v2.6.0 release plan exists in this clone yet; a tracker row goes in when the Development manager writes it.
+Status: DRAFT. Development manager OK on 9 December 2026 (answers under Open questions); awaiting the Experience lead's OK and the left place's name, then Jarmo's yes (sprint start is his). Number 186 assigned by the Development manager. No v2.6.0 release plan exists in this clone yet; a tracker row goes in when the Development manager writes it.
 
 ## SDD Artifacts
 
@@ -67,7 +67,7 @@ The sprint is extension-tier as planned: only `out/**/*.js`, `media/webview.js` 
 ## Product Decisions
 
 - **2026-12-08, Jarmo (issue 1241):** all four reach steps; the project's skills folder is `.agents/skills`.
-- **2026-12-09, Jarmo:** option B for the rail, the team on top of the right rail; faces are line drawings (Notionists by Zoish, CC0); a role writes first in a reasonable amount (built in 2.7).
+- **2026-12-09, Jarmo:** option B for the rail, the team on top of the right rail; faces are line drawings (Notionists by Zoish, CC0); a role writes first in a reasonable amount (pending Jarmo's call, proposed for 2.7).
 - **2026-12-08/09, Agents team with the Experience lead:** the agreed scope for 186 (sprint-plan "MVP Scope" and "Out").
 - **Pending, the Development manager's:** the name of the left place (see open questions in the draft's handback).
 

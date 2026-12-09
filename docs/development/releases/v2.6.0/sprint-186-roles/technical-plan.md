@@ -89,7 +89,7 @@ Webview, under `webview/src/` (AI sidebar). Messages follow the unified-message 
 - Role id is derived, never taken raw from the user, and never used in a path before the check in `roleIdFromName`.
 - Role and notes text is the person's own and goes to the AI they chose; nothing is sent elsewhere.
 - A symlinked `.agents/roles/<x>` that points outside the project is refused by the same resolved-path check.
-- Large notes: read the last N KB (proposal: 16 KB, and say "older notes not read" in the card). To confirm.
+- Large notes: read the last N KB (16 KB, and the card says "older notes not read"; Development manager OK, 9 December).
 
 ## PR slicing
 
