@@ -47,8 +47,8 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. Approved b
 - [x] Later: a `rail-slot` variant in `ui/button.tsx` for the team faces instead of className overrides (Development manager's nit on #1258) — `variant="rail-slot" size="slot"` in ui/button.tsx
 
 ## Phase 5: The / list and the Reach table (R9), PR 5
-- [ ] Read Claude's `system/init`; keep ACP `available_commands_update` for OpenCode and Gemini
-- [ ] / list with where each item comes from
+- [x] Read Claude's `system/init`; keep ACP `available_commands_update` for OpenCode and Gemini — PR 5a: runtime/reach.ts; AgentRunner reads init then `supportedCommands()`; acpManager keeps each session's list before the unknown/cancelled checks, for that session only
+- [x] / list with where each item comes from — PR 5a: per chat (Ritemark / This project / <AI>'s own); `.claude` commands no longer show in non-Claude chats
 - [ ] Settings › AI Reach table; Codex and agy columns say "Manage in ChatGPT ↗" and "Manage in Gemini ↗"
 - [ ] Claude's own agents and commands moved to Settings › AI "Each AI's own" (moved, not removed)
 - [ ] Fixture tests; shots

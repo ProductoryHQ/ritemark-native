@@ -11,6 +11,7 @@
  * of ~8-12s (no process re-spawn).
  */
 
+import { claudeReach, type ClaudeCommandLike, type ClaudeInitLike, type ReachItem } from '../runtime/reach';
 import { projectSkillsPlugins, type ProjectSkillsPlugin } from './projectSkills';
 import { documentReadReasonOf, isDocumentReadTool, toolStepResult, type ToolStep } from '../runtime/toolStep';
 import type {
@@ -680,6 +681,7 @@ export class AgentSession {
   private readonly _pathToClaudeCodeExecutable: string | undefined;
   private readonly _resumeSessionId: string | undefined;
   private readonly _onSessionCheckpoint: ((sessionId: string) => void) | undefined;
+  private readonly _onReach: ((items: ReachItem[]) => void) | undefined;
   private _mcpServers: Record<string, unknown> | undefined;
   private _extraSystemPromptAppend: string | undefined;
   /** Autonomy policy (Sprint 103 R1; mutable per turn via setApprovalMode). */
@@ -707,6 +709,7 @@ export class AgentSession {
     this._pathToClaudeCodeExecutable = config.pathToClaudeCodeExecutable;
     this._resumeSessionId = config.resumeSessionId;
     this._onSessionCheckpoint = config.onSessionCheckpoint;
+    this._onReach = config.onReach;
     this._mcpServers = config.mcpServers;
     this._extraSystemPromptAppend = config.extraSystemPromptAppend;
     // Legacy 'plan' normalizes to auto + planFirst (Sprint 103 R1).
@@ -1156,6 +1159,23 @@ export class AgentSession {
 
   // ── Model discovery ────────────────────────────────────────────────
 
+  /** Sprint 186 R9: Claude's reach from init, then again with `supportedCommands()`' descriptions. */
+  private async _reportReach(init: unknown): Promise<void> {
+    if (!this._onReach) return;
+    const ritemarkServers = Object.keys(this._mcpServers ?? {});
+    const initLike = init as ClaudeInitLike;
+    this._onReach(claudeReach(initLike, null, ritemarkServers));
+    try {
+      const qs = this._queryStream as { supportedCommands?: () => Promise<ClaudeCommandLike[]> } | undefined;
+      if (qs && typeof qs.supportedCommands === 'function') {
+        const commands = await qs.supportedCommands();
+        if (Array.isArray(commands)) this._onReach(claudeReach(initLike, commands, ritemarkServers));
+      }
+    } catch (error) {
+      traceClaude('sdk', 'reach:commands-failed', { error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
   private async _fetchSupportedModels() {
     try {
       const qs = this._queryStream as any;
@@ -1470,6 +1490,8 @@ export class AgentSession {
           }
           // Fetch supported models from the SDK session
           this._fetchSupportedModels();
+          // Sprint 186 R9: what this session can reach: names from init now, descriptions once the SDK answers.
+          this._reportReach(message);
         } else if (isTaskMessage(message)) {
           this._handleTaskMessage(message);
         } else if (message.type === 'user') {

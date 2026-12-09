@@ -385,6 +385,8 @@ interface AISidebarState {
   teamNotice: string | null;
   dismissTeamNotice: () => void;
   setComposerModelLabel: (label: string) => void;
+  /** Sprint 186 R9: per chat, what its AI said it can reach (skills, commands, agents, connectors), for its / list. */
+  reachByConversation: Record<string, { runtimeId: AgentId; items: Array<{ kind: string; name: string; description?: string; hint?: string; origin: 'ritemark' | 'project' | 'ai-own' }> }>;
   /** Sprint 186 R3: per chat, what its latest role turn read first; `turnId` places the step at the top of that turn. */
   roleTurnContexts: Record<string, { roleId: string; turnId?: string; notesCount?: number; notesTruncated?: boolean; startsWithSkills?: string[]; unreadable?: string }>;
   /** Open a role's latest chat, or a new one; `fresh` always starts a new one; `fill` puts words in its box. */
@@ -1356,6 +1358,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     roleCardOpen: false,
     roleSave: null,
     roleTurnContexts: {},
+    reachByConversation: {},
     composerModelLabel: '',
     teamNotice: null,
     composerEmpty: true,
@@ -4066,6 +4069,22 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           set({ teamNotice: typeof message.message === 'string' ? message.message : "Couldn't move the role to the trash." });
           break;
 
+        case 'agent:reach':
+          // Sprint 186 R9: this chat's reach replaces its last list
+          if (typeof message.conversationId === 'string' && isAgentId(message.runtimeId) && Array.isArray(message.items)) {
+            const items = (message.items as unknown[]).flatMap((raw) => {
+              const item = raw as { kind?: unknown; name?: unknown; description?: unknown; hint?: unknown; origin?: unknown };
+              if (typeof item?.kind !== 'string' || typeof item.name !== 'string' || !item.name) return [];
+              const origin: 'ritemark' | 'project' | 'ai-own' = item.origin === 'ritemark' || item.origin === 'project' ? item.origin : 'ai-own';
+              return [{
+                kind: item.kind as string, name: item.name as string, origin,
+                ...(typeof item.description === 'string' ? { description: item.description } : {}),
+                ...(typeof item.hint === 'string' ? { hint: item.hint } : {}),
+              }];
+            }).slice(0, 500);
+            set((st) => ({ reachByConversation: { ...st.reachByConversation, [message.conversationId]: { runtimeId: message.runtimeId, items } } }));
+          }
+          break;
         case 'role/turn-context':
           if (typeof message.conversationId === 'string' && typeof message.roleId === 'string') {
             set((st) => ({

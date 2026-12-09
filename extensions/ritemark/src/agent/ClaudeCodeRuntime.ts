@@ -110,6 +110,7 @@ export class ClaudeCodeSession implements RuntimeSession {
       planFirst: config.planFirst === true,
       ...(config.anthropicApiKey ? { anthropicApiKey: config.anthropicApiKey } : {}),
       ...(continuation.kind === 'native' ? { resumeSessionId: continuation.descriptor.nativeReference } : {}),
+      ...(config.onReach ? { onReach: config.onReach } : {}),
       onSessionCheckpoint: (sessionId) => {
         if (compatibility) {
           config.onContinuationCheckpoint?.(continuationCheckpoint(

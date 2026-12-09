@@ -89,6 +89,12 @@ export interface AcpManagerConfig {
    * new or resumed session — every model this OpenCode can run.
    */
   onModelOptions?: (options: Array<{ value: string; name?: string }>) => void;
+  /**
+   * Sprint 186 R9: a session's commands (ACP `available_commands_update`, each one replacing the list), for the
+   * session `sessionId` names and no other. One sent before the session is registered is kept and read with
+   * `availableCommands(sessionId)` once it is.
+   */
+  onAvailableCommands?: (commands: Array<{ name?: unknown; description?: unknown; input?: { hint?: unknown } | null }>, sessionId: string) => void;
   /** Write approval gate for the fs proxy (R4 — no silent writes). */
   approveWrite: AcpWriteApproval;
   /**
@@ -194,6 +200,8 @@ export class AcpManager {
   private readonly config: AcpManagerConfig;
   private client: AcpClient | null = null;
   private readonly sessions = new Map<string, AcpSessionState>();
+  /** Sprint 186 R9: each session's last `available_commands_update`, by the session id it names. */
+  private readonly commandLists = new Map<string, Array<{ name?: unknown; description?: unknown; input?: { hint?: unknown } | null }>>();
 
   /** The agent's name in this manager's messages; OpenCode's unless the config names another (Sprint 180). */
   private get agentName(): string {
@@ -573,9 +581,20 @@ export class AcpManager {
     await cancelling;
   }
 
+  /** The project folder this agent works in. */
+  get workspaceRoot(): string {
+    return this.config.workspaceRoot;
+  }
+
+  /** Sprint 186 R9: the last command list a session sent, also one sent before it was registered. */
+  availableCommands(sessionId: string): Array<{ name?: unknown; description?: unknown; input?: { hint?: unknown } | null }> | undefined {
+    return this.commandLists.get(sessionId);
+  }
+
   /** Close ONE session. Siblings and the subprocess keep running. */
   closeSession(sessionId: string): void {
     this.sessions.delete(sessionId);
+    this.commandLists.delete(sessionId);
     traceAcp('manager', 'session-closed', { sessionId, liveSessions: this.sessions.size });
   }
 
@@ -646,6 +665,16 @@ export class AcpManager {
    */
   private handleSessionUpdate(params: SessionNotification): void {
     const sessionId = params.sessionId as string;
+    // Sprint 186 R9: a session's command list is kept before the unknown-session and cancelled checks (agy sends it
+    // while the session is still being set up), keyed by the session it names and given to no other.
+    if (params.update.sessionUpdate === 'available_commands_update') {
+      const commands = Array.isArray(params.update.availableCommands) ? params.update.availableCommands : [];
+      this.commandLists.delete(sessionId);
+      this.commandLists.set(sessionId, commands);
+      while (this.commandLists.size > 64) this.commandLists.delete(this.commandLists.keys().next().value!);
+      if (this.sessions.has(sessionId)) this.config.onAvailableCommands?.(commands, sessionId);
+      return;
+    }
     const state = this.sessions.get(sessionId);
     if (!state) {
       traceAcp('manager', 'session-update:unknown-session', { sessionId });

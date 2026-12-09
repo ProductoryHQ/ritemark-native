@@ -329,6 +329,19 @@ export function discoverAgents(workspacePath: string | undefined): DiscoveredAge
  * Scan a single root for commands and skills.
  * framework: 'claude' for .claude/ roots, 'codex' for .agents/ roots.
  */
+/**
+ * Sprint 186 R9: the names of the project's skills (`<workspace>/.agents/skills/<name>/SKILL.md`), which every AI
+ * gets: the reach marks a command by one of these names as "this project".
+ */
+export function listProjectSkillNames(workspaceRoot: string | undefined): string[] {
+  if (!workspaceRoot) return [];
+  try {
+    return discoverCommandsInRoot(path.join(workspaceRoot, '.agents'), 'project', 'codex').map((command) => command.name);
+  } catch {
+    return [];
+  }
+}
+
 function discoverCommandsInRoot(
   claudeRoot: string,
   scope: ItemScope,

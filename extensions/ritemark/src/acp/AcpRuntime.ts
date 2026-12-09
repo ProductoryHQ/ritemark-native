@@ -13,6 +13,8 @@
  * change is the write-approval set (C1) — see `_recentlyPermissionedWrites`.
  */
 
+import { acpReach } from '../runtime/reach';
+import { listProjectSkillNames } from '../agent/discovery';
 import * as crypto from 'crypto';
 import { AcpManager } from './acpManager';
 import { traceAcp } from './acpTrace';
@@ -584,6 +586,9 @@ export class AcpRuntime implements AgentRuntime {
     );
     this._sessions.set(conversationId, session);
     this._sessionsByAcpId.set(acpSessionId, session);
+    // Sprint 186 R9: a command list the session sent while it was being set up
+    const early = manager.availableCommands(acpSessionId);
+    if (early) config.onReach?.(acpReach(early, listProjectSkillNames(config.workspacePath)));
     config.onThinkingEffortCapability?.(manager.getThinkingEffortCapability(acpSessionId));
     const compatibility = config.continuation?.compatibility;
     if (compatibility) {
@@ -725,6 +730,9 @@ export class AcpRuntime implements AgentRuntime {
     }
     this._sessionsByAcpId.delete(previousId);
     this._sessionsByAcpId.set(nextId, session);
+    // Sprint 186 R9: the new session's own command list, if it sent one while restarting
+    const early = manager.availableCommands(nextId);
+    if (early) session.config.onReach?.(acpReach(early, listProjectSkillNames(manager.workspaceRoot)));
   }
 
   private _stopIpcServer(): void {
@@ -874,6 +882,11 @@ export class AcpRuntime implements AgentRuntime {
       },
       onThinkingEffortCapability: (capability, sessionId) => {
         this._sessionsByAcpId.get(sessionId)?.config.onThinkingEffortCapability?.(capability);
+      },
+      // Sprint 186 R9: the commands go to the chat whose ACP session sent them, never another.
+      onAvailableCommands: (commands, sessionId) => {
+        const session = this._sessionsByAcpId.get(sessionId);
+        session?.config.onReach?.(acpReach(commands, listProjectSkillNames(config.workspacePath)));
       },
     });
   }

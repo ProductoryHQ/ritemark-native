@@ -96,7 +96,7 @@ Acceptance criteria:
 ### R9: The / list and what each AI can use
 Acceptance criteria:
 - The / list in the composer shows this chat's skills and connectors, each with where it comes from (Ritemark, this project, the AI's own).
-- Settings › AI gets a Reach table, cheap part only: Ritemark's own tools; the project's skills for every AI; Claude's own from its start (`system/init`) message; OpenCode's and Gemini's commands from `available_commands_update`. The Codex and agy columns say "Manage in ChatGPT ↗" and "Manage in Gemini ↗" with no list.
+- Settings › AI gets a Reach table, cheap part only: Ritemark's own tools; the project's skills for every AI; Claude's own from its start (`system/init`) message; OpenCode's and Gemini's commands from `available_commands_update`. Gemini and agy are one column (Ritemark's Gemini runs `agy acp`): it lists the commands agy sends, with "Manage in Gemini ↗" beside the list for what Ritemark can't read. The Codex column says "Manage in ChatGPT ↗" with no list. (Corrected 9 December 2026 by the Development manager's answer in Sprint 186 PR 5 planning: "Gemini and agy are one column … Codex gets only 'Manage in ChatGPT ↗'"; the earlier line named an agy column with no list, which contradicted the ACP source above.)
 - Claude's own agents and commands move to Settings › AI as "Each AI's own"; nothing is removed.
 - Ritemark reads and shows; it never signs in to anyone's connectors.
 
