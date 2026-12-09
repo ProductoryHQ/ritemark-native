@@ -9,8 +9,8 @@ export interface CommentRole {
   id: string
   name: string
   face: string
-  /** The AI it runs on: its own, or the AI the person last chose. */
-  runtimeId: string
+  /** Its own AI; absent when it names none (its chat's AI is the host's to read at send). */
+  runtimeId?: string
 }
 
 let roles: readonly CommentRole[] = []
@@ -20,7 +20,7 @@ const listeners = new Set<() => void>()
 export function setCommentRoles(value: unknown): void {
   roles = Array.isArray(value)
     ? value.filter((r): r is CommentRole => Boolean(r) && typeof r.id === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(r.id)
-        && typeof r.name === 'string' && typeof r.face === 'string' && typeof r.runtimeId === 'string')
+        && typeof r.name === 'string' && typeof r.face === 'string' && (r.runtimeId === undefined || typeof r.runtimeId === 'string'))
     : []
   for (const listener of listeners) listener()
 }

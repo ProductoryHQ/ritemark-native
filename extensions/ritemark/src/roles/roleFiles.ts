@@ -241,7 +241,7 @@ export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?
     const made = roleIdFromName(role.name);
     if (!made) throw new RoleNameError('Use letters or digits in the name.');
     // Review of #1261: `@claude` names the AI, so a role can't be called that (in a comment or the composer's @).
-    if (AI_MENTIONS.has(made)) throw new RoleNameError('That name is an AI’s. Choose another name for the role.');
+    if (AI_MENTIONS.has(made)) throw new RoleNameError(`${role.name.trim()} is already the name of an AI here. Give the role another name.`);
     id = made;
   }
   if (!isRoleId(id!)) throw new RoleNameError('This name cannot be a folder.');

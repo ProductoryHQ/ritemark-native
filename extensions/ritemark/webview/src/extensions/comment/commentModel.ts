@@ -160,7 +160,8 @@ export function detectAssignee(body: string, roles: readonly CommentRole[] = get
   if (SPELLING_TO_ALIAS[word]) return { alias: aliasOf(word) }
   const role = mentionableRoles(roles).find((r) => r.id === word)
   if (!role) return null
-  return { alias: RUNTIME_TO_ALIAS[role.runtimeId] ?? 'claude', roleId: role.id }
+  // A role that names no AI: the host reads its chat's AI at send; the alias here only carries the request.
+  return { alias: (role.runtimeId && RUNTIME_TO_ALIAS[role.runtimeId]) || 'claude', roleId: role.id }
 }
 
 /** Strip the first mention of whoever the comment is for: a role's `@writer`, or the AI's own spelling. */

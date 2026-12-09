@@ -20,6 +20,7 @@
  *  - The gutter is width-aware, so a collapsed marker never covers document
  *    text, and the composer resizes with its controls always reachable (R10).
  */
+import { FaceAvatar } from './ai-sidebar/team/FaceAvatar'
 import { useCommentRoles } from '../extensions/comment/commentRoles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getMarkRange } from '@tiptap/core'
@@ -27,6 +28,7 @@ import type { Editor as TipTapEditor } from '@tiptap/react'
 import {
   hasCommentTerminator,
   detectAssignee,
+  RUNTIME_TO_ALIAS,
   mentionSourceWith,
   ALIAS_LABEL,
   type CommentAgentAlias,
@@ -752,6 +754,8 @@ export function CommentBubble({
   const assignee = detectAssignee(note, roles)
   const alias = assignee?.alias ?? null
   const roleName = assignee?.roleId ? roles.find((r) => r.id === assignee.roleId)?.name ?? assignee.roleId : null
+  const roleFace = assignee?.roleId ? roles.find((r) => r.id === assignee.roleId)?.face ?? null : null
+  const roleOfTask = projection?.roleId ? roles.find((r) => r.id === projection.roleId) ?? null : null
   const who = roleName ?? (alias ? ALIAS_LABEL[alias] : '')
   const presentation = projection ? presentCommentTask(projection, (id) => roles.find((r) => r.id === id)?.name ?? null) : null
   const sending = sendState?.status === 'pending'
@@ -821,7 +825,12 @@ export function CommentBubble({
       {presentation && (
         <>
           <div className={`rm-task-status rm-task-status--${presentation.tone}`} role="status">
-            <span className="rm-task-glyph" aria-hidden="true">{presentation.glyph}</span>
+            {/* Working is the rail's green dot (the Experience lead, PR 1261); the other states keep their glyph */}
+            {projection?.state === 'running'
+              ? <span className="rm-task-working" aria-hidden="true" />
+              : <span className="rm-task-glyph" aria-hidden="true">{presentation.glyph}</span>}
+            {/* Sprint 186 R8: a role looks the same everywhere: its face before its name */}
+            {roleOfTask && <FaceAvatar faceId={roleOfTask.face} size={16} className="shrink-0 self-center" />}
             <span>{presentation.statusLine}</span>
           </div>
           {presentation.destinationLine && (
@@ -845,10 +854,10 @@ export function CommentBubble({
         </div>
       )}
 
-      {!projection && !sending && alias && (roleName || destination) && (
+      {/* A role's comment says where it goes on its button ("Send to Writer"), so it has no caption (the Experience lead) */}
+      {!projection && !sending && alias && !roleName && destination && (
         <div className="rm-task-dest">
-          {/* Sprint 186 R8: a role's comment goes to its own chat, not the document's */}
-          {roleName ? `Goes to ${roleName}'s own chat` : destinationCaption(destination!.title, { alias, conversationRuntimeId: destination!.runtimeId })}
+          {destinationCaption(destination.title, { alias, conversationRuntimeId: destination.runtimeId })}
         </div>
       )}
 
@@ -868,14 +877,17 @@ export function CommentBubble({
             <Button
               size="sm"
               variant={recovery.kind === 'retry' ? 'default' : 'outline'}
-              onClick={() => (recovery.kind === 'retry' ? onSend() : onRecovery(recovery.recovery, alias))}
+              // Review of #1262: sign in to the AI the refusal is about (a role may run on its chat's AI), else this alias.
+              onClick={() => (recovery.kind === 'retry'
+                ? onSend()
+                : onRecovery(recovery.recovery, rejection?.runtimeId ? RUNTIME_TO_ALIAS[rejection.runtimeId] ?? null : roleName ? null : alias))}
             >
               {recovery.label}
             </Button>
           )}
           {!projection && alias && recovery?.kind !== 'retry' && (
             <Button size="sm" onClick={onSend} disabled={sending}>
-              <SendIcon />
+              {roleFace ? <FaceAvatar faceId={roleFace} size={16} className="shrink-0" /> : <SendIcon />}
               {sending ? 'Sending…' : `Send to ${who}`}
             </Button>
           )}

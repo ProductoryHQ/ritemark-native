@@ -14,6 +14,7 @@
  * minted ids and matched replies itself is how "Sent" got shown before anything
  * was sent (audit F18).
  */
+import { RUNTIME_TO_ALIAS } from './commentModel'
 import { useEffect, useSyncExternalStore } from 'react'
 import { onMessage, sendToExtension } from '../../bridge'
 import type { IndexedComment } from './commentIndex'
@@ -159,6 +160,8 @@ function asError(value: unknown): CommentTaskError {
         : 'The task could not be sent.',
     retryable: error.retryable === true,
     recovery: typeof error.recovery === 'string' ? error.recovery : 'none',
+    // Review of #1262: the AI a refusal is about, so the sign-in button opens that AI's (only an AI the comments know)
+    ...(typeof error.runtimeId === 'string' && Object.prototype.hasOwnProperty.call(RUNTIME_TO_ALIAS, error.runtimeId) ? { runtimeId: error.runtimeId } : {}),
   } as CommentTaskError
 }
 

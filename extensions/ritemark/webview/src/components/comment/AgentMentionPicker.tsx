@@ -28,7 +28,10 @@ export interface AgentMentionOption {
   /** What the row shows and inserts after the `@`. */
   mention: string
   label: string
-  /** Sprint 186 R8: a role on the team (`@writer`); `alias` is then the AI it runs on. */
+  /**
+   * Sprint 186 R8: a role on the team (`@writer`). `alias` is the AI it names, or only a placeholder when it names
+   * none: the host reads that role's chat's AI at send.
+   */
   roleId?: string
 }
 
@@ -37,8 +40,9 @@ export function roleMentionOptions(roles: readonly CommentRole[]): AgentMentionO
   return roles
     .filter((role) => !(COMMENT_AGENT_ALIASES as readonly string[]).includes(role.id) && !Object.values(ALIAS_MENTION).includes(role.id))
     .map((role) => {
-      const alias = RUNTIME_TO_ALIAS[role.runtimeId] ?? 'claude'
-      return { alias, mention: role.id, label: `${role.name} · ${ALIAS_LABEL[alias]}`, roleId: role.id }
+      const own = role.runtimeId ? RUNTIME_TO_ALIAS[role.runtimeId] : undefined
+      // A role that names no AI is listed by its name only: the AI is its chat's, decided at send (review of #1261).
+      return { alias: own ?? 'claude', mention: role.id, label: own ? `${role.name} · ${ALIAS_LABEL[own]}` : role.name, roleId: role.id }
     })
 }
 

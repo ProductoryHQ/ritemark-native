@@ -66,6 +66,11 @@ export interface CommentTaskError {
   message: string;
   retryable: boolean;
   recovery: CommentTaskRecovery;
+  /**
+   * Review of #1262: the AI a `runtime-unavailable` refusal is about. A role's comment may run on an AI its @ doesn't
+   * name (its chat's), so the recovery button (sign in) follows this, not the comment's alias.
+   */
+  runtimeId?: AgentId;
 }
 
 interface RequestBase {

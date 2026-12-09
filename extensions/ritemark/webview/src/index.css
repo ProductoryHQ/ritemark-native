@@ -1007,10 +1007,12 @@ body {
   margin-left: 4px;
 }
 .rm-task-dot--idle      { background: transparent; box-shadow: inset 0 0 0 1.5px var(--r-ink-faint, #94a3b8); }
-.rm-task-dot--progress  { background: var(--r-accent); animation: rm-task-pulse 1.4s ease-in-out infinite; }
+/* Working is the rail's green dot, 10 px (the Experience lead, PR 1261: one working mark everywhere) */
+.rm-task-dot--progress  { background: var(--r-success); width: 10px; height: 10px; animation: rm-task-pulse 1.4s ease-in-out infinite; }
+.rm-task-working { flex: none; align-self: center; width: 10px; height: 10px; border-radius: 999px; background: var(--r-success); }
 .rm-task-dot--attention { background: var(--r-warning); }
-/* Done is ink: green is only the ready dot (Sprint 145, #578). The done dot is muted ink, filled: at 7 px ink-strong
-   is too close to the working dot's indigo, which doesn't pulse with Reduce motion (the Experience lead, 486c2da).
+/* Done is ink, filled: green is the working dot (the rail's, PR 1261) and stays the only green here. The done dot is
+   muted ink, so it reads apart from a working dot that doesn't pulse with Reduce motion (the Experience lead, 486c2da).
    The marker and the bubble follow the theme (#615), so done takes the theme's inks, as their words do. */
 .rm-task-dot--success   { background: var(--r-ink-muted); }
 .rm-task-dot--error     { background: var(--r-error); }

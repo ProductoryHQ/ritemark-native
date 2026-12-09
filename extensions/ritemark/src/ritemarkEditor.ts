@@ -456,7 +456,7 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
       commentSendAtOnce: readSendAtOnce(this.context.globalState),
       // Sprint 186 R8: the team, for `@writer` in a comment
       // Review of #1261: the folder the sidebar reads roles from (one root), cached
-      commentRoles: commentRoles(RitemarkEditorProvider._unifiedViewProvider?.roleProjectRoot() ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, chosenAI()),
+      commentRoles: commentRoles(RitemarkEditorProvider._unifiedViewProvider?.roleProjectRoot() ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath),
       ...agentFields,
       ...(cardMode ? { cardMode } : {}),
       ...(deckMode ? { deckMode: true } : {}),

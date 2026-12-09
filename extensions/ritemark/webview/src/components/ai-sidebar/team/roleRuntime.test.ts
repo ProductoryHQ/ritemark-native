@@ -39,16 +39,70 @@ assert.equal(active().roleId, 'writer');
 assert.equal(active().selectedAgent, 'opencode');
 assert.equal(active().pendingRuntime.runtimeId, 'opencode', 'the head reads pendingRuntime');
 assert.equal(active().pendingRuntime.modelId, 'google/gemini-x');
+// The Experience lead (PR 1261 follow-up): a role's own AI is not "the AI last chosen" for plain chats.
+assert.equal(useAISidebarStore.getState().lastChosenAgent, 'claude-code', 'opening Writer leaves the last chosen AI alone');
+const select = posted.filter((m) => (m as { type?: string }).type === 'ai-select-agent').pop() as { remember?: boolean } | undefined;
+assert.equal(select?.remember, false, 'and the host is told not to remember it');
 
 // OpenCode with no key yet: still OpenCode, never a silent Claude.
 fresh({ teamRoles: [role({ runtime: 'opencode' })] });
 useAISidebarStore.getState().openRoleChat('writer');
 assert.equal(active().pendingRuntime.runtimeId, 'opencode');
 assert.equal(active().pendingRuntime.modelId, '');
+// Review of #1262: the no-model branch doesn't make the role's AI the last chosen either.
+assert.equal(useAISidebarStore.getState().lastChosenAgent, 'claude-code');
+const noModel = posted.filter((m) => (m as { type?: string }).type === 'ai-select-agent').pop() as { remember?: boolean } | undefined;
+assert.equal(noModel?.remember, false);
 
 // No Runs on: the chat's AI stays.
 fresh({ teamRoles: [role()] });
 useAISidebarStore.getState().openRoleChat('writer');
 assert.equal(active().pendingRuntime.runtimeId, 'claude-code');
+
+// A person's own pick in a plain chat's model menu is remembered.
+fresh({});
+useAISidebarStore.getState().selectRuntimeModel('codex', 'gpt-x');
+assert.equal(useAISidebarStore.getState().lastChosenAgent, 'codex');
+const own = posted.filter((m) => (m as { type?: string }).type === 'ai-select-agent').pop() as { remember?: boolean } | undefined;
+assert.equal(own?.remember, undefined, 'the host saves it');
+
+// Review of #1262, through the real path: a role's chat reopened from History (conversation/get) stays the role's,
+// and its AI is not remembered as the last chosen.
+{
+  fresh({});
+  useAISidebarStore.setState({ lastChosenAgent: 'claude-code', conversationRolloutMode: 'host-canonical' } as never);
+  const ID = '44444444-4444-4444-8444-444444444444';
+  useAISidebarStore.setState({ hostConversations: [{ conversationId: ID, title: 'Writer’s draft', roleId: 'writer', lastActivityAt: '2026-12-09T10:00:00.000Z' }] } as never);
+  posted.length = 0;
+  // Outside VS Code the bridge logs its conversation requests: that is the request History sends.
+  const requests: Array<Record<string, unknown>> = [];
+  const log = console.log;
+  console.log = (...args: unknown[]) => {
+    if (args[0] === '[Bridge] Would send conversation request:') requests.push(args[1] as Record<string, unknown>);
+    else log(...args);
+  };
+  useAISidebarStore.getState().loadSavedConversation(ID);
+  console.log = log;
+  const get = requests.find((m) => m.type === 'conversation/get' && m.conversationId === ID);
+  assert.ok(get, 'History asks the host for the chat');
+  const requestId = get!.requestId;
+  useAISidebarStore.getState().handleExtensionMessage({
+    type: 'conversation/result', requestId, operation: 'conversation/get', ok: true,
+    data: { conversation: {
+      schemaVersion: 1, conversationId: ID, scopeId: 'ps1-0000000000000000000000000000000000000000',
+      scope: { kind: 'single-root', workspaceFileUri: null, folderUris: ['file:///project'] },
+      title: 'Writer’s draft', identityColorSlot: 0, createdAt: '2026-12-09T10:00:00.000Z', lastActivityAt: '2026-12-09T10:00:00.000Z',
+      revision: 1, bindingGeneration: 0, lifecycle: { state: 'idle' }, runtimeSummary: ['opencode'],
+      composerPreferences: { thinkingEffortByRuntime: {}, modelByRuntime: { opencode: 'google/gemini-x' } },
+      roleId: 'writer',
+      events: [{ kind: 'user-message', eventId: 'u1', turnId: 't1', sequence: 0, occurredAt: '2026-12-09T10:00:00.000Z', runtimeId: 'opencode', text: 'Draft it', mode: 'auto', attachments: [] }],
+    } },
+  } as never);
+  const s = useAISidebarStore.getState();
+  assert.equal(s.conversations[ID]?.roleId, 'writer', 'the restored chat is still Writer’s');
+  assert.equal(s.lastChosenAgent, 'claude-code', 'its AI is not the last chosen');
+  const restoreSelect = posted.filter((m) => (m as { type?: string }).type === 'ai-select-agent').pop() as { remember?: boolean } | undefined;
+  assert.equal(restoreSelect?.remember, false, 'and the host is told not to remember it');
+}
 
 console.log('roleRuntime: ok');

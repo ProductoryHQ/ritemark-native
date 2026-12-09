@@ -126,4 +126,7 @@ import { COMMENT_AGENT_ALIASES, detectAgentAlias } from '../../extensions/commen
   assert.deepEqual(filterAgentOptions('sc', all).map((o) => o.roleId ?? o.alias), ['scout'])
 }
 
+// Review of #1261 (B): a role that names no AI is listed by its name only.
+assert.equal(roleMentionOptions([{ id: 'checker', name: 'Checker', face: 'checker' }])[0].label, 'Checker')
+
 console.log('AgentMentionPicker: all assertions passed')

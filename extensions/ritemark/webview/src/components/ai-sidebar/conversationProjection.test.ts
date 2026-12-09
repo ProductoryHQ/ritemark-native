@@ -231,4 +231,8 @@ assert.equal(reconciledOpenCodeModel('', catalogs), `opencode:${GOOGLE_NEON}`, '
 assert.equal(reconciledOpenCodeModel('opencode:google/gemini-2-old', { opencodeEnabled: true, acpProviders: undefined, byok: undefined }),
   'opencode:google/gemini-2-old', 'no OpenCode catalog yet: kept');
 
+// Review of #1262: a role's chat stays the role's when the host sends it back (History, a restart).
+assert.equal(projectionToConversation({ ...projection, roleId: 'writer' }).roleId, 'writer');
+assert.equal(projectionToConversation(projection).roleId, undefined);
+
 console.log('conversationProjection.test.ts: all tests passed');
