@@ -257,8 +257,8 @@ export type BoardRequest =
   | { type: 'board/archive-done'; requestId: string }
   | { type: 'board/bring-back'; requestId: string; cardId: string }
   | { type: 'board/give'; requestId: string; cardId: string; runtimeId: AgentId; force?: boolean; overLimit?: boolean; roleId?: string }
-  | { type: 'board/queue'; requestId: string; cardId: string; runtimeId: AgentId }
-  | { type: 'board/wait'; requestId: string; cardId: string; runtimeId: AgentId }
+  | { type: 'board/queue'; requestId: string; cardId: string; runtimeId: AgentId; roleId?: string }
+  | { type: 'board/wait'; requestId: string; cardId: string; runtimeId: AgentId; roleId?: string }
   | { type: 'board/unwait'; requestId: string; cardId: string }
   | { type: 'board/follow-up'; requestId: string; cardId: string; text: string; runtimeId?: AgentId }
   | { type: 'board/answer'; requestId: string; cardId: string; optionIndex: number }
@@ -323,8 +323,8 @@ const FIELDS: Record<BoardRequestType, { required: Record<string, FieldRule>; op
     required: { requestId: 'requestId', cardId: 'cardId', runtimeId: 'runtime' },
     optional: { force: 'bool', overLimit: 'bool', roleId: 'roleId' },
   },
-  'board/queue': { required: { requestId: 'requestId', cardId: 'cardId', runtimeId: 'runtime' } },
-  'board/wait': { required: { requestId: 'requestId', cardId: 'cardId', runtimeId: 'runtime' } },
+  'board/queue': { required: { requestId: 'requestId', cardId: 'cardId', runtimeId: 'runtime' }, optional: { roleId: 'roleId' } },
+  'board/wait': { required: { requestId: 'requestId', cardId: 'cardId', runtimeId: 'runtime' }, optional: { roleId: 'roleId' } },
   'board/unwait': { required: { requestId: 'requestId', cardId: 'cardId' } },
   'board/follow-up': {
     required: { requestId: 'requestId', cardId: 'cardId', text: 'text' },

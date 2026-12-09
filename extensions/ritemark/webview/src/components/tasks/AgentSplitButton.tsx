@@ -15,23 +15,12 @@ import { useState } from 'react'
 import { AGENTS, type AgentId } from '../../../../src/agent/types'
 import type { BoardRuntimeView } from '../../../../src/taskBoard/protocol'
 import { cn } from '../../lib/utils'
-import { DropdownMenuItem } from '../ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuSeparator } from '../ui/dropdown-menu'
+import { FaceAvatar } from '../ai-sidebar/team/FaceAvatar'
+import { unavailableWords, type GiveRoleRow } from './giveRoles'
 import { Icon } from '../ui/Icon'
 import { SplitButton } from '../ui/split-button'
 
-
-/** The short reason an agent cannot take work, for its menu row. */
-function unavailableWords(runtime: BoardRuntimeView): string {
-  switch (runtime.state) {
-    case 'needs-auth': return 'Sign in required'
-    case 'auth-in-progress': return 'Signing in…'
-    case 'needs-configuration': return 'Not set up'
-    case 'not-installed': return 'Not installed'
-    case 'checking': return 'Checking…'
-    case 'disabled': return 'Turned off'
-    default: return 'Unavailable'
-  }
-}
 
 /**
  * The button's state from the board's agents (pure, tested): the whole button off, or on with its main part either
@@ -63,6 +52,8 @@ export function agentSplitState(input: {
   return { disabled, mainOpensMenu, mainTip, name, anyUsable }
 }
 
+const MENU_HEAD = 'px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--r-ink-muted)]'
+
 export function AgentSplitButton({
   verb,
   label,
@@ -74,6 +65,8 @@ export function AgentSplitButton({
   disabled = false,
   disabledReason,
   className,
+  roles,
+  onRunRole,
 }: {
   verb: string
   /** Replaces "{verb} {Agent}" (e.g. "Sending to Claude…"). */
@@ -87,6 +80,9 @@ export function AgentSplitButton({
   /** Turns the button off and says why in its tooltip. */
   disabledReason?: string
   className?: string
+  /** Sprint 186 R8: Give to lists the team first, then "An AI, no role". */
+  roles?: GiveRoleRow[]
+  onRunRole?: (role: GiveRoleRow) => void
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const state = agentSplitState({ runtimes, selected, disabled, disabledReason, tip })
@@ -106,7 +102,22 @@ export function AgentSplitButton({
         open: menuOpen,
         onOpenChange: setMenuOpen,
         align: 'end',
-        content: runtimes.map((runtime) => (
+        content: [
+          ...(roles?.length && onRunRole ? [
+            <div key="roles-h" className={MENU_HEAD}>Roles</div>,
+            ...roles.map((role) => (
+              <DropdownMenuItem key={`role-${role.id}`} disabled={!role.usable} onSelect={() => onRunRole(role)} className="gap-2">
+                <FaceAvatar faceId={role.face} size={20} />
+                <span className="flex min-w-0 flex-col">
+                  <span>{role.name}</span>
+                  <span className="text-[11px] text-[var(--r-ink-muted)]">{role.note}</span>
+                </span>
+              </DropdownMenuItem>
+            )),
+            <DropdownMenuSeparator key="roles-sep" />,
+            <div key="ai-h" className={MENU_HEAD}>An AI, no role</div>,
+          ] : []),
+          ...runtimes.map((runtime) => (
           <DropdownMenuItem
             key={runtime.id}
             disabled={!runtime.usable}
@@ -121,6 +132,7 @@ export function AgentSplitButton({
             </span>
           </DropdownMenuItem>
         )),
+        ],
       }}
     />
   )

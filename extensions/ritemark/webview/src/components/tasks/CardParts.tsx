@@ -13,6 +13,7 @@ import { Button } from '../ui/button'
 import { Icon } from '../ui/Icon'
 import { Tooltip } from '../ui/tooltip'
 import { AgentSplitButton } from './AgentSplitButton'
+import { cardRole, giveRoleRows } from './giveRoles'
 import { notify } from './boardClient'
 import { act, giveCard, markCardDone, sendNote, useBoardUi, type GivePrompt } from './boardUi'
 import { agentName, cardAgent, presentCard, type CardPresentation, type Tone } from './taskCopy'
@@ -158,7 +159,8 @@ export function useNow(): Date {
 
 export function usePresenter(snapshot: BoardSnapshot, now: Date): (card: BoardCardView) => CardPresentation {
   const titles = new Map(snapshot.cards.map((card) => [card.id, card.title]))
-  return (card) => presentCard(card, { now, titleOf: (id) => titles.get(id) ?? null })
+  const roleNames = new Map((snapshot.roles ?? []).map((role) => [role.id, role.name]))
+  return (card) => presentCard(card, { now, titleOf: (id) => titles.get(id) ?? null, roleNameOf: (id) => roleNames.get(id) ?? null })
 }
 
 export function toneClass(tone: Tone): string {
@@ -304,14 +306,17 @@ export function GiveButton({ card, snapshot }: { card: BoardCardView; snapshot: 
   const sending = card.handoff?.state === 'accepting'
   const again = Boolean(card.handoff?.canOpen)
   const runtime = snapshot.defaultRuntime
+  const role = cardRole(card, snapshot)
   return (
     <AgentSplitButton
       verb="Give to"
-      label={sending ? `Sending to ${agentName(card.handoff!.runtimeId)}…` : undefined}
+      label={sending ? `Sending to ${role?.name ?? agentName(card.handoff!.runtimeId)}…` : undefined}
       runtimes={snapshot.runtimes}
       selected={runtime}
       disabled={pending || sending}
       onRun={(runtimeId) => void giveCard(card.id, runtimeId)}
+      roles={giveRoleRows(snapshot)}
+      onRunRole={(r) => void giveCard(card.id, r.runtimeId, { roleId: r.id })}
       tip={(agent) =>
         again ? `Continue this task’s conversation with ${agent}` : `Start a new conversation about this task in the AI sidebar, with ${agent}`
       }
@@ -475,14 +480,14 @@ export function GivePromptPanel({
               size="sm"
               onClick={() => {
                 clearPrompt()
-                void act({ type: 'board/wait', cardId: prompt.cardId, runtimeId: prompt.runtimeId })
+                void act({ type: 'board/wait', cardId: prompt.cardId, runtimeId: prompt.runtimeId, ...(prompt.roleId ? { roleId: prompt.roleId } : {}) })
               }}
             >
               Wait for it
             </Button>
           </Tooltip>
           <Tooltip label="Start anyway. Both agents may change the same file">
-            <Button type="button" size="sm" variant="outline" onClick={() => void giveCard(prompt.cardId, prompt.runtimeId, { force: true })}>
+            <Button type="button" size="sm" variant="outline" onClick={() => void giveCard(prompt.cardId, prompt.runtimeId, { force: true, ...(prompt.roleId ? { roleId: prompt.roleId } : {}) })}>
               Start now
             </Button>
           </Tooltip>
@@ -525,14 +530,14 @@ export function GivePromptPanel({
             size="sm"
             onClick={() => {
               clearPrompt()
-              void act({ type: 'board/queue', cardId: prompt.cardId, runtimeId: prompt.runtimeId })
+              void act({ type: 'board/queue', cardId: prompt.cardId, runtimeId: prompt.runtimeId, ...(prompt.roleId ? { roleId: prompt.roleId } : {}) })
             }}
           >
             Queue it
           </Button>
         </Tooltip>
         <Tooltip label={`Start now. Doing goes to ${prompt.count + 1} of ${prompt.limit}`}>
-          <Button type="button" size="sm" variant="outline" onClick={() => void giveCard(prompt.cardId, prompt.runtimeId, { overLimit: true })}>
+          <Button type="button" size="sm" variant="outline" onClick={() => void giveCard(prompt.cardId, prompt.runtimeId, { overLimit: true, ...(prompt.roleId ? { roleId: prompt.roleId } : {}) })}>
             Start anyway
           </Button>
         </Tooltip>

@@ -847,18 +847,18 @@ export class BoardController {
   }
 
   /** Doing is full: keep the card in To do and start it when Doing has room. */
-  async queue(cardId: string, runtimeId: AgentId): Promise<BoardAnswer> {
-    return this.recordWait(cardId, runtimeId, { kind: 'slot' });
+  async queue(cardId: string, runtimeId: AgentId, roleId?: string): Promise<BoardAnswer> {
+    return this.recordWait(cardId, runtimeId, { kind: 'slot' }, roleId);
   }
 
   /** Conflict: keep the card in To do and start it when the other card's turn ends. */
-  async wait(cardId: string, runtimeId: AgentId): Promise<BoardAnswer> {
+  async wait(cardId: string, runtimeId: AgentId, roleId?: string): Promise<BoardAnswer> {
     const entries = await this.store.list();
     const card = this.cardOf(entries, cardId);
     if (!card) return answerError('not-found', 'That card is no longer on the board.');
     const conflict = this.findConflict(entries, card);
-    if (!conflict) return this.give(cardId, runtimeId);
-    return this.recordWait(cardId, runtimeId, { kind: 'conflict', cardId: conflict.card.id });
+    if (!conflict) return this.give(cardId, runtimeId, roleId ? { roleId } : {});
+    return this.recordWait(cardId, runtimeId, { kind: 'conflict', cardId: conflict.card.id }, roleId);
   }
 
   async unwait(cardId: string): Promise<BoardAnswer> {
@@ -1091,15 +1091,22 @@ export class BoardController {
     );
   }
 
-  private async recordWait(cardId: string, runtimeId: AgentId, reason: WaitReason): Promise<BoardAnswer> {
+  /** Queue it / Wait for it follow a Give to: its role (none means an AI with no role) waits with the card. */
+  private async recordWait(cardId: string, runtimeId: AgentId, reason: WaitReason, roleId?: string): Promise<BoardAnswer> {
+    let waitRuntime = runtimeId;
+    if (roleId) {
+      const role = this.deps.roles?.().find((r) => r.id === roleId);
+      if (!role) return answerError('not-found', 'That role is no longer on the team.');
+      waitRuntime = role.runtimeId ?? runtimeId;
+    }
     const card = await this.store.get(cardId);
     if (!card) return answerError('not-found', 'That card is no longer on the board.');
     if (card.archived !== undefined) return answerError('not-allowed', 'This card is archived. Restore it first.');
     if (this.isLocked(cardId)) return answerError('busy', 'An agent is already working on this card.');
-    const gate = await this.availability(runtimeId);
+    const gate = await this.availability(waitRuntime);
     if (gate) return gate;
-    await this.rememberRuntime(runtimeId);
-    await this.ledger.wait(cardId, runtimeId, reason);
+    if (!roleId) await this.rememberRuntime(waitRuntime);
+    await this.ledger.wait(cardId, waitRuntime, reason, roleId ?? null);
     this.scheduleRefresh();
     this.queueAuto(() => (reason.kind === 'slot' ? this.fillSlots() : Promise.resolve()));
     return { ok: true, cardId, waiting: reason };

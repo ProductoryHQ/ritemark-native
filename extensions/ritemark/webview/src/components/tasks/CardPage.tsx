@@ -128,7 +128,7 @@ export function CardStrip({
   const toggleHistory = usePageUi((state) => state.toggleHistory)
   const prompt = useBoardUi((state) => state.prompt)
   useKeepFocus()
-  const p = card && snapshot ? presentCard(card, { now, titleOf: (id) => snapshot.cards.find((item) => item.id === id)?.title ?? null }) : null
+  const p = card && snapshot ? presentCard(card, { now, titleOf: (id) => snapshot.cards.find((item) => item.id === id)?.title ?? null, roleNameOf: (id) => snapshot.roles?.find((role) => role.id === id)?.name ?? null }) : null
 
   let primary: React.ReactNode = null
   if (card && snapshot && p) {
@@ -504,7 +504,7 @@ function CardBlock({ card, snapshot, p }: { card: BoardCardView; snapshot: Board
           <div className="cp-say small">It starts by itself with {agent} when that task finishes.</div>
           <div className="tb-actions" style={{ marginTop: 12 }}>
             <Tooltip label="Start without waiting. Two agents may change the same file">
-              <Button type="button" size="sm" onClick={() => void giveCard(card.id, h.runtimeId, { force: true })}>
+              <Button type="button" size="sm" onClick={() => void giveCard(card.id, h.runtimeId, { force: true, ...(h.roleId ? { roleId: h.roleId } : {}) })}>
                 Start now
               </Button>
             </Tooltip>

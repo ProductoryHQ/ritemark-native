@@ -185,7 +185,10 @@ export function doneAt(card: BoardCardView): string | null {
  * The state of one card. `titleOf` names another card (Starts after "…"),
  * `call` comes from the snapshot (who moves next is derived on the host).
  */
-export function presentCard(card: BoardCardView, context: { now: Date; titleOf: (cardId: string) => string | null }): CardPresentation {
+export function presentCard(
+  card: BoardCardView,
+  context: { now: Date; titleOf: (cardId: string) => string | null; /** Sprint 186 R8: a role's name, for a card given to it. */ roleNameOf?: (roleId: string) => string | null },
+): CardPresentation {
   const base = { spin: false, call: card.call, busy: false, waiting: false, plain: false }
   const h = card.handoff
   const since = (iso: string | null | undefined) => waited(iso, context.now)
@@ -233,7 +236,7 @@ export function presentCard(card: BoardCardView, context: { now: Date; titleOf: 
   }
 
   if (h) {
-    const agent = agentName(h.runtimeId)
+    const agent = (h.roleId ? context.roleNameOf?.(h.roleId) : null) ?? agentName(h.runtimeId)
     switch (h.state) {
       case 'accepting':
         return { ...base, glyph: 'circle-notch', spin: true, tone: 'accent', row: `Sending to ${agent}…`, full: `Sending to ${agent}…`, busy: true }
