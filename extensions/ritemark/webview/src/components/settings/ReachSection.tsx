@@ -60,6 +60,9 @@ export function ageWords(at: number, now: number = Date.now()): string {
 
 export type EachAiOwnSort = 'name' | 'recent'
 
+/** Search and sort show only past this many rows: with a few, they are two controls for nothing (the Experience lead). */
+export const EACH_AI_OWN_SEARCH_FROM = 8
+
 /** The place's search (name, id, path, description) and sort (name, recently modified), for Settings' rows. */
 export function filterEachAiOwn(rows: EachAiOwnRowV1[], query: string, sort: EachAiOwnSort): EachAiOwnRowV1[] {
   const q = query.trim().toLowerCase()
@@ -150,7 +153,7 @@ export function ReachSection({ data, shown, onAction }: {
                       <div className="flex flex-col items-start gap-0.5">
                         {cells.own !== null
                           ? cell(row, id, cells.own, 'tool')
-                          : id !== 'codex' && <span data-reach-unknown className="px-[10px] text-[12px] text-[var(--r-ink-muted)]">Not known yet</span>}
+                          : id !== 'codex' && <span data-reach-unknown className="whitespace-nowrap pl-[10px] text-[12px] text-[var(--r-ink-muted)]">Not known yet</span>}
                         {manage && <span className="min-w-0 max-w-full px-[10px]"><ExternalLink url={manage.url} className="max-w-full whitespace-normal text-left">{manage.label} ↗</ExternalLink></span>}
                       </div>
                     </td>
@@ -186,7 +189,8 @@ export function ReachSection({ data, shown, onAction }: {
       <div className="px-1" data-each-ai-own>
         <div className="flex items-center gap-2 py-1">
           <div className="flex-1 text-[12px] font-semibold text-[var(--r-ink-muted)]">Claude</div>
-          {/* The place's search and sort, kept with the rows (review of #1266) */}
+          {/* The place's search and sort, kept with the rows (review of #1266); only for a long list (the Experience lead) */}
+          {data.eachAiOwn.length > EACH_AI_OWN_SEARCH_FROM && <>
           <Input
             aria-label="Search Claude's agents and commands"
             placeholder="Search"
@@ -201,6 +205,7 @@ export function ReachSection({ data, shown, onAction }: {
             onValueChange={(value) => setSort(value === 'recent' ? 'recent' : 'name')}
             options={[{ value: 'name', label: 'Name' }, { value: 'recent', label: 'Recent' }]}
           />
+          </>}
         </div>
         {data.eachAiOwn.length === 0 && <div className="py-1 text-[12px] text-[var(--r-ink-muted)]">No agents or commands of Claude's own here yet.</div>}
         {data.eachAiOwn.length > 0 && rows.length === 0 && <div className="py-1 text-[12px] text-[var(--r-ink-muted)]">Nothing matches “{query.trim()}”.</div>}

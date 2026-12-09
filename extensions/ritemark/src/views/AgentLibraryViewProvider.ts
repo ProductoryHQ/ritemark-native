@@ -1306,9 +1306,9 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
         html += renderSection('Instructions', 'instructions', instructionDocs);
       }
       // Sprint 186 R9 (PR 5b): Claude's agents and commands moved to Settings › AI accounts ("Each AI's own"); one
-      // quiet line here says where, until PR 6 reshapes this place (the Experience lead)
+      // quiet line here says where, one line at the place's width, until PR 6 reshapes this place (the Experience lead)
       if (subAgents.length > 0 || filteredCommands.length > 0) {
-        html += '<div class="moved-note">Claude\u2019s agents and commands are now in <button type="button" class="moved-link" data-open-ai-settings title="Opens Settings at AI accounts, where Claude\u2019s agents and commands are">Settings \u203a AI accounts</button></div>';
+        html += '<div class="moved-note">Agents are now in <button type="button" class="moved-link" data-open-ai-settings title="Opens Settings at AI accounts, where Claude\u2019s agents and commands are">Settings</button></div>';
       }
       if (filteredSkills.length > 0) {
         html += renderSection('Skills', 'skill', filteredSkills);

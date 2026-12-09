@@ -297,8 +297,8 @@ async function main(): Promise<void> {
     const { view, lastItems } = openPlace();
     const page = runPage(view.webview.html);
     page.send(lastItems());
-    // Only "Settings › AI accounts" is the link; the rest of the line is muted text (the Experience lead)
-    assert.match(page.content(), /Claude(\\u2019|’)s agents and commands are now in <button[^>]*data-open-ai-settings[^>]*>Settings (\\u203a|›) AI accounts<\/button>/);
+    // One line; only "Settings" is the link, and it opens AI accounts (the Experience lead)
+    assert.match(page.content(), /Agents are now in <button[^>]*data-open-ai-settings[^>]*>Settings<\/button>/);
   });
 
   await test('each colour class draws its theme colour, and the plain icon stays muted', () => {
