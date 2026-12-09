@@ -17,7 +17,7 @@ Ritemark 2.0's frame (the window, the places, the tab row, the columns and the m
 | `*-many-tabs.png` | Twelve documents: the tab row folds into "N ⌄" |
 | `*-home.png` | Sprint 134: Home in front, the projects list in the left column |
 | `*-switcher.png` | Sprint 134: the project's menu with Switch project ▸ open |
-| `*-tasks.png`, `*-browser.png`, `*-transcribe.png`, `*-agents.png` | Sprint 134: each place with the project's head; Agents with `proofreader.md` in its chosen green |
+| `*-tasks.png`, `*-browser.png`, `*-transcribe.png`, `*-agents.png` | Sprint 134: each place with the project's head; the Toolbox (the Agents place until Sprint 186; the scene keeps the file name `agents`) with `proofreader.md` in its chosen green; retaken at the 2.6 RC |
 | `*-settings-foot.png` | Sprint 134: the foot of Ritemark Settings, with Advanced settings |
 | `*-share-question.png` | Sprint 134: a page the script serves itself (port 47134), its share question waiting on the AI's sheet |
 

@@ -80,11 +80,13 @@ function rowTooltip(row: EachAiOwnRowV1): string {
 /** How long a row made in the Toolbox flashes (the Experience lead: about 1.5 s). */
 export const ROW_FLASH_MS = 1500
 
-export function ReachSection({ data, shown, highlight, onAction }: {
+export function ReachSection({ data, shown, highlight, onHighlightDone, onAction }: {
   data: ReachSettingsV1 | null
   shown: { gemini: boolean; opencode: boolean }
   /** A row to scroll to and flash: an agent or command just made in the Toolbox. */
   highlight?: { filePath: string; at: number } | null
+  /** Called once the flash ends, so coming back to AI accounts doesn't flash the row again (review of #1267). */
+  onHighlightDone?: () => void
   onAction: (action: EachAiOwnAction, row: EachAiOwnRowV1) => void
 }) {
   const [open, setOpen] = useState<FoldOut | null>(null)
@@ -101,7 +103,7 @@ export function ReachSection({ data, shown, highlight, onAction }: {
     const frame = requestAnimationFrame(() => {
       document.querySelector(`[data-each-ai-own-file="${CSS.escape(highlight.filePath)}"]`)?.scrollIntoView({ block: 'center' })
     })
-    const timer = setTimeout(() => setFlashing(null), ROW_FLASH_MS)
+    const timer = setTimeout(() => { setFlashing(null); onHighlightDone?.() }, ROW_FLASH_MS)
     return () => { cancelAnimationFrame(frame); clearTimeout(timer) }
   }, [highlight, hasHighlightRow])
   if (!data) return null

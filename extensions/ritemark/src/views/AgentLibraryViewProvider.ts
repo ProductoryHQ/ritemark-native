@@ -42,9 +42,11 @@ function slugify(name: string): string {
 }
 
 function uniqueSlug(baseSlug: string, parentDir: string, isDirectoryItem: boolean): string {
+  // lstat, not existsSync: a dangling link at the name is taken, never "free" (existsSync follows it and says no,
+  // and the write would then go through the link to wherever it points; review of #1267)
   const exists = (slug: string) => {
     const target = path.join(parentDir, isDirectoryItem ? slug : `${slug}.md`);
-    return fs.existsSync(target);
+    try { fs.lstatSync(target); return true; } catch { return false; }
   };
   if (!exists(baseSlug)) return baseSlug;
   for (let i = 2; i < 1000; i++) {
@@ -422,10 +424,16 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       const skillDir = path.join(parentDir, slug);
       await makeHelperFolder(skillDir, scope, this._workspacePath);
       filePath = path.join(skillDir, 'SKILL.md');
-      fs.writeFileSync(filePath, skillSkeleton(trimmed), 'utf8');
     } else {
       filePath = path.join(parentDir, `${slug}.md`);
-      fs.writeFileSync(filePath, type === 'command' ? commandSkeleton(trimmed) : agentSkeleton(trimmed), 'utf8');
+    }
+    const skeleton = type === 'skill' ? skillSkeleton(trimmed) : type === 'command' ? commandSkeleton(trimmed) : agentSkeleton(trimmed);
+    try {
+      // 'wx': a new file only, never through anything already at the name (a planted link included)
+      fs.writeFileSync(filePath, skeleton, { encoding: 'utf8', flag: 'wx' });
+    } catch {
+      void vscode.window.showWarningMessage(`Something is already at "${path.basename(type === 'skill' ? path.dirname(filePath) : filePath)}", so Ritemark didn't write there.`);
+      return;
     }
 
     this.refresh();
@@ -435,8 +443,9 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       this._discover();
       this._sendItems();
       this._onDidRefresh.fire();
-      await vscode.commands.executeCommand('ritemark.settings.revealEachAiOwnRow', filePath);
+      // The file first: opening it beside narrows Settings, which would move the row after it was scrolled to
       await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(filePath), { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true, preview: false });
+      await vscode.commands.executeCommand('ritemark.settings.revealEachAiOwnRow', filePath);
       return;
     }
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(filePath));
@@ -462,10 +471,16 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       ? path.join(parentDir, newSlug)
       : path.join(parentDir, `${newSlug}.md`);
 
-    if (isDir) {
-      this._copyDirRecursive(itemRoot, newPath);
-    } else {
-      fs.copyFileSync(itemRoot, newPath);
+    try {
+      if (isDir) {
+        this._copyDirRecursive(itemRoot, newPath);
+      } else {
+        // COPYFILE_EXCL: a new file only, never through a link at the name (review of #1267)
+        fs.copyFileSync(itemRoot, newPath, fs.constants.COPYFILE_EXCL);
+      }
+    } catch {
+      void vscode.window.showWarningMessage(`Something is already at "${path.basename(newPath)}", so Ritemark didn't duplicate there.`);
+      return false;
     }
 
     this.refresh();
@@ -475,14 +490,15 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
   }
 
   private _copyDirRecursive(src: string, dest: string) {
-    fs.mkdirSync(dest, { recursive: true });
+    // A new folder only: mkdir without `recursive` fails on anything already at the name, a link included
+    fs.mkdirSync(dest);
     for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
       const srcPath = path.join(src, entry.name);
       const destPath = path.join(dest, entry.name);
       if (entry.isDirectory()) {
         this._copyDirRecursive(srcPath, destPath);
       } else if (entry.isFile()) {
-        fs.copyFileSync(srcPath, destPath);
+        fs.copyFileSync(srcPath, destPath, fs.constants.COPYFILE_EXCL);
       }
     }
   }

@@ -28,7 +28,8 @@ const vscodeStub = {
     file: (p: string) => fakeUri(p),
     joinPath: (base: FakeUri, ...parts: string[]) => fakeUri([base.fsPath, ...parts].join('/')),
   },
-  commands: { executeCommand: () => Promise.resolve() },
+  ViewColumn: { Beside: -2 },
+  commands: { executeCommand: (...args: unknown[]) => { executed.push(args); return Promise.resolve(); } },
   EventEmitter: class<T> {
     private listeners: Array<(value: T) => void> = [];
     event = (listener: (value: T) => void) => { this.listeners.push(listener); return { dispose: () => undefined }; };
@@ -44,6 +45,7 @@ const vscodeStub = {
   },
 };
 const trashed: string[] = [];
+const executed: unknown[][] = [];
 
 const originalResolve = Module._resolveFilename;
 Module._resolveFilename = function (request: string, parent: unknown, isMain: boolean) {
@@ -338,6 +340,46 @@ async function main(): Promise<void> {
       fs.rmSync(link, { force: true });
       fs.rmSync(path.join(agentsDir, 'helper-copy.md'), { force: true });
       fs.rmSync(secretDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('Duplicate and New never write through a dangling link planted at the new name (review of #1267)', async () => {
+    const { provider } = openPlace();
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-outside-'));
+    const target = path.join(outsideDir, 'bin-x');
+    const plantedCopy = path.join(agentsDir, 'helper-copy.md');
+    const plantedNew = path.join(agentsDir, 'planted.md');
+    fs.symlinkSync(target, plantedCopy);
+    fs.symlinkSync(path.join(outsideDir, 'bin-y'), plantedNew);
+    const made: string[] = [];
+    try {
+      assert.ok(await provider.runItemAction('duplicate', path.join(agentsDir, 'helper.md')));
+      assert.ok(!fs.existsSync(target), 'nothing written through the planted -copy link');
+      made.push(path.join(agentsDir, 'helper-copy-2.md'));
+      assert.ok(fs.existsSync(made[0]), 'the copy took the next free name');
+      await (provider as unknown as { _createHelper(payload: { type: string; scope: string; name: string }): Promise<void> })._createHelper({ type: 'agent', scope: 'project', name: 'Planted' });
+      assert.ok(!fs.existsSync(path.join(outsideDir, 'bin-y')), 'nothing written through the planted link');
+      made.push(path.join(agentsDir, 'planted-2.md'));
+      assert.ok(fs.existsSync(made[1]), 'the new agent took the next free name');
+    } finally {
+      for (const file of [plantedCopy, plantedNew, ...made]) fs.rmSync(file, { force: true });
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('an agent or command made in the Toolbox opens its Settings row; a skill does not (Sprint 186 PR 6)', async () => {
+    const { provider } = openPlace();
+    const create = (type: string, name: string) => (provider as unknown as { _createHelper(payload: { type: string; scope: string; name: string }): Promise<void> })._createHelper({ type, scope: 'project', name });
+    const reveals = () => executed.filter((call) => call[0] === 'ritemark.settings.revealEachAiOwnRow').map((call) => call[1]);
+    const made = [path.join(agentsDir, 'scout.md'), path.join(workspace, '.claude', 'commands', 'ship.md'), path.join(workspace, '.claude', 'skills', 'tidy')];
+    executed.length = 0;
+    try {
+      await create('agent', 'Scout');
+      await create('command', 'Ship');
+      await create('skill', 'Tidy');
+      assert.deepEqual(reveals(), [made[0], made[1]]);
+    } finally {
+      for (const file of made) fs.rmSync(file, { recursive: true, force: true });
     }
   });
 

@@ -759,7 +759,7 @@ export function activate(context: vscode.ExtensionContext) {
       webviewOptions: { retainContextWhenHidden: true }
     })
   );
-  // Ritemark 2.0 (experience 31): New and Search at the head of the Agents column
+  // Ritemark 2.0 (experience 31): New and Search at the head of the Toolbox (the Agents place until Sprint 186)
   context.subscriptions.push(
     vscode.commands.registerCommand('ritemark.agentLibrary.newAgent', () => agentLibraryViewProvider?.openCreate('agent')),
     vscode.commands.registerCommand('ritemark.agentLibrary.newSkill', () => agentLibraryViewProvider?.openCreate('skill')),
@@ -917,7 +917,7 @@ export function activate(context: vscode.ExtensionContext) {
   // Sprint 186 (PR 6): an agent or command made in the Toolbox is shown in Settings, its row flashing
   context.subscriptions.push(vscode.commands.registerCommand('ritemark.settings.revealEachAiOwnRow', (filePath: unknown) =>
     typeof filePath === 'string' ? settingsProvider?.revealEachAiOwnRow(filePath) : undefined));
-  // Sprint 186 R9 (PR 5b): "Each AI's own" follows the Agents place's files (watchers, New, a row action)
+  // Sprint 186 R9 (PR 5b): "Each AI's own" follows the Toolbox's files (watchers, New, a row action)
   if (agentLibraryViewProvider) context.subscriptions.push(agentLibraryViewProvider.onDidRefresh(() => settingsProvider?.refreshReach()));
   context.subscriptions.push(
     vscode.window.registerWebviewPanelSerializer(RitemarkSettingsProvider.viewType, settingsProvider),
