@@ -74,12 +74,16 @@ Acceptance criteria:
 - Below the faces: the small +, then plain chats and the history, as today.
 - With no roles, the section shows only the +.
 - Colour is never the only signal: the badge and dot also have a word in the tooltip.
+- Clicking a face opens that role's latest conversation (a new one if it has none). Each role keeps its own past conversations in the history, marked with its face.
+- A face's right-click menu has Edit role (opens the sheet), New conversation with <name>, and Remove from team. Remove asks first and moves the role's folder to the system trash, never a hard delete.
+- After 6 faces the section scrolls inside itself; the + and the plain chats always stay in view.
 
 ### R7: The conversation head and the role's card
 Acceptance criteria:
 - A role conversation's head shows face, name and "AI · model · serves whom".
 - A new role conversation opens with the role's card: serves, notes count and last note date, starting skills. The AI and the face are changed in the card.
 - The chat's model menu leaves a role's conversation; the AI is changed only in the card.
+- Clicking the face or the name in the head opens the card. The card also has New conversation with <name>.
 - A chat without a role looks and works as today.
 
 ### R8: Give to, and @Writer in chat

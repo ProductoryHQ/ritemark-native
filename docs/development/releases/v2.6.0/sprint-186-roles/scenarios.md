@@ -68,6 +68,25 @@ Then Writer's face has a ring, and no other face does
 Given no roles
 Then the section shows only the +, and plain chats and history are as before
 
+### Scenario: A face opens the latest conversation
+Given Writer has two past conversations
+When the person clicks Writer's face
+Then the later one opens, and both show in the history with Writer's face
+
+### Scenario: Remove a role (asks first, to the trash)
+Given the role Checker
+When the person right-clicks Checker's face and picks Remove from team
+Then Ritemark asks first; on yes, `.agents/roles/checker/` goes to the system trash, the face leaves the rail, and Checker's past conversations stay in the history
+And on Cancel nothing changes
+
+### Scenario: Edit a role from the rail
+When the person right-clicks Writer's face and picks Edit role
+Then the role sheet opens with Writer's fields, and saving changes `role.md`
+
+### Scenario: Eight roles
+Given eight roles
+Then six faces show and the section scrolls inside itself, while the + and the plain chats stay in view
+
 ### Scenario: Dark and light themes
 Given the rail with three roles
 Then faces, dot, badge and ring are readable in both themes
@@ -77,6 +96,11 @@ Then faces, dot, badge and ring are readable in both themes
 ### Scenario: A new role conversation
 When the person opens a conversation with Writer
 Then the head reads face, "Writer", "Claude · Sonnet · serves Anna's consulting", and the card shows notes count, last date and starting skills
+
+### Scenario: The head opens the card
+Given a Writer conversation
+When the person clicks the face or the name in the head
+Then Writer's card opens
 
 ### Scenario: The model menu is gone
 Given a role conversation

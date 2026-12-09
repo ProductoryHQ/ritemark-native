@@ -29,7 +29,11 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. The branch
 - [ ] Team section: face, green dot, red badge (approval only), ring, tooltip words
 - [ ] The + menu and the make-a-role sheet (`Dialog`, Cancel left), face picker, the Never line
 - [ ] Conversation head and the role's card; model menu not shown in a role conversation
-- [ ] `ux-expert` consulted; shots light and dark to the Experience lead before merge
+- [ ] A face opens its latest conversation; history marks each role's conversations with its face
+- [ ] Right-click menu: Edit role, New conversation, Remove from team (asks, moves the folder to the system trash)
+- [ ] Section scrolls after 6 faces; + and plain chats stay in view
+- [ ] The head's face and name open the card
+- [ ] `ux-expert` consulted; shots to the Experience lead before merge, light and dark: rail, head, card, right-click menu, and a hover on a red badge
 - [ ] `webview.js` rebuilt
 
 ## Phase 4: Give to and @ (R8), PR 4
