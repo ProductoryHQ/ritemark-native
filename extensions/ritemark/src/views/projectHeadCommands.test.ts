@@ -79,6 +79,11 @@ test('the head\'s three menus list their commands, in order', () => {
   assert.deepEqual(ids('ritemark/projectHead/agents/new'), AGENTS_NEW_MENU_COMMANDS.map(c => c.id));
 });
 
+test('the Toolbox\'s New: Skill and Flow, a divider, then Agent and Command (Sprint 186)', () => {
+  const groups = (menus['ritemark/projectHead/agents/new'] ?? []).map(item => String(item.group).split('@')[0]);
+  assert.deepEqual(groups, ['1_toolbox', '1_toolbox', '2_settings', '2_settings']);
+});
+
 test('Reveal names the system\'s own app: Finder on the Mac, File Explorer on Windows', () => {
   const when = (id: string) => menus['ritemark/projectHead'].find(item => item.command === id)?.when;
   assert.equal(when('ritemark.projectHead.revealInFinder'), 'isMac');

@@ -709,7 +709,7 @@
         {
           "id": "ritemark-agent-library",
           "title": "Toolbox",
-          "icon": "media/agent-library-icon.svg"
+          "icon": "media/toolbox-icon.svg"
         },
         {
           "id": "ritemark-browser",
@@ -902,10 +902,10 @@
         { "command": "ritemark.projectHead.newFolderInNew", "group": "3_files@2" }
       ],
       "ritemark/projectHead/agents/new": [
-        { "command": "ritemark.projectHead.newAgent", "group": "1_library@1" },
-        { "command": "ritemark.projectHead.newSkill", "group": "1_library@2" },
-        { "command": "ritemark.projectHead.newCommand", "group": "1_library@3" },
-        { "command": "ritemark.projectHead.newFlow", "group": "1_library@4" }
+        { "command": "ritemark.projectHead.newSkill", "group": "1_toolbox@1" },
+        { "command": "ritemark.projectHead.newFlow", "group": "1_toolbox@2" },
+        { "command": "ritemark.projectHead.newAgent", "group": "2_settings@1" },
+        { "command": "ritemark.projectHead.newCommand", "group": "2_settings@2" }
       ],
       "editor/title": [
         {

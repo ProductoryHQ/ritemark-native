@@ -826,7 +826,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     .moved-link:hover { text-decoration: underline; }
     .moved-link:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
     .empty-state {
-      padding: 12px 8px;
+      padding: 12px 16px; /* the Toolbox's 16px edge (the Experience lead) */
       font-size: 13px; line-height: 20px;
       color: var(--r-ink-muted);
     }

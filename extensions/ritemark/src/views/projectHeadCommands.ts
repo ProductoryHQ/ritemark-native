@@ -46,11 +46,13 @@ export const NEW_MENU_COMMANDS: readonly ProjectHeadCommand[] = [
 ];
 
 /** New on Agents (experience 31): the library's four kinds; Flow is the same entry as in New on Documents. */
+// Sprint 186 (PR 6): the Toolbox's New. What lands in the Toolbox comes first; after the divider, what opens
+// Settings › AI accounts (the Experience lead)
 export const AGENTS_NEW_MENU_COMMANDS: readonly ProjectHeadCommand[] = [
-  { id: 'ritemark.projectHead.newAgent', runs: 'ritemark.agentLibrary.newAgent' },
   { id: 'ritemark.projectHead.newSkill', runs: 'ritemark.agentLibrary.newSkill' },
-  { id: 'ritemark.projectHead.newCommand', runs: 'ritemark.agentLibrary.newCommand' },
   { id: 'ritemark.projectHead.newFlow', runs: 'ritemark.flows.new' },
+  { id: 'ritemark.projectHead.newAgent', runs: 'ritemark.agentLibrary.newAgent' },
+  { id: 'ritemark.projectHead.newCommand', runs: 'ritemark.agentLibrary.newCommand' },
 ];
 
 /**
