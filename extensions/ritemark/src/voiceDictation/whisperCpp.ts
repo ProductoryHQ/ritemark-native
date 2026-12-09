@@ -220,17 +220,25 @@ export function parseDictationStdout(stdout: string): string {
  * How many CPU threads whisper-cli gets.
  *
  * Sprint 129 R9 (A2, Ryzen 7 5825U, 8 cores / 16 threads): without a GPU the
- * encoder is the whole cost, and all logical threads were fastest (46 s at 4
- * threads, 29 s at 8, 23 s at 16 per call). Apple silicon runs the model on
- * Metal, where the thread count barely matters; it keeps 4.
+ * encoder is the whole cost, and on an idle PC all logical threads were fastest
+ * (46 s at 4 threads, 29 s at 8, 23 s at 16 per call). Apple silicon runs the
+ * model on Metal, where the thread count barely matters; it keeps 4.
+ *
+ * #1240: every thread is fastest only while nothing else runs. With the agent,
+ * the UI or a second whisper call busy, a 16-thread call took 148 s instead of
+ * 40 s. Leave one thread free on a small computer and two on a larger one, and
+ * stop at WHISPER_MAX_THREADS.
  */
+export const WHISPER_MAX_THREADS = 12;
+
 export function whisperThreads(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch,
   logicalCpus: number = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length
 ): number {
   if (platform === 'darwin' && arch === 'arm64') return 4;
-  return Math.max(1, logicalCpus);
+  const headroom = logicalCpus > 4 ? 2 : 1;
+  return Math.max(1, Math.min(WHISPER_MAX_THREADS, logicalCpus - headroom));
 }
 
 /**
@@ -252,7 +260,10 @@ export function dictationArgs(options: {
     '--threads', String(options.threads || whisperThreads()),
     '--no-timestamps',
     '--no-fallback',        // Prevent temperature fallback loops
-    '--beam-size', '8',     // Larger beam = more accurate
+    // Larger beam = more accurate. #1240 kept 8 for the prompt box too: on the CPU a smaller beam saved no time (Ryzen
+    // 27.0 s vs 26.8 s at beam 1; M6 CPU 7.7 s at 8, 4 and 1), and on 20 FLEURS Estonian sentences beam 4 changed 1
+    // and beam 1 changed 5
+    '--beam-size', '8',
     '--entropy-thold', '2.4', // Detect hallucination via entropy
     '--logprob-thold', '-1.0', // Log probability threshold
     '--max-len', '0',       // No max segment length limit

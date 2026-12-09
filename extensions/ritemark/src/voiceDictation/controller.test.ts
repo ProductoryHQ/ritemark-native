@@ -14,6 +14,7 @@ import {
   buildPcmWav,
   dictationProblemFor,
   audioLevel,
+  isKnownLanguage,
   parsePcmWav,
   type AudioLevel,
 } from './controller';
@@ -51,7 +52,7 @@ function contents(wav: Buffer): string {
 
 interface Call { wav: Buffer; finish: (result: TranscriptionResult) => void; language?: string }
 
-function harness(overrides: { modelExists?: boolean; mode?: DictationMode; recallCallMs?: number; modelPath?: string; callMs?: number; audioLevel?: (pcm: Buffer) => AudioLevel } = {}) {
+function harness(overrides: { modelExists?: boolean; mode?: DictationMode; recallCallMs?: number; modelPath?: string; callMs?: number; audioLevel?: (pcm: Buffer) => AudioLevel; lastLanguage?: string } = {}) {
   const messages: Array<Record<string, unknown>> = [];
   const notices: string[] = [];
   const calls: Call[] = [];
@@ -60,6 +61,8 @@ function harness(overrides: { modelExists?: boolean; mode?: DictationMode; recal
   let clock = 0;
   const remembered: number[] = [];
   const captured: number[] = [];
+  /** #1240: the languages remembered, in order; the last one is what the next dictation recalls. */
+  const languages: string[] = overrides.lastLanguage === undefined ? [] : [overrides.lastLanguage];
   const controller = new DictationController(
     { postMessage: async (message: unknown) => { messages.push(message as Record<string, unknown>); return true; } },
     { extensionPath: '/nowhere' },
@@ -71,6 +74,8 @@ function harness(overrides: { modelExists?: boolean; mode?: DictationMode; recal
       mode: overrides.mode ?? 'live',
       recallCallMs: () => overrides.recallCallMs,
       rememberCallMs: (ms) => { remembered.push(ms); },
+      recallLanguage: () => languages.at(-1),
+      rememberLanguage: (language) => { languages.push(language); },
       // Every call "takes" callMs: the clock moves on when a call starts.
       now: () => clock,
       // The tagged test audio is not speech-like; the speech check has its own tests.
@@ -93,7 +98,7 @@ function harness(overrides: { modelExists?: boolean; mode?: DictationMode; recal
   const texts = () => messages.filter(m => m.type === 'dictation:transcription').map(m => m.text);
   const problems = () => messages.filter(m => m.type === 'dictation:problem').map(m => m.problem);
   const statuses = () => messages.filter(m => m.type === 'dictation:status').map(m => m.status);
-  return { controller, messages, notices, calls, state, callStarted, texts, problems, statuses, remembered, captured };
+  return { controller, messages, notices, calls, state, callStarted, texts, problems, statuses, remembered, captured, languages };
 }
 
 function ok(text: string): TranscriptionResult {
@@ -167,12 +172,62 @@ async function run(): Promise<void> {
     await h.controller.stopDictation();
     assert.deepEqual(h.texts(), ['Kirjuta lühike kokkuvõte', 'jah']);
 
+    // #1240: the heard language is remembered; on Apple silicon (live) a new dictation still hears the language afresh
+    assert.deepEqual(h.languages, ['et']);
     h.controller.startDictation('auto');
     void h.controller.handleAudioChunk(chunk(5, 4));
     await h.callStarted(4);
-    assert.equal(h.calls[3].language, 'auto', 'a new dictation hears the language afresh');
+    assert.equal(h.calls[3].language, 'auto', 'live: a new dictation hears the language afresh');
     h.calls[3].finish(ok('hello'));
     await h.controller.stopDictation();
+  }
+  // #1240: without Apple's GPU (deferred), the next prompt names the language last heard instead of `auto`
+  {
+    const h = harness({ mode: 'deferred' });
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(28, 1));
+    await h.callStarted(1);
+    assert.equal(h.calls[0].language, 'auto', 'nothing known yet: Whisper hears it');
+    h.calls[0].finish({ success: true, text: 'Kirjuta lühike kokkuvõte', language: 'et' });
+    await h.controller.stopDictation();
+    assert.deepEqual(h.languages, ['et']);
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(28, 2));
+    await h.callStarted(2);
+    assert.equal(h.calls[1].language, 'et', 'the next prompt is in the language last heard');
+    h.calls[1].finish(ok('teine'));
+    await h.controller.stopDictation();
+  }
+  // #1240: deferred, the prompt box names the language the person last dictated in: one picked in the editor counts too
+  {
+    const h = harness({ mode: 'deferred' });
+    h.controller.startDictation('fi');
+    assert.deepEqual(h.languages, ['fi'], "the editor's pick is remembered");
+    void h.controller.handleAudioChunk(chunk(28, 1));
+    await h.callStarted(1);
+    h.calls[0].finish(ok('hei'));
+    await h.controller.stopDictation();
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(28, 2));
+    await h.callStarted(2);
+    assert.equal(h.calls[1].language, 'fi');
+    h.calls[1].finish(ok('hei taas'));
+    await h.controller.stopDictation();
+  }
+  // #1240: a stored value that is not a language code (an old or broken setting) leaves the prompt box on `auto`
+  {
+    const h = harness({ mode: 'deferred', lastLanguage: 'auto' });
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(28, 1));
+    await h.callStarted(1);
+    assert.equal(h.calls[0].language, 'auto');
+    h.calls[0].finish(ok(''));
+    await h.controller.stopDictation();
+    assert.equal(isKnownLanguage('et'), true);
+    assert.equal(isKnownLanguage('haw'), true);
+    assert.equal(isKnownLanguage('auto'), false);
+    assert.equal(isKnownLanguage('EN'), false);
+    assert.equal(isKnownLanguage(undefined), false);
   }
   // A chunk shorter than PIN_LANGUAGE_SECONDS is heard in its own language but pins nothing (1–2 s are unreliable)
   {

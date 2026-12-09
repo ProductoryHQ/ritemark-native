@@ -53,6 +53,18 @@ export const BACKLOG_NOTICE = "Dictation can't keep up on this computer, so it s
 /** Where the last call's duration is kept, for the next wait estimate (R12). */
 const CALL_MS_KEY = 'ritemark.dictation.lastCallMs';
 
+/**
+ * #1240: the language the person last dictated in, anywhere in Ritemark: the one picked in the editor, or the one
+ * Whisper heard in the prompt box. On a CPU-only computer the prompt box names it to Whisper instead of `auto`, which
+ * costs a second encoder pass (about half of the wait there).
+ */
+const LANGUAGE_KEY = 'ritemark.dictation.lastLanguage';
+
+/** A Whisper language code ("et", "haw"), never `auto`. */
+export function isKnownLanguage(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z]{2,3}$/.test(value);
+}
+
 /** 100 ms of 16 kHz audio. */
 const FRAME_SAMPLES = 1600;
 /**
@@ -190,6 +202,9 @@ export interface DictationDeps {
   /** The last call's duration on this computer, from an earlier session. */
   recallCallMs: () => number | undefined;
   rememberCallMs: (ms: number) => void;
+  /** #1240: the language the person last dictated in, from an earlier dictation. */
+  recallLanguage: () => string | undefined;
+  rememberLanguage: (language: string) => void;
   now: () => number;
   /** How much of the audio could be speech; silence is never transcribed. */
   audioLevel: (pcm: Buffer) => AudioLevel;
@@ -233,6 +248,8 @@ export class DictationController {
       mode: dictationModeFor(),
       recallCallMs: () => context.globalState?.get<number>(CALL_MS_KEY),
       rememberCallMs: (ms) => { void context.globalState?.update(CALL_MS_KEY, ms); },
+      recallLanguage: () => context.globalState?.get<string>(LANGUAGE_KEY),
+      rememberLanguage: (language) => { void context.globalState?.update(LANGUAGE_KEY, language); },
       now: () => Date.now(),
       audioLevel,
       ...deps,
@@ -244,7 +261,18 @@ export class DictationController {
    * Start recording - just sets up state, audio comes via handleAudioChunk
    */
   startDictation(language: string): void {
-    this.language = language || 'en';
+    const requested = language || 'en';
+    // #1240: the prompt box asks for `auto`. On a computer without Apple's GPU ("speak, then text") hearing the
+    // language is a second encoder pass, about half the wait, so there it names the language the person last dictated
+    // in; `auto` stays only while nothing is known. Apple silicon keeps `auto` (Jarmo, 4 Dec: "auto-detect, as claude
+    // does"): there it costs about half a second, and a wrongly named language turns speech into nonsense.
+    if (requested === AUTO_LANGUAGE) {
+      const known = this.deps.mode === 'deferred' ? this.deps.recallLanguage() : undefined;
+      this.language = isKnownLanguage(known) ? known : AUTO_LANGUAGE;
+    } else {
+      this.language = requested;
+      if (isKnownLanguage(requested)) this.deps.rememberLanguage(requested);
+    }
     this.isRecording = true;
     this.pending = [];
     this.pendingBytes = 0;
@@ -459,6 +487,7 @@ export class DictationController {
       // times, 2 s pieces 12 of 20 and 1 s pieces never (research/proof/pr-2c)
       if (text.length > 0 && this.language === AUTO_LANGUAGE && result.language && pcm.length >= PIN_LANGUAGE_SECONDS * BYTES_PER_SECOND) {
         this.language = result.language;
+        if (isKnownLanguage(result.language)) this.deps.rememberLanguage(result.language);
       }
       if (text.length > 0 && !live) {
         this.held.push(text);
