@@ -81,4 +81,12 @@ assert.equal(found.find((c) => c.id === 'house-style')?.provenance, 'claude');
 assert.equal(found.find((c) => c.id === 'cite-sources')?.provenance, 'codex');
 fs.rmSync(ws, { recursive: true, force: true });
 
+// Review of #1265: names in any script, and connectors/agents as display text.
+assert.deepEqual(acpReach([{ name: 'müügitulu-eeldus', description: 'x', input: null }], []).map((i) => i.name), ['müügitulu-eeldus']);
+assert.deepEqual(claudeReach({
+  skills: ['müügitulu-eeldus'],
+  agents: ['Code Reviewer', 'x'.repeat(65), 'bad\u0007bell'],
+  mcp_servers: [{ name: 'claude.ai Gmail' }, { name: '' }, { name: 'a'.repeat(65) }],
+}, null, []).map((i) => `${i.kind}:${i.name}`), ['skill:müügitulu-eeldus', 'agent:Code Reviewer', 'agent:badbell', 'connector:claude.ai Gmail']);
+
 console.log('reach: ok');

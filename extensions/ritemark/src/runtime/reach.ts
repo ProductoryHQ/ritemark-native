@@ -38,7 +38,16 @@ export interface ClaudeCommandLike {
 const PROJECT_PREFIX = 'project:';
 
 /** What an AI sends is bounded (review of #1265): a name is a short identifier, words are cut, lists are capped. */
-const NAME = /^[\w:.-]{1,64}$/;
+// A /command or skill name: letters and digits of any script (`müügitulu-eeldus`), _ : . - (review of #1265)
+const NAME = /^[\p{L}\p{N}_:.-]{1,64}$/u;
+// An agent's or connector's name is display text ("claude.ai Gmail"): 1-64 characters, control characters removed
+const display = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  // eslint-disable-next-line no-control-regex
+  const clean = value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim();
+  return clean.length >= 1 && clean.length <= 64 ? clean : undefined;
+};
+const displays = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap((v) => { const d = display(v); return d ? [d] : []; }) : []);
 const TEXT_LIMIT = 200;
 export const REACH_LIMIT = 200;
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value.slice(0, TEXT_LIMIT) : undefined);
@@ -79,12 +88,12 @@ export function claudeReach(
     const project = prefixed || ownProject.has(name);
     items.push({ kind: 'command', name, origin: project ? 'project' : 'ai-own', ...(described.get(command) ?? {}) });
   }
-  for (const agent of strings(init.agents)) items.push({ kind: 'agent', name: agent, origin: 'ai-own' });
+  for (const agent of displays(init.agents)) items.push({ kind: 'agent', name: agent, origin: 'ai-own' });
   const ritemark = new Set(ritemarkServers);
   if (Array.isArray(init.mcp_servers)) {
     for (const server of init.mcp_servers) {
-      const name = (server as { name?: unknown })?.name;
-      if (typeof name !== 'string' || !NAME.test(name) || ritemark.has(name)) continue;
+      const name = display((server as { name?: unknown })?.name);
+      if (!name || ritemark.has(name)) continue;
       items.push({ kind: 'connector', name, origin: 'ai-own' });
     }
   }
