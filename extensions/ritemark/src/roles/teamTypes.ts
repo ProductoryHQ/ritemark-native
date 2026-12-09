@@ -46,6 +46,8 @@ export interface RoleFieldsV1 {
 export interface RoleTurnContextMessageV1 {
   type: 'role/turn-context';
   conversationId: string;
+  /** The turn this context belongs to: the step is drawn at its top (review of #1263). */
+  conversationTurnId?: string;
   roleId: string;
   notesCount?: number;
   notesTruncated?: boolean;
