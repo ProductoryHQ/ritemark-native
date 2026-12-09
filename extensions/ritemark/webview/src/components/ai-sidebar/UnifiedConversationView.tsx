@@ -18,11 +18,14 @@ import { deriveActivityState } from './activityState';
 import type { AgentConversationTurn, CodexConversationTurn } from './types';
 import type {
   ConversationContinuationNotice,
+  ConversationSentToNote,
   ConversationTranscriptBoundary,
 } from './conversationState';
 import { continuationPresentation } from './continuationPresentation';
 import { takeTurnReveal, useTurnRevealVersion } from './turnReveal';
 import { Icon } from '../ui/Icon';
+import { Button } from '../ui/button';
+import { Tooltip } from '../ui/tooltip';
 
 type MergedTurn =
   | { runtime: 'claude'; turn: AgentConversationTurn }
@@ -61,6 +64,32 @@ function ContinuationNotice({
   );
 }
 
+/** Sprint 186 R8: where an @Writer message went instead of this chat; opens Writer's chat. */
+function SentToNote({ note }: { note: ConversationSentToNote }) {
+  const name = useAISidebarStore((s) => s.teamRoles.find((role) => role.id === note.roleId)?.name ?? note.roleId);
+  const openChat = useAISidebarStore((s) => s.loadSavedConversation);
+  return (
+    <div className="flex items-center px-1 py-1" data-sent-to={note.conversationId}>
+      <Tooltip label={`Open ${name}'s chat`}>
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-auto gap-1.5 px-1 py-0.5 text-[12px] font-normal text-[var(--r-ink-muted)] hover:text-[var(--r-accent)]"
+          onClick={() => openChat(note.conversationId)}
+        >
+          <Icon name="arrow-up-right" size={14} tone="inherit" />
+          <span>Sent to {name}</span>
+        </Button>
+      </Tooltip>
+    </div>
+  );
+}
+
+/** The notes from `at` up to the next turn (pure). Before the first turn: `from` is -Infinity. */
+export function sentToBetween(notes: ConversationSentToNote[] | undefined, from: number, to: number): ConversationSentToNote[] {
+  return (notes ?? []).filter((note) => note.at >= from && note.at < to).sort((a, b) => a.at - b.at);
+}
+
 function TranscriptBoundary({ boundary }: { boundary: ConversationTranscriptBoundary }) {
   return (
     <div className="flex items-start gap-2 px-1 py-1.5 text-[12px] leading-[1.5] text-[var(--r-ink-muted)]">
@@ -79,6 +108,7 @@ export function UnifiedConversationView() {
     codexConversation,
     continuationNotice,
     transcriptBoundaries,
+    sentTo,
   } = activeConversation;
   const codexStatus = useAISidebarStore((s) => s.codexStatus);
   const dismissedCodexNoticeKey = useAISidebarStore((s) => s.dismissedCodexNoticeKey);
@@ -228,6 +258,9 @@ export function UnifiedConversationView() {
           />
         )}
 
+        {sentToBetween(sentTo, -Infinity, merged[0]?.turn.timestamp ?? Infinity).map((note) => (
+          <SentToNote key={`sent:${note.conversationId}:${note.at}`} note={note} />
+        ))}
         {merged.map((item, index) => {
           const boundaries = transcriptBoundaries.filter((boundary) => boundary.turnId === item.turn.id);
           const olderAnswer = index !== merged.length - 1 && hasFeedback(item.turn);
@@ -277,6 +310,9 @@ export function UnifiedConversationView() {
                 )}
                 {olderAnswer && draftOpen && <div className="mt-1">{feedbackForm(item.turn.id)}</div>}
               </div>
+              {sentToBetween(sentTo, item.turn.timestamp, merged[index + 1]?.turn.timestamp ?? Infinity).map((note) => (
+                <SentToNote key={`sent:${note.conversationId}:${note.at}`} note={note} />
+              ))}
             </Fragment>
           );
         })}

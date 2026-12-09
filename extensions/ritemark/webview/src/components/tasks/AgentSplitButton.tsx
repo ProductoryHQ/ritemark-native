@@ -15,8 +15,8 @@ import { useState } from 'react'
 import { AGENTS, type AgentId } from '../../../../src/agent/types'
 import type { BoardRuntimeView } from '../../../../src/taskBoard/protocol'
 import { cn } from '../../lib/utils'
-import { DropdownMenuItem, DropdownMenuSeparator } from '../ui/dropdown-menu'
-import { FaceAvatar } from '../ai-sidebar/team/FaceAvatar'
+import { DropdownMenuItem } from '../ui/dropdown-menu'
+import { GiveRoleItems } from './GiveRoleItems'
 import { unavailableWords, type GiveRoleRow } from './giveRoles'
 import { Icon } from '../ui/Icon'
 import { SplitButton } from '../ui/split-button'
@@ -51,8 +51,6 @@ export function agentSplitState(input: {
           : `${name} is not ready. Choose another agent.`
   return { disabled, mainOpensMenu, mainTip, name, anyUsable }
 }
-
-const MENU_HEAD = 'px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--r-ink-muted)]'
 
 export function AgentSplitButton({
   verb,
@@ -103,20 +101,7 @@ export function AgentSplitButton({
         onOpenChange: setMenuOpen,
         align: 'end',
         content: [
-          ...(roles?.length && onRunRole ? [
-            <div key="roles-h" className={MENU_HEAD}>Roles</div>,
-            ...roles.map((role) => (
-              <DropdownMenuItem key={`role-${role.id}`} disabled={!role.usable} onSelect={() => onRunRole(role)} className="gap-2">
-                <FaceAvatar faceId={role.face} size={20} />
-                <span className="flex min-w-0 flex-col">
-                  <span>{role.name}</span>
-                  <span className="text-[11px] text-[var(--r-ink-muted)]">{role.note}</span>
-                </span>
-              </DropdownMenuItem>
-            )),
-            <DropdownMenuSeparator key="roles-sep" />,
-            <div key="ai-h" className={MENU_HEAD}>An AI, no role</div>,
-          ] : []),
+          ...(roles?.length && onRunRole ? [<GiveRoleItems key="roles" roles={roles} onPick={onRunRole} />] : []),
           ...runtimes.map((runtime) => (
           <DropdownMenuItem
             key={runtime.id}

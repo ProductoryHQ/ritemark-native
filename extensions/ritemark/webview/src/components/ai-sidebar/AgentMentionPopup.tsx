@@ -41,6 +41,8 @@ interface AgentMentionPopupProps {
   query: string;
   onSelect: (agent: AgentDefinition) => void;
   onSelectRole?: (role: TeamRoleV1) => void;
+  /** Sprint 186 R8: whether the role's AI is ready; a role whose AI isn't is greyed with that AI's words. */
+  roleReach?: (role: TeamRoleV1) => { usable: boolean; note?: string };
   onClose: () => void;
   position: { top: number; left: number };
   /** Room above the composer, in px: the list is never taller, so it cannot run past the top of the panel. */
@@ -48,13 +50,18 @@ interface AgentMentionPopupProps {
 }
 
 export const AgentMentionPopup = forwardRef<AgentMentionPopupHandle, AgentMentionPopupProps>(
-  function AgentMentionPopup({ query, onSelect, onSelectRole, onClose, position, maxHeight }, ref) {
+  function AgentMentionPopup({ query, onSelect, onSelectRole, roleReach, onClose, position, maxHeight }, ref) {
     const [selectedIndex, setSelectedIndex] = useState(0);
     const listRef = useRef<HTMLDivElement>(null);
     const discoveredAgents = useAISidebarStore((s) => s.discoveredAgents);
     const teamRoles = useAISidebarStore((s) => s.teamRoles);
     const agents = mentionRows(teamRoles, discoveredAgents, query);
-    const pick = (row: MentionRow) => (row.kind === 'role' ? onSelectRole?.(row.role) : onSelect(row.agent));
+    const reach = (row: MentionRow) => (row.kind === 'role' ? roleReach?.(row.role) ?? { usable: true } : { usable: true });
+    const pick = (row: MentionRow) => {
+      if (!reach(row).usable) return;
+      if (row.kind === 'role') onSelectRole?.(row.role);
+      else onSelect(row.agent);
+    };
 
     // Reset selection when agents list changes
     useEffect(() => {
@@ -120,7 +127,9 @@ export const AgentMentionPopup = forwardRef<AgentMentionPopupHandle, AgentMentio
         {agents.map((row, index) => (
           <button
             key={row.kind === 'role' ? `role:${row.role.id}` : row.agent.id}
-            className={`w-full px-3 py-2 flex items-start gap-2 text-left hover:bg-[var(--r-surface-soft)] ${
+            disabled={!reach(row).usable}
+            aria-disabled={!reach(row).usable}
+            className={`w-full px-3 py-2 flex items-start gap-2 text-left hover:bg-[var(--r-surface-soft)] disabled:opacity-50 ${
               index === selectedIndex
                 ? 'bg-[var(--r-accent-soft)] text-[var(--r-accent-deep)]'
                 : ''
@@ -136,7 +145,9 @@ export const AgentMentionPopup = forwardRef<AgentMentionPopupHandle, AgentMentio
             <div className="flex-1 min-w-0">
               <div className="text-sm font-medium truncate">{row.kind === 'role' ? row.role.name : row.agent.name}</div>
               <div className="text-xs text-[var(--r-ink-muted)] truncate">
-                {row.kind === 'role' ? (row.role.serves || 'A role on your team') : row.agent.description}
+                {row.kind === 'role'
+                  ? reach(row).note ?? (row.role.serves || 'Sends it to their own chat')
+                  : row.agent.description}
               </div>
             </div>
           </button>

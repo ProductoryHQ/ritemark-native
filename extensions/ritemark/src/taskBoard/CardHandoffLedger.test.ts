@@ -161,6 +161,15 @@ async function main(): Promise<void> {
     await ledger.start({ card, runtimeId: 'claude-code', kind: 'give', roleId: null });
     assert.equal(sidebar.enqueued[2].roleId, undefined, 'given to an AI with no role');
     assert.equal(ledger.list().get(card.id)?.roleId, undefined);
+    // Review of #1260: a chat runs as one role, so a new role (or none) starts a new conversation.
+    assert.equal(sidebar.enqueued[2].conversationId, '', 'Writer → an AI with no role: a new conversation');
+    assert.deepEqual(sidebar.enqueued[2].newConversation, { title: 'Write the intro' });
+    await ledger.stop(card.id);
+    await ledger.start({ card, runtimeId: 'claude-code', kind: 'give', roleId: 'checker' });
+    assert.equal(sidebar.enqueued[3].conversationId, '', 'no role → Checker: a new conversation');
+    await ledger.stop(card.id);
+    await ledger.start({ card, runtimeId: 'claude-code', kind: 'give', roleId: 'checker' });
+    assert.equal(sidebar.enqueued[4].conversationId, 'client-1', 'Checker again: the same conversation');
   }
 
   // ── The agent reported with report_result: its words stay ──────────────────

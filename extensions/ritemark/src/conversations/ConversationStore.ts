@@ -23,6 +23,8 @@ import {
   decodeChangedFiles,
   decodeLastFailure,
   hasUnreadReply,
+  SENT_TO_LIMIT,
+  type ConversationSentToV1,
   type ConversationCheckpointV1,
   type ConversationCreateInputV1,
   type ConversationDeleteResultV1,
@@ -409,6 +411,29 @@ export class ConversationStore {
       const next = decodeConversationRecordV1({
         ...current,
         readAt,
+        revision: current.revision + 1,
+        lastActivityAt: current.lastActivityAt,
+      });
+      await this.writeRecord(next);
+      await this.updateIndexBestEffort();
+      return next;
+    });
+  }
+
+  /**
+   * Sprint 186 R8: this chat sent a message to a role's chat with @Writer; it shows "Sent to Writer ↗" where the
+   * message would have been. Not activity (the chat keeps its place); the last SENT_TO_LIMIT are kept.
+   */
+  addSentTo(conversationId: string, entry: ConversationSentToV1): Promise<ConversationRecordV1 | null> {
+    return this.serialized(async () => {
+      await this.ensureInitialized();
+      assertConversationId(conversationId);
+      if (await this.readTombstone(conversationId)) return null;
+      const current = await this.readRecord(conversationId);
+      if (!current) return null;
+      const next = decodeConversationRecordV1({
+        ...current,
+        sentTo: [...(current.sentTo ?? []), entry].slice(-SENT_TO_LIMIT),
         revision: current.revision + 1,
         lastActivityAt: current.lastActivityAt,
       });

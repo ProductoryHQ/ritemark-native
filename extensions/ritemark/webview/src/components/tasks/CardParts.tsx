@@ -326,6 +326,19 @@ export function GiveButton({ card, snapshot }: { card: BoardCardView; snapshot: 
 
 export function RetryButton({ card, snapshot }: { card: BoardCardView; snapshot: BoardSnapshot }) {
   const pending = useBoardUi((state) => Boolean(state.pending[card.id]))
+  // Sprint 186 R8 (review of #1260): a role that names its AI retries there, so there is no AI to choose.
+  const role = cardRole(card, snapshot)
+  if (role?.runtimeId) {
+    const runtime = snapshot.runtimes.find((r) => r.id === role.runtimeId)
+    const ready = Boolean(runtime?.usable)
+    return (
+      <Tooltip label={ready ? `Try this task again with ${role.name} on ${agentName(role.runtimeId)}, in the same conversation` : `${agentName(role.runtimeId)} is not ready. ${runtime?.message ?? ''}`.trim()}>
+        <Button type="button" size="sm" disabled={pending || !ready} onClick={() => void act({ type: 'board/retry', cardId: card.id, runtimeId: role.runtimeId! })}>
+          Retry with {role.name}
+        </Button>
+      </Tooltip>
+    )
+  }
   return (
     <AgentSplitButton
       verb="Retry with"

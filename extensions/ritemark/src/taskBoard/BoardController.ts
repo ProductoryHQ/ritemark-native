@@ -839,6 +839,7 @@ export class BoardController {
       const role = this.deps.roles?.().find((r) => r.id === roleId);
       if (!role) return answerError('not-found', 'That role is no longer on the team.');
       const roleRuntime = role.runtimeId ?? runtimeId;
+      // The board's AI is the person's pick: remembered only when the role names none (as in recordWait).
       if (!role.runtimeId) await this.rememberRuntime(roleRuntime);
       return this.tryStart(cardId, roleRuntime, { ...rest, why: `Gave it to ${role.name}`, roleId });
     }
@@ -874,13 +875,15 @@ export class BoardController {
     const card = await this.store.get(cardId);
     if (!card) return answerError('not-found', 'That card is no longer on the board.');
     if (!words) return answerError('invalid', card.ask ? 'Write your answer first.' : 'Write what the agent should change.');
+    // Sprint 186 R8 (review of #1260): a card a role holds keeps running on the AI that role names.
+    const roleAI = this.roleRuntimeOf(cardId);
     if (card.ask) {
-      const runtime = runtimeId ?? runtimeOfActor(card.ask.by) ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
+      const runtime = roleAI ?? runtimeId ?? runtimeOfActor(card.ask.by) ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
       return this.answerWith(card, runtime, words);
     }
     if (this.isLocked(cardId)) return answerError('busy', 'The agent is still working on this card.');
-    const runtime = runtimeId ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
-    if (runtimeId) await this.rememberRuntime(runtimeId);
+    const runtime = roleAI ?? runtimeId ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
+    if (runtimeId && !roleAI) await this.rememberRuntime(runtimeId);
     const gate = await this.availability(runtime);
     if (gate) return gate;
     return this.startTurn(card, runtime, { kind: 'follow-up', text: words }, { by: 'you', what: `Asked for changes: ${shortTitle(words)}` });
@@ -893,7 +896,7 @@ export class BoardController {
     if (!card.ask) return answerError('invalid', 'There is no decision waiting on this card.');
     const option = card.ask.options[optionIndex];
     if (option === undefined) return answerError('invalid', 'That option is not on the card.');
-    const runtime = runtimeOfActor(card.ask.by) ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
+    const runtime = this.roleRuntimeOf(cardId) ?? runtimeOfActor(card.ask.by) ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
     return this.answerWith(card, runtime, option);
   }
 
@@ -901,11 +904,24 @@ export class BoardController {
     const card = await this.store.get(cardId);
     if (!card) return answerError('not-found', 'That card is no longer on the board.');
     if (this.isLocked(cardId)) return answerError('busy', 'The agent is still working on this card.');
-    const runtime = runtimeId ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
-    if (runtimeId) await this.rememberRuntime(runtimeId);
+    const roleAI = this.roleRuntimeOf(cardId);
+    const runtime = roleAI ?? runtimeId ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
+    if (runtimeId && !roleAI) await this.rememberRuntime(runtimeId);
     const gate = await this.availability(runtime);
     if (gate) return gate;
-    return this.startTurn(card, runtime, { kind: 'retry' }, { by: 'you', what: `Retried with ${RUNTIME_LABELS[runtime]}` });
+    const role = this.cardRole(cardId);
+    return this.startTurn(card, runtime, { kind: 'retry' }, { by: 'you', what: `Retried with ${role?.name ?? RUNTIME_LABELS[runtime]}` });
+  }
+
+  /** Sprint 186 R8: the role a card was given to, while it is on the team. */
+  private cardRole(cardId: string): BoardRoleView | undefined {
+    const roleId = this.ledger.list().get(cardId)?.roleId;
+    return roleId ? this.deps.roles?.().find((r) => r.id === roleId) : undefined;
+  }
+
+  /** The AI a card's role names: its turns stay there, whatever AI a menu was on. */
+  private roleRuntimeOf(cardId: string): AgentId | undefined {
+    return this.cardRole(cardId)?.runtimeId;
   }
 
   // ── For agents (the board tools, W5) ──────────────────────────────────────
@@ -1094,10 +1110,12 @@ export class BoardController {
   /** Queue it / Wait for it follow a Give to: its role (none means an AI with no role) waits with the card. */
   private async recordWait(cardId: string, runtimeId: AgentId, reason: WaitReason, roleId?: string): Promise<BoardAnswer> {
     let waitRuntime = runtimeId;
+    let roleNamesAI = false;
     if (roleId) {
       const role = this.deps.roles?.().find((r) => r.id === roleId);
       if (!role) return answerError('not-found', 'That role is no longer on the team.');
       waitRuntime = role.runtimeId ?? runtimeId;
+      roleNamesAI = Boolean(role.runtimeId);
     }
     const card = await this.store.get(cardId);
     if (!card) return answerError('not-found', 'That card is no longer on the board.');
@@ -1105,7 +1123,7 @@ export class BoardController {
     if (this.isLocked(cardId)) return answerError('busy', 'An agent is already working on this card.');
     const gate = await this.availability(waitRuntime);
     if (gate) return gate;
-    if (!roleId) await this.rememberRuntime(waitRuntime);
+    if (!roleNamesAI) await this.rememberRuntime(waitRuntime);
     await this.ledger.wait(cardId, waitRuntime, reason, roleId ?? null);
     this.scheduleRefresh();
     this.queueAuto(() => (reason.kind === 'slot' ? this.fillSlots() : Promise.resolve()));

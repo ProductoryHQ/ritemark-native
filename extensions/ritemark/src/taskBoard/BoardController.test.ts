@@ -1038,6 +1038,26 @@ async function main(): Promise<void> {
     assert.equal(!gone.ok && gone.code, 'not-found');
     assert.ok((await controller.give(d, 'claude-code')).ok);
     assert.equal(ledger.started.at(-1)!.roleId, null);
+
+    // Review of #1260: Retry and Ask for changes stay on the AI the card's role names, whatever AI was picked.
+    ledger.set(a, { state: 'completed', runtimeId: 'opencode', roleId: 'writer', since: now().toISOString(), canOpen: true });
+    assert.ok((await controller.retry(a, 'claude-code')).ok);
+    assert.equal(ledger.started.at(-1)!.runtimeId, 'opencode', 'retry runs on Writer’s AI');
+    assert.equal((await controller.snapshot()).cards.find((x) => x.id === a)!.history.at(-1)?.what, 'Retried with Writer');
+    ledger.set(a, { state: 'completed', runtimeId: 'opencode', roleId: 'writer', since: now().toISOString(), canOpen: true });
+    assert.ok((await controller.followUp(a, 'Shorter', 'claude-code')).ok);
+    assert.equal(ledger.started.at(-1)!.runtimeId, 'opencode', 'a follow-up runs on Writer’s AI');
+    // A role naming no AI still runs on the AI picked.
+    ledger.set(b, { state: 'completed', runtimeId: 'claude-code', roleId: 'checker', since: now().toISOString(), canOpen: true });
+    assert.ok((await controller.retry(b, 'opencode')).ok);
+    assert.equal(ledger.started.at(-1)!.runtimeId, 'opencode');
+
+    // Give and Queue it remember the board's AI the same way: only when the role names none.
+    settings.delete(DEFAULT_RUNTIME_KEY);
+    await controller.queue(c, 'claude-code', 'writer');
+    assert.equal(settings.get(DEFAULT_RUNTIME_KEY), undefined, 'a role’s own AI is not the board’s default');
+    await controller.queue(c, 'opencode', 'checker');
+    assert.equal(settings.get(DEFAULT_RUNTIME_KEY), 'opencode', 'a role with no AI: the AI picked is remembered');
     controller.dispose();
   }
 

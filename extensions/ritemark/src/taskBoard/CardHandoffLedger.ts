@@ -125,7 +125,10 @@ export class CardHandoffLedger implements HandoffLedger, AgentTaskListener {
 
     // The card's conversation, if it still exists on this computer. Retry after
     // a deleted conversation starts a new one; anything else says it is gone.
-    let conversationId = previous?.conversationId ?? null;
+    // Sprint 186 R8 (review of #1260): a chat runs as one role for good, so Give to another role (or to an AI with
+    // no role, or from none to a role) starts a new conversation instead of reusing the old role's.
+    const roleChanged = turn.roleId !== undefined && (turn.roleId ?? undefined) !== previous?.roleId;
+    let conversationId = roleChanged ? null : previous?.conversationId ?? null;
     if (conversationId && !(await this.deps.sidebar.conversationExists(conversationId))) {
       if (turn.kind !== 'retry') {
         await this.transition(card.id, { state: 'conversation-gone', runtimeId }, previous);
