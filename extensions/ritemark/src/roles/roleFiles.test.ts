@@ -9,6 +9,7 @@ import {
   RoleNameError,
   buildRoleContext,
   isRoleId,
+  renameWithRetry,
   listRoles,
   parseRole,
   readNotes,
@@ -38,8 +39,9 @@ try {
   assert.equal(roleIdFromName('...'), null);
   assert.equal(roleIdFromName('   '), null);
   assert.equal(roleIdFromName('日本語'), null);
-  for (const bad of ['', '..', '.x', 'a/b', 'a\\b', 'A', '-a', 'a-', 'a--b', 'x'.repeat(49), 'con', 'prn', 'aux', 'nul', 'com1', 'com9', 'lpt1', 'lpt9']) assert.equal(isRoleId(bad), false, bad);
-  for (const ok of ['com', 'com10', 'console', 'nul-writer', 'lpt']) assert.equal(isRoleId(ok), true, ok);
+  // The allowlist /^[a-z0-9][a-z0-9_-]{0,63}$/, minus Windows device names (any case).
+  for (const bad of ['', '..', '.x', 'a/b', 'a\\b', 'A', '-a', '_a', 'a.b', 'a b', 'a:b', 'x'.repeat(65), 'con', 'prn', 'aux', 'nul', 'com0', 'com1', 'com9', 'lpt0', 'lpt1', 'lpt9', 'conin$', 'conout$', 'clock$', 'com¹']) assert.equal(isRoleId(bad), false, bad);
+  for (const ok of ['com', 'com10', 'console', 'nul-writer', 'lpt', 'a-', 'a--b', 'a_b', 'x'.repeat(64)]) assert.equal(isRoleId(ok), true, ok);
   assert.equal(roleIdFromName('CON'), null, 'a Windows device name is no folder');
   assert.equal(roleIdFromName('Aux'), null);
   const p0 = project('ids');
@@ -174,6 +176,44 @@ try {
   const p9 = project('fresh');
   saveRole(p9, { ...STARTERS.writer, extra: {} });
   assert.deepEqual(fs.readdirSync(path.join(p9, '.agents', 'roles', 'writer')).sort(), ['notes.md', 'role.md'], 'no temp file left behind');
+
+  // A link anywhere on the way is refused, even one that stays inside the project (lstat walk).
+  const p10 = project('agentslink');
+  fs.mkdirSync(path.join(p10, 'real', 'roles', 'writer'), { recursive: true });
+  fs.symlinkSync(path.join(p10, 'real'), path.join(p10, '.agents'));
+  assert.deepEqual(listRoles(p10), []);
+  assert.equal(readRole(p10, 'writer').ok, false);
+  assert.throws(() => saveRole(p10, { ...STARTERS.writer, extra: {} }), RoleNameError);
+  const p11 = project('idlink');
+  fs.mkdirSync(path.join(p11, 'elsewhere'), { recursive: true });
+  fs.mkdirSync(path.join(p11, '.agents', 'roles'), { recursive: true });
+  fs.symlinkSync(path.join(p11, 'elsewhere'), path.join(p11, '.agents', 'roles', 'writer'));
+  assert.throws(() => saveRole(p11, { ...STARTERS.writer, id: 'writer', extra: {} }), RoleNameError);
+  assert.deepEqual(fs.readdirSync(path.join(p11, 'elsewhere')), [], 'nothing written through the id link');
+  // `.agents` as a file is refused too.
+  const p12 = project('agentsfile');
+  fs.writeFileSync(path.join(p12, '.agents'), '');
+  assert.throws(() => saveRole(p12, { ...STARTERS.writer, extra: {} }), RoleNameError);
+
+  // Rename retry: only on Windows, only for EPERM/EBUSY/EACCES, and it gives up.
+  const busy = (code: string, failures: number) => {
+    let calls = 0;
+    return { rename: () => { calls++; if (calls <= failures) throw Object.assign(new Error(code), { code }); }, calls: () => calls };
+  };
+  for (const code of ['EPERM', 'EBUSY', 'EACCES']) {
+    const r = busy(code, 2);
+    renameWithRetry('a', 'b', 'win32', r.rename);
+    assert.equal(r.calls(), 3, `${code} retried on win32`);
+  }
+  const mac = busy('EBUSY', 1);
+  assert.throws(() => renameWithRetry('a', 'b', 'darwin', mac.rename));
+  assert.equal(mac.calls(), 1, 'no retry off Windows');
+  const other = busy('ENOENT', 1);
+  assert.throws(() => renameWithRetry('a', 'b', 'win32', other.rename));
+  assert.equal(other.calls(), 1, 'no retry for other codes');
+  const stuck = busy('EBUSY', 99);
+  assert.throws(() => renameWithRetry('a', 'b', 'win32', stuck.rename));
+  assert.equal(stuck.calls(), 6, 'gives up after five retries');
 
   // ── Notes ──
   const p7 = project('notes');
