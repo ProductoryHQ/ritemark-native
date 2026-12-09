@@ -26,10 +26,9 @@ import { useConversationDialogs } from './ConversationDialogs';
 import { conversationPinState, headerStatusLabel } from './conversationActionsModel';
 import { useAISidebarStore } from './store';
 import { deriveThreadTitle, NEW_THREAD_TITLE } from './threadStatus';
-import { RUNTIME_LABELS, openCodeLabel } from './runtimeAvailability';
-import { resolveAIIdentity } from './aiDisclosure';
+import { RUNTIME_LABELS } from './runtimeAvailability';
 import { FaceAvatar } from './team/FaceAvatar';
-import { roleHeadLine, roleIdOfConversation } from './team/teamModel';
+import { roleHeadParts, roleIdOfConversation } from './team/teamModel';
 
 export function ConversationHeader() {
   const activeId = useAISidebarStore((state) => state.activeConversationId);
@@ -56,29 +55,11 @@ export function ConversationHeader() {
   const setRoleCardOpen = useAISidebarStore((state) => state.setRoleCardOpen);
   const roleId = roleIdOfConversation(conversations, summaries, activeId);
   const role = roleId ? roles.find((r) => r.id === roleId) : undefined;
-  const models = useAISidebarStore((state) => state.models);
-  const codexModels = useAISidebarStore((state) => state.codexModels);
-  const byokProviderModels = useAISidebarStore((state) => state.byokProviderModels);
-  const geminiModels = useAISidebarStore((state) => state.geminiModels);
-  // The same names the composer shows (aiDisclosure.ts), not raw model ids.
-  const roleIdentity = role && activeConversation
-    ? resolveAIIdentity({
-        runtimeId: activeConversation.pendingRuntime.runtimeId,
-        pendingModelId: activeConversation.pendingRuntime.modelId,
-        claudeModelId: activeConversation.selectedModel,
-        codexModelId: activeConversation.codexSelectedModel,
-        openCodeModelValue: activeConversation.opencodeSelectedModel,
-        claudeModels: models,
-        codexModels,
-        byokProviderModels,
-        geminiModels,
-      })
+  // The model by the composer's own name for it (the Experience lead: never a catalogue id).
+  const composerModelLabel = useAISidebarStore((state) => state.composerModelLabel);
+  const roleParts = role && activeConversation
+    ? roleHeadParts(role, RUNTIME_LABELS[activeConversation.pendingRuntime.runtimeId], composerModelLabel || null)
     : null;
-  // OpenCode's models by their names, as the rail does (openCodeLabel); the others as the AI notice names them.
-  const roleModelLabel = !roleIdentity || !activeConversation ? null
-    : activeConversation.pendingRuntime.runtimeId === 'opencode'
-      ? openCodeLabel(byokProviderModels, activeConversation.opencodeSelectedModel || activeConversation.pendingRuntime.modelId) ?? null
-      : roleIdentity.modelLabel && roleIdentity.modelLabel !== 'Not selected' ? roleIdentity.modelLabel : null;
 
   return (
     <header
@@ -97,8 +78,11 @@ export function ConversationHeader() {
           <FaceAvatar faceId={role.face} size={28} />
           <span className="flex min-w-0 flex-col">
             <h2 className="m-0 truncate font-ui text-[13px] font-semibold leading-[1.3] text-[var(--r-ink-strong)]">{role.name}</h2>
-            <span className="truncate font-ui text-[11px] leading-[1.3] text-[var(--r-ink-muted)]" title={title}>
-              {roleHeadLine(role, RUNTIME_LABELS[activeConversation.pendingRuntime.runtimeId], roleModelLabel)}
+            {/* When the line is too long the model goes first, so "serves …" stays in view; the tooltip has it all. */}
+            <span className="flex min-w-0 items-baseline font-ui text-[11px] leading-[1.3] text-[var(--r-ink-muted)]" title={roleParts ? [roleParts.ai, roleParts.model, roleParts.serves].filter(Boolean).join(' · ') : undefined}>
+              <span className="shrink-0 whitespace-nowrap">{roleParts?.ai}</span>
+              {roleParts?.model && <span className="min-w-0 shrink-[1000] overflow-hidden whitespace-nowrap">&nbsp;·&nbsp;{roleParts.model}</span>}
+              <span className="min-w-0 shrink truncate">&nbsp;·&nbsp;{roleParts?.serves}</span>
             </span>
           </span>
         </button>

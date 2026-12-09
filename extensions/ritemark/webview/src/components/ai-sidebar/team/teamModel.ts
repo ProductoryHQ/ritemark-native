@@ -60,12 +60,15 @@ export function roleTooltip(name: string, status: RoleStatus): string {
   return name;
 }
 
-/** The head's second line: "AI · model · serves whom". */
+/** The head's second line, in parts: the AI, the model, and whom it serves ("you" when the file names no one). */
+export function roleHeadParts(role: Pick<TeamRoleV1, 'serves'>, aiLabel: string, modelLabel: string | null): { ai: string; model: string | null; serves: string } {
+  return { ai: aiLabel, model: modelLabel, serves: `serves ${role.serves.trim() || 'you'}` };
+}
+
+/** The whole line, "AI · model · serves whom", for the tooltip. */
 export function roleHeadLine(role: Pick<TeamRoleV1, 'serves'>, aiLabel: string, modelLabel: string | null): string {
-  const parts = [aiLabel];
-  if (modelLabel) parts.push(modelLabel);
-  if (role.serves.trim()) parts.push(`serves ${role.serves.trim()}`);
-  return parts.join(' · ');
+  const p = roleHeadParts(role, aiLabel, modelLabel);
+  return [p.ai, p.model, p.serves].filter(Boolean).join(' · ');
 }
 
 /** The card's memory line: "Remembers 4 notes, the last on 1 Dec." */

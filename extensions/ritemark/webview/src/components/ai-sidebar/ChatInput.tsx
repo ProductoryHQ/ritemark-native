@@ -1289,6 +1289,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const aiInformation = useAIInformationDisclosure();
   const activeRoleId = useAISidebarStore((s) => roleIdOfConversation(s.conversations, s.hostConversations, s.activeConversationId));
   const setRoleCardOpen = useAISidebarStore((s) => s.setRoleCardOpen);
+  const setComposerModelLabel = useAISidebarStore((s) => s.setComposerModelLabel);
+  useEffect(() => { setComposerModelLabel(runtimeModelLabel); }, [runtimeModelLabel, setComposerModelLabel]);
 
   const applyRuntimeChange = useCallback((value: string) => {
     if (value.startsWith('claude-code:')) {

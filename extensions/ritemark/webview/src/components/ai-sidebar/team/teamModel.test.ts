@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 import { roleHeadLine, roleIdOfConversation, roleMemoryLine, roleStatus, roleTooltip, TEAM_SCROLL_AFTER } from './teamModel';
 import { FACES, faceFor } from './faces';
+import { roleStartingHeading, roleStartingSentence } from '../startingPointWords';
 
 const summary = (id: string, roleId: string | undefined, lifecycle: any) => ({ conversationId: id, ...(roleId ? { roleId } : {}), lifecycle });
 const local = (id: string, roleId?: string, running = false) => ({ id, ...(roleId ? { roleId } : {}), agentConversation: [], codexConversation: running ? [{ isRunning: true }] : [] });
@@ -37,7 +38,7 @@ assert.equal(roleTooltip('Writer', { working: false, waitingCount: 0 }), 'Writer
 
 // The head and the card.
 assert.equal(roleHeadLine({ serves: 'Northwind' }, 'Claude', 'Sonnet 5.5'), 'Claude · Sonnet 5.5 · serves Northwind');
-assert.equal(roleHeadLine({ serves: '' }, 'ChatGPT', null), 'ChatGPT');
+assert.equal(roleHeadLine({ serves: '' }, 'ChatGPT', null), 'ChatGPT · serves you');
 assert.equal(roleMemoryLine({ notesCount: 0, notesTruncated: false }), 'No notes yet.');
 assert.match(roleMemoryLine({ notesCount: 1, lastNoteDate: '2026-12-01', notesTruncated: false }), /^Remembers 1 note, the last on 1 Dec/);
 assert.match(roleMemoryLine({ notesCount: 9, notesTruncated: true }), /Older notes not read\.$/);
@@ -58,6 +59,14 @@ assert.ok(src.includes('Notionists by Zoish, CC0 1.0'), 'the licence line');
 // The rail's chat buttons are the plain chats; role chats sit behind faces.
 const rail = fs.readFileSync(path.join(here, '..', 'ThreadRail.tsx'), 'utf8');
 assert.ok(rail.includes('summaries.filter((summary) => !summary.roleId)'));
-assert.ok(rail.indexOf('<TeamSection />') < rail.indexOf('label="New conversation"'), 'the team on top (option B)');
+assert.ok(rail.indexOf('<TeamSection />') < rail.indexOf('label="New chat"'), 'the team on top (option B)');
+
+// A role's empty chat speaks as the role.
+assert.equal(roleStartingHeading('Writer'), 'What shall Writer work on?');
+assert.equal(roleStartingSentence('Writer', 'OpenCode'), 'Writer works across your open documents and the whole project, on OpenCode.');
+assert.equal(roleHeadLine({ serves: '' }, 'OpenCode', 'Gemini 3.8 Flash'), 'OpenCode · Gemini 3.8 Flash · serves you');
+const head = fs.readFileSync(path.join(here, '..', 'ConversationHeader.tsx'), 'utf8');
+assert.ok(head.includes('state.composerModelLabel'), 'the head names the model as the composer does');
+assert.ok(/shrink-\[1000\][^>]*>&nbsp;·&nbsp;\{roleParts\.model\}/.test(head), 'the model shrinks first, so serves stays');
 
 console.log('teamModel: ok');

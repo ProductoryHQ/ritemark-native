@@ -35,6 +35,8 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
   const openRoleChat = useAISidebarStore((s) => s.openRoleChat);
   const openRoleSheet = useAISidebarStore((s) => s.openRoleSheet);
   const selectAgent = useAISidebarStore((s) => s.selectAgent);
+  // The AI an empty Runs on resolves to: the chat's own (the Experience lead: name it, the chat has no model menu).
+  const chatAI = useAISidebarStore((s) => (s.activeConversationId ? s.conversations[s.activeConversationId]?.pendingRuntime.runtimeId : undefined) ?? 'claude-code');
   const fields = { name: role.name, serves: role.serves, face: role.face, startsWithSkills: role.startsWithSkills, never: role.never, body: role.body, ...(role.runsOn ? { runsOn: role.runsOn } : {}) };
 
   const changeAI = (value: string) => {
@@ -54,7 +56,7 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
           <Icon name="x" size={12} tone="inherit" />
         </button>
       )}
-      <button type="button" aria-label={`Change ${role.name}'s face`} title="Change the face" onClick={nextFace} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]">
+      <button type="button" aria-label={`Change ${role.name}'s face`} title="Change face" onClick={nextFace} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]">
         <FaceAvatar faceId={role.face} size={52} />
       </button>
       <h3 className="m-0 text-[14px] font-semibold text-[var(--r-ink-strong)]">{role.name}</h3>
@@ -71,7 +73,7 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
       <label className="mt-1 flex items-center gap-1.5 text-[12px] text-[var(--r-ink-muted)]">
         Runs on
         <select value={role.runsOn?.runtime ?? ''} onChange={(e) => changeAI(e.target.value)} className="rounded-md border border-[var(--r-hairline-strong)] bg-[var(--r-surface)] px-1.5 py-0.5 text-[12px] text-[var(--r-ink-strong)] outline-none focus:border-[var(--r-accent)]">
-          <option value="">The chat's AI</option>
+          <option value="">{`The chat's AI (${RUNTIME_LABELS[chatAI]})`}</option>
           {RUNTIME_ORDER.map((id) => <option key={id} value={id}>{RUNTIME_LABELS[id]}</option>)}
         </select>
       </label>

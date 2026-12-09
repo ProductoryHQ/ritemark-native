@@ -379,6 +379,9 @@ interface AISidebarState {
   /** A save the sheet waits on, and its failure words. */
   roleSave: { requestId: string; error?: string; then?: { open: boolean; fill?: string } } | null;
   /** The newest "read its notes" fact per chat, from the host. */
+  /** The model's name as the composer shows it, for the role head (one naming, never a catalogue id). */
+  composerModelLabel: string;
+  setComposerModelLabel: (label: string) => void;
   roleTurnContexts: Record<string, { roleId: string; notesCount?: number; notesTruncated?: boolean; unreadable?: string }>;
   /** Open a role's latest chat, or a new one; `fresh` always starts a new one; `fill` puts words in its box. */
   openRoleChat: (roleId: string, options?: { fresh?: boolean; fill?: string }) => void;
@@ -1273,6 +1276,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     roleCardOpen: false,
     roleSave: null,
     roleTurnContexts: {},
+    composerModelLabel: '',
     composerEmpty: true,
     conversationRolloutMode: 'unknown',
     startConversationsPending: 0,
@@ -2540,6 +2544,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     openRoleSheet: (sheet) => set({ roleSheet: sheet, roleSave: null }),
     closeRoleSheet: () => set({ roleSheet: null, roleSave: null }),
     setRoleCardOpen: (open) => set({ roleCardOpen: open }),
+    setComposerModelLabel: (label) => { if (get().composerModelLabel !== label) set({ composerModelLabel: label }); },
 
     setComposerEmpty: (empty) => {
       if (get().composerEmpty !== empty) set({ composerEmpty: empty });

@@ -86,3 +86,12 @@ export function startingPointsFor(place: StartingPlace, options: { hasAbout: boo
 export function startingSentence(aiName: string): string {
   return `${aiName} can work across your open documents and the whole project.`
 }
+
+/** Sprint 186 (R7): a role's empty chat speaks as the role (the Experience lead, 9 December 2026). */
+export function roleStartingHeading(roleName: string): string {
+  return `What shall ${roleName} work on?`
+}
+
+export function roleStartingSentence(roleName: string, aiName: string): string {
+  return `${roleName} works across your open documents and the whole project, on ${aiName}.`
+}
