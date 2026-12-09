@@ -32,7 +32,17 @@ import type { StarterIdV1, TeamRoleV1 } from '../../../../../src/roles/teamTypes
 /** Words the empty state puts in Writer's box (the Experience lead, 9 December 2026). */
 export const WRITER_FIRST_PROMPT = 'Draft … from this folder in my voice';
 
-const FACE_SLOT = 44; // 40px face + 4px gap
+const FACE_SLOT = 44; // a 40px slot + 4px gap
+/**
+ * One rail slot (the Experience lead, 9 December 2026): 40×40 like the chat
+ * buttons, nothing drawn outside it. The 32px face sits 4px in; the current
+ * ring and the focus ring are 2px inside the slot, so 2px of rail shows
+ * between face and ring.
+ */
+const SLOT_BUTTON = 'rm-focus-inset relative h-10 w-10 shrink-0 gap-0 rounded-full p-0 hover:bg-[var(--r-surface-soft)]';
+const RING_CURRENT = 'shadow-[inset_0_0_0_2px_var(--r-accent)]';
+/** The rail's own colour (`.rm-ai-ground`), for the 2px ring that parts the badge and dot from the face. */
+const RAIL_RING = { borderColor: 'var(--vscode-ritemark-ground, var(--vscode-sideBar-background))' };
 const STARTERS: Array<{ id: StarterIdV1; name: string }> = [
   { id: 'writer', name: 'Writer' },
   { id: 'researcher', name: 'Researcher' },
@@ -91,8 +101,10 @@ export function TeamSection() {
             <ContextMenuTrigger asChild>
               <span>
                 <ConversationTooltip label={`${entry.id} · ${entry.unreadable}`}>
-                  <span tabIndex={0} aria-label={`${entry.id}: ${entry.unreadable}`} className="flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-[var(--r-hairline-strong)] text-[var(--r-ink-muted)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]">
-                    <Icon name="warning" size={14} tone="inherit" />
+                  <span tabIndex={0} aria-label={`${entry.id}: ${entry.unreadable}`} className="flex h-10 w-10 items-center justify-center rounded-full outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--r-focus-ring)]">
+                    <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-[var(--r-hairline-strong)] text-[var(--r-ink-muted)]">
+                      <Icon name="warning" size={14} tone="inherit" />
+                    </span>
                   </span>
                 </ConversationTooltip>
               </span>
@@ -109,9 +121,9 @@ export function TeamSection() {
               variant="ghost"
               aria-label="Add Writer"
               onClick={() => makeRole({ starter: 'writer' }, { open: true, fill: WRITER_FIRST_PROMPT })}
-              className="h-10 w-10 shrink-0 rounded-full p-0 hover:[&>span]:opacity-100"
+              className={`${SLOT_BUTTON} hover:[&>span]:opacity-100`}
             >
-              <FaceAvatar faceId="writer" size={36} faded className="transition-opacity motion-reduce:transition-none" />
+              <FaceAvatar faceId="writer" size={32} faded className="transition-opacity motion-reduce:transition-none" />
             </Button>
           </ConversationTooltip>
         )}
@@ -120,14 +132,10 @@ export function TeamSection() {
       <DropdownMenu>
         <ConversationTooltip label="Add to team">
           <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Add to team"
-              className="rounded-full border border-dashed border-[var(--r-hairline-strong)] text-[var(--r-ink-muted)]"
-            >
-              <Icon name="plus" size={14} tone="inherit" />
+            <Button type="button" variant="ghost" aria-label="Add to team" className={`${SLOT_BUTTON} text-[var(--r-ink-muted)] hover:text-[var(--r-ink-strong)]`}>
+              <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-[var(--r-hairline-strong)]">
+                <Icon name="plus" size={14} tone="inherit" />
+              </span>
             </Button>
           </DropdownMenuTrigger>
         </ConversationTooltip>
@@ -183,24 +191,25 @@ function RoleFace({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div className="relative h-10 w-10 shrink-0">
+        <div data-team-slot="" className="relative h-10 w-10 shrink-0">
           <ConversationTooltip label={tooltip}>
             <Button
               type="button"
               variant="ghost"
+              data-team-face={role.id}
               aria-label={tooltip}
               aria-current={active ? 'true' : undefined}
               onClick={onOpen}
-              className={`h-10 w-10 rounded-full p-0 ${active ? 'ring-2 ring-[var(--r-accent)] ring-offset-2 ring-offset-[var(--r-surface-muted)]' : ''}`}
+              className={`${SLOT_BUTTON} ${active ? RING_CURRENT : ''}`}
             >
-              <FaceAvatar faceId={role.face} size={36} />
+              <FaceAvatar faceId={role.face} size={32} />
             </Button>
           </ConversationTooltip>
           {working && waitingCount === 0 && (
-            <span aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[var(--r-success)] ring-2 ring-[var(--r-surface-muted)]" />
+            <span aria-hidden="true" data-team-dot="" className="pointer-events-none absolute bottom-0 right-0 box-border h-3.5 w-3.5 rounded-full border-2 bg-[var(--r-success)]" style={RAIL_RING} />
           )}
           {waitingCount > 0 && (
-            <span aria-hidden="true" className="pointer-events-none absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--r-error)] px-1 text-[9px] font-semibold leading-none text-white ring-2 ring-[var(--r-surface-muted)]">
+            <span aria-hidden="true" data-team-badge="" className="pointer-events-none absolute right-0 top-0 box-border flex h-4 min-w-4 items-center justify-center rounded-full border-2 bg-[var(--r-error)] px-[3px] text-[9px] font-semibold leading-none text-white" style={RAIL_RING}>
               {waitingCount}
             </span>
           )}
