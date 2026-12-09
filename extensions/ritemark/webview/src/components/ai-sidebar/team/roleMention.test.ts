@@ -7,6 +7,7 @@ import { useAISidebarStore, hydrateConversations } from '../store';
 import { createConversationState } from '../conversationState';
 import { mentionRows } from '../AgentMentionPopup';
 import { sentToBetween } from '../UnifiedConversationView';
+import { roleLine } from './teamModel';
 import { vscode } from '../../../lib/vscode';
 import type { TeamRoleV1 } from '../../../../../src/roles/teamTypes';
 import type { AgentDefinition } from '../agentRegistry';
@@ -65,11 +66,39 @@ assert.equal(s.roleHandoff, null);
 // A role no longer on the team sends nothing.
 assert.equal(useAISidebarStore.getState().sendToRole('editor', 'x'), false);
 
+// Review of #1260: C, a chat's own role isn't sent to itself; B, attachments go along; G, a half-streamed answer isn't context.
+assert.equal(useAISidebarStore.getState().sendToRole('writer', 'again'), false, 'Writer’s chat → @Writer: not sent to itself');
+const SOURCE2 = '22222222-2222-4333-8444-555555555555';
+const busySource = createConversationState(SOURCE2, {
+  selectedAgent: 'claude-code',
+  selectedModel: 'm',
+  agentConversation: [
+    { id: 'a1', conversationId: SOURCE2, userPrompt: 'First', activities: [], isRunning: false, isPlan: false, planHandled: false, timestamp: 1, result: { text: 'Finished answer.', filesModified: [] } } as never,
+    { id: 'a2', conversationId: SOURCE2, userPrompt: 'Second', activities: [], isRunning: true, isPlan: false, planHandled: false, timestamp: 2, result: { text: 'Half an ans', filesModified: [] } } as never,
+  ],
+});
+hydrateConversations([busySource], SOURCE2);
+useAISidebarStore.setState({ teamRoles: [{ ...roles[0], runsOn: { runtime: 'opencode' } }, roles[1]], acpProviders: { google: true, openai: false, anthropic: false, openrouter: false }, byokProviderModels: { google: [{ id: 'gemini-x', label: 'Gemini X' }] } } as never);
+posted.length = 0;
+const file = { id: 'f1', kind: 'file', name: 'brief.md', data: 'aGk=', mediaType: 'text/markdown' } as never;
+assert.equal(useAISidebarStore.getState().sendToRole('writer', 'Use the brief', { attachments: [file], skipActiveFile: true }), true);
+const withFile = posted.filter((m) => m.type === 'agent-execute');
+assert.equal((withFile[0].attachments as unknown[]).length, 1, 'the attachment goes with it');
+assert.equal(withFile[0].slideAtSend, null, 'hide-active-file goes with it');
+assert.ok(String(withFile[0].prompt).includes('Finished answer.') && !String(withFile[0].prompt).includes('Half an ans'), 'the last finished answer only');
+
 // "Sent to Writer ↗" sits after the turn it followed, and before the next one.
 const notes = [{ at: 5, roleId: 'writer', conversationId: 'a' }, { at: 15, roleId: 'writer', conversationId: 'b' }, { at: 0, roleId: 'writer', conversationId: 'c' }];
 assert.deepEqual(sentToBetween(notes, -Infinity, 1).map((n) => n.conversationId), ['c']);
 assert.deepEqual(sentToBetween(notes, 1, 10).map((n) => n.conversationId), ['a']);
 assert.deepEqual(sentToBetween(notes, 10, Infinity).map((n) => n.conversationId), ['b']);
 assert.deepEqual(sentToBetween(undefined, 0, 1), []);
+
+// Each role says what it does (the Experience lead, PR 1260): a starter's line, else its first sentence.
+assert.equal(roleLine({ id: 'writer', body: '' }), 'Drafts in your voice');
+assert.equal(roleLine({ id: 'editor', body: '# Editor\n\nTightens prose for the board. Keeps it short.' }), 'Editor');
+assert.equal(roleLine({ id: 'editor', body: 'Tightens prose for the board. Keeps it short.' }), 'Tightens prose for the board');
+assert.equal(roleLine({ id: 'editor', body: '' }), 'A role on your team');
+assert.ok(roleLine({ id: 'x', body: 'a'.repeat(80) }).endsWith('…'));
 
 console.log('roleMention: ok');

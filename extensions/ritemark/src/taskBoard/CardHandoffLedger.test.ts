@@ -170,6 +170,12 @@ async function main(): Promise<void> {
     await ledger.stop(card.id);
     await ledger.start({ card, runtimeId: 'claude-code', kind: 'give', roleId: 'checker' });
     assert.equal(sidebar.enqueued[4].conversationId, 'client-1', 'Checker again: the same conversation');
+    // Review of #1260 (A): a role changed through a wait (Queue it, capacity, conflict) gets a new conversation too.
+    await ledger.stop(card.id);
+    await ledger.wait(card.id, 'opencode', { kind: 'slot' }, 'writer');
+    await ledger.start({ card, runtimeId: 'opencode', kind: 'give' });
+    assert.equal(sidebar.enqueued[5].conversationId, '', 'Checker → wait as Writer → start: a new conversation');
+    assert.equal(sidebar.enqueued[5].roleId, 'writer');
   }
 
   // ── The agent reported with report_result: its words stay ──────────────────

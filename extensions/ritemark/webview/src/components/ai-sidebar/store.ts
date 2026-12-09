@@ -510,7 +510,9 @@ interface AISidebarState {
    * a "From:" chip and this chat's last answer as context. The source chat changes nothing; the host notes
    * "Sent to Writer" in it. False when the role is gone.
    */
-  sendToRole: (roleId: string, prompt: string) => boolean;
+  sendToRole: (roleId: string, prompt: string, options?: RoleSendOptions) => boolean;
+  /** The AI an @role message would run on now: the role's own, else the chat it would land in (review of #1260, E). */
+  roleSendRuntime: (roleId: string) => AgentId | null;
   pinnedAgent: string | null;
   pinnedAgentContent: string | null;
   pinnedAgentDismissal: string | null;
@@ -654,6 +656,21 @@ const SAVED_CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 function conversationIsBusy(conversation: ConversationState): boolean {
   return conversation.agentConversation.some((t) => t.isRunning) || conversation.codexConversation.some((t) => t.isRunning);
+}
+
+/** What a composer send carries besides its words; an @role send passes it on (review of #1260, B). */
+export interface RoleSendOptions {
+  attachments?: FileAttachment[];
+  skipActiveFile?: boolean;
+  skipBrowserContext?: boolean;
+  slideAtSend?: SlideAtSend | null;
+}
+
+/** The role's latest chat when it is loaded and free: an @role message lands there, else in a new chat. */
+function freeRoleChat(state: Pick<AISidebarState, 'conversations' | 'hostConversations'>, roleId: string): ConversationState | undefined {
+  const latest = latestRoleConversationId(state, roleId);
+  const chat = latest ? state.conversations[latest] : undefined;
+  return chat && !conversationIsBusy(chat) ? chat : undefined;
 }
 
 function latestRoleConversationId(state: Pick<AISidebarState, 'conversations' | 'hostConversations'>, roleId: string): string | null {
@@ -1371,25 +1388,37 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     discoveredCommands: [],
     mentionedRole: null,
     roleHandoff: null,
-    sendToRole: (roleId, prompt) => {
+    roleSendRuntime: (roleId) => {
+      const state = get();
+      const role = state.teamRoles.find((r) => r.id === roleId);
+      if (!role) return null;
+      if (role.runsOn) return role.runsOn.runtime;
+      const chat = freeRoleChat(state, roleId) ?? (state.activeConversationId ? state.conversations[state.activeConversationId] : undefined);
+      return chat?.pendingRuntime.runtimeId ?? null;
+    },
+
+    sendToRole: (roleId, prompt, options) => {
       const state = get();
       if (!state.teamRoles.some((r) => r.id === roleId)) return false;
       const source = state.activeConversationId ? state.conversations[state.activeConversationId] : null;
+      // Review of #1260 (C): a chat's own role is not sent to itself.
+      if (source?.roleId === roleId) return false;
       const sourceTurns = source ? [...source.agentConversation, ...source.codexConversation].sort((a, b) => a.timestamp - b.timestamp) : [];
       const title = (state.hostConversations.find((c) => c.conversationId === source?.id)?.title || sourceTurns[0]?.userPrompt || 'a chat')
         .replace(/\s+/g, ' ').trim().slice(0, 200);
       // Only a saved chat can be opened from the chip; an empty one has nothing to point back to.
       const from = source && sourceTurns.length > 0 && SAVED_CHAT_ID.test(source.id) ? { conversationId: source.id, title } : undefined;
-      const last = sourceTurns[sourceTurns.length - 1];
+      // Review of #1260 (G): the last finished answer, never one still streaming.
+      const finished = sourceTurns.filter((t) => !t.isRunning);
+      const last = finished[finished.length - 1];
       const lastAnswer = last ? ('result' in last && last.result && 'text' in last.result ? last.result.text : 'streamingText' in last ? last.streamingText : '') : '';
       const context = lastAnswer?.trim()
         ? `[This message was sent from the chat "${title}". That chat's last answer, for context:]\n\n${lastAnswer.trim().slice(-6000)}`
         : undefined;
       set({ mentionedRole: null });
       // The role's latest chat when it is here and free, else a new one (a busy chat would hold the message back).
-      const latest = latestRoleConversationId(state, roleId);
-      const latestChat = latest ? get().conversations[latest] : undefined;
-      if (latestChat && !conversationIsBusy(latestChat)) {
+      const latestChat = freeRoleChat(get(), roleId);
+      if (latestChat) {
         get().switchConversation(latestChat.id);
         set({ roleCardOpen: false, showHistoryPanel: false });
       } else {
@@ -1399,14 +1428,16 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       if (!target) return false;
       set({ roleHandoff: { conversationId: target.id, ...(from ? { from } : {}), ...(context ? { context } : {}) } });
       const runtime = target.pendingRuntime.runtimeId;
-      if (runtime === 'opencode') get().sendOpenCodeMessage(prompt);
-      else if (runtime === 'gemini') get().sendGeminiMessage(prompt);
-      else if (runtime === 'codex') get().sendCodexMessage(prompt);
-      else get().sendAgentMessage(prompt);
-      // A send that could not start (its AI not ready) leaves nothing half-taken.
+      const attachments = options?.attachments?.length ? options.attachments : undefined;
+      const sendOptions = { skipActiveFile: options?.skipActiveFile, slideAtSend: options?.slideAtSend };
+      if (runtime === 'opencode') get().sendOpenCodeMessage(prompt, attachments, sendOptions);
+      else if (runtime === 'gemini') get().sendGeminiMessage(prompt, attachments, sendOptions);
+      else if (runtime === 'codex') get().sendCodexMessage(prompt, attachments, target.pendingRuntime.mode, options?.skipBrowserContext, options?.skipActiveFile, options?.slideAtSend);
+      else get().sendAgentMessage(prompt, attachments, { ...sendOptions, skipBrowserContext: options?.skipBrowserContext });
+      // Review of #1260 (D): a send that could not start leaves nothing half-taken, and the words stay in the box.
       if (get().roleHandoff?.conversationId === target.id) {
         set({ roleHandoff: null });
-        return true;
+        return false;
       }
       // The source chat shows "Sent to Writer ↗" at once; the host saves the same note when Writer's chat has its id.
       if (from) {

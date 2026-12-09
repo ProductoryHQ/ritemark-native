@@ -339,10 +339,13 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   });
   const operationalStatus = runtimeAvailabilities[pendingRuntime.runtimeId];
   // Sprint 186 R8: a role runs on its own AI (or this chat's, when it names none); one not ready is greyed in @.
-  const roleReach = (role: TeamRoleV1): { usable: boolean; note?: string } => {
-    const runtimeId = role.runsOn?.runtime ?? pendingRuntime.runtimeId;
+  const roleSendRuntime = useAISidebarStore((s) => s.roleSendRuntime);
+  const roleReach = (role: TeamRoleV1): { usable: boolean; ai: string; note?: string } => {
+    // Review of #1260 (E): the AI of the chat the message would land in, not this one's.
+    const runtimeId = roleSendRuntime(role.id) ?? pendingRuntime.runtimeId;
     const availability = runtimeAvailabilities[runtimeId];
-    return availability?.usable ? { usable: true } : { usable: false, note: `${AGENTS[runtimeId]?.label ?? runtimeId} · ${unavailableWords(availability ?? { state: 'unavailable' })}` };
+    const ai = AGENTS[runtimeId]?.label ?? runtimeId;
+    return availability?.usable ? { usable: true, ai } : { usable: false, ai, note: `${ai} · ${unavailableWords(availability ?? { state: 'unavailable' })}` };
   };
   const isRuntimeChecking = operationalStatus.state === 'checking';
   const isRuntimeError = operationalStatus.state === 'error';
@@ -488,12 +491,19 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     if (!prompt) return;
     // Sprint 186 R8 (the Experience lead): @Writer takes the message to Writer's own chat, on Writer's AI. This chat
     // changes nothing; the host notes "Sent to Writer" in it.
-    if (mentionedRole && overridePrompt === undefined) {
+    if (mentionedRole && overridePrompt === undefined && mentionedRole.id !== activeConversation.roleId) {
       if (!roleReach(mentionedRole).usable) return;
-      if (!sendToRole(mentionedRole.id, prompt)) return;
+      if (!sendToRole(mentionedRole.id, prompt, {
+        attachments: attachments.length > 0 ? attachments : undefined,
+        skipActiveFile: hideActiveFile,
+        skipBrowserContext,
+        slideAtSend,
+      })) return;
       setValue('');
       setAttachments([]);
       setPathChips([]);
+      setHideActiveFile(false);
+      setHideBrowserContext(false);
       setShowMentionPopup(false);
       setShowCommandPopup(false);
       return;
@@ -583,7 +593,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     clearPinnedAgentDismissal();
     // The composer height follows `value` (layout effect below), so clearing
     // the text is what shrinks it back.
-  }, [mentionedRole, sendToRole, roleReach, dictating, buildFinalPrompt, attachments, isOnline, isLoading, isRuntimeOperational, isAgentMode, isClaudeCode, isCodex, isOpenCode, openCodeHasNoKeys, hideActiveFile, skipBrowserContext, slideAtSend, pendingRuntime.mode, sendAgentMessage, sendCodexMessage, sendOpenCodeMessage, clearPinnedAgentContent, clearPinnedAgentDismissal, pinnedAgent, pinnedAgentContent, pinnedAgentDismissal, discoveredAgents, value]);
+  }, [mentionedRole, sendToRole, roleReach, activeConversation.roleId, setHideActiveFile, setHideBrowserContext, dictating, buildFinalPrompt, attachments, isOnline, isLoading, isRuntimeOperational, isAgentMode, isClaudeCode, isCodex, isOpenCode, openCodeHasNoKeys, hideActiveFile, skipBrowserContext, slideAtSend, pendingRuntime.mode, sendAgentMessage, sendCodexMessage, sendOpenCodeMessage, clearPinnedAgentContent, clearPinnedAgentDismissal, pinnedAgent, pinnedAgentContent, pinnedAgentDismissal, discoveredAgents, value]);
 
   // #1217: when the microphone settles, ↑ Send sends (once), ■ Stop leaves the cursor at the end of the words
   useEffect(() => {
@@ -1414,6 +1424,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           onSelect={handleAgentSelect}
           onSelectRole={handleRoleSelect}
           roleReach={roleReach}
+          excludeRoleId={activeConversation.roleId}
           onClose={handleMentionClose}
           position={mentionPosition}
           maxHeight={popupRoomPx}
@@ -1556,7 +1567,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               <div data-mentioned-role={mentionedRole.id} className="inline-flex min-w-0 max-w-full items-center gap-1 px-2 py-1 rounded-md text-[10px] border border-[color:color-mix(in_srgb,var(--r-accent)_35%,transparent)] bg-[var(--r-accent-soft)] text-[var(--r-accent)]">
                 <FaceAvatar faceId={mentionedRole.face} size={14} className="shrink-0" />
                 <span className="min-w-0 truncate">To {mentionedRole.name}</span>
-                <Tooltip label={`Send goes to ${mentionedRole.name}'s own chat`}>
+                <Tooltip label={`Don't send to ${mentionedRole.name}`}>
                   <Button
                     type="button"
                     variant="ghost"

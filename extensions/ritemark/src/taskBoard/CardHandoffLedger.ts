@@ -209,6 +209,8 @@ export class CardHandoffLedger implements HandoffLedger, AgentTaskListener {
     if (previous && ACTIVE_HANDOFF_STATES.has(previous.state)) return;
     const at = this.timestamp();
     const keptRole = roleId !== undefined ? roleId ?? undefined : previous?.roleId;
+    // Review of #1260 (A): a role changed while the card waits gets its own conversation, as a direct Give to does.
+    const roleChanged = roleId !== undefined && (roleId ?? undefined) !== previous?.roleId;
     await this.put(
       {
         schemaVersion: 1,
@@ -216,8 +218,8 @@ export class CardHandoffLedger implements HandoffLedger, AgentTaskListener {
         taskId: previous?.taskId ?? this.randomId(),
         runtimeId,
         ...(keptRole ? { roleId: keptRole } : {}),
-        conversationId: previous?.conversationId ?? null,
-        conversationTitle: previous?.conversationTitle ?? null,
+        conversationId: roleChanged ? null : previous?.conversationId ?? null,
+        conversationTitle: roleChanged ? null : previous?.conversationTitle ?? null,
         turnId: null,
         state: 'waiting',
         since: at,
