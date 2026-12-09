@@ -12,7 +12,9 @@ Shipped SDK `@anthropic-ai/claude-agent-sdk` 0.3.337, Claude Code 2.1.337, `sett
 | `plugins: [{ type: 'local', path: '<project>/.agents' }]` | yes, as `.agents:probe-skill` | No manifest, copy or link needed: a plugin's skills live in its `skills/` folder. `own-skill` from `.claude/skills` still listed |
 | `additionalDirectories: ['<project>/.agents']` | no | |
 
-Result: the `plugins` local path works on the shipped SDK. No newer SDK, so PR 1 stays extension tier. Links and mirroring were not needed. The name shows as `.agents:<skill>`; the / list (PR 5) shows the skill's own name.
+| `plugins` with a root Ritemark owns: `.claude-plugin/plugin.json` (`{"name":"project"}`) and a `skills` link to `<project>/.agents/skills` | yes, as `project:probe-skill` | `own-skill` still listed; `.agents/.mcp.json` and `.agents/agents/` not loaded |
+
+Result: the `plugins` local path works on the shipped SDK. No newer SDK, so PR 1 stays extension tier. With `<project>/.agents` itself as the root, Claude also started the MCP server in `.agents/.mcp.json` (init: `plugin:.agents:probe-mcp`) and loaded `.agents/agents/`, without asking (PR 1249 review). So the root is Ritemark's own folder (`<tmp>/ritemark-project-skills/<id>`) with only the manifest and the `skills` link. The / list (PR 5) shows the skill's own name.
 
 Still open: a full model turn that uses the probe skill. The run reached Claude but got no answer: the default sign-in's session had expired (Ritemark does not sign in for Jarmo) and the Anthropic test key has no credit. Topping up the test key is Jarmo's call (money).
 
