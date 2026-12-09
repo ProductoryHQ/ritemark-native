@@ -51,6 +51,14 @@ if [[ ! -s "extensions/ritemark/webview/postcss.config.js" ]]; then
   ERRORS=$((ERRORS + 1))
 fi
 
+# Check 3b: each bundle ships its third-party notices (Sprint 186, review of #1264)
+for notices in webview.NOTICES.txt office-preview.NOTICES.txt; do
+  if [[ ! -s "extensions/ritemark/media/$notices" ]]; then
+    echo "ERROR: media/$notices missing or empty (run npm run build in extensions/ritemark/webview)"
+    ERRORS=$((ERRORS + 1))
+  fi
+done
+
 # Check 4: CSS processed (no raw @tailwind)
 for bundle in webview.js office-preview.js; do
   if grep -q "@tailwind base" "extensions/ritemark/media/$bundle" 2>/dev/null; then
@@ -69,13 +77,16 @@ STAGED_WEBVIEW_INPUTS=$(
     git diff --cached --name-only -- \
       "extensions/ritemark/webview/package.json" \
       "extensions/ritemark/webview/package-lock.json" \
-      "extensions/ritemark/webview/patches" 2>/dev/null || true
+      "extensions/ritemark/webview/patches" \
+      "extensions/ritemark/webview/vite.config.ts" \
+      "extensions/ritemark/media/fonts/OFL.txt" 2>/dev/null || true
   } | sort -u
 )
 if [[ -n "$STAGED_WEBVIEW_INPUTS" ]]; then
-  # One `npm run build` writes both bundles (Sprint 124): webview.js and office-preview.js.
+  # One `npm run build` writes both bundles (Sprint 124): webview.js and office-preview.js, and their third-party
+  # notices (Sprint 186, review of #1264), which must be as fresh as the bundles they describe.
   UNSTAGED_BUNDLES=""
-  for bundle in webview.js office-preview.js; do
+  for bundle in webview.js office-preview.js webview.NOTICES.txt office-preview.NOTICES.txt; do
     if [[ -z "$(git diff --cached --name-only -- "extensions/ritemark/media/$bundle" 2>/dev/null || true)" ]]; then
       UNSTAGED_BUNDLES="$UNSTAGED_BUNDLES $bundle"
     fi
