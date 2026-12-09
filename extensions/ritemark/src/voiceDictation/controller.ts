@@ -60,6 +60,15 @@ const CALL_MS_KEY = 'ritemark.dictation.lastCallMs';
  */
 const LANGUAGE_KEY = 'ritemark.dictation.lastLanguage';
 
+/**
+ * #1240: below this mean token probability, text written in a remembered language is taken to be in the wrong
+ * language, and the same audio is heard again with `auto`. From 25 clips (5 English prompts, 20 FLEURS Estonian
+ * sentences, large-v3-turbo): with the right language named every mean was 0.93–0.99; with the wrong one, the runs
+ * that came out as nonsense were 0.41–0.61, and the ones whisper still wrote correctly 0.82–0.94. 0.75 sits in the
+ * gap between nonsense and right, below every right-language run.
+ */
+export const LANGUAGE_GUARD_MIN_CONFIDENCE = 0.75;
+
 /** A Whisper language code ("et", "haw"), never `auto`. */
 export function isKnownLanguage(value: unknown): value is string {
   return typeof value === 'string' && /^[a-z]{2,3}$/.test(value);
@@ -215,6 +224,8 @@ export interface DictationDeps {
 export class DictationController {
   private isRecording = false;
   private language = 'en';
+  /** #1240: this dictation's language was recalled, not picked or heard, so a doubtful result is heard again. */
+  private guardLanguage = false;
   private pending: Buffer[] = [];
   private pendingBytes = 0;
   private draining: Promise<void> | null = null;
@@ -266,9 +277,12 @@ export class DictationController {
     // language is a second encoder pass, about half the wait, so there it names the language the person last dictated
     // in; `auto` stays only while nothing is known. Apple silicon keeps `auto` (Jarmo, 4 Dec: "auto-detect, as claude
     // does"): there it costs about half a second, and a wrongly named language turns speech into nonsense.
+    // A recalled language is guarded: text whisper was unsure of is heard again with `auto` (LANGUAGE_GUARD_MIN_CONFIDENCE).
+    this.guardLanguage = false;
     if (requested === AUTO_LANGUAGE) {
       const known = this.deps.mode === 'deferred' ? this.deps.recallLanguage() : undefined;
       this.language = isKnownLanguage(known) ? known : AUTO_LANGUAGE;
+      this.guardLanguage = this.language !== AUTO_LANGUAGE;
     } else {
       this.language = requested;
       if (isKnownLanguage(requested)) this.deps.rememberLanguage(requested);
@@ -286,6 +300,34 @@ export class DictationController {
       type: 'dictation:status',
       status: 'listening'
     });
+  }
+
+  /**
+   * #1240: a result in a recalled language that whisper was unsure of is heard again with `auto`; that text is used and
+   * the language heard is remembered. A rerun that fails, finds no words or cannot run keeps the first result: the
+   * guard never shows an error of its own.
+   */
+  private async checkLanguage(
+    first: TranscriptionResult,
+    wav: Buffer,
+    options: Pick<WhisperOptions, 'binaryPath' | 'vadModelPath' | 'modelPath'>
+  ): Promise<TranscriptionResult> {
+    if (!first.success || first.confidence === undefined || first.confidence >= LANGUAGE_GUARD_MIN_CONFIDENCE) return first;
+    let heard: TranscriptionResult;
+    try {
+      heard = await this.deps.transcribe(wav, { ...options, language: AUTO_LANGUAGE });
+    } catch (error) {
+      console.warn('[DictationController] The language check could not run:', error);
+      return first;
+    }
+    if (!heard.success || !heard.text.trim()) return first;
+    if (isKnownLanguage(heard.language)) {
+      this.language = heard.language;
+      this.deps.rememberLanguage(heard.language);
+      // Heard, not recalled: the rest of this dictation needs no check
+      this.guardLanguage = false;
+    }
+    return heard;
   }
 
   /**
@@ -443,12 +485,15 @@ export class DictationController {
       this.callStartedAt = started;
       let result: TranscriptionResult;
       try {
-        result = await this.deps.transcribe(buildPcmWav(pcm), {
+        const wav = buildPcmWav(pcm);
+        const options = {
           binaryPath: this.deps.binaryPath(),
           vadModelPath: this.deps.vadModelPath?.(),
           modelPath,
-          language: this.language,
-        });
+        };
+        const guarded = this.guardLanguage;
+        result = await this.deps.transcribe(wav, { ...options, language: this.language, ...(guarded ? { confidence: true } : {}) });
+        if (guarded) result = await this.checkLanguage(result, wav, options);
       } catch (error) {
         // The temp file could not be written (full disk), or the process
         // could not be started: stop with a reason, never hang (QA B1).

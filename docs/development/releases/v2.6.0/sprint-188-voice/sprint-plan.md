@@ -23,7 +23,7 @@ Three things made it slow. The prompt box sends `--language auto`, so whisper ru
 
 ## The tests
 
-`whisperCpp.test.ts`: the thread count on 1, 2, 4, 8, 16 and 32 logical threads and Apple silicon; beam 8 for the editor and for `auto`; no `--audio-ctx`. `controller.test.ts`: on Apple silicon a new prompt still hears the language afresh; without the GPU, the first prompt asks `auto`, its heard language is remembered and the next prompt names it; a language picked in the editor is remembered and named by the next prompt; a stored value that is not a language code leaves `auto`; `isKnownLanguage`.
+`whisperCpp.test.ts`: the thread count on 1, 2, 4, 8, 16 and 32 logical threads and Apple silicon; beam 8 for the editor and for `auto`; no `--audio-ctx`. `controller.test.ts`: the guard keeps a confident result with no second call; a doubtful one is heard again with `auto`, that text used, its language remembered and the rest of the dictation unchecked; missing confidence, a failed rerun, a rerun with no words and one that throws keep the first text with no problem shown; the guard is off on Apple silicon and for the editor's pick. `whisperCpp.test.ts` also covers `meanTokenProbability` (special tokens left out; missing, broken and empty JSON) and the JSON arguments. Also in `controller.test.ts`: on Apple silicon a new prompt still hears the language afresh; without the GPU, the first prompt asks `auto`, its heard language is remembered and the next prompt names it; a language picked in the editor is remembered and named by the next prompt; a stored value that is not a language code leaves `auto`; `isKnownLanguage`.
 
 ## The proof (this Mac, Apple M6, 12 threads; bundled darwin-arm64 whisper-cli; large-v3-turbo; the dictation arguments with the bundled VAD)
 
@@ -44,13 +44,25 @@ The text was the same before and after on both clips: "Ta ei ole saanud võtta r
 
 A wrongly named language: the English clip with `et` came out "Kõike kõige kõige, …"; the Estonian clip with `en` came out as invented English.
 
-**A guard, measured but not built.** A detect-only pass (`whisper-cli -dl`) on the first 3 s costs as much as the pass we skip (6.7 s on the CPU, with any `--audio-ctx`: detection always encodes the full window). The text's own confidence separates a wrong language: whisper-cli's JSON (`-ojf`) gives each token a probability. With the right language named, the mean was 0.93–0.99 on 5 English prompts and 20 FLEURS Estonian sentences; with the wrong language, the runs that came out as nonsense (all 5 English, 10 of 20 Estonian) were 0.41–0.61, and the rest, where whisper still wrote the Estonian correctly, 0.82–0.94. So a guard could re-run with `auto` when the mean falls below about 0.75, at the cost of one extra pass on the prompt where the person switched. It waits for a decision: one Mac, 25 clips, synthetic English.
+**The language guard (built).** A detect-only pass (`whisper-cli -dl`) on the first 3 s costs as much as the pass we skip (6.7 s on the CPU, with any `--audio-ctx`: detection always encodes the full window), so the guard reads the text's own confidence instead. With a recalled language, dictation also asks whisper-cli for its full JSON (`--output-json-full`), which gives each token a probability at no extra cost. When the mean is below `LANGUAGE_GUARD_MIN_CONFIDENCE` (0.75), the same audio is heard again with `auto`; that text is used and its language remembered, and the rest of that dictation needs no check. A rerun that fails, finds no words or cannot run, and JSON that is missing or broken, keep the first text; the guard never shows an error. It is off on Apple silicon (`auto` there anyway) and for a language picked in the editor.
+
+Why 0.75: on 25 clips (5 English prompts, 20 FLEURS Estonian sentences) with the right language named the mean was 0.93–0.99; with the wrong one, the runs that came out as nonsense (all 5 English, 10 of 20 Estonian) were 0.41–0.61, and the ones whisper still wrote correctly 0.82–0.94.
+
+The guard end to end (the real `DictationController` and `transcribeWav`, deferred mode, the CPU-only binary with 10 threads):
+
+| Case | Clips | Result | Time |
+| --- | --- | --- | --- |
+| English spoken, Estonian remembered | 5 `say` prompts | all 5 right, English remembered (first pass p 0.46–0.59) | 19.4–20.9 s |
+| Estonian spoken, English remembered | FLEURS 1697, 1718, 1744, 1749, 1760 (nonsense before) | all 5 right, Estonian remembered (p 0.38–0.58) | 19.4–20.5 s |
+| Right language remembered | en, en1, et, FLEURS 1718 | kept, no rerun (p 0.94–0.99) | 6.7–7.2 s |
+
+So a prompt in the remembered language takes about 7 s, and the one prompt after a switch about 20 s (the first pass plus `auto`), against 13.3 s for every prompt with `auto` and threads only.
 
 What Windows should expect, from the issue's Ryzen numbers: the language pass goes (about 40 s → about 20 s idle), and a busy PC no longer collapses to 148 s. The issue's 10 s needed `--audio-ctx`, which is out for now. Jarmo's Windows run measures it (the PR's Windows measurement brief).
 
 ## Risks
 
-**A person who switches languages on Windows.** The prompt box names the last language; one prompt in the other language comes out as nonsense, and the person has to dictate once in the editor in the new language (its menu) to switch. On Apple silicon nothing changes. The confidence guard above would catch it without UI; a language choice for the prompt box would be the Experience lead's call.
+**A person who switches languages on Windows.** The prompt box names the last language. The guard catches the switch and hears the prompt again with `auto`, so that one prompt takes about 20 s instead of 7 s. A wrong-language text that whisper was confident of (above 0.75) would pass; none of the 25 clips did that with nonsense, but the cutoff rests on one Mac, synthetic English voices and read Estonian, so Jarmo's Windows run should include a switch. On Apple silicon nothing changes.
 
 **Thread headroom on an idle PC** costs a little speed (the Ryzen: 16 threads 20.1 s, 8 threads 26.8 s; 12 lies between) in exchange for no collapse under load.
 
