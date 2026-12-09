@@ -5,12 +5,10 @@
  * Reads/writes VS Code settings and manages API keys in SecretStorage.
  */
 
-import { reachSettings } from './reachSettings';
-import { allRitemarkToolGroups } from '../runtime/ritemarkTools';
-
-/** Ritemark's own tools for Settings' "What each AI can use" (Sprint 186 R9). */
-const ritemarkToolList = () => allRitemarkToolGroups().flatMap((group) => group.tools.map((tool) => ({ group: group.id, name: tool.name, description: tool.description })));
+import { reachSettings, type ReachSettingsV1 } from './reachSettings';
+import { toolGroupsFor } from '../runtime/ritemarkTools';
 import { onReachRecorded } from '../runtime/reach';
+import { revealInOsLabel } from '../views/AgentLibraryViewProvider';
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import { isEnabled } from '../features/featureGate';
@@ -213,6 +211,8 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
   private drawnMs = 0;
   /** Sprint 186 R9: re-sends the reach table while this Settings panel is open. */
   private reachSubscription: (() => void) | undefined;
+  /** The panel the reach subscription posts to; a reopened panel subscribes again (review of #1266). */
+  private reachPanel: vscode.WebviewPanel | undefined;
   /** Each part's last answer, so a page that asks again (`ready`) is drawn whole without a second probe run. */
   private readonly lastParts = new Map<SettingsPartName, unknown>();
   private lastCodexAuth: unknown = null;
@@ -559,8 +559,9 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
         const row = message as { action?: unknown; filePath?: unknown; agentId?: unknown };
         if (typeof row.action === 'string' && ['open', 'duplicate', 'reveal', 'trash', 'moveScope', 'launchChat'].includes(row.action)
             && typeof row.filePath === 'string') {
+          // Resolves once the action is done (a trashed or moved file is gone), so the rows are read after it
           await vscode.commands.executeCommand('ritemark.agentLibrary.itemAction', row.action, row.filePath, typeof row.agentId === 'string' ? row.agentId : undefined);
-          this.postReach(webview);
+          this.refreshReach();
         }
         break;
       }
@@ -932,21 +933,34 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
     this.postReach(webview);
   }
 
-  /** Sprint 186 R9 (PR 5b): the reach table's data, again whenever an AI reports a new list while Settings is open. */
+  /** Sprint 186 R9 (PR 5b): what "What each AI can use" and "Each AI's own" show now. */
+  private reachData(): ReachSettingsV1 {
+    // The tools the AIs get now: the browser's only while browser control is on, as the runtimes do (review of #1266)
+    const ritemarkTools = toolGroupsFor({ browser: isEnabled('browser-agent-control') })
+      .flatMap((group) => group.tools.map((tool) => ({ group: group.id, name: tool.name, description: tool.description })));
+    return reachSettings(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, { ritemarkTools, revealLabel: revealInOsLabel() });
+  }
+
+  /** Sends the reach to the open Settings panel, if there is one: when an AI reports, and when the rows' files change. */
+  public refreshReach(): void {
+    const panel = RitemarkSettingsProvider.panel;
+    if (panel) void panel.webview.postMessage(this.reachData()).then(undefined, () => false);
+  }
+
+  /** The first send for a panel, and one subscription per panel, ended with it (review of #1266). */
   private postReach(webview: vscode.Webview): void {
-    const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    void webview.postMessage(reachSettings(workspacePath, ritemarkToolList())).then(undefined, () => false);
-    if (!this.reachSubscription) {
-      const panel = RitemarkSettingsProvider.panel;
-      this.reachSubscription = onReachRecorded(() => {
-        if (panel && RitemarkSettingsProvider.panel === panel && panel.webview === webview) {
-          void webview.postMessage(reachSettings(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, ritemarkToolList())).then(undefined, () => false);
-        } else {
-          this.reachSubscription?.();
-          this.reachSubscription = undefined;
-        }
-      });
-    }
+    void webview.postMessage(this.reachData()).then(undefined, () => false);
+    const panel = RitemarkSettingsProvider.panel;
+    if (!panel || this.reachPanel === panel) return;
+    this.reachSubscription?.();
+    this.reachPanel = panel;
+    this.reachSubscription = onReachRecorded(() => this.refreshReach());
+    panel.onDidDispose(() => {
+      if (this.reachPanel !== panel) return;
+      this.reachSubscription?.();
+      this.reachSubscription = undefined;
+      this.reachPanel = undefined;
+    });
   }
 
   /** Whether each of the five keys is saved (a key whose flag is off reads as not saved, as before). */

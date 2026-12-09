@@ -766,9 +766,9 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('ritemark.agentLibrary.newCommand', () => agentLibraryViewProvider?.openCreate('command')),
     vscode.commands.registerCommand('ritemark.agentLibrary.search', () => agentLibraryViewProvider?.focusSearch()),
     // Sprint 186 R9 (PR 5b): Settings › AI accounts' "Each AI's own" runs the library's own row actions
-    vscode.commands.registerCommand('ritemark.agentLibrary.itemAction', (action: EachAiOwnAction, filePath: string, agentId?: string) => {
-      if (typeof filePath === 'string' && filePath) agentLibraryViewProvider?.runItemAction(action, filePath, agentId);
-    }),
+    // The provider checks the path is one of the listed agent or command files before it acts
+    vscode.commands.registerCommand('ritemark.agentLibrary.itemAction', (action: EachAiOwnAction, filePath: unknown, agentId?: unknown) =>
+      agentLibraryViewProvider?.runItemAction(action, filePath, agentId) ?? false),
   );
   // Live-refresh the Agent Library SCHEDULED section when daemon runs change
   daemon.onRunsChanged(() => agentLibraryViewProvider?.refresh());
@@ -914,6 +914,8 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Initialize Settings Provider
   settingsProvider = new RitemarkSettingsProvider(context, updateService);
+  // Sprint 186 R9 (PR 5b): "Each AI's own" follows the Agents place's files (watchers, New, a row action)
+  if (agentLibraryViewProvider) context.subscriptions.push(agentLibraryViewProvider.onDidRefresh(() => settingsProvider?.refreshReach()));
   context.subscriptions.push(
     vscode.window.registerWebviewPanelSerializer(RitemarkSettingsProvider.viewType, settingsProvider),
     { dispose: () => settingsProvider?.dispose() }

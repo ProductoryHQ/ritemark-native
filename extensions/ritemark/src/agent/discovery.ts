@@ -347,10 +347,16 @@ export function listProjectClaudeNames(workspaceRoot: string | undefined): strin
  * gets: the reach marks a command by one of these names as "this project".
  */
 export function listProjectSkillNames(workspaceRoot: string | undefined): string[] {
+  // The id (the skill's folder, `cite-sources`) is what an AI sends, never the display name (review of #1265)
+  return listProjectSkills(workspaceRoot).map((skill) => skill.name);
+}
+
+/** Sprint 186 R9 (PR 5b): the project's skills with their descriptions, for Settings' "Skills in this project". */
+export function listProjectSkills(workspaceRoot: string | undefined): Array<{ name: string; description: string }> {
   if (!workspaceRoot) return [];
   try {
-    // The id (the skill's folder, `cite-sources`) is what an AI sends, never the display name (review of #1265)
-    return discoverCommandsInRoot(path.join(workspaceRoot, '.agents'), 'project', 'codex').map((command) => command.id);
+    return discoverCommandsInRoot(path.join(workspaceRoot, '.agents'), 'project', 'codex')
+      .map((command) => ({ name: command.id, description: command.description }));
   } catch {
     return [];
   }

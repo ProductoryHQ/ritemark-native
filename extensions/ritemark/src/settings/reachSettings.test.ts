@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { discoverAgents, discoverCommands } from '../agent/discovery';
 import { recordReach } from '../runtime/reach';
-import { reachSettings } from './reachSettings';
+import { findEachAiOwnRow, reachSettings } from './reachSettings';
 
 const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-each-ai-own-'));
 fs.mkdirSync(path.join(ws, '.claude', 'agents'), { recursive: true });
@@ -27,7 +27,7 @@ const before = [
   ...discoverCommands(ws).filter((command) => command.source === 'commands').map((command) => command.filePath),
 ].sort();
 const TOOLS = [{ group: 'board', name: 'card_add', description: 'Adds a card' }];
-const data = reachSettings(ws, TOOLS);
+const data = reachSettings(ws, { ritemarkTools: TOOLS, revealLabel: 'Reveal in Finder' });
 const after = data.eachAiOwn.map((row) => row.filePath).sort();
 assert.deepEqual(after, before, 'every agent and command is still reachable, by its file');
 assert.ok(data.eachAiOwn.some((row) => row.kind === 'agent' && row.name.toLowerCase().includes('reviewer') && row.scope === 'project'));
@@ -37,9 +37,22 @@ assert.ok(!data.eachAiOwn.some((row) => row.filePath.includes(`${path.sep}.agent
 
 // The table's data
 assert.ok(data.ritemarkTools.length > 0);
-assert.deepEqual(data.projectSkills, ['cite-sources']);
+assert.deepEqual(data.projectSkills, [{ name: 'cite-sources', description: 'Cite' }], 'the skill’s description goes with it');
 recordReach('opencode', [{ kind: 'command', name: 'init', origin: 'ai-own' }], 1000);
-assert.deepEqual(reachSettings(ws, TOOLS).byRuntime.opencode, { items: [{ kind: 'command', name: 'init', origin: 'ai-own' }], at: 1000 });
+assert.deepEqual(reachSettings(ws, { ritemarkTools: TOOLS, revealLabel: 'Reveal in Finder' }).byRuntime.opencode, { items: [{ kind: 'command', name: 'init', origin: 'ai-own' }], at: 1000 });
+
+// The path guard: only a listed file, resolved; an agent id only of its row (review of #1266)
+const reviewer = path.join(ws, '.claude', 'agents', 'reviewer.md');
+assert.equal(findEachAiOwnRow(ws, reviewer)?.id, 'reviewer');
+assert.equal(findEachAiOwnRow(ws, path.join(ws, '.claude', 'agents', '..', 'agents', 'reviewer.md'))?.filePath, reviewer);
+assert.equal(findEachAiOwnRow(ws, path.join(ws, 'CLAUDE.md')), undefined, 'an instruction file is not a row');
+assert.equal(findEachAiOwnRow(ws, path.join(ws, '.agents', 'skills', 'cite-sources', 'SKILL.md')), undefined, 'a skill is not a row');
+assert.equal(findEachAiOwnRow(ws, '/etc/hosts'), undefined);
+assert.equal(findEachAiOwnRow(ws, '.claude/agents/reviewer.md'), undefined, 'relative');
+assert.equal(findEachAiOwnRow(ws, reviewer, 'deploy'), undefined, 'another row’s id');
+assert.equal(findEachAiOwnRow(ws, path.join(ws, '.claude', 'commands', 'deploy.md'), 'deploy'), undefined, 'a command takes no agent id');
+assert.equal(data.revealLabel, 'Reveal in Finder');
+assert.equal(data.eachAiOwn.find((row) => row.id === 'deploy')?.displayPath, path.join('.claude', 'commands', 'deploy.md'));
 
 fs.rmSync(ws, { recursive: true, force: true });
 console.log('reachSettings: ok');

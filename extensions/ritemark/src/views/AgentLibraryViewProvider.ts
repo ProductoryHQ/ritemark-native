@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 /** Sprint 186 R9 (PR 5b): what a row of "Each AI's own" in Settings can do (the library's own row actions). */
 export type EachAiOwnAction = 'open' | 'duplicate' | 'reveal' | 'delete' | 'trash' | 'moveScope' | 'launchChat';
+import { findEachAiOwnRow } from '../settings/reachSettings';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -120,7 +121,8 @@ async function makeHelperFolder(dir: string, scope: ItemScope, workspacePath: st
 
 /** Determine the scope of a file path by checking which root it lives under. */
 function detectScope(filePath: string, workspacePath: string | undefined): ItemScope {
-  if (workspacePath && filePath.startsWith(path.join(workspacePath, '.claude'))) return 'project';
+  // With the separator, so `.claude-foo` next to `.claude` is not the project's (review of #1266)
+  if (workspacePath && filePath.startsWith(path.join(workspacePath, '.claude') + path.sep)) return 'project';
   return 'user';
 }
 
@@ -240,18 +242,33 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
    * Sprint 186 R9 (PR 5b): the same actions on an agent or command from Settings › AI accounts' "Each AI's own",
    * where Claude's agents and commands moved. Nothing a row could do here is lost there.
    */
-  public runItemAction(action: EachAiOwnAction, filePath: string, agentId?: string): void {
+  /**
+   * Sprint 186 R9 (PR 5b): a row action from Settings' "Each AI's own". It acts only on a file that list holds (and an
+   * agent id only of that row), and resolves once the action is done, so Settings reads the disk after it.
+   */
+  public async runItemAction(action: EachAiOwnAction, filePath: unknown, agentId?: unknown): Promise<boolean> {
+    const row = findEachAiOwnRow(this._workspacePath, filePath, action === 'launchChat' ? agentId : undefined);
+    if (!row || (action === 'launchChat' && row.kind !== 'agent')) return false;
     switch (action) {
-      case 'open': this._openFile(filePath); break;
-      case 'duplicate': void this._duplicateHelper(filePath); break;
-      case 'reveal': void this._revealInFinder(filePath); break;
-      case 'delete': void this._deleteHelper(filePath); break;
+      case 'open': await this._openFile(row.filePath); break;
+      case 'duplicate': await this._duplicateHelper(row.filePath); break;
+      case 'reveal': await this._revealInFinder(row.filePath); break;
+      case 'delete': await this._deleteHelper(row.filePath); break;
       // The Experience lead: it goes to the trash, so it says so and doesn't ask (as Remove from team)
-      case 'trash': void this._deleteHelper(filePath, false); break;
-      case 'moveScope': void this._moveScope(filePath); break;
-      case 'launchChat': if (agentId) void this._launchChat(agentId, filePath); break;
+      case 'trash': await this._deleteHelper(row.filePath, false); break;
+      case 'moveScope': await this._moveScope(row.filePath); break;
+      case 'launchChat': await this._launchChat(row.id, row.filePath); break;
+      default: return false;
     }
+    this._discover();
+    this._sendItems();
+    this._onDidRefresh.fire();
+    return true;
   }
+
+  private readonly _onDidRefresh = new vscode.EventEmitter<void>();
+  /** Fires after the place re-reads its files (a watcher, New, a row action): Settings' rows follow it. */
+  public readonly onDidRefresh = this._onDidRefresh.event;
 
   /** Opens the library's New dialog for a kind: New at the column's head (Ritemark 2.0, experience 31). */
   public openCreate(kind: HelperType): void {
@@ -280,6 +297,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       this._discover();
       this._sendItems();
       this._refreshTimer = null;
+      this._onDidRefresh.fire();
     }, 200);
   }
 
@@ -363,9 +381,9 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     });
   }
 
-  private _openFile(filePath: string) {
+  private _openFile(filePath: string): Thenable<unknown> {
     const uri = vscode.Uri.file(filePath);
-    vscode.commands.executeCommand('vscode.open', uri);
+    return vscode.commands.executeCommand('vscode.open', uri);
   }
 
   private async _launchChat(agentId: string, filePath: string) {
@@ -778,10 +796,10 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     /* === Empty state === */
     /* experience 31: an empty list is one line in muted ink */
     /* Sprint 186 R9 (PR 5b): where Claude's agents and commands went */
-    .moved-note { padding: 6px 12px 10px; }
+    .moved-note { margin: 12px 16px; font-size: 12px; line-height: 18px; color: var(--r-ink-muted); }
     .moved-link {
-      background: none; border: none; padding: 0; cursor: pointer; text-align: left;
-      font: inherit; font-size: 12px; color: var(--vscode-textLink-foreground);
+      background: none; border: none; padding: 0; cursor: pointer;
+      font: inherit; color: var(--vscode-textLink-foreground);
     }
     .moved-link:hover { text-decoration: underline; }
     .moved-link:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
@@ -1290,7 +1308,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       // Sprint 186 R9 (PR 5b): Claude's agents and commands moved to Settings › AI accounts ("Each AI's own"); one
       // quiet line here says where, until PR 6 reshapes this place (the Experience lead)
       if (subAgents.length > 0 || filteredCommands.length > 0) {
-        html += '<div class="moved-note"><button type="button" class="moved-link" data-open-ai-settings>Claude\u2019s agents and commands are now in Settings \u203a AI accounts</button></div>';
+        html += '<div class="moved-note">Claude\u2019s agents and commands are now in <button type="button" class="moved-link" data-open-ai-settings title="Opens Settings at AI accounts, where Claude\u2019s agents and commands are">Settings \u203a AI accounts</button></div>';
       }
       if (filteredSkills.length > 0) {
         html += renderSection('Skills', 'skill', filteredSkills);
