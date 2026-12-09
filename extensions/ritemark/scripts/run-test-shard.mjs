@@ -11,8 +11,10 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+// A command named twice at the top level runs once. A nested `npm run test:*` runs whole, so it stops at its
+// own first failure: "every command runs" holds for the top-level commands only.
 function testCommands({ pretest = '', test }) {
-	return [pretest, test].flatMap((chain) => chain.split(' && ')).map((c) => c.trim()).filter(Boolean);
+	return [...new Set([pretest, test].flatMap((chain) => chain.split(' && ')).map((c) => c.trim()).filter(Boolean))];
 }
 
 export function shardCommands(scripts, index, count) {
@@ -32,6 +34,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
 	const mine = shardCommands(scripts, index, count);
 	const failed = [];
 
+	// The workflow checks this line is there, so a shard that ran nothing can never pass.
 	console.log(`shard ${index + 1}/${count}: ${mine.length} of ${testCommands(scripts).length} commands`);
 	for (const command of mine) {
 		console.log(`\n▶ ${command}`);
