@@ -1,6 +1,6 @@
 # Release Plan — v2.6.0
 
-**Status:** draft by the Development manager, 8 December 2026. It is not approved; Jarmo's three calls are at the end. 2.5.0 was published on 8 December 2026.<br>
+**Status:** approved by Jarmo, 9 December 2026 ("jah"), with Sprint 186's start and "writes first" moving to 2.7. Drafted by the Development manager on 8 December 2026; 2.5.0 was published that day.<br>
 **Target:** v2.6.0<br>
 **Milestone:** v2.6.0<br>
 **Tier:** Shell. #1234 changes patch 018 (dialogs), and #1076 changes the Windows installer.<br>
@@ -23,7 +23,7 @@ In pencil, from the two roadmaps' 2.6 lines, until Jarmo keeps or changes them.
 
 | Sprint | Team | Roadmap delivery | Issues | Scope | Status |
 |---|---|---|---|---|---|
-| 186 · Roles, first slice | Agents | Agents roadmap #2 | (the Agents team opens it), #1241 | Roles from the three starters, saved as `.agents/roles/<name>/role.md` with `notes.md` beside it; Give to on the task card; @ in chat; notes read first, and shown as a step on the card; the / list; `.agents/skills` passed to Claude (Codex, OpenCode and Gemini read it already); the reach table, with what is cheap to read. Roles are faces in a Team section on top of the right rail: + adds one, and a conversation's head shows the face, the name, the AI and whom it serves. Pending Jarmo's scope call: whether "writes first" (a role writes only with something to act on, at most once a day, with a switch on its card) is in 186 or moves to 2.7. The Agents team and the Experience lead propose 2.7, because nothing wakes a role before 2.7's booked steps. Faces are line drawings (Notionists, CC0). The left side bar place keeps Skills and Connectors. Design: ritemark-dev `product/design/experience/experiences/roles/` (305fb0d), with the place and faces replaced by `experiences/rail/` (Jarmo's picks of 9 December: B, writes first in a reasonable amount, line drawings; 63a32d6, bf57f05). To 2.7: the switch note, project connectors, roles in a comment's @, and the full ChatGPT and Gemini columns. | Design final (rail picked by Jarmo 9 Dec); the plan waits on Jarmo's yes. |
+| 186 · Roles, first slice | Agents | Agents roadmap #2 | (the Agents team opens it), #1241 | Roles from the three starters, saved as `.agents/roles/<name>/role.md` with `notes.md` beside it; Give to on the task card; @ in chat; notes read first, and shown as a step on the card; the / list; `.agents/skills` passed to Claude (Codex, OpenCode and Gemini read it already); the reach table, with what is cheap to read. Roles are faces in a Team section on top of the right rail: + adds one, and a conversation's head shows the face, the name, the AI and whom it serves. "Writes first" (a role writes only with something to act on, at most once a day, with a switch on its card) moves to 2.7, where booked steps give a role something to wake it (Jarmo, 9 December: "jah"). Faces are line drawings (Notionists, CC0). The left side bar place keeps Skills and Connectors. Design: ritemark-dev `product/design/experience/experiences/roles/` (305fb0d), with the place and faces replaced by `experiences/rail/` (Jarmo's picks of 9 December: B, writes first in a reasonable amount, line drawings; 63a32d6, bf57f05). To 2.7: the switch note, project connectors, roles in a comment's @, and the full ChatGPT and Gemini columns. | Approved by Jarmo, 9 December ("jah"); sprint start approved the same day. |
 | 187 · The editor on TipTap 3, and the border skills | A | Team A roadmap #2 | #243 | TipTap 3 (upstream 3.35.1) with the fidelity corpus as the gate, so lists, tables and comments come back exactly as written. Five starter skills in `.agents/skills`, each with a one-line description: "On the client's Word template", "Compare a returned Word file", "On a PowerPoint template", "Transcript to memo" and "Second opinion". Plus a guard so Ritemark's search and indexing never download a cloud-only OneDrive or SharePoint file. | To plan. |
 
 ## Fixes that ride along
@@ -46,4 +46,4 @@ Each team's roadmap delivery comes first. The fixes go in between, with #1240 fi
 
 ## For Jarmo
 
-Both roadmaps are still pencil (Jarmo, 4 Dec: "ei veel ei kinnita roadmappi"). This plan follows their 2.6 lines. His yes to the roadmaps' 2.6 line is the one call here.
+Both roadmaps are still pencil (Jarmo, 4 Dec: "ei veel ei kinnita roadmappi"). This plan follows their 2.6 lines. He said yes to this plan on 9 December 2026, which covers both roadmaps' 2.6 line.
