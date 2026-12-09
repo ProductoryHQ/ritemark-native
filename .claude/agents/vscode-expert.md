@@ -7,7 +7,7 @@ description: >
   production builds: the main session runs those itself. Not for webview or
   TipTap problems (webview-expert).
 tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
-model: sonnet
+model: opus
 priority: high
 ---
 

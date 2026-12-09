@@ -5,7 +5,7 @@ description: >
   a blank or non-loading editor, a broken bundle, the VS Code to webview bridge.
   Ordinary React and UI work is usually faster in the main session.
 tools: Read, Write, Edit, Bash, Glob, Grep
-model: sonnet
+model: opus
 priority: high
 ---
 

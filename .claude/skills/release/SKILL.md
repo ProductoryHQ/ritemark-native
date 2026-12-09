@@ -154,7 +154,8 @@ arch -arm64 /bin/zsh -c 'source ~/.nvm/nvm.sh && nvm use "$(cat vscode/.nvmrc)" 
 This second fresh worktree is mandatory because the version commit changed
 `origin/main`. `build-prod.sh` uses `npm ci`, applies canonical patches itself,
 requires empty output, and embeds `ritemark-build-provenance.json`. Run as a
-background task with `timeout: 600000` (10 min cap). Never pipe through
+background task (`run_in_background: true`, no `timeout`: the 10-minute cap is
+for foreground commands, and the build takes about 25 minutes). Never pipe through
 `tail`/`head` — buffering hangs background mode.
 
 ⛔ **A release worktree is single-use per build attempt.** `build-prod.sh`

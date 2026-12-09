@@ -7,7 +7,7 @@ description: >
   non-technical users. Focuses on simplicity, discoverability, and
   accessibility.
 tools: 'Read, Grep, Glob, WebFetch, WebSearch'
-model: sonnet
+model: opus
 priority: normal
 ---
 # UX Expert Agent
