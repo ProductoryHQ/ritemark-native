@@ -3,10 +3,13 @@
  * (through `conversations/types.ts`) can use it without pulling in `fs`.
  */
 
-/** True for lowercase letters and digits joined by single hyphens, at most 48 characters: never a path. */
+/** True for lowercase letters and digits joined by single hyphens, at most 48 characters, not a Windows device name: never a path. */
 export function isRoleId(id: string): boolean {
-  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && id.length <= 48;
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && id.length <= 48 && !WINDOWS_RESERVED.test(id);
 }
+
+/** Device names Windows won't give a folder (PR 1250 review). */
+const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 
 /**
  * The folder name for a display name: lowercase letters, digits and hyphens.

@@ -1238,16 +1238,6 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           const roleTurn = acceptedConversation?.roleId
             ? roleTurnFor(this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', acceptedConversation.roleId)
             : null;
-          if (roleTurn) {
-            void this._view?.webview.postMessage({
-              type: 'role/turn-context',
-              conversationId,
-              roleId: roleTurn.roleId,
-              ...(roleTurn.ok
-                ? { notesCount: roleTurn.notesCount, notesTruncated: roleTurn.notesTruncated, startsWithSkills: roleTurn.startsWithSkills }
-                : { unreadable: roleTurn.reason }),
-            });
-          }
           const conversationTurnId = typeof message.conversationTurnId === 'string' && message.conversationTurnId.length <= 128
             ? message.conversationTurnId
             : acceptedConversation && (acceptedConversation.lifecycle.state === 'working' || acceptedConversation.lifecycle.state === 'needs-user')
@@ -1964,6 +1954,17 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           try {
             // Sprint 186 (R3): a warm session that started with another role text (or none) is released, so the
             // new text reaches the AI; the next session gets the chat so far as context.
+            // Told only now, once the turn can no longer be stopped before it starts (PR 1250 review).
+            if (roleTurn) {
+              void this._view?.webview.postMessage({
+                type: 'role/turn-context',
+                conversationId,
+                roleId: roleTurn.roleId,
+                ...(roleTurn.ok
+                  ? { notesCount: roleTurn.notesCount, notesTruncated: roleTurn.notesTruncated, startsWithSkills: roleTurn.startsWithSkills }
+                  : { unreadable: roleTurn.reason }),
+              });
+            }
             const roleKey = `${conversationId}::${agentId}`;
             if (roleSessionIsStale(this._roleContextHashes.get(roleKey), roleTurn)) {
               this._disposeRuntimeSession(conversationId, agentId as AgentId);
@@ -4915,6 +4916,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     this._liveDeckTurns.get(conversationId)?.dispose();
     this._liveDeckTurns.delete(conversationId);
     this._liveThinkingEffortCapabilities.delete(conversationId);
+    for (const key of [...this._roleContextHashes.keys()]) if (key.startsWith(`${conversationId}::`)) this._roleContextHashes.delete(key);
   }
 
   private async _ensureRuntimeAttachmentCapacity(incomingConversationId: string): Promise<void> {

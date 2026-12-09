@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import {
   NOTES_READ_LIMIT,
+  ROLE_BODY_LIMIT,
   RoleNameError,
   buildRoleContext,
   isRoleId,
@@ -37,7 +38,10 @@ try {
   assert.equal(roleIdFromName('...'), null);
   assert.equal(roleIdFromName('   '), null);
   assert.equal(roleIdFromName('日本語'), null);
-  for (const bad of ['', '..', '.x', 'a/b', 'a\\b', 'A', '-a', 'a-', 'a--b', 'x'.repeat(49)]) assert.equal(isRoleId(bad), false, bad);
+  for (const bad of ['', '..', '.x', 'a/b', 'a\\b', 'A', '-a', 'a-', 'a--b', 'x'.repeat(49), 'con', 'prn', 'aux', 'nul', 'com1', 'com9', 'lpt1', 'lpt9']) assert.equal(isRoleId(bad), false, bad);
+  for (const ok of ['com', 'com10', 'console', 'nul-writer', 'lpt']) assert.equal(isRoleId(ok), true, ok);
+  assert.equal(roleIdFromName('CON'), null, 'a Windows device name is no folder');
+  assert.equal(roleIdFromName('Aux'), null);
   const p0 = project('ids');
   assert.equal(roleDir(p0, '../x'), null);
   assert.equal(roleDir(p0, 'writer'), path.join(fs.realpathSync(p0) === p0 ? p0 : p0, '.agents', 'roles', 'writer'));
@@ -48,7 +52,7 @@ try {
   assert.equal(id, 'writer');
   const file = path.join(p1, '.agents', 'roles', 'writer', 'role.md');
   assert.ok(fs.existsSync(file));
-  assert.equal(fs.readFileSync(path.join(p1, '.agents', 'roles', 'writer', 'notes.md'), 'utf8'), '', 'an empty notes file beside it');
+  assert.equal(fs.readFileSync(path.join(p1, '.agents', 'roles', 'writer', 'notes.md'), 'utf8'), '', 'an empty notes file beside it (scenario 1)');
   const read = readRole(p1, 'writer');
   assert.ok(read.ok);
   if (read.ok) {
@@ -159,6 +163,18 @@ try {
   fs.symlinkSync(path.join(outside, 'evil', 'role.md'), path.join(p6, '.agents', 'roles', 'w', 'role.md'));
   assert.equal(readRole(p6, 'w').ok, false);
 
+  // A dangling link planted as role.md (or notes.md) is replaced, never written through (PR 1250 review).
+  const p8 = project('dangling');
+  fs.mkdirSync(path.join(p8, '.agents', 'roles', 'writer'), { recursive: true });
+  const planted = path.join(outside, 'planted.txt');
+  fs.symlinkSync(planted, path.join(p8, '.agents', 'roles', 'writer', 'role.md'));
+  assert.throws(() => saveRole(p8, { ...STARTERS.writer, id: 'writer', extra: {} }), RoleNameError, 'a link is not a role file');
+  assert.equal(fs.existsSync(planted), false, 'nothing written outside');
+  // A new role's folder can't exist before it (refused above), so its notes.md can't be planted; 'wx' covers a race.
+  const p9 = project('fresh');
+  saveRole(p9, { ...STARTERS.writer, extra: {} });
+  assert.deepEqual(fs.readdirSync(path.join(p9, '.agents', 'roles', 'writer')).sort(), ['notes.md', 'role.md'], 'no temp file left behind');
+
   // ── Notes ──
   const p7 = project('notes');
   saveRole(p7, { ...STARTERS.writer, extra: {} });
@@ -179,6 +195,12 @@ try {
   assert.ok(Buffer.byteLength(big.text) <= NOTES_READ_LIMIT);
   assert.equal(big.last, line(399));
   assert.ok(big.text.split('\n').every((l) => /^2026-12-01 note \d{5} x+$/.test(l)), 'no cut line');
+  // Over 16 KB with no line break in the last 16 KB: kept, not "no notes".
+  fs.writeFileSync(notesFile, 'x'.repeat(NOTES_READ_LIMIT + 500));
+  const oneLine = readNotes(p7, 'writer');
+  assert.equal(oneLine.count, 1);
+  assert.equal(oneLine.truncated, true);
+  fs.writeFileSync(notesFile, Array.from({ length: 400 }, (_, i) => line(i)).join('\n') + '\n');
 
   // ── The role context ──
   const writer = readRole(p7, 'writer');
@@ -194,6 +216,10 @@ try {
     assert.ok(buildRoleContext(writer.role, { count: 0, text: '', truncated: false }).includes('You have no notes yet.'));
     assert.ok(buildRoleContext({ ...writer.role, startsWithSkills: ['outline', 'voice'] }, n).includes('Begin with these skills where they fit: outline, voice.'));
     assert.ok(buildRoleContext({ ...writer.role, name: 'A "b" <c>' }, n).startsWith('<ritemark-role name="A &quot;b&quot; &lt;c>">'));
+    // The instructions are capped like the notes.
+    const huge = buildRoleContext({ ...writer.role, body: 'y'.repeat(ROLE_BODY_LIMIT * 3) }, n);
+    assert.ok(huge.includes('[The rest of role.md was not read.]'));
+    assert.ok(Buffer.byteLength(huge) < ROLE_BODY_LIMIT + 4096);
   }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
