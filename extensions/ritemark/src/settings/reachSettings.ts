@@ -7,6 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { discoverAgents, discoverCommands, listProjectSkills, validateAgentFrontmatter } from '../agent/discovery';
 import { lastReachByRuntime, type ReachItem } from '../runtime/reach';
+import type { AgentColor } from '../agent/iconPack';
 import type { AgentId } from '../agent/types';
 
 export interface EachAiOwnRowV1 {
@@ -23,6 +24,8 @@ export interface EachAiOwnRowV1 {
   modifiedAt: number;
   /** The place's warning for an agent: its first frontmatter problem, or no description. */
   warn?: string;
+  /** An agent's colour, when its file chose one (Sprint 134 R24): drawn on its row's icon, as the place did. */
+  color?: AgentColor;
 }
 
 export interface ReachSettingsV1 {
@@ -64,6 +67,7 @@ export function eachAiOwnRows(workspacePath: string | undefined, homePath: strin
         kind: 'agent', id: agent.id, name: agent.name, description: agent.description, filePath: agent.filePath,
         displayPath: displayPathOf(agent.filePath, scope, workspacePath, homePath), scope, modifiedAt: agent.modifiedAt,
         ...(warn ? { warn } : {}),
+        ...(agent.chosenColor ? { color: agent.chosenColor } : {}),
       };
     });
   // Claude's own commands (`.claude/commands`, the project's and the person's); skills stay in the Agents place

@@ -212,15 +212,28 @@ export function ReachSection({ data, shown, onAction }: {
         {rows.map((row) => (
           <div key={row.filePath} data-each-ai-own-row={row.id} className="flex items-start gap-2 border-t border-[var(--r-hairline)] py-2">
             {/* asChild: the name block itself is the flex child, so a long description truncates instead of pushing the buttons out */}
-            <Tooltip label={rowTooltip(row)} asChild>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--r-ink-strong)]">
+            <Tooltip label={<span className="whitespace-pre-line">{rowTooltip(row)}</span>} asChild>
+              <div className="flex min-w-0 flex-1 items-start gap-2">
+                {/* The place's row icon: an agent in its chosen colour (Sprint 134 R24), else muted; a command muted.
+                    Centred on the name line, 8px from the name (the Experience lead) */}
+                <span
+                  aria-hidden
+                  data-each-ai-own-icon={row.kind}
+                  data-agent-color={row.color}
+                  className="flex h-5 shrink-0 items-center"
+                  style={{ color: row.color ? `var(--vscode-ritemark-agentColor\\.${row.color})` : 'var(--r-ink-muted)' }}
+                >
+                  <Icon name={row.kind === 'agent' ? 'robot' : 'command'} size={16} tone="inherit" />
+                </span>
+                <div className="min-w-0 flex-1">
+                <div className="flex h-5 items-center gap-1.5 text-[13px] font-medium text-[var(--r-ink-strong)]">
                   <span className="truncate">{row.name}</span>
                   {/* The place's warning (a frontmatter problem), with its words */}
                   {row.warn && <span role="img" aria-label={row.warn} data-each-ai-own-warn className="shrink-0 text-[var(--r-warn)]"><Icon name="warning" size={14} /></span>}
                 </div>
                 <div className="truncate text-[12px] text-[var(--r-ink-muted)]">
                   {row.kind === 'agent' ? 'Agent' : 'Command'} · {row.scope === 'project' ? 'This project' : 'Yours'}{row.description ? ` · ${row.description}` : ''}
+                </div>
                 </div>
               </div>
             </Tooltip>

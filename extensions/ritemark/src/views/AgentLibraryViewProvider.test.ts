@@ -2,7 +2,9 @@
  * Tests for the Agents place's rows (Sprint 134, R24 and W18):
  * - an agent whose file chose a colour (`color:`, its settings' Color field) is sent with it and drawn in it;
  * - a colour guessed from the name is neither sent nor drawn, and an agent with no colour keeps the muted icon;
- * - a change of colour in the file reaches the row on the place's next refresh, the one its file watchers run;
+ * - Sprint 186 R9 (PR 5b): agent and command rows moved to Settings › AI accounts ("Each AI's own"); the colour moved
+ *   with the row (drawn on its icon there), and a change of colour in the file reaches that row on the next read;
+ * - every agent and command row the place has is a Settings row; a Settings action acts only on a listed file;
  * - the row menu says Reveal in Finder on the Mac and Reveal in File Explorer on Windows.
  *
  * The place's own script runs here in a small stand-in for the page, so what it draws is what is checked.
@@ -290,6 +292,31 @@ async function main(): Promise<void> {
       assert.deepEqual(trashed, [path.join(agentsDir, 'helper.md')]);
     } finally {
       fs.rmSync(outside, { force: true });
+    }
+  });
+
+  // The colour moved with the agent's row to Settings (hard rule 1; review of #1266)
+  await test('a chosen colour goes with the agent\'s row to Settings; a guessed one or none sends no colour', () => {
+    const rows = reachSettings(workspace, { ritemarkTools: [], revealLabel: 'x' }).eachAiOwn;
+    const colorOf = (file: string) => rows.find((row) => row.filePath === file)?.color;
+    assert.equal(colorOf(outliner), 'yellow');
+    assert.equal(colorOf(path.join(agentsDir, 'quoted-red.md')), 'red');
+    for (const slug of ['draft-reviewer', 'helper', 'old-indigo', 'magenta']) {
+      assert.ok(rows.some((row) => row.filePath === path.join(agentsDir, `${slug}.md`)), `${slug} has a row`);
+      assert.equal(colorOf(path.join(agentsDir, `${slug}.md`)), undefined, slug);
+    }
+  });
+
+  await test('a colour changed in the agent\'s file reaches its Settings row on the next read', () => {
+    const original = fs.readFileSync(outliner, 'utf8');
+    const colorOf = () => reachSettings(workspace, { ritemarkTools: [], revealLabel: 'x' }).eachAiOwn.find((row) => row.filePath === outliner)?.color;
+    try {
+      fs.writeFileSync(outliner, original.replace('color: yellow', 'color: cyan'), 'utf8');
+      assert.equal(colorOf(), 'cyan');
+      fs.writeFileSync(outliner, original.replace('color: yellow\n', ''), 'utf8');
+      assert.equal(colorOf(), undefined);
+    } finally {
+      fs.writeFileSync(outliner, original, 'utf8');
     }
   });
 
