@@ -532,7 +532,7 @@ async function main(): Promise<void> {
     const h7 = harness({ records: new Map([['conv-checker', CHECKER]]) }, {
       roleFor: () => ({ name: 'Checker' }),
       roleConversation: async () => CHECKER,
-      checkAvailability: async () => ({ usable: false, message: 'Sign in to ChatGPT.', recovery: 'sign-in-codex' }),
+      checkAvailability: async () => ({ usable: false, message: 'Sign in to ChatGPT.', recovery: 'sign-in' }),
     });
     const refused = await h7.controller.handleRequest({ ...accept('rc3', [[C3, 'Check it']]), roleId: 'checker' }, doc());
     assert.equal(!refused.ok && refused.error.runtimeId, 'codex');

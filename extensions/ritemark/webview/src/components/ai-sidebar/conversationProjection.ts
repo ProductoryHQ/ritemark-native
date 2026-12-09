@@ -240,6 +240,8 @@ export function projectionToConversation(
       ...projection.composerPreferences.thinkingEffortByRuntime,
     },
     transcriptBoundaries,
+    // Review of #1262: a role's chat stays the role's when it comes back from the host (History, a restart).
+    ...(projection.roleId ? { roleId: projection.roleId } : {}),
     ...(projection.sentTo?.length
       ? { sentTo: projection.sentTo.map((entry) => ({ at: Date.parse(entry.at), roleId: entry.roleId, conversationId: entry.conversationId })) }
       : {}),

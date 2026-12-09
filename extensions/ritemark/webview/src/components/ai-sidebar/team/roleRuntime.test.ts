@@ -66,4 +66,43 @@ assert.equal(useAISidebarStore.getState().lastChosenAgent, 'codex');
 const own = posted.filter((m) => (m as { type?: string }).type === 'ai-select-agent').pop() as { remember?: boolean } | undefined;
 assert.equal(own?.remember, undefined, 'the host saves it');
 
+// Review of #1262, through the real path: a role's chat reopened from History (conversation/get) stays the role's,
+// and its AI is not remembered as the last chosen.
+{
+  fresh({});
+  useAISidebarStore.setState({ lastChosenAgent: 'claude-code', conversationRolloutMode: 'host-canonical' } as never);
+  const ID = '44444444-4444-4444-8444-444444444444';
+  useAISidebarStore.setState({ hostConversations: [{ conversationId: ID, title: 'Writer’s draft', roleId: 'writer', lastActivityAt: '2026-12-09T10:00:00.000Z' }] } as never);
+  posted.length = 0;
+  // Outside VS Code the bridge logs its conversation requests: that is the request History sends.
+  const requests: Array<Record<string, unknown>> = [];
+  const log = console.log;
+  console.log = (...args: unknown[]) => {
+    if (args[0] === '[Bridge] Would send conversation request:') requests.push(args[1] as Record<string, unknown>);
+    else log(...args);
+  };
+  useAISidebarStore.getState().loadSavedConversation(ID);
+  console.log = log;
+  const get = requests.find((m) => m.type === 'conversation/get' && m.conversationId === ID);
+  assert.ok(get, 'History asks the host for the chat');
+  const requestId = get!.requestId;
+  useAISidebarStore.getState().handleExtensionMessage({
+    type: 'conversation/result', requestId, operation: 'conversation/get', ok: true,
+    data: { conversation: {
+      schemaVersion: 1, conversationId: ID, scopeId: 'ps1-0000000000000000000000000000000000000000',
+      scope: { kind: 'single-root', workspaceFileUri: null, folderUris: ['file:///project'] },
+      title: 'Writer’s draft', identityColorSlot: 0, createdAt: '2026-12-09T10:00:00.000Z', lastActivityAt: '2026-12-09T10:00:00.000Z',
+      revision: 1, bindingGeneration: 0, lifecycle: { state: 'idle' }, runtimeSummary: ['opencode'],
+      composerPreferences: { thinkingEffortByRuntime: {}, modelByRuntime: { opencode: 'google/gemini-x' } },
+      roleId: 'writer',
+      events: [{ kind: 'user-message', eventId: 'u1', turnId: 't1', sequence: 0, occurredAt: '2026-12-09T10:00:00.000Z', runtimeId: 'opencode', text: 'Draft it', mode: 'auto', attachments: [] }],
+    } },
+  } as never);
+  const s = useAISidebarStore.getState();
+  assert.equal(s.conversations[ID]?.roleId, 'writer', 'the restored chat is still Writer’s');
+  assert.equal(s.lastChosenAgent, 'claude-code', 'its AI is not the last chosen');
+  const restoreSelect = posted.filter((m) => (m as { type?: string }).type === 'ai-select-agent').pop() as { remember?: boolean } | undefined;
+  assert.equal(restoreSelect?.remember, false, 'and the host is told not to remember it');
+}
+
 console.log('roleRuntime: ok');
