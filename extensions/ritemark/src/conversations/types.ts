@@ -1,4 +1,5 @@
 import type { AgentId } from '../agent/types';
+import { isRoleId } from '../roles/roleId';
 import { RUNTIME_ORDER, isAgentId } from '../runtime/registry';
 import {
   RUNTIME_CONTINUATION_DESCRIPTOR_VERSION,
@@ -223,6 +224,12 @@ export interface ConversationRecordV1 {
    * before Sprint 134, which count as read.
    */
   readAt?: string;
+  /**
+   * Sprint 186 (R3): the role this chat runs as, the folder name under
+   * `.agents/roles/`. Absent for a chat without a role and on chats from before
+   * Sprint 186; older builds drop it.
+   */
+  roleId?: string;
 }
 
 export interface TombstoneV1 {
@@ -267,6 +274,8 @@ export interface ConversationSummaryV1 {
    * and in an index written before Sprint 160. Older builds drop it.
    */
   lastFailure?: ConversationLastFailureV1;
+  /** Sprint 186 (R6): the record's `roleId`, so the rail marks the chat with the role's face from the index. */
+  roleId?: string;
 }
 
 /** Sprint 160 (#686): the kind of the failure that ended a chat's last turn, and whose turn it was. */
@@ -320,6 +329,7 @@ export interface ConversationCreateInputV1 {
   composerPreferences?: ConversationComposerPreferencesV1;
   continuations?: ContinuationDescriptorsV1;
   migration?: MigrationProvenanceV1;
+  roleId?: string;
 }
 
 export interface ConversationCheckpointV1 {
@@ -901,6 +911,8 @@ export function decodeConversationRecordV1(value: unknown): ConversationRecordV1
   if (input.migration !== undefined) record.migration = decodeMigration(input.migration, 'migration');
   // Sprint 134 (R3): a marker that doesn't read as a time is dropped, never a reason to quarantine the chat.
   if (typeof input.readAt === 'string' && !Number.isNaN(Date.parse(input.readAt))) record.readAt = input.readAt;
+  // Sprint 186 (R3): an id that isn't a role folder name is dropped, never a reason to quarantine the chat.
+  if (typeof input.roleId === 'string' && isRoleId(input.roleId)) record.roleId = input.roleId;
 
   const repairedOAuthEvents = record.events.filter(
     (event): event is AssistantMessageEventV1 => event.kind === 'assistant-message'
@@ -1009,6 +1021,7 @@ export function summarizeConversationRecord(record: ConversationRecordV1, verifi
     integrity: 'verified',
     lastVerifiedAt: verifiedAt,
     ...(record.readAt ? { readAt: record.readAt } : {}),
+    ...(record.roleId ? { roleId: record.roleId } : {}),
     ...(lastReplyAt ? { lastReplyAt } : {}),
     ...(titleIsFirstMessage ? { titleIsFirstMessage: true as const } : {}),
     ...(changedFiles.length ? { changedFiles } : {}),

@@ -190,6 +190,8 @@ export interface RuntimeCompatibilityFingerprintInput {
    */
   toolSet?: string;
   capabilityContextVersion?: number;
+  /** Sprint 186 (R3): hash of the role's text, for a chat run as a role. */
+  roleContext?: string;
 }
 
 /**
@@ -212,6 +214,8 @@ export function createRuntimeCompatibilityFingerprint(
     input.authBinding,
     ...(input.toolSet !== undefined ? [input.toolSet] : []),
     ...(input.capabilityContextVersion === undefined ? [] : [{ capabilityContextVersion: input.capabilityContextVersion }]),
+    // Sprint 186 (R3): a role's text is part of what the session started with; absent for a chat without a role.
+    ...(input.roleContext === undefined ? [] : [{ roleContext: input.roleContext }]),
   ]);
   return createHmac('sha256', hostSecret).update(canonical).digest('hex');
 }

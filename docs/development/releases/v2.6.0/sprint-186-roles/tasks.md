@@ -4,23 +4,24 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. Approved b
 
 ## Phase 0: Entry gate (results into `research/live-checks.md`)
 - [ ] G1: live probe-skill run in Claude, ChatGPT, OpenCode and Gemini, with versions
-- [ ] G2: Claude's way to get `.agents/skills`: try SDK `plugins` (local path), then `additionalDirectories`, then a link, then prompt-only; record which works on the shipped SDK
-- [ ] Tier check: does the winning option need a newer SDK (external, shell release)? Tell Jarmo before going on if so
+- [x] G2: Claude's way to get `.agents/skills`: try SDK `plugins` (local path), then `additionalDirectories`, then a link, then prompt-only; record which works on the shipped SDK
+- [x] Tier check: does the winning option need a newer SDK (external, shell release)? Tell Jarmo before going on if so
 - [ ] Check at start: is 2.6's comment @gemini path in main? Decides roles in the comment @ (R8)
 
 ## Phase 1: Skills reach Claude, Documents hides `.agents` (R5, R11), PR 1
-- [ ] Apply the G2 option where Claude's query options are built; the title generator stays at `settingSources: []`
-- [ ] The person's own `.claude/skills` still work (test)
-- [ ] Ritemark creates no `.agents/skills` in a project that has none (test)
-- [ ] Documents hides `.agents/` (test)
+- [x] Apply the G2 option where Claude's query options are built; the title generator stays at `settingSources: []`
+- [x] The person's own `.claude/skills` still work (test)
+- [x] Ritemark creates no `.agents/skills` in a project that has none (test)
+- [x] Documents hides `.agents/` (test)
 
 ## Phase 2: Role files and the role turn (R1, R3, R4), PR 2
-- [ ] `roles/` module: `roleIdFromName`, `listRoles`, `saveRole`, `readNotes`, `buildRoleContext`, `STARTERS`
-- [ ] Tests: unsafe names, duplicate names, symlink outside the project, unknown fields kept, broken file shown not deleted, missing notes
-- [ ] `roleId` on the conversation record; old records load unchanged (test)
-- [ ] Role context in the first-turn context; again when the file changed; role's `runsOn` through the registry, empty = chat's AI
-- [ ] Steps: "read its notes" and the skill used, where the runtime reports one
-- [ ] Never goes in as text only; the gate unchanged (test)
+- [x] `roles/` module: `roleIdFromName`, `listRoles`, `saveRole`, `readNotes`, `buildRoleContext`, `STARTERS`
+- [x] Tests: unsafe names, duplicate names, symlink outside the project, unknown fields kept, broken file shown not deleted, missing notes
+- [x] `roleId` on the conversation record; old records load unchanged (test)
+- [x] Role context in the runtime's system text once per session (`extraSystemPrompt`, after the capability context); a changed role file or notes releases the warm session and changes the continuation fingerprint
+- [ ] Role's `runsOn` picks the AI and model: the rail opens a role's chat on its AI (PR 3); empty = chat's AI. The host checks the id with the registry's `isAgentId`
+- [ ] Steps: "read its notes" and the skill used, where the runtime reports one. PR 2 sends `role/turn-context` (notes count, older notes left out, starting skills, or why the role file can't be read); PR 3 shows it as the step
+- [x] Never goes in as text only; the gate unchanged (test)
 - [ ] Live role turn on each AI recorded
 
 ## Phase 3: Rail, head, card, faces (R6, R7, R10, R2), PR 3
