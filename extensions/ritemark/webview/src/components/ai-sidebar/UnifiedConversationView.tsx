@@ -65,6 +65,16 @@ function ContinuationNotice({
   );
 }
 
+/** Sprint 186 R3: what a role read before its turn, at the top of that turn. */
+function RoleStep({ line }: { line: string }) {
+  return (
+    <div data-role-step className="flex items-start gap-2 px-1 py-1 text-[12px] leading-[1.5] text-[var(--r-ink-muted)]">
+      <span className="mt-0.5 shrink-0"><Icon name="book-open-text" size={14} tone="inherit" /></span>
+      <span>{line}</span>
+    </div>
+  );
+}
+
 /** Sprint 186 R8: where an @Writer message went instead of this chat; opens Writer's chat. */
 function SentToNote({ note }: { note: ConversationSentToNote }) {
   const name = useAISidebarStore((s) => s.teamRoles.find((role) => role.id === note.roleId)?.name ?? note.roleId);
@@ -111,12 +121,15 @@ export function UnifiedConversationView() {
     transcriptBoundaries,
     sentTo,
   } = activeConversation;
-  const roleStep = useAISidebarStore((s) => {
+  // Sprint 186 R3 (tasks.md L23): what the role read before its turn, drawn at the top of that turn. A role no
+  // longer on the team shows no step (review of #1263).
+  const roleStepTurnId = useAISidebarStore((s) => s.roleTurnContexts[activeConversation.id]?.turnId ?? null);
+  const roleStepLineText = useAISidebarStore((s) => {
     const context = s.roleTurnContexts[activeConversation.id];
-    if (!context) return null;
-    const name = s.teamRoles.find((r) => r.id === context.roleId)?.name ?? context.roleId;
-    return roleStepLine(name, context);
+    const name = context ? s.teamRoles.find((r) => r.id === context.roleId)?.name : undefined;
+    return context && name ? roleStepLine(name, context) : null;
   });
+  const roleStep = roleStepTurnId && roleStepLineText ? { turnId: roleStepTurnId, line: roleStepLineText } : null;
   const codexStatus = useAISidebarStore((s) => s.codexStatus);
   const dismissedCodexNoticeKey = useAISidebarStore((s) => s.dismissedCodexNoticeKey);
   const dismissCodexNotice = useAISidebarStore((s) => s.dismissCodexNotice);
@@ -282,6 +295,7 @@ export function UnifiedConversationView() {
               {boundaries.map((boundary) => (
                 <TranscriptBoundary key={boundary.id} boundary={boundary} />
               ))}
+              {roleStep?.turnId === item.turn.id && <RoleStep line={roleStep.line} />}
               {showLiveNotice && (
                 <ContinuationNotice
                   notice={continuationNotice}
@@ -327,14 +341,6 @@ export function UnifiedConversationView() {
         {transcriptBoundaries
           .filter((boundary) => !merged.some((item) => item.turn.id === boundary.turnId))
           .map((boundary) => <TranscriptBoundary key={boundary.id} boundary={boundary} />)}
-
-        {/* Sprint 186 R3 (tasks.md L23): what the role read before this turn, as a step */}
-        {merged.length > 0 && roleStep && (
-          <div data-role-step className="flex items-start gap-2 px-1 py-1 text-[12px] leading-[1.5] text-[var(--r-ink-muted)]">
-            <span className="mt-0.5 shrink-0"><Icon name="book-open-text" size={14} tone="inherit" /></span>
-            <span>{roleStep}</span>
-          </div>
-        )}
 
         {/* Sprint 103 R7: single truthful status line under the transcript. */}
         {merged.length > 0 && (

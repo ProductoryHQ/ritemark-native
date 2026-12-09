@@ -20,7 +20,7 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. Approved b
 - [x] `roleId` on the conversation record; old records load unchanged (test)
 - [x] Role context in the runtime's system text once per session (`extraSystemPrompt`, after the capability context); a changed role file or notes releases the warm session and changes the continuation fingerprint
 - [x] Role's `runsOn` picks the AI and model: the rail opens a role's chat on its AI (PR 3); empty = chat's AI. The host checks the id with the registry's `isAgentId` (verified on main 900bbac0)
-- [x] Steps: "read its notes" and the skill used, where the runtime reports one. PR 2 sends `role/turn-context` (notes count, older notes left out, starting skills, or why the role file can't be read); PR 3 shows it as the step — drawn: "Writer read the role and 12 notes (older notes left out)." (UnifiedConversationView, teamModel.roleStepLine)
+- [x] Steps: "read its notes" and the skill used, where the runtime reports one. PR 2 sends `role/turn-context` (notes count, older notes left out, starting skills, or why the role file can't be read); PR 3 shows it as the step — drawn at the top of its turn: "Writer read the role and 12 notes (older notes left out). Starts with cite-sources." (UnifiedConversationView, teamModel.roleStepLine; the skills are the ones the role starts with, as no runtime reports a skill used)
 - [x] Never goes in as text only; the gate unchanged (test)
 - [ ] Live role turn on each AI recorded — same block (Gemini key quota); OpenCode/Gemini role turns ran earlier on 9 Dec (card to Writer in 19s; comment @writer completed)
 

@@ -1983,6 +1983,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
               void this._view?.webview.postMessage({
                 type: 'role/turn-context',
                 conversationId,
+                // Review of #1263: the step is drawn at the top of this turn
+                ...(conversationTurnId ? { conversationTurnId } : {}),
                 roleId: roleTurn.roleId,
                 ...(roleTurn.ok
                   ? { notesCount: roleTurn.notesCount, notesTruncated: roleTurn.notesTruncated, startsWithSkills: roleTurn.startsWithSkills }

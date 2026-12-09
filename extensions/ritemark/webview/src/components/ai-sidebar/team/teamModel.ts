@@ -83,11 +83,15 @@ export function roleMemoryLine(role: Pick<TeamRoleV1, 'notesCount' | 'lastNoteDa
  * Sprint 186 R3 (tasks.md L23): the step a role's turn shows, from the host's `role/turn-context`: what it read
  * before it started. Older notes left out and an unreadable role file are said, never hidden.
  */
-export function roleStepLine(name: string, context: { notesCount?: number; notesTruncated?: boolean; unreadable?: string }): string {
+export function roleStepLine(name: string, context: { notesCount?: number; notesTruncated?: boolean; startsWithSkills?: string[]; unreadable?: string }): string {
   if (context.unreadable) return `${name}'s role file can't be read, so this turn ran without it.`;
   const count = context.notesCount ?? 0;
-  if (count === 0) return `${name} read the role. No notes yet.`;
-  return `${name} read the role and ${count} note${count === 1 ? '' : 's'}${context.notesTruncated ? ' (older notes left out)' : ''}.`;
+  const read = count === 0
+    ? `${name} read the role. No notes yet.`
+    : `${name} read the role and ${count} note${count === 1 ? '' : 's'}${context.notesTruncated ? ' (older notes left out)' : ''}.`;
+  // Review of #1263 (tasks.md L23 "and the skill used"): the skills the role starts with, as its file names them.
+  const skills = context.startsWithSkills?.filter(Boolean) ?? [];
+  return skills.length ? `${read} Starts with ${skills.join(', ')}.` : read;
 }
 
 function shortDate(iso: string): string {

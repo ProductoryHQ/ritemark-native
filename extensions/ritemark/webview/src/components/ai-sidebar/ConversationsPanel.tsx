@@ -141,7 +141,7 @@ export function ConversationRow({
       />
       {/* Sprint 186 (tasks.md L33): a role's chat is marked with the role's face, as on the rail */}
       {role ? (
-        <span className={`${ROW_ICON} flex shrink-0`} data-history-role={role.id} title={undefined}>
+        <span className={`${ROW_ICON} flex shrink-0`} data-history-role={role.id}>
           <FaceAvatar faceId={role.face} size={18} />
         </span>
       ) : (
