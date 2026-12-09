@@ -9,7 +9,7 @@
  */
 
 import Link, { type LinkOptions } from '@tiptap/extension-link'
-import { consumeLinkClick } from '../lib/consumeLinkClick'
+import { consumeLinkClick, isModifierLinkClick } from '../lib/consumeLinkClick'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { openExternalUrl, openInternalLink } from '../bridge'
 import { canOpenExternally, classifyLinkTarget } from '../lib/linkTargets'
@@ -47,6 +47,11 @@ export const CustomLink = Link.extend<CustomLinkOptions>({
     const linkClickHandler = new Plugin({
       key: new PluginKey('customLinkClickHandler'),
       props: {
+        // #1248: Cmd/Ctrl+click on a link only opens it. Claiming the click here keeps ProseMirror from selecting the
+        // whole paragraph (its select-node modifier), so the selection stays where it was and no format bar shows.
+        handleClick(_view, _pos, event) {
+          return isModifierLinkClick(event)
+        },
         // Use handleDOMEvents to intercept clicks BEFORE browser default behavior
         handleDOMEvents: {
           click(_view, event) {
