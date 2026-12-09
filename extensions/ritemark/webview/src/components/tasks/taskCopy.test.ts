@@ -136,6 +136,20 @@ function main(): void {
     finishedLine(card({ result: { by: 'codex', at: ago(1), seconds: 61, summary: '', files: [], check: [] } })),
     'ChatGPT finished in 1m 01s',
   )
+  // Sprint 186 R8: a card a role ran names the role; a role gone from the team, or another AI, names the AI.
+  {
+    const ran = card({
+      result: { by: 'opencode', at: ago(1), seconds: 19, summary: '', files: [], check: [] },
+      handoff: { state: 'completed', runtimeId: 'opencode', roleId: 'writer', since: ago(1), canOpen: true },
+    })
+    assert.equal(finishedLine(ran, (id) => (id === 'writer' ? 'Writer' : null)), 'Writer finished in 19s')
+    assert.equal(finishedLine(ran, () => null), 'OpenCode finished in 19s')
+    assert.equal(finishedLine(ran), 'OpenCode finished in 19s')
+    const working = presentCard(card({ stage: 'doing', handoff: { state: 'running', runtimeId: 'opencode', roleId: 'writer', since: ago(1), canOpen: true } }), {
+      now, titleOf: () => null, roleNameOf: () => 'Writer',
+    })
+    assert.equal(working.row, 'Working · Writer')
+  }
 
   // ── D15: archived cards, and the Done column's four weeks ───────────────────
 {

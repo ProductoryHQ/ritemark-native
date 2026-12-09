@@ -6,7 +6,7 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. Approved b
 - [ ] G1: live probe-skill run in Claude, ChatGPT, OpenCode and Gemini, with versions
 - [x] G2: Claude's way to get `.agents/skills`: try SDK `plugins` (local path), then `additionalDirectories`, then a link, then prompt-only; record which works on the shipped SDK
 - [x] Tier check: does the winning option need a newer SDK (external, shell release)? Tell Jarmo before going on if so
-- [ ] Check at start: is 2.6's comment @gemini path in main? Decides roles in the comment @ (R8)
+- [x] Check at start: is 2.6's comment @gemini path in main? Decides roles in the comment @ (R8). Yes: `commentModel.ts` aliases, `AgentMentionPicker.tsx`, `CommentTaskController` (9 December)
 
 ## Phase 1: Skills reach Claude, Documents hides `.agents` (R5, R11), PR 1
 - [x] Apply the G2 option where Claude's query options are built; the title generator stays at `settingSources: []`
@@ -39,10 +39,12 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. Approved b
 - [ ] `webview.js` rebuilt
 
 ## Phase 4: Give to and @ (R8), PR 4
-- [ ] Roles first in the task card's Give to, then "An AI, no role"; card actor carries `roleId`
-- [ ] @ in the composer lists roles, then AIs
-- [ ] Comment @ for roles only if the check in Phase 0 says it is in main
-- [ ] Not-ready AI shows the existing next step, no silent fallback (test)
+- [x] Roles first in the task card's Give to, then "An AI, no role"; card actor carries `roleId` (on the handoff record, kept across the card's turns)
+- [x] @ in the composer lists roles, then the agent files; @Writer sends one message as Writer (the chat's own role stays). Open: a role on another AI than the chat's (the Experience lead decides)
+- [ ] Comment @ for roles (in main, so in 186): PR 4b
+- [x] Not-ready AI shows the existing next step, no silent fallback (test): Give to greys the role with its AI's reason; the host refuses with `runtime-unavailable` (BoardController test)
+- [x] An OpenCode role's head said "Claude · Sonnet 5.5": `selectRoleRuntime` moves `pendingRuntime` too (roleRuntime test, live)
+- [ ] Later: a `rail-slot` variant in `ui/button.tsx` for the team faces instead of className overrides (Development manager's nit on #1258)
 
 ## Phase 5: The / list and the Reach table (R9), PR 5
 - [ ] Read Claude's `system/init`; keep ACP `available_commands_update` for OpenCode and Gemini

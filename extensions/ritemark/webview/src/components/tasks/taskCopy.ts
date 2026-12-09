@@ -282,11 +282,15 @@ export function presentCard(
   return { ...base, glyph: 'circle', tone: 'faint', row: '', full: '', plain: true }
 }
 
-/** "Claude finished in 4m 12s" for a result, when the turn's length is known. */
-export function finishedLine(card: BoardCardView): string | null {
+/**
+ * "Claude finished in 4m 12s" for a result, when the turn's length is known. Sprint 186 R8: a card a role ran
+ * says the role's name ("Writer finished in 19s"), when the role is still on the team and ran on that AI.
+ */
+export function finishedLine(card: BoardCardView, roleNameOf?: (roleId: string) => string | null): string | null {
   if (!card.result) return null
   const runtime = runtimeOfActor(card.result.by)
-  const agent = runtime ? RUNTIME_LABELS[runtime] : 'The agent'
+  const roleName = card.handoff?.roleId && card.handoff.runtimeId === runtime ? roleNameOf?.(card.handoff.roleId) : null
+  const agent = roleName ?? (runtime ? RUNTIME_LABELS[runtime] : 'The agent')
   return card.result.seconds !== undefined ? `${agent} finished in ${duration(card.result.seconds)}` : `${agent} finished`
 }
 

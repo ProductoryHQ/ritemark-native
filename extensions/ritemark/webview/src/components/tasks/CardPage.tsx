@@ -564,7 +564,7 @@ function CardBlock({ card, snapshot, p }: { card: BoardCardView; snapshot: Board
   }
 
   if (p.call === 'review' && card.result) {
-    const finished = finishedLine(card)
+    const finished = finishedLine(card, (id) => snapshot.roles?.find((role) => role.id === id)?.name ?? null)
     return (
       <div className="cp-block you">
         <div className="cp-block-h">
