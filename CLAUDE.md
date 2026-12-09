@@ -71,13 +71,13 @@ Every PR gets `REVIEW.md`'s review before it merges, run by the merging session 
 
 ### Sprint branch rule (HARD)
 
-After Jarmo approves a sprint plan, the IMMEDIATE next action — before any code edit — is creating the sprint branch:
+After Jarmo approves a sprint plan, the next action, before any code edit, is creating the sprint branch:
 
 ```bash
 git checkout -b sprint-NN-short-name
 ```
 
-Branch name matches the sprint directory under `docs/development/sprints/`. Verify with `git branch --show-current` before touching code. Applies to both lightweight and full-track sprints. **Sprint code never lands on `main` directly.**
+Branch name matches the sprint directory under `docs/development/releases/vX.Y.Z/` (for example `releases/v2.5.0/sprint-183-office-fixes/`). Verify with `git branch --show-current` before touching code. Applies to both lightweight and full-track sprints. **Sprint code never lands on `main` directly.**
 
 * * *
 
@@ -125,19 +125,21 @@ This list is the single source of truth — `scripts/release-extension-preflight
 
 * * *
 
-## Expert Agents (MANDATORY Routing)
+## When a subagent pays
 
-| Domain | Agent | Trigger keywords |
-| --- | --- | --- |
-| Builds, Extensions, Errors, Patches | `vscode-expert` | build, compile, error, fail, not working, extension, patch, update vscode, prod, production, gulp, run dev, start dev, launch, open, start, scripts/code.sh, npm run, yarn |
-| PR Reviews & Merging | `pr-reviewer` | review PR, merge PR, check PR, approve PR |
-| Sprint Workflow | `sprint-manager` | sprint, phase, plan, implement, feature |
-| Quality Gates | `qa-validator` | commit, push, done, merge, PR |
-| Releases & Distribution | `release-manager` | release, publish, ship, deploy, dmg, notarization, github release |
-| Worktree/Disk Hygiene | `worktree-janitor` | worktree cleanup, disk hygiene, stale worktrees |
-| Webview/Editor | `webview-expert` | webview, tiptap, react, vite, bundle, editor blank, editor not loading |
-| Marketing & Content | `product-marketer` | changelog, release notes, blog post, landing page, marketing |
-| UX/UI Design | `ux-expert` | dialog, modal, button, UI, UX, component, design, user experience |
+Subagents are optional helpers. Use one when the work splits into a separate piece that returns a short result (an independent investigation, a PR review, a release run), or when the agent's own context helps (`release-manager` for the release gates). Do the work directly when you already hold the context, which is most of the time. Production builds are run by the main session (see "Production Builds" below).
+
+| Agent | Good at |
+| --- | --- |
+| `release-manager` | Running a release and its two gates |
+| `pr-reviewer` | Reviewing or merging a PR, with `REVIEW.md` |
+| `sprint-manager` | Creating or revising sprint docs and holding the sprint gates |
+| `qa-validator` | A full `validate-qa.sh` run before a sprint-end merge or a release, or on request |
+| `vscode-expert` | Build, extension-loading and patch troubleshooting that needs a long read (not production builds) |
+| `webview-expert` | Deep TipTap, Vite or webview bundling problems |
+| `ux-expert` | New dialogs and interaction design |
+| `product-marketer` | Changelog, release notes, blog post, landing page |
+| `worktree-janitor` | The worktree report (it never deletes) |
 
 Skills (knowledge injection, not agents):
 
@@ -153,13 +155,13 @@ Skills (knowledge injection, not agents):
 | `ritemark-design` | Visual design decisions |
 | `architectural-design` | Deciding if a change is architectural, evaluating proposals against locked decisions, choosing between structural approaches |
 
-**Routing rule:** when user input contains a trigger keyword, invoke the agent BEFORE responding. Subagents cannot invoke other subagents — when one needs another's domain, it surfaces a routing recommendation to the user.
+Subagents cannot invoke other subagents. When one needs another's domain, it says so in its result, and the main session decides.
 
 * * *
 
 ## Production Builds
 
-DO IT YOURSELF, do NOT delegate to `vscode-expert` (the agent has output-buffering issues that hang background mode). For exact commands, gotchas, and the arm64 wrapper, see `.claude/skills/vscode-development/SKILL.md` ## Production Build.
+The main session runs production builds itself, not `vscode-expert` (the agent has output-buffering issues that hang background mode). For exact commands, gotchas, and the arm64 wrapper, see `.claude/skills/vscode-development/SKILL.md` ## Production Build.
 
 Hard rule: **NEVER** pipe build output through `| tail` / `| head` (causes background-mode hang). For release-step commands (sign, DMG, notarize), see the `release` skill.
 
@@ -212,7 +214,7 @@ ritemark-native/
 │   │   └── [editors]            # ritemarkEditor, pdfEditorProvider, excelEditorProvider, drawioEditorProvider
 │   ├── out/                     # Compiled JS
 │   ├── webview/                 # React webview (TipTap editor + AI sidebar)
-│   ├── media/                   # webview.js bundle (~7.6 MB IIFE — see GH #107)
+│   ├── media/                   # webview.js bundle (one IIFE; the hook checks its size — see GH #107)
 │   └── binaries/agents/         # Bundled agent binaries (gitignored) + manifest.json
 ├── patches/vscode/              # Numbered patch files (listed in docs/development/vscode-patches.md)
 ├── branding/                    # Icons, logos, product.json overrides
@@ -225,7 +227,8 @@ ritemark-native/
 │   └── development/
 │       ├── architecture.md      # Extension architecture — AS IS + TO BE (update each sprint)
 │       ├── analysis/            # Research docs (dated)
-│       └── sprints/             # Sprint docs (spec, tech-plan, tasks, sprint-plan)
+│       ├── releases/            # Release plans; sprint docs in releases/vX.Y.Z/sprint-NN-name/
+│       └── sprints/             # Historical sprint docs (before release folders)
 └── docs-internal/               # Gitignored: marketing, product strategy
 ```
 
@@ -252,7 +255,7 @@ The webview imports neither file; the extension sends it the lists. The AI sideb
 
 ## UI Components
 
-Webview uses **Tailwind CSS** + **shadcn/ui** (Radix primitives, copy-paste pattern). For new dialogs/modals, use `webview/src/components/ui/dialog.tsx` (`DialogContent`, `DialogHeader`, `DialogBody`, `DialogFooter`, `DialogButton`). Never roll custom HTML+CSS modals. Invoke `ux-expert` for new component design.
+Webview uses **Tailwind CSS** + **shadcn/ui** (Radix primitives, copy-paste pattern). For new dialogs/modals, use `webview/src/components/ui/dialog.tsx` (`DialogContent`, `DialogHeader`, `DialogBody`, `DialogFooter`, `DialogButton`). Never roll custom HTML+CSS modals. `ux-expert` can help with new component design.
 
 * * *
 
@@ -267,6 +270,6 @@ Project uses feature flags for platform-specific, experimental, and premium feat
 ## Team
 
 - **Jarmo** = Product Owner (decisions, testing, approval)
-- **Claude** = Engineering (via expert agents above)
+- **Claude** = Engineering. Subagents are optional helpers.
 
 When uncertain → ask Jarmo.
