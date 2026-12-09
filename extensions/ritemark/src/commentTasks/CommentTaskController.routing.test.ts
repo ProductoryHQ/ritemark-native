@@ -464,6 +464,44 @@ async function main(): Promise<void> {
     assert.equal(later.enqueued[0]?.thinkingEffort, 'high', 'a waiting task starts with the saved effort');
   });
 
+  // ── Sprint 186 R8: `@writer` goes to Writer, on Writer's AI, in Writer's own chat ──
+  {
+    const WRITER: CommentTaskDestination & { isOpen: boolean } = { conversationId: 'conv-writer', bindingGeneration: 1, title: 'Writer’s chat', created: false, runtimeId: null, isOpen: false };
+    const checked: string[] = [];
+    const h = harness({
+      chats: [{ conversationId: 'conv-draft', changedFiles: [{ path: DOC, changedAt: '2026-11-07T08:00:00Z' }] }],
+      records: new Map([['conv-draft', DRAFT], ['conv-writer', WRITER]]),
+    }, {
+      roleFor: (roleId) => (roleId === 'writer' ? { name: 'Writer', runtimeId: 'opencode' } : null),
+      roleConversation: async (roleId) => (roleId === 'writer' ? WRITER : null),
+      checkAvailability: async (runtimeId) => { checked.push(runtimeId); return { usable: true }; },
+    });
+    const dest = destinationOf(await h.controller.handleRequest({ ...accept('rw1', [[C1, 'Make it warmer']]), roleId: 'writer' }, doc()));
+    assert.equal(dest.conversationId, 'conv-writer', 'Writer’s own chat, not the document’s chat (rule 1)');
+    assert.deepEqual(checked, ['opencode'], 'Writer’s AI is the one checked');
+    assert.equal(h.enqueued[0].runtimeId, 'opencode');
+    assert.equal(h.enqueued[0].roleId, 'writer', 'the turn runs as Writer');
+    const record = await h.store.get(h.enqueued[0].taskId);
+    assert.deepEqual(record?.assignment, { alias: 'opencode', runtimeId: 'opencode', surface: 'rail', roleId: 'writer' }, 'alias and runtime agree');
+
+    // Writer's chat is busy (or there is none): a new chat, made as Writer's.
+    const h2 = harness({}, {
+      roleFor: () => ({ name: 'Writer', runtimeId: 'opencode' }),
+      roleConversation: async () => null,
+    });
+    const fresh = destinationOf(await h2.controller.handleRequest({ ...accept('rw2', [[C2, 'Tighten the intro']]), roleId: 'writer' }, doc()));
+    assert.equal(fresh.created, true);
+    assert.ok(h2.enqueued[0].newConversation, 'a new chat');
+    assert.equal(h2.enqueued[0].roleId, 'writer');
+
+    // A role no longer on the team is refused where the person clicked.
+    const h3 = harness({}, { roleFor: () => null });
+    const gone = await h3.controller.handleRequest({ ...accept('rw3', [[C3, 'x']]), roleId: 'editor' }, doc());
+    assert.equal(gone.ok, false);
+    assert.equal(h3.enqueued.length, 0);
+    console.log('✓ @writer: Writer’s AI, Writer’s chat (or a new one), a gone role refused');
+  }
+
   if (failures.length) {
     console.error(`CommentTaskController routing tests: ${failures.length} FAILED: ${failures.join('; ')}`);
     process.exit(1);

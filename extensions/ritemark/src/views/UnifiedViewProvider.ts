@@ -179,7 +179,8 @@ import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
 import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
 import { isRoleId } from '../roles/roleId';
-import { roleFieldsFrom, rolesListMessage } from '../roles/rolesProtocol';
+import { commentRoles, roleFieldsFrom, rolesListMessage } from '../roles/rolesProtocol';
+import { RitemarkEditorProvider, chosenAI } from '../ritemarkEditor';
 import { STARTERS, type StarterId } from '../roles/starters';
 import {
   buildAgentSidebarBootstrap,
@@ -2784,6 +2785,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     | 'revealConversation'
     | 'cancelTurn'
     | 'conversationTitle'
+    | 'roleFor'
+    | 'roleConversation'
   > {
     return {
       areDurableConversationsEnabled: async () => (
@@ -2798,6 +2801,27 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       notifySent: (text) => { void showBriefToast(text); },
       setConversationTitle: (conversationId, title) => this._setConversationTitle(conversationId, title),
       checkAvailability: (runtimeId) => this._checkRuntimeAvailability(runtimeId as AgentId),
+      // Sprint 186 R8: `@writer` in a comment runs on Writer's AI (or the AI last chosen) in Writer's own chat.
+      roleFor: (roleId) => {
+        const root = this._roleProjectRoot();
+        const entry = root ? readRole(root, roleId) : null;
+        if (!entry?.ok) return null;
+        const chosen = vscode.workspace.getConfiguration('ritemark.ai').get<string>('selectedAgent', 'claude-code');
+        const runtimeId = entry.role.runsOn?.runtime ?? (isAgentId(chosen) ? chosen : 'claude-code');
+        return { name: entry.role.name, runtimeId };
+      },
+      roleConversation: async (roleId) => {
+        const latest = await this._conversationController.latestFreeRoleChat(roleId);
+        if (!latest) return null;
+        return {
+          conversationId: latest.conversationId,
+          bindingGeneration: latest.bindingGeneration,
+          title: latest.title,
+          created: false,
+          runtimeId: null,
+          isOpen: latest.conversationId === this._activeConversationId,
+        };
+      },
       runtimeSettings: (conversationId, runtimeId) => (
         this._commentTaskRuntimeSettings(conversationId, runtimeId as AgentId)
       ),
@@ -3619,6 +3643,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
 
   /** Sprint 186 (R6): tell the rail who is on the team. */
   private _sendRoles(): void {
+    // Sprint 186 R8: open documents' comment @ lists the team too.
+    RitemarkEditorProvider.postToAllDocumentEditors({ type: 'comment/roles', roles: commentRoles(this._roleProjectRoot(), chosenAI()) });
     const target = this._currentSidebarContext();
     if (!target) return;
     void target.webview.postMessage(rolesListMessage(this._roleProjectRoot()));

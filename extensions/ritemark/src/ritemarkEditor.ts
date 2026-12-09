@@ -1,4 +1,8 @@
 import * as vscode from 'vscode';
+import { commentRoles } from './roles/rolesProtocol';
+import { isAgentId } from './runtime/registry';
+import type { AgentId } from './agent/types';
+
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
@@ -46,6 +50,12 @@ import { SEND_AT_ONCE_SET, applySendAtOnceSet, readSendAtOnce, sendAtOnceMessage
 import { systemLanguage } from './voiceDictation/systemLanguage';
 import { pickerFolder } from './utils/dialogDefaults';
 import { findRequests } from './search/findAtPassage';
+
+/** The AI the person last chose: a role that names none runs there. */
+export function chosenAI(): AgentId {
+  const chosen = vscode.workspace.getConfiguration('ritemark.ai').get<string>('selectedAgent', 'claude-code');
+  return isAgentId(chosen) ? chosen : 'claude-code';
+}
 
 // Properties type for front-matter (Sprint 137: lives with the split and join)
 export type { DocumentProperties };
@@ -116,6 +126,13 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
    * Sprint 119: the same per-document index carries Google Docs publishing
    * projections, so a document's publish state reaches only its own editors.
    */
+  /** Sprint 186 R8: every open document editor hears the team again when a role changes. */
+  public static postToAllDocumentEditors(message: unknown): void {
+    for (const webviews of RitemarkEditorProvider.commentTaskWebviews.values()) {
+      for (const webview of webviews) webview.postMessage(message).then(undefined, () => {});
+    }
+  }
+
   public static postToDocumentEditors(documentUri: string, message: unknown): void {
     const webviews = RitemarkEditorProvider.commentTaskWebviews.get(documentUri);
     if (!webviews) { return; }
@@ -437,6 +454,8 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
       systemLanguage: systemLanguage(process.env, vscode.env.language),
       // Sprint 185: whether a comment to an AI is sent when Comment is pressed (remembered on this computer)
       commentSendAtOnce: readSendAtOnce(this.context.globalState),
+      // Sprint 186 R8: the team, for `@writer` in a comment
+      commentRoles: commentRoles(vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath, chosenAI()),
       ...agentFields,
       ...(cardMode ? { cardMode } : {}),
       ...(deckMode ? { deckMode: true } : {}),

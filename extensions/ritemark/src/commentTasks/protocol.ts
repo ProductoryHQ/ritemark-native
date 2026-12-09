@@ -27,6 +27,7 @@ import {
 } from './types';
 import type { SlideAtSend } from '../decks/currentSlide';
 import type { AgentId } from '../agent/types';
+import { isRoleId } from '../roles/roleId';
 
 /** Largest inbound message we will even parse. A comment task is text; anything
  *  approaching this is a bug or an attack, and reading it costs the host. */
@@ -86,6 +87,8 @@ export type CommentTaskRequest =
       batchId: string | null;
       surface: CommentTaskSurface;
       alias: CommentTaskAlias;
+      /** Sprint 186 R8: `@writer`: the role to send it to; the host reads the role's AI and chat itself. */
+      roleId?: string;
       /** `TextDocument.version` the webview believes it is describing. */
       documentVersion: number;
       comments: CommentTaskCommentV1[];
@@ -347,6 +350,7 @@ export function decodeCommentTaskRequest(value: unknown): CommentTaskRequest {
         batchId,
         surface: surface as CommentTaskSurface,
         alias: alias as CommentTaskAlias,
+        ...(typeof input.roleId === 'string' && isRoleId(input.roleId) ? { roleId: input.roleId } : {}),
         documentVersion,
         comments,
       };
