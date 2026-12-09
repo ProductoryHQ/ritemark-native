@@ -22,6 +22,8 @@ export const ROLE_FILE = 'role.md';
 export const NOTES_FILE = 'notes.md';
 /** Only the last 16 KB of notes are read (Development manager, 9 December 2026). */
 export const NOTES_READ_LIMIT = 16 * 1024;
+/** The role's instructions put in a turn, at most (the same as the notes). */
+export const ROLE_BODY_LIMIT = 16 * 1024;
 
 /** js-yaml through gray-matter, as the task board does (`src/taskBoard/cardFile.ts`). */
 const yamlEngine = (matter as unknown as {
@@ -237,9 +239,31 @@ export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?
   // Check again now the folder exists: a link made in between is refused.
   if (!roleDir(projectRoot, id!)) throw new RoleNameError('This name cannot be a folder.');
   const file = path.join(dir, ROLE_FILE);
-  if (fs.existsSync(file) && !fs.lstatSync(file).isFile()) throw new RoleNameError("can't write this role file");
-  fs.writeFileSync(file, serializeRole({ ...role, id: id! }), 'utf8');
+  // lstat, never existsSync: a link (even one to nothing) is not followed. The text goes to a new file in the
+  // role's folder and is renamed into place, so a link planted as role.md is replaced, not written through.
+  const current = lstatOrNull(file);
+  if (current && !current.isFile()) throw new RoleNameError("can't write this role file");
+  const temp = path.join(dir, `.role.md.${process.pid}.${Date.now()}.tmp`);
+  try {
+    fs.writeFileSync(temp, serializeRole({ ...role, id: id! }), { encoding: 'utf8', flag: 'wx' });
+    fs.renameSync(temp, file);
+  } catch (error) {
+    fs.rmSync(temp, { force: true });
+    throw error;
+  }
+  // A new role gets an empty notes file, so the person sees where its memory lives ('wx': never through a link).
+  if (isNew && !lstatOrNull(path.join(dir, NOTES_FILE))) {
+    try { fs.writeFileSync(path.join(dir, NOTES_FILE), '', { flag: 'wx' }); } catch { /* an empty memory either way */ }
+  }
   return id!;
+}
+
+function lstatOrNull(p: string): fs.Stats | null {
+  try {
+    return fs.lstatSync(p);
+  } catch {
+    return null;
+  }
 }
 
 /** The role's notes: a missing file is an empty memory. Only the last 16 KB are read. */
@@ -259,11 +283,13 @@ export function readNotes(projectRoot: string, id: string): RoleNotes {
     let text = buf.toString('utf8').replace(/\r\n/g, '\n');
     const truncated = start > 0;
     if (truncated) {
+      // Start at a whole line; a last 16 KB with no line break at all is kept as it is (PR 1250 review).
       const nl = text.indexOf('\n');
-      text = nl >= 0 ? text.slice(nl + 1) : '';
+      if (nl >= 0) text = text.slice(nl + 1);
     }
     const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-    return { count: lines.length, last: lines[lines.length - 1], text: lines.join('\n'), truncated };
+    const last = lines[lines.length - 1];
+    return { count: lines.length, ...(last ? { last } : {}), text: lines.join('\n'), truncated };
   } catch {
     return empty;
   } finally {
@@ -280,7 +306,12 @@ export function buildRoleContext(role: RoleFile, notes: RoleNotes): string {
   const parts: string[] = [];
   parts.push(`<ritemark-role name="${escapeAttr(role.name)}">`);
   parts.push(`You are working as "${role.name}", a role on this person's team in Ritemark.${role.serves ? ` It serves: ${role.serves}.` : ''} The person gives you the work and signs what you make.`);
-  if (role.body.trim()) parts.push(`Instructions (from .agents/roles/${role.id}/role.md):\n${role.body.trim()}`);
+  const body = role.body.trim();
+  if (body) {
+    // Capped like the notes, so a pasted book can't fill every turn (PR 1250 review).
+    const capped = Buffer.byteLength(body) > ROLE_BODY_LIMIT ? `${Buffer.from(body).subarray(0, ROLE_BODY_LIMIT).toString('utf8').replace(/\uFFFD+$/, '')}\n[The rest of role.md was not read.]` : body;
+    parts.push(`Instructions (from .agents/roles/${role.id}/role.md):\n${capped}`);
+  }
   if (role.never.trim()) parts.push(`Never: ${role.never.trim()}`);
   if (role.startsWithSkills.length) parts.push(`Begin with these skills where they fit: ${role.startsWithSkills.join(', ')}.`);
   if (notes.count > 0) {

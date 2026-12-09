@@ -57,5 +57,10 @@ assert.ok(provider.includes('extraSystemPrompt: withRoleContext(renderCapability
 assert.ok(provider.includes('...(roleTurn?.ok ? { roleContext: roleTurn.contextHash } : {}),'));
 assert.ok(/roleSessionIsStale\(this\._roleContextHashes\.get\(roleKey\), roleTurn\)\) \{\n\s+this\._disposeRuntimeSession\(conversationId, agentId as AgentId\);/.test(provider));
 assert.ok(provider.indexOf('roleSessionIsStale(') < provider.indexOf('const session = await this._openRuntimeSession(conversationId, agentId as AgentId, runtime, sessionConfig);'));
+// The rail hears "read its notes" only once the turn can no longer be stopped before it starts (PR 1250 review).
+assert.ok(provider.indexOf("type: 'role/turn-context'") > provider.indexOf('sessionConfig.onCodexComplete?.({ status: \'interrupted\' });'));
+assert.ok(provider.indexOf("type: 'role/turn-context'") < provider.indexOf('const roleKey = '));
+// Every dispose path forgets the role text.
+assert.ok(/_disposeRuntimeSessions\(conversationId: string\): void \{[\s\S]*?_roleContextHashes\.delete\(key\)/.test(provider));
 
 console.log('roleTurn: ok');
