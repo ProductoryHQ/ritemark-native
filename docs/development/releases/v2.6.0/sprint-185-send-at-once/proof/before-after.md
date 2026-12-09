@@ -19,13 +19,13 @@ A watch installed in the editor webview recorded the Comment press (a capture-ph
 
 | Run | Before: Sending | Before: host answer | After: Sending | After: host answer |
 | --- | --- | --- | --- | --- |
-| 1 | none in 3 s | none in 3 s | 14.7 | 23.7 |
+| 1 | not watched; the screenshots show none | not watched; the screenshots show none | 14.7 | 23.7 |
 | 2 | none in 3 s | none in 3 s | 3.6 | 23.9 |
 | 3 | none in 3 s | none in 3 s | 3.5 | 19.0 |
 | 4 | none in 3 s | none in 3 s | 3.3 | 21.7 |
 | 5 | | | 3.3 | 21.5 |
 
-Before (main, 4 comments): one press of Comment never sent; each note waited for a second press on Send. After (the branch, 5 comments): every single press sent, the send started within 15 ms (3–4 ms after the first), and the host's answer was on the card in 19–24 ms, median 21.7 ms. That time includes the wait for the host to have the note's edit (`documentSettled.ts`), which in these runs never came near its 8 s limit.
+Before (main, 4 comments, the last 3 watched): one press of Comment never sent; each note waited for a second press on Send. After (the branch, 5 comments): every single press sent, the send started within 15 ms (3–4 ms after the first), and the host's answer was on the card in 19–24 ms, median 21.7 ms. That time includes the wait for the host to have the note's edit (`documentSettled.ts`), which in these runs never came near its 8 s limit.
 
 The first run in the window was slower to show "Sending" (14.7 ms); its cause was not looked into. Its host answer came within the same range as the others.
 
