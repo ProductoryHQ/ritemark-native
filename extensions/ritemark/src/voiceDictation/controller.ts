@@ -317,10 +317,12 @@ export class DictationController {
 
   /**
    * #1240: a result in a recalled language that whisper was unsure of is heard again with `auto`, and the pass whisper
-   * was surer of wins. The heard language is remembered only when the rerun wins on a clip of PIN_LANGUAGE_SECONDS or
-   * more: on shorter clips `auto` is unreliable (FLEURS: 1 s never heard as Estonian, 2 s 12 of 20), so a short prompt
-   * keeps its first text and is not heard again. A rerun that fails, finds no words, cannot run or has no readable
-   * confidence keeps the first result: the guard never shows an error of its own.
+   * was surer of wins, whatever the clip's length. The heard language is remembered only when the rerun wins on a clip
+   * of PIN_LANGUAGE_SECONDS or more: on shorter clips `auto`'s language is unreliable (FLEURS: 1 s never heard as
+   * Estonian, 2 s 12 of 20), so a short clip may take the rerun's text but never changes the language. A short clip in
+   * the remembered language can't lose its text to a wrong guess: right-language passes scored 0.93 or more and never
+   * reach the rerun. A rerun that fails, finds no words, cannot run or has no readable confidence keeps the first
+   * result: the guard never shows an error of its own.
    */
   private async checkLanguage(
     first: TranscriptionResult,
@@ -331,7 +333,6 @@ export class DictationController {
     if (!first.success || !first.text.trim()) return first;
     if (first.confidence === undefined) { logConfidenceMissing(); return first; }
     if (first.confidence >= LANGUAGE_GUARD_MIN_CONFIDENCE) return first;
-    if (pcmBytes < PIN_LANGUAGE_SECONDS * BYTES_PER_SECOND) return first;
     let heard: TranscriptionResult;
     try {
       heard = await this.deps.transcribe(wav, { ...options, language: AUTO_LANGUAGE, confidence: true });
@@ -342,7 +343,7 @@ export class DictationController {
     if (!heard.success || !heard.text.trim()) return first;
     if (heard.confidence === undefined) { logConfidenceMissing(); return first; }
     if (heard.confidence <= first.confidence) return first;
-    if (isKnownLanguage(heard.language)) {
+    if (isKnownLanguage(heard.language) && pcmBytes >= PIN_LANGUAGE_SECONDS * BYTES_PER_SECOND) {
       this.language = heard.language;
       this.deps.rememberLanguage(heard.language);
       // Heard, not recalled: the rest of this dictation needs no check

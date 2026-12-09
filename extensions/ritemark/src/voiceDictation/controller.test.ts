@@ -239,19 +239,28 @@ async function run(): Promise<void> {
     assert.deepEqual(h.problems(), []);
     assert.deepEqual(h.remembered, [1000, 1000], 'the wait estimate times the first pass only, not first + rerun');
   }
-  // #1240 guard (review): a prompt shorter than PIN_LANGUAGE_SECONDS keeps its first text and is not heard again;
-  // `auto` is unreliable there, and the remembered language stays
+  // #1240 guard (review): a prompt shorter than PIN_LANGUAGE_SECONDS is heard again and the surer text wins, but its
+  // language is never remembered (`auto` is unreliable there) and the rest of the dictation stays checked
   {
     const h = harness({ mode: 'deferred', lastLanguage: 'et' });
     h.controller.startDictation('auto');
     void h.controller.handleAudioChunk(chunk(PIN_LANGUAGE_SECONDS - 1, 1));
     const stopped = h.controller.stopDictation();
     await h.callStarted(1);
-    h.calls[0].finish({ success: true, text: 'jah, tee seda', confidence: 0.4 });
+    h.calls[0].finish({ success: true, text: 'Kõik on kõige kõige', confidence: 0.4 });
+    await h.callStarted(2);
+    assert.equal(h.calls[1].language, 'auto', 'a short clip is heard again too');
+    h.calls[1].finish({ success: true, text: 'Can you rewrite', language: 'en', confidence: 0.95 });
     await stopped;
-    assert.equal(h.calls.length, 1, 'no rerun under 3 s');
-    assert.deepEqual(h.texts(), ['jah, tee seda']);
+    assert.deepEqual(h.texts(), ['Can you rewrite'], 'the surer text wins');
     assert.deepEqual(h.languages, ['et'], 'the remembered language stays');
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(28, 2));
+    await h.callStarted(3);
+    assert.equal(h.calls[2].language, 'et', 'the next prompt still names the remembered language');
+    assert.equal(h.calls[2].confidence, true, 'and is still checked');
+    h.calls[2].finish({ success: true, text: 'tere', confidence: 0.96 });
+    await h.controller.stopDictation();
   }
   // #1240 guard (review): a rerun that hears the remembered language and is surer wins; the language stays the same
   {
