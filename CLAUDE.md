@@ -61,7 +61,7 @@ Layout invariants (Ritemark 2.0's frame: placement, the strips and sheets, the t
 | Gate | Condition | Release Phrase |
 | --- | --- | --- |
 | Release plan | No sprint of the release starts before Jarmo approves its release plan (`docs/development/releases/vX.Y.Z/release-plan.md`) | "approved", "Jarmo approved", "proceed" |
-| Sprint Phase 2→3 | Cannot write implementation code until the sprint plan is approved. Within an approved release plan, the Development manager approves sprint plans; Jarmo's word is needed only when a sprint changes the release plan's scope | The Development manager's "approved" on the sprint plan |
+| Sprint Phase 2→3 | Cannot write implementation code until the sprint plan is approved. Within an approved release plan, the Development manager approves sprint plans; Jarmo's word is needed only when a sprint changes the release plan's scope | The Development manager's "approved" on the sprint plan (Jarmo's own, if the release plan's scope changes) |
 | Sprint Phase 3 entry | Cannot edit code on `main` — must be on `sprint-NN-short-name` branch | `git checkout -b sprint-NN-short-name` |
 | Any commit | pre-commit hook must pass; for sprint-end, also `qa-validator` review | All checks green |
 | Production release | release-manager Gate 1 (technical) + Gate 2 (Jarmo tested) | "tested locally", "approved for release" |
