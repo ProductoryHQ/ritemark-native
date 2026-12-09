@@ -35,7 +35,7 @@ export type DocumentRenderPayload =
       /** Sprint 185: "Send to Claude now" is ticked; remembered on this computer. */
       commentSendAtOnce?: boolean;
       /** Sprint 186 R8: the team, for `@writer` in a comment. */
-      commentRoles?: Array<{ id: string; name: string; face: string; runtimeId: string }>;
+      commentRoles?: Array<{ id: string; name: string; face: string; runtimeId?: string }>;
     }
   | {
       fileType: 'csv';
@@ -513,13 +513,13 @@ function exactKeys(input: Record<string, unknown>, allowed: readonly string[]): 
   if (extra) throw new DocumentProtocolError(`Unknown document message field: ${extra}`);
 }
 
-function commentRolesOf(value: unknown[]): Array<{ id: string; name: string; face: string; runtimeId: string }> {
+function commentRolesOf(value: unknown[]): Array<{ id: string; name: string; face: string; runtimeId?: string }> {
   return value.flatMap((item) => {
     if (!item || typeof item !== 'object') return [];
     const r = item as Record<string, unknown>;
     return typeof r.id === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(r.id) && typeof r.name === 'string'
-      && typeof r.face === 'string' && typeof r.runtimeId === 'string'
-      ? [{ id: r.id, name: r.name.slice(0, 200), face: r.face, runtimeId: r.runtimeId }]
+      && typeof r.face === 'string' && (r.runtimeId === undefined || typeof r.runtimeId === 'string')
+      ? [{ id: r.id, name: r.name.slice(0, 200), face: r.face, ...(typeof r.runtimeId === 'string' ? { runtimeId: r.runtimeId } : {}) }]
       : [];
   });
 }

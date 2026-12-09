@@ -3652,7 +3652,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   /** The team again for open documents' comment @ (a role or the AI last chosen changed). */
   public sendCommentRoles(): void {
     invalidateCommentRoles();
-    RitemarkEditorProvider.postToAllDocumentEditors({ type: 'comment/roles', roles: commentRoles(this._roleProjectRoot(), chosenAI()) });
+    RitemarkEditorProvider.postToAllDocumentEditors({ type: 'comment/roles', roles: commentRoles(this._roleProjectRoot()) });
   }
 
   /** Sprint 186 (R6): tell the rail who is on the team. */

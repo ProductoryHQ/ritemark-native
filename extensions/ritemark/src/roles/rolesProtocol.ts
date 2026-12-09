@@ -69,8 +69,11 @@ export interface CommentRoleV1 {
   id: string;
   name: string;
   face: string;
-  /** Its own AI, or the AI the person last chose when it names none. */
-  runtimeId: AgentId;
+  /**
+   * Its own AI; absent when it names none (review of #1261: such a role runs on its chat's AI, which the host
+   * decides at send, so the list doesn't guess one).
+   */
+  runtimeId?: AgentId;
 }
 
 const commentRolesCache = new Map<string, CommentRoleV1[]>();
@@ -79,13 +82,13 @@ const commentRolesCache = new Map<string, CommentRoleV1[]>();
  * The team for a document's comment @, read once and kept (review of #1261: a document's every edit builds its
  * payload). `invalidateCommentRoles` drops it when a role or the AI last chosen changes.
  */
-export function commentRoles(projectRoot: string | undefined, chosenAI: AgentId): CommentRoleV1[] {
+export function commentRoles(projectRoot: string | undefined): CommentRoleV1[] {
   if (!projectRoot) return [];
-  const key = `${projectRoot}\u0000${chosenAI}`;
+  const key = projectRoot;
   const cached = commentRolesCache.get(key);
   if (cached) return cached;
   const roles = listRoles(projectRoot).flatMap((entry) => (entry.ok
-    ? [{ id: entry.role.id, name: entry.role.name, face: entry.role.face, runtimeId: entry.role.runsOn?.runtime ?? chosenAI }]
+    ? [{ id: entry.role.id, name: entry.role.name, face: entry.role.face, ...(entry.role.runsOn ? { runtimeId: entry.role.runsOn.runtime } : {}) }]
     : []));
   commentRolesCache.set(key, roles);
   return roles;

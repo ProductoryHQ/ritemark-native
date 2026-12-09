@@ -2697,6 +2697,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         selectedAgent: runtimeId,
         pendingRuntime: { ...current.pendingRuntime, runtimeId, modelId: '' },
       }));
+      set({ lastChosenAgent: runtimeId });
       vscode.postMessage({ type: 'ai-select-agent', agentId: runtimeId, conversationId: conversation.id });
     },
 
