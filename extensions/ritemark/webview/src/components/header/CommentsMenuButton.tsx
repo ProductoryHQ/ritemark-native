@@ -236,7 +236,7 @@ export function CommentsMenuButton({ getEditor }: { getEditor: () => TipTapEdito
 
           {summary.byAgent.length === 0 ? (
             <p className="mt-2 text-[11px] text-[var(--r-ink-muted)]">
-              No comments are assigned to an agent yet. Assign one with <code>@claude</code>, <code>@chatgpt</code>, or <code>@opencode</code> in the comment text.
+              No comments are given to an AI yet. Type @ in a comment and choose one: <code>@claude</code>, <code>@chatgpt</code>, <code>@gemini</code> or <code>@opencode</code>.
             </p>
           ) : (
             <>

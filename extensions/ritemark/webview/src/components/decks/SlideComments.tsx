@@ -7,7 +7,7 @@
  *    click is on its background. Every new comment comes through the handout's one door (`startComment`), so the one-
  *    box rule (#687) and "a selection over a saved comment opens it" hold here too.
  *  - **The card** is the margin rail's (`ComposeBubble`, `CommentBubble`), anchored under what the comment is on, with
- *    its head saying what that is ("On the four boxes, slide 6"). `@claude`, `@chatgpt` or `@opencode` makes it a
+ *    its head saying what that is ("On the four boxes, slide 6"). `@claude`, `@chatgpt`, `@gemini` or `@opencode` makes it a
  *    request, sent through the comment-task ledger as any comment is; the host names the slide in the message's chip.
  *  - **While a card is open,** what it is on has a thin amber ring.
  *  - **Markers:** a saved comment is an amber speech bubble at the top right of what it is on, on the stage only. The
