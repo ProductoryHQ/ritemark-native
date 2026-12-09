@@ -497,6 +497,12 @@ interface AISidebarState {
   discoveredCommands: DiscoveredCommand[];
 
   // ── Pinned agent (set via Launch Chat from Agent Library) (APP-GLOBAL) ──
+  /**
+   * Sprint 186 R8: @Writer in the composer: the role the open chat's next message runs as, for that message only.
+   * Cleared when it is sent (or queued), or when the person removes the chip.
+   */
+  mentionedRole: { conversationId: string; roleId: string } | null;
+  setMentionedRole: (roleId: string | null) => void;
   pinnedAgent: string | null;
   pinnedAgentContent: string | null;
   pinnedAgentDismissal: string | null;
@@ -742,6 +748,14 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
    * Sprint 180 PR 6: one ACP turn, OpenCode's or Gemini's (the same turn shape and host message; `model` bare).
    * Was sendOpenCodeMessage's body.
    */
+  /** The @role for this conversation's message being sent now, cleared as it is taken (Sprint 186 R8). */
+  function takeMentionedRole(conversationId: string): { roleId?: string } {
+    const mentioned = get().mentionedRole;
+    if (!mentioned || mentioned.conversationId !== conversationId) return {};
+    set({ mentionedRole: null });
+    return { roleId: mentioned.roleId };
+  }
+
   function sendAcpTurn(
     runtime: 'opencode' | 'gemini',
     model: string,
@@ -796,6 +810,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       conversationId: conversation.id,
       conversationTurnId: turn.id,
       agentId: runtime,
+      ...takeMentionedRole(conversation.id),
       // The chat bubble shows the raw `prompt` (turn.userPrompt); the model
       // receives the handoff/selection-wrapped `fullPrompt`, same as Codex.
       prompt: fullPrompt,
@@ -1327,6 +1342,11 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     chatFontSize: 13,
     discoveredAgents: [],
     discoveredCommands: [],
+    mentionedRole: null,
+    setMentionedRole: (roleId) => {
+      const conversationId = get().activeConversationId;
+      set({ mentionedRole: roleId && conversationId ? { conversationId, roleId } : null });
+    },
     pinnedAgent: null,
     pinnedAgentContent: null,
     pinnedAgentDismissal: null,
@@ -1416,7 +1436,10 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     // ── Sprint 104 (#162): bounded per-conversation prompt queue ──────────
 
     enqueuePrompt: (input) => {
-      const { outcome, item } = enqueueCaptured(input);
+      const mentioned = get().mentionedRole;
+      const role = !input.roleId && mentioned?.conversationId === input.conversationId ? { roleId: mentioned.roleId } : {};
+      const { outcome, item } = enqueueCaptured({ ...input, ...role });
+      if (outcome !== 'full' && role.roleId) set({ mentionedRole: null });
       if (outcome === 'full') return 'full';
       // Idle target → the item should not sit in the queue a moment longer.
       get().maybeDrainQueue(item.conversationId);
@@ -1660,6 +1683,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         conversationId: conversation.id,
         conversationTurnId: turn.id,
         agentId: 'claude-code',
+        ...takeMentionedRole(conversation.id),
         prompt: fullPrompt,
         displayPrompt: prompt,
         // Model drift fix: always pin the UI-selected model.
@@ -2020,6 +2044,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         conversationId: conversation.id,
         conversationTurnId: turn.id,
         agentId: 'codex',
+        ...takeMentionedRole(conversation.id),
         prompt: fullPrompt,
         displayPrompt: prompt,
         model: conversation.codexSelectedModel,

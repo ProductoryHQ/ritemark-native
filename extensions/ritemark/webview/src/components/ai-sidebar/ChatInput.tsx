@@ -43,6 +43,8 @@ import { EFFORT_LABELS, MODE_WORDS, effortStops, modeLine, planFirstPlaceholder,
 import { isAgentId } from '../../../../src/runtime/registry';
 import { deriveRuntimeAvailabilities, RUNTIME_LABELS } from './runtimeAvailability';
 import { AgentMentionPopup, type AgentMentionPopupHandle } from './AgentMentionPopup';
+import { FaceAvatar } from './team/FaceAvatar';
+import type { TeamRoleV1 } from '../../../../src/roles/teamTypes';
 import { SlashCommandPopup, type SlashCommandPopupHandle } from './SlashCommandPopup';
 import { type AgentDefinition, parseMentions, findAgent } from './agentRegistry';
 import { type SlashCommand, type CommandAction, parseCommand, mergeCommands } from './slashCommands';
@@ -276,6 +278,11 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const pinnedAgentContent = useAISidebarStore((s) => s.pinnedAgentContent);
   const pinnedAgentDismissal = useAISidebarStore((s) => s.pinnedAgentDismissal);
   const setPinnedAgent = useAISidebarStore((s) => s.setPinnedAgent);
+  // Sprint 186 R8: @Writer runs this message as that role; the chip shows it until it is sent.
+  const mentionedRole = useAISidebarStore((s) => (s.mentionedRole && s.mentionedRole.conversationId === s.activeConversationId
+    ? s.teamRoles.find((r) => r.id === s.mentionedRole!.roleId) ?? null
+    : null));
+  const setMentionedRole = useAISidebarStore((s) => s.setMentionedRole);
   const clearPinnedAgentContent = useAISidebarStore((s) => s.clearPinnedAgentContent);
   const clearPinnedAgentDismissal = useAISidebarStore((s) => s.clearPinnedAgentDismissal);
   const activeFilePath = useAISidebarStore((s) => s.activeFilePath);
@@ -871,6 +878,23 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     [value, mentionStartIndex, discoveredAgents, requestPinAgent]
   );
 
+  // Sprint 186 R8: a role picked from @ runs this message as that role (one message; the chat's own role stays).
+  const handleRoleSelect = useCallback(
+    (role: TeamRoleV1) => {
+      if (mentionStartIndex === null) return;
+      const cursorPos = textareaRef.current?.selectionStart ?? value.length;
+      setValue(value.slice(0, mentionStartIndex) + value.slice(cursorPos));
+      setShowMentionPopup(false);
+      setMentionStartIndex(null);
+      setMentionedRole(role.id);
+      setTimeout(() => {
+        textareaRef.current?.focus();
+        textareaRef.current?.setSelectionRange(mentionStartIndex, mentionStartIndex);
+      }, 0);
+    },
+    [value, mentionStartIndex, setMentionedRole]
+  );
+
   // Handle mention popup close
   const handleMentionClose = useCallback(() => {
     setShowMentionPopup(false);
@@ -1367,6 +1391,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           ref={mentionPopupRef}
           query={mentionQuery}
           onSelect={handleAgentSelect}
+          onSelectRole={handleRoleSelect}
           onClose={handleMentionClose}
           position={mentionPosition}
           maxHeight={popupRoomPx}
@@ -1400,7 +1425,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           }}
         />
         {/* Context chips: active file + browser + manually added paths + @mentions + pinned agent */}
-        {(showActiveFileChip || showBrowserContextChip || pathChips.length > 0 || mentions.length > 0 || pinnedAgent) && (
+        {(showActiveFileChip || showBrowserContextChip || pathChips.length > 0 || mentions.length > 0 || pinnedAgent || mentionedRole) && (
           <div className="flex gap-1.5 px-2.5 pt-2 flex-wrap">
             {showActiveFileChip && (
               <div className="inline-flex min-w-0 max-w-full items-center gap-1 px-2 py-1 rounded-md text-[10px] border border-[var(--r-hairline)] bg-[color:color-mix(in_srgb,var(--r-surface-muted)_70%,transparent)] text-[var(--r-ink-muted)]">
@@ -1505,6 +1530,24 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                 </Tooltip>
               </div>
             ))}
+            {mentionedRole && (
+              <div data-mentioned-role={mentionedRole.id} className="inline-flex min-w-0 max-w-full items-center gap-1 px-2 py-1 rounded-md text-[10px] border border-[color:color-mix(in_srgb,var(--r-accent)_35%,transparent)] bg-[var(--r-accent-soft)] text-[var(--r-accent)]">
+                <FaceAvatar faceId={mentionedRole.face} size={14} className="shrink-0" />
+                <span className="min-w-0 truncate">{mentionedRole.name}</span>
+                <Tooltip label="Send without this role">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-5 shrink-0 rounded p-0 hover:bg-transparent hover:opacity-70"
+                    aria-label={`Send without ${mentionedRole.name}`}
+                    onClick={() => setMentionedRole(null)}
+                  >
+                    <Icon name="x" size={12} />
+                  </Button>
+                </Tooltip>
+              </div>
+            )}
             {pinnedAgent && (() => {
               const agent = findAgent(discoveredAgents, pinnedAgent);
               const displayName = agent?.name ?? pinnedAgent;

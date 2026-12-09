@@ -16,6 +16,21 @@ import { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 're
 import { Icon } from '../ui/Icon';
 import { type AgentDefinition, filterAgents } from './agentRegistry';
 import { useAISidebarStore } from './store';
+import { FaceAvatar } from './team/FaceAvatar';
+import type { TeamRoleV1 } from '../../../../src/roles/teamTypes';
+
+/** Sprint 186 R8: the team first, then the agent files. */
+type MentionRow = { kind: 'role'; role: TeamRoleV1 } | { kind: 'agent'; agent: AgentDefinition };
+
+/** Roles whose name starts a word with the query, then the agent files that match it (pure, tested). */
+export function mentionRows(roles: TeamRoleV1[], agents: AgentDefinition[], query: string): MentionRow[] {
+  const q = query.trim().toLowerCase();
+  const roleRows = roles
+    .filter((role) => !q || role.name.toLowerCase().split(/\s+/).some((word) => word.startsWith(q)) || role.id.startsWith(q))
+    .map((role) => ({ kind: 'role' as const, role }));
+  const agentRows = (q ? filterAgents(agents, q) : agents).map((agent) => ({ kind: 'agent' as const, agent }));
+  return [...roleRows, ...agentRows];
+}
 
 export interface AgentMentionPopupHandle {
   /** Returns true if the key was handled by the popup */
@@ -25,6 +40,7 @@ export interface AgentMentionPopupHandle {
 interface AgentMentionPopupProps {
   query: string;
   onSelect: (agent: AgentDefinition) => void;
+  onSelectRole?: (role: TeamRoleV1) => void;
   onClose: () => void;
   position: { top: number; left: number };
   /** Room above the composer, in px: the list is never taller, so it cannot run past the top of the panel. */
@@ -32,13 +48,13 @@ interface AgentMentionPopupProps {
 }
 
 export const AgentMentionPopup = forwardRef<AgentMentionPopupHandle, AgentMentionPopupProps>(
-  function AgentMentionPopup({ query, onSelect, onClose, position, maxHeight }, ref) {
+  function AgentMentionPopup({ query, onSelect, onSelectRole, onClose, position, maxHeight }, ref) {
     const [selectedIndex, setSelectedIndex] = useState(0);
     const listRef = useRef<HTMLDivElement>(null);
     const discoveredAgents = useAISidebarStore((s) => s.discoveredAgents);
-
-    // Filter agents based on query (using dynamically discovered agents)
-    const agents = query ? filterAgents(discoveredAgents, query) : discoveredAgents;
+    const teamRoles = useAISidebarStore((s) => s.teamRoles);
+    const agents = mentionRows(teamRoles, discoveredAgents, query);
+    const pick = (row: MentionRow) => (row.kind === 'role' ? onSelectRole?.(row.role) : onSelect(row.agent));
 
     // Reset selection when agents list changes
     useEffect(() => {
@@ -69,7 +85,7 @@ export const AgentMentionPopup = forwardRef<AgentMentionPopupHandle, AgentMentio
           case 'Tab':
             e.preventDefault();
             if (agents[selectedIndex]) {
-              onSelect(agents[selectedIndex]);
+              pick(agents[selectedIndex]);
             }
             return true;
           case 'Escape':
@@ -80,7 +96,7 @@ export const AgentMentionPopup = forwardRef<AgentMentionPopupHandle, AgentMentio
             return false;
         }
       },
-    }), [agents, selectedIndex, onSelect, onClose]);
+    }), [agents, selectedIndex, onSelect, onSelectRole, onClose]);
 
     if (agents.length === 0) {
       return (
@@ -89,7 +105,7 @@ export const AgentMentionPopup = forwardRef<AgentMentionPopupHandle, AgentMentio
           style={{ bottom: '100%', left: position.left, right: 0, marginBottom: 4 }}
         >
           <div className="px-3 py-2 text-xs text-[var(--r-ink-muted)]">
-            No agents found
+            No roles or agents found
           </div>
         </div>
       );
@@ -101,26 +117,26 @@ export const AgentMentionPopup = forwardRef<AgentMentionPopupHandle, AgentMentio
         style={{ bottom: '100%', left: position.left, right: 0, marginBottom: 4, ...(maxHeight === undefined ? {} : { maxHeight: Math.min(240, maxHeight) }) }}
         ref={listRef}
       >
-        {agents.map((agent, index) => (
+        {agents.map((row, index) => (
           <button
-            key={agent.id}
+            key={row.kind === 'role' ? `role:${row.role.id}` : row.agent.id}
             className={`w-full px-3 py-2 flex items-start gap-2 text-left hover:bg-[var(--r-surface-soft)] ${
               index === selectedIndex
                 ? 'bg-[var(--r-accent-soft)] text-[var(--r-accent-deep)]'
                 : ''
             }`}
-            onClick={() => onSelect(agent)}
+            onClick={() => pick(row)}
             onMouseEnter={() => setSelectedIndex(index)}
           >
-            <Icon
-              name="robot"
-              size={16}
-              className="mt-0.5 shrink-0"
-            />
+            {row.kind === 'role' ? (
+              <FaceAvatar faceId={row.role.face} size={20} className="shrink-0" />
+            ) : (
+              <Icon name="robot" size={16} className="mt-0.5 shrink-0" />
+            )}
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium truncate">{agent.name}</div>
+              <div className="text-sm font-medium truncate">{row.kind === 'role' ? row.role.name : row.agent.name}</div>
               <div className="text-xs text-[var(--r-ink-muted)] truncate">
-                {agent.description}
+                {row.kind === 'role' ? (row.role.serves || 'A role on your team') : row.agent.description}
               </div>
             </div>
           </button>
