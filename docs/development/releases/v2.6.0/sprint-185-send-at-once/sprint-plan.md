@@ -32,7 +32,7 @@ Writing a comment to an AI and sending it is one press. Under Cancel / Comment, 
 
 **One press** (the rail and `SlideComments.tsx`): after the note is applied, the same `sendCommentTask` that Send uses runs for that comment, so the status, the failure card and Retry are Send's own. The send waits until the host has the saved note. The host refuses a comment it can't find yet ("The document is still saving"), and an immediate send must not show that. The build picks the way: the editor's own save acknowledgement, or a short bounded retry of `document-not-synced` only. Tests cover it.
 
-**The remembered choice** (host): `ritemark.comments.sendAtOnce` in the extension's `globalState`, true until the person unticks. The editor's `load` message carries it. An untick or tick sends one message to the host, which stores it and tells the other open editors, so a second window or document follows at once.
+**The remembered choice** (host): `ritemark.comments.sendAtOnce` in the extension's `globalState`, true until the person unticks. The editor's `load` message carries it. An untick or tick sends one message to the host, which stores it and tells the other open editors in the same window. A second window keeps its own editors and re-reads the choice when one of its tabs' view state changes, such as when the tab is shown (`ritemarkEditor.ts:875`).
 
 **Editing a saved note** (the Experience lead, 6 December 2026). The box also shows when editing a note that was never sent. When editing a note whose task has already run, the box doesn't show at all, so it never promises a send that won't happen; Send stays the way to run it again.
 

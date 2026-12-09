@@ -223,6 +223,15 @@ export async function sendCommentTask(
     key = mintedKey
   }
 
+  // Sprint 185: the host looks the comment up in its own copy, so it must have the edit that holds it (a note saved a
+  // moment ago, an id just minted). Past the wait, Send's failure card and Retry; never a silent drop.
+  // The note is read after the wait, so an edit or undo made meanwhile is what the AI gets.
+  const unsaved = await waitForHostCopy(settle)
+  if (unsaved) {
+    report.state(key, unsaved)
+    return
+  }
+
   const indexed = collectDocumentComments(editor.state.doc as unknown as MinimalNode).find(
     (comment) => comment.commentId === commentId,
   )
@@ -234,14 +243,6 @@ export async function sendCommentTask(
     localFailure('Assign an agent with @claude, @chatgpt, or @opencode before sending.', {
       code: 'unsupported-alias',
     })
-    return
-  }
-
-  // Sprint 185: the host looks the comment up in its own copy, so it must have the edit that holds it (a note saved a
-  // moment ago, an id just minted). Past the wait, Send's failure card and Retry; never a silent drop.
-  const unsaved = await waitForHostCopy(settle)
-  if (unsaved) {
-    report.state(key, unsaved)
     return
   }
 

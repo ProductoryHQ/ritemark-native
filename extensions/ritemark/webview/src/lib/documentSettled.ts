@@ -4,8 +4,10 @@
  * A comment sent the moment it is saved ("Send to Claude now") must not reach the host before the edit that holds
  * it: the host looks the comment up in its own copy of the document and would answer "The document is still saving"
  * or "That comment is no longer in the document". Edits go to the host as they happen (App's `sendDocumentEdit`,
- * one in flight, one queued), so the host has the note once nothing is in flight or queued and the last result was
- * accepted. App feeds the waiters; `sendCommentTask` awaits them before its request.
+ * one in flight, one queued; each carries the whole document and a rising `clientSequence`). A wait settles once the
+ * host accepts the edit that was in flight or queued when the wait began (its sequence, or the next one for a queued
+ * edit), or any later one. It does not wait for "nothing in flight": a person who keeps typing after Comment would
+ * keep an edit in flight and the send would never go. App feeds the waiters; `sendCommentTask` awaits them.
  */
 
 export type SettleOutcome = 'settled' | 'failed' | 'timeout'
@@ -13,44 +15,53 @@ export type SettleOutcome = 'settled' | 'failed' | 'timeout'
 /** The default wait. An edit usually lands in milliseconds; past this the send shows Send's failure card and Retry. */
 export const SETTLE_TIMEOUT_MS = 8_000
 
-type Waiter = (outcome: SettleOutcome) => void
+interface Waiter {
+  /** The sequence whose acceptance means the host has the note. */
+  target: number
+  finish: (outcome: SettleOutcome) => void
+}
 
 /** App's side: one per document view. */
 export class DocumentSettleWaiters {
   private waiters: Waiter[] = []
 
-  /** `busy`: an edit is in flight or queued right now. */
-  wait(busy: boolean, timeoutMs = SETTLE_TIMEOUT_MS, timers: Pick<typeof globalThis, 'setTimeout' | 'clearTimeout'> = globalThis): Promise<SettleOutcome> {
-    if (!busy) return Promise.resolve('settled')
+  /**
+   * `target`: the `clientSequence` of the edit that holds everything typed so far (the one in flight, or the next one
+   * when an edit is queued); undefined when nothing is in flight or queued.
+   */
+  wait(target: number | undefined, timeoutMs = SETTLE_TIMEOUT_MS, timers: Pick<typeof globalThis, 'setTimeout' | 'clearTimeout'> = globalThis): Promise<SettleOutcome> {
+    if (target === undefined) return Promise.resolve('settled')
     return new Promise((resolve) => {
       let done = false
-      const finish: Waiter = (outcome) => {
-        if (done) return
-        done = true
-        timers.clearTimeout(timer)
-        this.waiters = this.waiters.filter((waiter) => waiter !== finish)
-        resolve(outcome)
+      const waiter: Waiter = {
+        target,
+        finish: (outcome) => {
+          if (done) return
+          done = true
+          timers.clearTimeout(timer)
+          this.waiters = this.waiters.filter((other) => other !== waiter)
+          resolve(outcome)
+        },
       }
-      const timer = timers.setTimeout(() => finish('timeout'), timeoutMs)
-      this.waiters.push(finish)
+      const timer = timers.setTimeout(() => waiter.finish('timeout'), timeoutMs)
+      this.waiters.push(waiter)
     })
   }
 
-  /** An edit's result arrived. `busy`: another edit went out after it (or is still queued). */
-  result(accepted: boolean, busy: boolean): void {
-    if (!accepted) return this.release('failed')
-    if (!busy) this.release('settled')
+  /**
+   * The result of the edit with `clientSequence` arrived. Accepted at or past a waiter's target: the host has its note.
+   * Refused or stale at or before it: the queue behind it is dropped, so the target never lands.
+   */
+  result(clientSequence: number, accepted: boolean): void {
+    for (const waiter of [...this.waiters]) {
+      if (accepted && clientSequence >= waiter.target) waiter.finish('settled')
+      else if (!accepted && clientSequence <= waiter.target) waiter.finish('failed')
+    }
   }
 
   /** The view's document was replaced (a fresh load or a conflict): the host has what it has; nobody waits on it. */
   reset(): void {
-    this.release('settled')
-  }
-
-  private release(outcome: SettleOutcome): void {
-    const waiting = this.waiters
-    this.waiters = []
-    for (const finish of waiting) finish(outcome)
+    for (const waiter of [...this.waiters]) waiter.finish('settled')
   }
 }
 

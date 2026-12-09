@@ -289,10 +289,7 @@ function App() {
             if (nextEdit) postDocumentEdit(nextEdit)
           }
           // Sprint 185: a comment sent at once waits for the host to have it
-          settleWaitersRef.current.result(
-            message.status === 'accepted',
-            pendingClientSequenceRef.current !== undefined || queuedEditRef.current !== undefined,
-          )
+          settleWaitersRef.current.result(message.clientSequence, message.status === 'accepted')
         } else {
           dispatchDocumentViewSync(message)
           // #454: the person chose Review changes in Ritemark's notification.
@@ -545,7 +542,12 @@ function App() {
 
   useEffect(() => {
     const waiters = settleWaitersRef.current
-    provideDocumentSettled(() => waiters.wait(pendingClientSequenceRef.current !== undefined || queuedEditRef.current !== undefined))
+    // The edit that holds everything typed so far: the one in flight, or the next one when an edit is queued behind it
+    provideDocumentSettled(() => waiters.wait(
+      pendingClientSequenceRef.current === undefined
+        ? undefined
+        : clientSequenceRef.current + (queuedEditRef.current !== undefined ? 1 : 0),
+    ))
     return () => {
       provideDocumentSettled(null)
       waiters.reset()

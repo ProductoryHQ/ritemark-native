@@ -42,29 +42,53 @@ async function main(): Promise<void> {
   // ── The wait for the host's copy ─────────────────────────────────────────────
   {
     const waiters = new DocumentSettleWaiters()
-    assert.equal(await waiters.wait(false), 'settled', 'nothing in flight: the host has it')
+    assert.equal(await waiters.wait(undefined), 'settled', 'nothing in flight: the host has it')
 
-    const first = waiters.wait(true)
-    waiters.result(true, true)
-    let early: string | null = null
-    void first.then((outcome) => { early = outcome })
+    const pending = (promise: Promise<string>) => {
+      const seen: { outcome: string | null } = { outcome: null }
+      void promise.then((outcome) => { seen.outcome = outcome })
+      return seen
+    }
+
+    // An edit queued behind the one in flight (sequence 1): the note is in the queued one, sent next as 2
+    const first = waiters.wait(2)
+    const firstSeen = pending(first)
+    waiters.result(1, true)
     await Promise.resolve()
-    assert.equal(early, null, 'an accepted edit with another behind it: still waiting')
-    waiters.result(true, false)
-    assert.equal(await first, 'settled', 'the last edit accepted: the host has the note')
+    assert.equal(firstSeen.outcome, null, 'the edit before the note accepted: still waiting')
+    waiters.result(2, true)
+    assert.equal(await first, 'settled', 'the edit holding the note accepted: the host has the note')
 
-    const refused = waiters.wait(true)
-    waiters.result(false, false)
+    // Reviewer's nit: the person keeps typing after Comment. Every result then has another edit behind it; the wait
+    // still settles once the sequence current when it began is accepted, never a false "still saving".
+    const typing = waiters.wait(5)
+    const typingSeen = pending(typing)
+    waiters.result(4, true)
+    await Promise.resolve()
+    assert.equal(typingSeen.outcome, null, 'an earlier edit accepted: still waiting')
+    waiters.result(5, true) // accepted while 6 is already in flight and 7 queued
+    await Promise.resolve()
+    assert.equal(typingSeen.outcome, 'settled', 'the starting sequence accepted while typing goes on: settled at once')
+    const later = waiters.wait(7)
+    waiters.result(6, true)
+    waiters.result(8, true) // a coalesced later edit also holds the note
+    assert.equal(await later, 'settled', 'a later accepted sequence holds the note too')
+
+    const refused = waiters.wait(3)
+    waiters.result(3, false)
     assert.equal(await refused, 'failed', 'a refused edit: the send fails, never goes silently')
+    const dropped = waiters.wait(10)
+    waiters.result(9, false)
+    assert.equal(await dropped, 'failed', 'a refused edit before it drops the queue: the note never lands, the send fails')
 
     // Running out: a fake clock fires the timeout
     let fire: (() => void) | null = null
     const timers = { setTimeout: ((fn: () => void) => { fire = fn; return 1 }) as unknown as typeof setTimeout, clearTimeout: (() => {}) as typeof clearTimeout }
-    const slow = waiters.wait(true, 10, timers)
+    const slow = waiters.wait(11, 10, timers)
     ;(fire as unknown as () => void)()
     assert.equal(await slow, 'timeout', 'an edit that never lands runs out')
 
-    const replaced = waiters.wait(true)
+    const replaced = waiters.wait(12)
     waiters.reset()
     assert.equal(await replaced, 'settled', 'a view that goes away lets its waiters go')
 
@@ -104,6 +128,12 @@ async function main(): Promise<void> {
     assert.match(rail, /sendable=\{!projection\}/, 'the rail hides it on a note whose task has run')
     assert.match(rail, /if \(sendNow && text\.trim\(\)\) \{\s+setOpenKey\(m\.key\)\s+setPinnedKey\(m\.key\)\s+void sendAtOnce\(m\)/, 'the rail sends after the save, its card kept open for Sending')
     assert.match(rail, /const unsaved = await waitForHostCopy\(settle\)/, 'every send waits for the host to have the comment')
+    {
+      const send = rail.slice(rail.indexOf('export async function sendCommentTask'), rail.indexOf('export async function waitForHostCopy'))
+      const waited = send.indexOf('await waitForHostCopy(settle)')
+      const read = send.indexOf('collectDocumentComments(')
+      assert.ok(waited > 0 && read > waited, 'the note is read after the wait, so an edit or undo during it is what the AI gets')
+    }
     assert.match(slides, /sendable=\{!boxProjection\}/, 'slide comments hide it the same way')
     assert.match(slides, /sendAtOnce\(boxMarker\.key\)/, 'and send after the save the same way')
     assert.doesNotMatch(rail.slice(rail.indexOf('export function ComposeBubble'), rail.indexOf('export type SendState')), />\s*Comment and send/, 'the button stays "Comment"')
