@@ -25,7 +25,7 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. Approved b
 - [ ] Live role turn on each AI recorded
 
 ## Phase 3: Rail, head, card, faces (R6, R7, R10, R2), PR 3
-- [ ] Bundled Notionists faces inlined into the webview bundle; licence line in the notices; offline check
+- [x] Bundled Notionists faces inlined into the webview bundle; licence line in the notices; offline check — faces inlined (team/faces.ts, no fetch); credit first in media/webview.NOTICES.txt (shipped by release-extension.sh, checked by check-bundled-extension-complete.sh)
 - [ ] `agent:bootstrap` roles and `roles:changed`
 - [ ] Team section: face, green dot, red badge (approval only), ring, tooltip words
 - [ ] The + menu and the make-a-role sheet (`Dialog`, Cancel left), face picker, the Never line
