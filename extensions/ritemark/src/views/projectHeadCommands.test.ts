@@ -180,8 +180,8 @@ test('the 2.0 defaults', () => {
   assert.equal(configurationDefaults['workbench.editor.pinnedTabSizing'], 'compact');
   // Documents hides .ritemark and Claude Code's working copies (.claude/worktrees). The rest of .claude shows: people
   // keep and change their own skills, agents and commands there (Jarmo, 27 October, for 2.1; 2.0 hid it all, the
-  // Experience lead, 19 October)
-  assert.deepEqual(configurationDefaults['files.exclude'], { '**/.ritemark': true, '**/.claude/worktrees': true });
+  // Experience lead, 19 October). Sprint 186 R11: .agents (roles, their notes, shared skills) shows only in its own places.
+  assert.deepEqual(configurationDefaults['files.exclude'], { '**/.ritemark': true, '**/.claude/worktrees': true, '**/.agents': true });
   assert.equal(configurationDefaults['terminal.integrated.defaultLocation'], 'editor');
   assert.equal(configurationDefaults['terminal.integrated.hideOnStartup'], 'always');
   // ⌘T reaches the tab row from a terminal tab too (Sprint 134, R21), and ⌘⇧F search (Sprint 148)

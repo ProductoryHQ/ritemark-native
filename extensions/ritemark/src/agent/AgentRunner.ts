@@ -11,6 +11,7 @@
  * of ~8-12s (no process re-spawn).
  */
 
+import { projectSkillsPlugins, type ProjectSkillsPlugin } from './projectSkills';
 import { documentReadReasonOf, isDocumentReadTool, toolStepResult, type ToolStep } from '../runtime/toolStep';
 import type {
   AgentExecutionOptions,
@@ -364,6 +365,15 @@ function normalizeAgentQuestion(input: Record<string, unknown>, toolUseId: strin
   return { toolUseId, questions };
 }
 
+/** Sprint 186 R5: `.agents/skills` as a local plugin, only when present. */
+function withProjectSkills(
+  workspacePath: string | undefined,
+  settingSources: readonly AgentSettingSource[],
+): { plugins?: ProjectSkillsPlugin[] } {
+  const plugins = projectSkillsPlugins(workspacePath, settingSources);
+  return plugins.length > 0 ? { plugins } : {};
+}
+
 function resolveSettingSources(settingSources?: AgentSettingSource[]): AgentSettingSource[] {
   return settingSources ?? DEFAULT_SETTING_SOURCES;
 }
@@ -462,6 +472,7 @@ export async function runAgent(options: AgentExecutionOptions): Promise<AgentRes
         model: model ?? (require('../ai/modelCatalog') as typeof import('../ai/modelCatalog')).getDefault('anthropic', 'claude-code'),
         ...claudeRuntimeOptions(anthropicApiKey, modelDeclaration),
         settingSources: resolveSettingSources(settingSources),
+        ...withProjectSkills(workspacePath, resolveSettingSources(settingSources)),
         // Sprint 103 R2: headless flow runs auto-approve via canUseTool below —
         // same behavior as the old bypassPermissions without the dangerous flag.
         permissionMode: 'acceptEdits',
@@ -1356,6 +1367,7 @@ export class AgentSession {
         append: fullAppend,
       },
       settingSources: this._settingSources,
+      ...withProjectSkills(this._workspacePath, this._settingSources),
       // Sprint 103 R2: never 'bypassPermissions' and never
       // allowDangerouslySkipPermissions — bypass availability alone disables
       // native plan-mode enforcement (audit §4).
