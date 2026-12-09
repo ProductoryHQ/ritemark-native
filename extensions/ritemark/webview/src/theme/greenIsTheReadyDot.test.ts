@@ -49,6 +49,12 @@ const ALLOWED: Array<{ file: string; line: RegExp; why: string }> = [
   { file: 'components/ai-sidebar/LiveDeckSteps.tsx', line: /updated.*--r-live-page-updated-icon/, why: 'Sprint 175 frame 3 marks a live page update with a green globe' },
   { file: 'components/decks/DeckPublish.tsx', line: /rounded-full bg-\[var\(--r-success\)\] ring-2/, why: "Sprint 175 frame 1: a live page's dot on the deck bar's Live chip says the page is following the deck" },
   { file: 'components/agent/ProvenanceBadge.tsx', line: /label: 'ChatGPT'/, why: "ChatGPT's provenance badge says which, not done" },
+  // Sprint 186 (R6, R8): "working" is the rail's green dot, one working mark everywhere (the Experience lead, PR 1261's
+  // shots, landed in #1262): the team rail's dot, and the comment marker's and card's working dot
+  { file: 'components/ai-sidebar/team/TeamSection.tsx', line: /data-team-dot="" .*bg-\[var\(--r-success\)\]/, why: "Sprint 186 R6: a role at work, the rail's working dot" },
+  { file: 'index.css', line: /^\.rm-task-dot--progress\s*\{ background: var\(--r-success\)/, why: "Sprint 186 R8: a comment task at work, the rail's working dot (#1262)" },
+  { file: 'index.css', line: /^\.rm-task-working \{.*background: var\(--r-success\)/, why: "Sprint 186 R8: a comment card's working dot, the rail's (#1262)" },
+  { file: 'components/ai-sidebar/team/faces.ts', line: /\{ id: 'researcher', label: 'Researcher', tint: '#dcfce7'/, why: "Sprint 186: a face's background tint says who, not done (#1263)" },
 ]
 
 function sources(dir: string): string[] {

@@ -132,23 +132,23 @@
       {
         "command": "ritemark.agentLibrary.newAgent",
         "title": "New Agent",
-        "category": "Agents"
+        "category": "Toolbox"
       },
       {
         "command": "ritemark.agentLibrary.newSkill",
         "title": "New Skill",
-        "category": "Agents"
+        "category": "Toolbox"
       },
       {
         "command": "ritemark.agentLibrary.newCommand",
         "title": "New Command",
-        "category": "Agents"
+        "category": "Toolbox"
       },
       {
         "command": "ritemark.agentLibrary.search",
         "title": "Search",
         "icon": "$(search)",
-        "category": "Agents"
+        "category": "Toolbox"
       },
       {
         "command": "ritemark.configureApiKey",
@@ -708,8 +708,8 @@
         },
         {
           "id": "ritemark-agent-library",
-          "title": "Agents",
-          "icon": "media/agent-library-icon.svg"
+          "title": "Toolbox",
+          "icon": "media/toolbox-icon.svg"
         },
         {
           "id": "ritemark-browser",
@@ -776,8 +776,8 @@
         {
           "type": "webview",
           "id": "ritemark.agentLibraryView",
-          "name": "Agents",
-          "contextualTitle": "Agents",
+          "name": "Toolbox",
+          "contextualTitle": "Toolbox",
           "visibility": "visible"
         }
       ],
@@ -806,15 +806,15 @@
         "default": { "fontPath": "producticons/Phosphor-Regular.woff2", "fontCharacter": "\\e6ec" }
       },
       "ritemark-robot": {
-        "description": "An agent, in New on Agents",
+        "description": "An agent, in New on the Toolbox",
         "default": { "fontPath": "producticons/Phosphor-Regular.woff2", "fontCharacter": "\\e762" }
       },
       "ritemark-sparkle": {
-        "description": "A skill, in New on Agents",
+        "description": "A skill, in New on the Toolbox",
         "default": { "fontPath": "producticons/Phosphor-Regular.woff2", "fontCharacter": "\\e6a2" }
       },
       "ritemark-command": {
-        "description": "A command, in New on Agents",
+        "description": "A command, in New on the Toolbox",
         "default": { "fontPath": "producticons/Phosphor-Regular.woff2", "fontCharacter": "\\e1c4" }
       },
       "ritemark-deck": {
@@ -902,10 +902,10 @@
         { "command": "ritemark.projectHead.newFolderInNew", "group": "3_files@2" }
       ],
       "ritemark/projectHead/agents/new": [
-        { "command": "ritemark.projectHead.newAgent", "group": "1_library@1" },
-        { "command": "ritemark.projectHead.newSkill", "group": "1_library@2" },
-        { "command": "ritemark.projectHead.newCommand", "group": "1_library@3" },
-        { "command": "ritemark.projectHead.newFlow", "group": "1_library@4" }
+        { "command": "ritemark.projectHead.newSkill", "group": "1_toolbox@1" },
+        { "command": "ritemark.projectHead.newFlow", "group": "1_toolbox@2" },
+        { "command": "ritemark.projectHead.newAgent", "group": "2_settings@1" },
+        { "command": "ritemark.projectHead.newCommand", "group": "2_settings@2" }
       ],
       "editor/title": [
         {

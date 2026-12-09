@@ -54,8 +54,8 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. Approved b
 - [x] Fixture tests; shots — PR 5b: `reachSettings.test.ts` (every agent and command the place listed is a Settings row, by its file), `AgentLibraryViewProvider.test.ts` (colour moves with the row; the link line), `reachSection.test.ts`; `research/shots/reach-table-light.png`, `reach-table-dark.png`, `agents-place-moved.png`, `reach-own-tools-claude-dark.png`
 
 ## Phase 6: Left place and docs, PR 6
-- [ ] Left place without Roles, keeping Skills and Connectors; name per the answer to the open question
-- [ ] `docs/development/architecture.md`: Roles section, reach readers
-- [ ] No new feature flag; one line in the architecture doc says why
-- [ ] `qa-validator` on the dev and prod build; scenarios.md run on macOS arm64 (all-marked ones also on x64 and Windows)
+- [x] Left place without Roles, keeping Skills and Connectors; name per the answer to the open question — PR 6: Toolbox (the EL, 9 Dec): Skills, Instructions, Scheduled, Flows; no Connectors heading until 2.7; New keeps four kinds, and a new agent or command opens Settings › AI accounts with its row flashing (1.5 s) and its file beside; `research/shots/toolbox-*.png`
+- [x] `docs/development/architecture.md`: Roles section, reach readers — PR 6: "Roles and reach (Sprint 186)"
+- [x] No new feature flag; one line in the architecture doc says why — PR 6, in that section
+- [ ] `qa-validator` on the dev and prod build; scenarios.md run on macOS arm64 (all-marked ones also on x64 and Windows) — RC: the prod build and the x64/Windows scenarios run in the 2.6 RC from the clean-room release worktree (the Development manager, 9 Dec); dev-build qa-validator on PR 6
 - [ ] `node ./scripts/worktree-hygiene.mjs --check` after merge, report to the Development manager

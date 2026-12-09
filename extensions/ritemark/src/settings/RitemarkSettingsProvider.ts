@@ -944,12 +944,34 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
   /** Sends the reach to the open Settings panel, if there is one: when an AI reports, and when the rows' files change. */
   public refreshReach(): void {
     const panel = RitemarkSettingsProvider.panel;
-    if (panel) void panel.webview.postMessage(this.reachData()).then(undefined, () => false);
+    if (panel) {
+      void panel.webview.postMessage(this.reachData()).then(undefined, () => false);
+      this.postRowHighlight(panel.webview);
+    }
+  }
+
+  private postRowHighlight(webview: vscode.Webview): void {
+    if (!this.pendingRowHighlight) return;
+    void webview.postMessage({ type: 'settings:reach-highlight', filePath: this.pendingRowHighlight }).then(undefined, () => false);
+    this.pendingRowHighlight = undefined;
+  }
+
+  /** A row "Each AI's own" should scroll to and flash once its data is in (Sprint 186 PR 6: made in the Toolbox). */
+  private pendingRowHighlight: string | undefined;
+
+  /** Opens Settings at AI accounts and flashes the row for this agent or command file. */
+  public async revealEachAiOwnRow(filePath: string): Promise<void> {
+    this.pendingRowHighlight = filePath;
+    const wasOpen = Boolean(RitemarkSettingsProvider.panel);
+    // The page moves to AI accounts itself on the highlight message
+    await this.open();
+    if (wasOpen) this.refreshReach();
   }
 
   /** The first send for a panel, and one subscription per panel, ended with it (review of #1266). */
   private postReach(webview: vscode.Webview): void {
     void webview.postMessage(this.reachData()).then(undefined, () => false);
+    this.postRowHighlight(webview);
     const panel = RitemarkSettingsProvider.panel;
     if (!panel || this.reachPanel === panel) return;
     this.reachSubscription?.();

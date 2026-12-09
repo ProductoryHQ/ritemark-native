@@ -42,9 +42,11 @@ function slugify(name: string): string {
 }
 
 function uniqueSlug(baseSlug: string, parentDir: string, isDirectoryItem: boolean): string {
+  // lstat, not existsSync: a dangling link at the name is taken, never "free" (existsSync follows it and says no,
+  // and the write would then go through the link to wherever it points; review of #1267)
   const exists = (slug: string) => {
     const target = path.join(parentDir, isDirectoryItem ? slug : `${slug}.md`);
-    return fs.existsSync(target);
+    try { fs.lstatSync(target); return true; } catch { return false; }
   };
   if (!exists(baseSlug)) return baseSlug;
   for (let i = 2; i < 1000; i++) {
@@ -117,6 +119,11 @@ async function makeHelperFolder(dir: string, scope: ItemScope, workspacePath: st
     return;
   }
   fs.mkdirSync(dir, { recursive: true });
+}
+
+/** Whether a path is itself a symbolic link (not followed). */
+function isSymlink(p: string): boolean {
+  try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; }
 }
 
 /** Determine the scope of a file path by checking which root it lives under. */
@@ -417,21 +424,44 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       const skillDir = path.join(parentDir, slug);
       await makeHelperFolder(skillDir, scope, this._workspacePath);
       filePath = path.join(skillDir, 'SKILL.md');
-      fs.writeFileSync(filePath, skillSkeleton(trimmed), 'utf8');
     } else {
       filePath = path.join(parentDir, `${slug}.md`);
-      fs.writeFileSync(filePath, type === 'command' ? commandSkeleton(trimmed) : agentSkeleton(trimmed), 'utf8');
+    }
+    const skeleton = type === 'skill' ? skillSkeleton(trimmed) : type === 'command' ? commandSkeleton(trimmed) : agentSkeleton(trimmed);
+    try {
+      // 'wx': a new file only, never through anything already at the name (a planted link included)
+      fs.writeFileSync(filePath, skeleton, { encoding: 'utf8', flag: 'wx' });
+    } catch {
+      void vscode.window.showWarningMessage(`Something is already at "${path.basename(type === 'skill' ? path.dirname(filePath) : filePath)}", so Ritemark didn't write there.`);
+      return;
     }
 
     this.refresh();
+    if (type === 'agent' || type === 'command') {
+      // Sprint 186 (PR 6): agents and commands live in Settings › AI accounts now, so a new one is shown there (its
+      // row flashes) and its file opens beside it, rather than vanishing from the Toolbox (the Experience lead)
+      this._discover();
+      this._sendItems();
+      this._onDidRefresh.fire();
+      // The file first: opening it beside narrows Settings, which would move the row after it was scrolled to
+      await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(filePath), { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true, preview: false });
+      await vscode.commands.executeCommand('ritemark.settings.revealEachAiOwnRow', filePath);
+      return;
+    }
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(filePath));
   }
 
-  private async _duplicateHelper(filePath: string) {
-    if (!fs.existsSync(filePath)) return;
+  private async _duplicateHelper(filePath: string): Promise<boolean> {
+    if (!fs.existsSync(filePath)) return false;
 
     const itemRoot = getItemRoot(filePath);
     const isDir = isSkillItem(filePath);
+    // A link copies what it points at, which can be any file on the computer, into the project: refuse it
+    // (Sprint 186, review of #1266). The folder copy below already skips links inside a skill.
+    if (isSymlink(itemRoot) || (isDir && isSymlink(filePath))) {
+      void vscode.window.showWarningMessage(`"${path.basename(itemRoot, isDir ? '' : '.md')}" is a link to a file elsewhere, so Ritemark doesn't duplicate it.`);
+      return false;
+    }
     const parentDir = path.dirname(itemRoot);
     const base = path.basename(itemRoot, isDir ? '' : '.md');
     const baseSlug = `${base}-copy`;
@@ -441,26 +471,34 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       ? path.join(parentDir, newSlug)
       : path.join(parentDir, `${newSlug}.md`);
 
-    if (isDir) {
-      this._copyDirRecursive(itemRoot, newPath);
-    } else {
-      fs.copyFileSync(itemRoot, newPath);
+    try {
+      if (isDir) {
+        this._copyDirRecursive(itemRoot, newPath);
+      } else {
+        // COPYFILE_EXCL: a new file only, never through a link at the name (review of #1267)
+        fs.copyFileSync(itemRoot, newPath, fs.constants.COPYFILE_EXCL);
+      }
+    } catch {
+      void vscode.window.showWarningMessage(`Something is already at "${path.basename(newPath)}", so Ritemark didn't duplicate there.`);
+      return false;
     }
 
     this.refresh();
     const fileToOpen = isDir ? path.join(newPath, 'SKILL.md') : newPath;
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(fileToOpen));
+    return true;
   }
 
   private _copyDirRecursive(src: string, dest: string) {
-    fs.mkdirSync(dest, { recursive: true });
+    // A new folder only: mkdir without `recursive` fails on anything already at the name, a link included
+    fs.mkdirSync(dest);
     for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
       const srcPath = path.join(src, entry.name);
       const destPath = path.join(dest, entry.name);
       if (entry.isDirectory()) {
         this._copyDirRecursive(srcPath, destPath);
       } else if (entry.isFile()) {
-        fs.copyFileSync(srcPath, destPath);
+        fs.copyFileSync(srcPath, destPath, fs.constants.COPYFILE_EXCL);
       }
     }
   }
@@ -804,7 +842,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     .moved-link:hover { text-decoration: underline; }
     .moved-link:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
     .empty-state {
-      padding: 12px 8px;
+      padding: 12px 16px; /* the Toolbox's 16px edge (the Experience lead) */
       font-size: 13px; line-height: 20px;
       color: var(--r-ink-muted);
     }
@@ -937,7 +975,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
   <div class="search-container hidden" id="searchContainer">
     <div class="search-input-wrapper">
       <i class="ph search-icon" aria-hidden="true">&#xe30c;</i>
-      <input type="text" class="search-input" id="search" placeholder="Search agents, skills and flows" />
+      <input type="text" class="search-input" id="search" placeholder="Search skills, instructions and flows" />
     </div>
     <button class="sort-btn" id="sortBtn" title="Sort" aria-label="Sort">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="17" y2="6"/><line x1="3" y1="12" x2="13" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg>
@@ -1302,16 +1340,17 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       // CLAUDE.md / AGENTS.md are instruction files (no frontmatter, not agents) — own section.
       const instructionDocs = filteredAgents.filter((a) => a.isMainAgent);
       const subAgents = filteredAgents.filter((a) => !a.isMainAgent);
-      if (instructionDocs.length > 0) {
-        html += renderSection('Instructions', 'instructions', instructionDocs);
-      }
       // Sprint 186 R9 (PR 5b): Claude's agents and commands moved to Settings › AI accounts ("Each AI's own"); one
       // quiet line here says where, one line at the place's width, until PR 6 reshapes this place (the Experience lead)
       if (subAgents.length > 0 || filteredCommands.length > 0) {
         html += '<div class="moved-note">Agents are now in <button type="button" class="moved-link" data-open-ai-settings title="Opens Settings at AI accounts, where Claude\u2019s agents and commands are">Settings</button></div>';
       }
+      // Sprint 186 (PR 6): the Toolbox's order, Skills first (the Experience lead)
       if (filteredSkills.length > 0) {
         html += renderSection('Skills', 'skill', filteredSkills);
+      }
+      if (instructionDocs.length > 0) {
+        html += renderSection('Instructions', 'instructions', instructionDocs);
       }
 
       const filteredRuns = scheduledRuns.filter((r) => !filter || (r.taskId || '').toLowerCase().includes(filter));
@@ -1485,8 +1524,8 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     // experience 31: an empty list is one line in muted ink; New in the head makes every kind
     function renderEmptyState() {
       contentEl.innerHTML = '<div class="empty-state">' + (activeScope === 'project'
-        ? 'Agents, skills, commands and flows for this project live here. New makes one.'
-        : 'Agents, skills and commands for all your projects live here. New makes one.') + '</div>';
+        ? 'Skills, instructions and flows for this project live here. New makes one.'
+        : 'Skills and instructions for all your projects live here. New makes one.') + '</div>';
     }
 
     function renderSection(title, kind, items) {
