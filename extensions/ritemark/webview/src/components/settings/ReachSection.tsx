@@ -229,7 +229,7 @@ export function ReachSection({ data, shown, onAction }: {
                 <div className="flex h-5 items-center gap-1.5 text-[13px] font-medium text-[var(--r-ink-strong)]">
                   <span className="truncate">{row.name}</span>
                   {/* The place's warning (a frontmatter problem), with its words */}
-                  {row.warn && <span role="img" aria-label={row.warn} data-each-ai-own-warn className="shrink-0 text-[var(--r-warn)]"><Icon name="warning" size={14} /></span>}
+                  {row.warn && <span role="img" aria-label={row.warn} data-each-ai-own-warn className="shrink-0 text-[var(--r-warning)]"><Icon name="warning" size={14} /></span>}
                 </div>
                 <div className="truncate text-[12px] text-[var(--r-ink-muted)]">
                   {row.kind === 'agent' ? 'Agent' : 'Command'} · {row.scope === 'project' ? 'This project' : 'Yours'}{row.description ? ` · ${row.description}` : ''}
