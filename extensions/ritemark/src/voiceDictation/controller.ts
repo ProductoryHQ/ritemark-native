@@ -30,6 +30,7 @@ import {
   getWhisperBinaryPath,
   isSilenceHallucination,
   transcribeWav,
+  getVadModelPath,
   WHISPER_TARGETS,
   type DictationMode,
   type TranscriptionResult,
@@ -179,6 +180,8 @@ export interface DictationDeps {
   transcribe: (wav: Buffer, options: WhisperOptions) => Promise<TranscriptionResult>;
   binaryPath: () => string;
   modelPath: () => string;
+  /** #1218: the bundled voice-activity model. */
+  vadModelPath?: () => string;
   modelExists: (modelPath: string) => boolean;
   /** A passing notice (VS Code toast) that needs no decision. */
   notify: (message: string) => void;
@@ -221,6 +224,7 @@ export class DictationController {
     this.deps = {
       transcribe: transcribeWav,
       binaryPath: () => getWhisperBinaryPath(context),
+      vadModelPath: () => getVadModelPath(context),
       modelPath: () => getModelPath(),
       modelExists: (modelPath) => fs.existsSync(modelPath),
       // Loaded lazily so the unit tests run without VS Code.
@@ -413,6 +417,7 @@ export class DictationController {
       try {
         result = await this.deps.transcribe(buildPcmWav(pcm), {
           binaryPath: this.deps.binaryPath(),
+          vadModelPath: this.deps.vadModelPath?.(),
           modelPath,
           language: this.language,
         });

@@ -10,6 +10,9 @@ import {
   defaultModelFile,
   describeWhisperFailure,
   dictationArgs,
+  getVadModelPath,
+  VAD_MODEL_FILE,
+  VAD_SPEECH_PAD_MS,
   isSilenceHallucination,
   dictationModeFor,
   getModelPath,
@@ -55,6 +58,22 @@ async function run(): Promise<void> {
   const args = dictationArgs({ modelPath: 'm', audioPath: 'a.wav', language: 'et', threads: 6 });
   assert.deepEqual(args.slice(0, 6), ['--model', 'm', '--language', 'et', '--threads', '6']);
   assert.equal(args.at(-1), 'a.wav');
+  assert.ok(!args.includes('--vad'), 'no voice detection without its model');
+  // #1218: with the bundled model, whisper transcribes only speech, padded so a first word stays; the audio stays last
+  const vad = dictationArgs({ modelPath: 'm', audioPath: 'a.wav', language: 'et', threads: 6, vadModelPath: 'v.bin' });
+  assert.deepEqual(vad.slice(-6), ['--vad', '--vad-model', 'v.bin', '--vad-speech-pad-ms', String(VAD_SPEECH_PAD_MS), 'a.wav']);
+  assert.equal(VAD_SPEECH_PAD_MS, 500);
+  assert.equal(getVadModelPath({ extensionPath: '/ext' }), path.join('/ext', 'binaries', 'models', VAD_MODEL_FILE));
+  {
+    // The model ships with the app and matches the manifest, byte for byte
+    const crypto = await import('node:crypto');
+    const fs = await import('node:fs');
+    const manifest = JSON.parse(fs.readFileSync('binaries/whisper-manifest.json', 'utf8'));
+    assert.equal(manifest.vadModel.path, `models/${VAD_MODEL_FILE}`);
+    const bytes = fs.readFileSync(path.join('binaries', manifest.vadModel.path));
+    assert.equal(bytes.length, manifest.vadModel.bytes);
+    assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), manifest.vadModel.sha256);
+  }
   // Sprint 182 PR 2c: the prompt box's `auto` reaches whisper-cli as is, so it hears the language itself
   assert.equal(heardLanguage('whisper_full_with_state: auto-detected language: et (p = 0.981234)\n'), 'et');
   assert.equal(heardLanguage('whisper_full_with_state: auto-detected language: haw (p = 0.5)'), 'haw');

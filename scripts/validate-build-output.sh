@@ -593,6 +593,41 @@ for f in target["files"]:
   done <<< "$whisper_rows"
 fi
 
+# #1218: the voice-activity model dictation passes to whisper-cli (--vad). One data file for every target, never
+# signed, so its hash is compared before and after signing.
+if [[ -f "$WHISPER_MANIFEST" ]] && [[ -n "$PYTHON" ]]; then
+  vad_row=$("$PYTHON" -c '
+import json, sys
+vad = json.load(open(sys.argv[1])).get("vadModel")
+if not vad:
+    sys.exit(3)
+print(vad["path"] + "\t" + vad["sha256"])
+' "$WHISPER_MANIFEST") || vad_row=""
+  vad_row="${vad_row%$'\r'}"
+  if [[ -z "$vad_row" ]]; then
+    echo -e "  ${RED}FAIL${NC}: whisper-manifest.json has no vadModel entry"
+    ERRORS=$((ERRORS + 1))
+  else
+    vad_rel="${vad_row%%$'\t'*}"
+    vad_sha="${vad_row#*$'\t'}"
+    printf "  %-40s " "$vad_rel"
+    if [[ ! -f "$EXT_PATH/binaries/$vad_rel" ]]; then
+      echo -e "${RED}FAIL${NC} (missing)"
+      ERRORS=$((ERRORS + 1))
+    else
+      vad_actual=$(file_sha256 "$EXT_PATH/binaries/$vad_rel" || true)
+      if [[ "$vad_actual" != "$vad_sha" ]]; then
+        echo -e "${RED}FAIL${NC} (SHA-256 differs from whisper-manifest.json)"
+        echo "    Expected: $vad_sha"
+        echo "    Got:      ${vad_actual:-<unavailable>}"
+        ERRORS=$((ERRORS + 1))
+      else
+        echo -e "${GREEN}OK${NC}"
+      fi
+    fi
+  fi
+fi
+
 # Another platform's engine must never ride along (copy-extension-for-target.mjs filters it).
 if [[ -d "$EXT_PATH/binaries" ]]; then
   for platform_dir in "$EXT_PATH"/binaries/*-*/; do

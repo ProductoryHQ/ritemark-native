@@ -9,7 +9,7 @@
 //
 // Run with tsx:
 //   npx --yes tsx@4.21.0 scripts/qa/asr-wer.mjs --clips <dir> --label "whisper q8_0" \
-//     --engine whisper --binary <whisper-cli> --model <ggml.bin> [--language et] [--threads N] [--timestamps on] [--report out.json]
+//     --engine whisper --binary <whisper-cli> --model <ggml.bin> [--language et] [--threads N] [--timestamps on] [--vad off | --vad-model <file>] [--report out.json]
 //   (--timestamps on: TalTech's fine-tuned Whisper only stops decoding with timestamps on.)
 //   [--audio-ctx-margin N]: shorten Whisper's 30 s window to each clip's length plus N frames
 //   (50 frames per second), to test that speed-up's accuracy. [--audio-ctx N]: a fixed window.
@@ -87,13 +87,17 @@ function chunkWav(file, chunkSeconds, dir) {
 
 async function runWhisper(clips, options) {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const { dictationArgs, parseDictationStdout } = await import(
+  const { dictationArgs, parseDictationStdout, VAD_MODEL_FILE } = await import(
     pathToFileURL(path.join(repoRoot, 'extensions/ritemark/src/voiceDictation/whisperCpp.ts')).href);
+  // #1218: dictation passes the bundled voice-activity model; `--vad off` measures without it, `--vad-model` swaps it.
+  const vadModelPath = options.vad === 'off' ? undefined
+    : options['vad-model'] || path.join(repoRoot, 'extensions/ritemark/binaries/models', VAD_MODEL_FILE);
 
   const baseArgs = (audioPath) => {
     const args = dictationArgs({
       modelPath: options.model, audioPath, language: options.language,
       threads: options.threads ? Number(options.threads) : undefined,
+      vadModelPath,
     }).filter(arg => !(options.timestamps === 'on' && arg === '--no-timestamps'));
     args.pop(); // the audio path: callers add the file(s)
     if (options['audio-ctx']) args.push('--audio-ctx', String(options['audio-ctx']));

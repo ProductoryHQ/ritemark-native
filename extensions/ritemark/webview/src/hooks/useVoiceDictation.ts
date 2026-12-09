@@ -10,7 +10,7 @@ import {
   type DictationProblem,
   type ProblemStage,
 } from '../components/dictationProblems'
-import { MUTED_SECONDS, reachesLiveLevel } from './dictationLevel'
+import { levelOf, MUTED_SECONDS, reachesLiveLevel } from './dictationLevel'
 
 /**
  * preparing: the host checks the engine and model, the microphone starts.
@@ -61,6 +61,13 @@ export interface VoiceDictationHook {
   stopDictation: (options?: { keepProblem?: boolean }) => void
   /** Click while preparing: the microphone will not start. */
   cancelStart: () => void
+  /**
+   * #1217, the prompt box's record bar: ✕ Cancel. Stops at once and throws away what this recording would still add;
+   * the host stops transcribing and no more words come in. The hook is idle again straight away.
+   */
+  cancelDictation: () => void
+  /** #1217: the microphone's level, 0 to 1, about twelve times a second while it records (the record bar's waveform). */
+  subscribeLevel: (listener: (level: number) => void) => () => void
 }
 
 /**
@@ -186,7 +193,7 @@ async function countAudioInputs(): Promise<number> {
  *
  * Audio format: 16kHz, mono, 16-bit PCM (WAV)
  */
-export function useVoiceDictation(languageName: (code: string) => string = code => code, onText?: (text: string) => void): VoiceDictationHook {
+export function useVoiceDictation(languageName: (code: string) => string = code => code, onText?: (text: string) => void, enabled = true): VoiceDictationHook {
   const onTextRef = useRef(onText)
   onTextRef.current = onText
   const [state, setState] = useState<DictationState>('idle')
@@ -212,6 +219,11 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
   const silenceRef = useRef({ samples: 0, heard: false })
   const stopRef = useRef<() => void>(() => undefined)
   const modeRef = useRef<DictationMode>('live')
+  /** #1217: after Cancel, until the host says it is idle, nothing it sends for that recording counts. */
+  const discardingRef = useRef<boolean>(false)
+  /** #1217: a start asked for while the host still winds down a cancelled recording; it goes when the host is idle. */
+  const pendingStartRef = useRef<string | null>(null)
+  const levelListenersRef = useRef(new Set<(level: number) => void>())
 
   const isListening = state === 'listening'
 
@@ -223,9 +235,10 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
         setMode(message.mode)
       }
     })
-    sendToExtension('dictation:getMode', {})
+    // The prompt box asks only once dictation is available there (#1217: the hook lives in the box itself)
+    if (enabled) sendToExtension('dictation:getMode', {})
     return unsubscribe
-  }, [])
+  }, [enabled])
 
   // The placeholder at the cursor follows the state (App.tsx inserts it).
   useEffect(() => {
@@ -256,6 +269,12 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
       setProblem(null)
       setCurrentLanguage(language)
       selectedLanguageRef.current = language
+
+      // #1217: the host is still winding down a cancelled recording; start once it is idle
+      if (discardingRef.current) {
+        pendingStartRef.current = language
+        return
+      }
 
       // First, tell extension to prepare (check model, download if needed)
       sendToExtension('dictation:prepare', { language })
@@ -324,6 +343,10 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
         const inputData = event.inputBuffer.getChannelData(0)
         // Copy the samples (they're reused by the audio system)
         audioBufferRef.current.push(new Float32Array(inputData))
+        if (levelListenersRef.current.size > 0) {
+          const level = levelOf(inputData)
+          levelListenersRef.current.forEach(listener => listener(level))
+        }
         const silence = silenceRef.current
         if (!silence.heard) {
           silence.heard = reachesLiveLevel(inputData)
@@ -474,7 +497,47 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
 
   const cancelStart = useCallback(() => {
     startCancelledRef.current = true
+    pendingStartRef.current = null
     setState('idle')
+  }, [])
+
+  /** Stop the microphone and drop the audio not yet sent (#1217's Cancel). */
+  const releaseCapture = useCallback(() => {
+    if (sendIntervalRef.current) {
+      clearInterval(sendIntervalRef.current)
+      sendIntervalRef.current = null
+    }
+    audioBufferRef.current = []
+    processorRef.current?.disconnect()
+    processorRef.current = null
+    sourceRef.current?.disconnect()
+    sourceRef.current = null
+    void audioContextRef.current?.close()
+    audioContextRef.current = null
+    streamRef.current?.getTracks().forEach(track => track.stop())
+    streamRef.current = null
+    recordingRef.current = false
+  }, [])
+
+  const cancelDictation = useCallback(() => {
+    if (state === 'preparing') {
+      cancelStart()
+      return
+    }
+    if (state !== 'listening' && state !== 'processing' && state !== 'finishing') return
+    releaseCapture()
+    // The host stops, drops what it still holds and answers "idle"; until then its words are not this box's
+    discardingRef.current = true
+    sendToExtension('dictation:cancel', {})
+    setOverdue(false)
+    setWaitSeconds(undefined)
+    setProblem(null)
+    setState('idle')
+  }, [state, cancelStart, releaseCapture])
+
+  const subscribeLevel = useCallback((listener: (level: number) => void) => {
+    levelListenersRef.current.add(listener)
+    return () => { levelListenersRef.current.delete(listener) }
   }, [])
 
   stopRef.current = stopDictation
@@ -490,6 +553,17 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
    */
   useEffect(() => {
     const handleMessage = (message: { type: string; [key: string]: unknown }) => {
+      // #1217: a cancelled recording's last words, its "finishing" and any problem it would report are dropped; the
+      // host's "idle" ends the cancel, and a start asked for meanwhile goes then
+      if (discardingRef.current && message.type.startsWith('dictation:')) {
+        if (message.type === 'dictation:status' && message.status === 'idle') {
+          discardingRef.current = false
+          const language = pendingStartRef.current
+          pendingStartRef.current = null
+          if (language !== null) sendToExtension('dictation:prepare', { language })
+        }
+        if (message.type !== 'dictation:mode') return
+      }
       switch (message.type) {
         case 'dictation:ready':
           // A click while preparing cancelled the start: leave the microphone off.
@@ -580,5 +654,7 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
     startDictation,
     stopDictation,
     cancelStart,
+    cancelDictation,
+    subscribeLevel,
   }
 }

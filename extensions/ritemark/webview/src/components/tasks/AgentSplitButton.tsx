@@ -1,7 +1,7 @@
 /**
  * AgentSplitButton — every board action that starts agent work (Give to,
  * Review with, Retry with, Send to): the label names the agent, the caret
- * picks Claude Code, ChatGPT or OpenCode, and a choice becomes the board's
+ * picks Claude, ChatGPT, OpenCode or Gemini (the `AGENTS` labels, #1205), and a choice becomes the board's
  * default (Jarmo, 2026-10-12; design.md D10).
  *
  * Sprint 142 (R5c, #557): one button, in one tone (framework §3; ui/split-button.tsx).
@@ -12,14 +12,13 @@
  */
 
 import { useState } from 'react'
-import type { AgentId } from '../../../../src/agent/types'
+import { AGENTS, type AgentId } from '../../../../src/agent/types'
 import type { BoardRuntimeView } from '../../../../src/taskBoard/protocol'
 import { cn } from '../../lib/utils'
 import { DropdownMenuItem } from '../ui/dropdown-menu'
 import { Icon } from '../ui/Icon'
 import { SplitButton } from '../ui/split-button'
 
-const FULL_NAMES: Record<AgentId, string> = { 'claude-code': 'Claude Code', codex: 'ChatGPT', opencode: 'OpenCode', gemini: 'Gemini' }
 
 /** The short reason an agent cannot take work, for its menu row. */
 function unavailableWords(runtime: BoardRuntimeView): string {
@@ -117,7 +116,7 @@ export function AgentSplitButton({
           >
             {runtime.id === selected ? <Icon name="check" size={14} tone="inherit" /> : <span className="w-[14px]" />}
             <span>
-              {FULL_NAMES[runtime.id]}
+              {AGENTS[runtime.id].label}
               {runtime.usable ? '' : ` · ${unavailableWords(runtime)}`}
             </span>
           </DropdownMenuItem>

@@ -48,6 +48,6 @@ No row in the @ list gets an icon, so Gemini's row looks like the other three (t
 ## Done means
 
 - Two Light shots, as the Experience lead asked: the @ list with Gemini third, and the empty Comments menu with the new line.
-- A real run in a test window: a comment with `@gemini` goes to a Gemini chat, and its write asks on the approval card. The Development manager: Jarmo's Google sign-in on this Mac (4 December, check E2) is in his home folder, shared with Antigravity, so the window keeps its own profile, extensions and shared-data folders but not an isolated AI home for Gemini. Never sign out in the run. If Gemini can't be reached (quota, region), the PR says so and the routing tests stand in.
+- A real run in a test window: a comment with `@gemini` goes to a Gemini chat. The chat runs in Auto, as every comment task does since #1225. Gemini writes the file without asking. The Development manager: Jarmo's Google sign-in on this Mac (4 December, check E2) is in his home folder, shared with Antigravity, so the window keeps its own profile, extensions and shared-data folders but not an isolated AI home for Gemini. Never sign out in the run. If Gemini can't be reached (quota, region), the PR says so and the routing tests stand in.
 - Every finding of the PR's review answered, with a Review record on the PR.
 - A line for 2.6's release notes: "You can give a comment to Gemini: type @gemini, as with Claude, ChatGPT and OpenCode."

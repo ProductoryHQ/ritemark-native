@@ -15,6 +15,8 @@ import * as os from 'os';
 
 export interface WhisperOptions {
   modelPath: string;
+  /** #1218: the bundled voice-activity model; when given and present, whisper transcribes only the speech in a chunk. */
+  vadModelPath?: string;
   language?: string;
   threads?: number;
   binaryPath: string;
@@ -242,6 +244,8 @@ export function dictationArgs(options: {
   audioPath: string;
   language?: string;
   threads?: number;
+  /** #1218: whisper's own voice-activity detection (Silero), so room noise and silence never reach the decoder. */
+  vadModelPath?: string;
 }): string[] {
   const args = [
     '--model', options.modelPath,
@@ -253,8 +257,13 @@ export function dictationArgs(options: {
     '--logprob-thold', '-1.0', // Log probability threshold
     '--max-len', '0',       // No max segment length limit
     '--output-txt',
-    options.audioPath
   ];
+  if (options.vadModelPath) {
+    // #1218: with no voice detection, room noise came out as "Kõige? Kõige?" once a dictation's language was Estonian.
+    // The padding keeps a sentence's first word: with 30 ms and with 200 ms, FLEURS "Nagu kõikides…" lost "Nagu"; with 500 ms it stays.
+    args.push('--vad', '--vad-model', options.vadModelPath, '--vad-speech-pad-ms', String(VAD_SPEECH_PAD_MS));
+  }
+  args.push(options.audioPath);
 
   // whisper-cli takes English when no language is given; `auto` asks it to hear the language (the prompt box, Sprint
   // 182 PR 2c), any other code names it (the editor's picker)
@@ -307,7 +316,9 @@ export async function transcribeWav(
       modelPath: options.modelPath,
       audioPath: tempFile,
       language: options.language,
-      threads: options.threads
+      threads: options.threads,
+      // A missing file (a damaged install) leaves dictation working as before rather than failing every chunk
+      vadModelPath: options.vadModelPath && fs.existsSync(options.vadModelPath) ? options.vadModelPath : undefined,
     });
 
     // Resolves only once the process is gone: Windows cannot delete the temp
@@ -388,6 +399,16 @@ export async function transcribeWav(
       console.warn('[Whisper] Failed to delete temp file:', err);
     }
   }
+}
+
+/** The voice-activity model bundled with the app (#1218), the same file on every platform. */
+export const VAD_MODEL_FILE = 'ggml-silero-v5.1.2.bin';
+/** Speech kept on each side of what the voice detector heard, so first and last words are not clipped. */
+export const VAD_SPEECH_PAD_MS = 500;
+
+/** Where the bundled voice-activity model lives (`binaries/models/`, copied for every target). */
+export function getVadModelPath(context: { extensionPath: string }): string {
+  return path.join(context.extensionPath, 'binaries', 'models', VAD_MODEL_FILE);
 }
 
 /**
