@@ -388,6 +388,11 @@ interface AISidebarState {
   roleTurnContexts: Record<string, { roleId: string; notesCount?: number; notesTruncated?: boolean; unreadable?: string }>;
   /** Open a role's latest chat, or a new one; `fresh` always starts a new one; `fill` puts words in its box. */
   openRoleChat: (roleId: string, options?: { fresh?: boolean; fill?: string }) => void;
+  /**
+   * A role's Runs on with no model: the open chat moves to that AI with the chat's own model for it, or the first
+   * one it offers, so the head and the next turn both say that AI (not just `selectedAgent`).
+   */
+  selectRoleRuntime: (runtimeId: AgentId) => void;
   /** Make a role (a starter, or the sheet's fields) and, when asked, open its chat. */
   makeRole: (input: { starter?: StarterIdV1; fields?: RoleFieldsV1 }, then?: { open: boolean; fill?: string }) => void;
   saveRole: (roleId: string, fields: RoleFieldsV1) => void;
@@ -2522,11 +2527,40 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       // The role's AI (and model) when it names one; empty means the chat's AI.
       if (role.runsOn) {
         if (role.runsOn.model) get().selectRuntimeModel(role.runsOn.runtime, role.runsOn.model);
-        else get().selectAgent(role.runsOn.runtime);
+        else get().selectRoleRuntime(role.runsOn.runtime);
       }
       // The cursor waits at the "…" the person replaces, or at the end.
       if (options?.fill) get().fillComposer(options.fill, options.fill.includes('…') ? options.fill.indexOf('…') : options.fill.length);
       focusComposerSoon();
+    },
+
+    selectRoleRuntime: (runtimeId) => {
+      const state = get();
+      const conversation = activeConversation();
+      if (!conversation) return;
+      const modelId = resolveAvailableRuntimeModel(runtimeId, {
+        claude: conversation.selectedModel,
+        codex: conversation.codexSelectedModel,
+        opencode: conversation.opencodeSelectedModel,
+        gemini: conversation.geminiSelectedModel,
+      }, {
+        claude: state.models,
+        codex: state.codexModels,
+        opencode: state.byokProviderModels,
+        acpProviders: state.acpProviders,
+        gemini: state.geminiModels,
+      });
+      if (modelId) {
+        get().selectRuntimeModel(runtimeId, modelId);
+        return;
+      }
+      // No model known yet (OpenCode without keys, lists still coming): still name the AI, so the head and the
+      // set-up notice speak of the role's AI and never fall back to Claude in silence.
+      patchConversation(conversation.id, (current) => ({
+        selectedAgent: runtimeId,
+        pendingRuntime: { ...current.pendingRuntime, runtimeId, modelId: '' },
+      }));
+      vscode.postMessage({ type: 'ai-select-agent', agentId: runtimeId, conversationId: conversation.id });
     },
 
     makeRole: (input, then) => {

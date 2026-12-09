@@ -1,0 +1,54 @@
+/**
+ * Sprint 186 PR 4: a role that runs on another AI opens its chat on that AI. The head and the next turn read
+ * `pendingRuntime`, so a Runs on with no model must move it too (before, only `selectedAgent` moved and an
+ * OpenCode role's head said "Claude · Sonnet 5.5").
+ *
+ * Run with: npx tsx webview/src/components/ai-sidebar/team/roleRuntime.test.ts
+ */
+import assert from 'node:assert/strict';
+import { useAISidebarStore, hydrateConversations } from '../store';
+import { createConversationState } from '../conversationState';
+import { vscode } from '../../../lib/vscode';
+import type { TeamRoleV1 } from '../../../../../src/roles/teamTypes';
+
+const posted: unknown[] = [];
+vscode.postMessage = (m: unknown) => { posted.push(m); };
+const initial = useAISidebarStore.getState();
+
+const role = (runsOn?: TeamRoleV1['runsOn']): TeamRoleV1 => ({
+  id: 'writer', name: 'Writer', serves: '', face: 'writer', startsWithSkills: [], never: '', body: '',
+  notesCount: 0, notesTruncated: false, ...(runsOn ? { runsOn } : {}),
+});
+
+function fresh(extra: Record<string, unknown>): void {
+  useAISidebarStore.setState(initial, true);
+  const c = createConversationState('conv-1');
+  hydrateConversations([c], c.id);
+  useAISidebarStore.setState(extra as never);
+}
+const active = () => { const s = useAISidebarStore.getState(); return s.conversations[s.activeConversationId!]; };
+
+// OpenCode with a key: the first model it offers.
+fresh({
+  teamRoles: [role({ runtime: 'opencode' })],
+  acpProviders: { google: true, openai: false, anthropic: false, openrouter: false },
+  byokProviderModels: { google: [{ id: 'gemini-x', label: 'Gemini X' }] },
+});
+useAISidebarStore.getState().openRoleChat('writer');
+assert.equal(active().roleId, 'writer');
+assert.equal(active().selectedAgent, 'opencode');
+assert.equal(active().pendingRuntime.runtimeId, 'opencode', 'the head reads pendingRuntime');
+assert.equal(active().pendingRuntime.modelId, 'google/gemini-x');
+
+// OpenCode with no key yet: still OpenCode, never a silent Claude.
+fresh({ teamRoles: [role({ runtime: 'opencode' })] });
+useAISidebarStore.getState().openRoleChat('writer');
+assert.equal(active().pendingRuntime.runtimeId, 'opencode');
+assert.equal(active().pendingRuntime.modelId, '');
+
+// No Runs on: the chat's AI stays.
+fresh({ teamRoles: [role()] });
+useAISidebarStore.getState().openRoleChat('writer');
+assert.equal(active().pendingRuntime.runtimeId, 'claude-code');
+
+console.log('roleRuntime: ok');
