@@ -25,7 +25,7 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. Approved b
 - [ ] Live role turn on each AI recorded — same block (Gemini key quota); OpenCode/Gemini role turns ran earlier on 9 Dec (card to Writer in 19s; comment @writer completed)
 
 ## Phase 3: Rail, head, card, faces (R6, R7, R10, R2), PR 3
-- [ ] Bundled Notionists faces inlined into the webview bundle; licence line in the notices; offline check
+- [x] Bundled Notionists faces inlined into the webview bundle; licence line in the notices; offline check — faces inlined (team/faces.ts, no fetch); credit first in media/webview.NOTICES.txt (shipped by release-extension.sh, checked by check-bundled-extension-complete.sh)
 - [x] `agent:bootstrap` roles and `roles:changed` (verified on main 900bbac0)
 - [x] Team section: face, green dot, red badge (approval only), ring, tooltip words (verified on main 900bbac0)
 - [x] The + menu and the make-a-role sheet (`Dialog`, Cancel left), face picker, the Never line (verified on main 900bbac0)
