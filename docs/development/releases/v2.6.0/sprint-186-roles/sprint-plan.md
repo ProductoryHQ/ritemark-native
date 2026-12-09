@@ -4,8 +4,8 @@ Track: SDD (auto-detected: more than three user-facing requirements; a flow acro
 Release: v2.6.0 (delivery 2 of the agents roadmap, first slice)
 Release tier: extension (see "What would break the extension tier" below)
 Owner: Agents team
-Branch: sprint-186-roles (plan documents only; no code before Jarmo's yes)
-Status: DRAFT. Development manager OK on 9 December 2026 (answers under Open questions); Experience lead OK on 9 December 2026 with four additions (in spec R6 and R7). Awaiting Jarmo's yes (sprint start is his). Number 186 assigned by the Development manager. No v2.6.0 release plan exists in this clone yet; a tracker row goes in when the Development manager writes it.
+Branch: sprint-186-roles
+Status: DRAFT. Development manager OK on 9 December 2026 (answers under Open questions); Experience lead OK on 9 December 2026 with four additions (in spec R6 and R7). APPROVED: Jarmo typed "3. jah" to "Sprint 186 starts" on 9 December 2026 in the Development manager's session (ritemark-dev `decisions/log.md`, 2026-12-09 row). Number 186 assigned by the Development manager. No v2.6.0 release plan exists in this clone yet; a tracker row goes in when the Development manager writes it.
 
 ## SDD Artifacts
 

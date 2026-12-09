@@ -1,6 +1,6 @@
 # Sprint 186 Tasks
 
-Tick only when the change is on the sprint branch `sprint-186-roles`. The branch exists; no code edit before the Development manager's and Experience lead's OK and Jarmo's yes. Commit and PR titles carry requirement IDs, for example `feat(sprint-186): R3 role turn reads notes first`.
+Tick only when the change is on the sprint branch `sprint-186-roles`. Approved by the Development manager, the Experience lead and Jarmo (9 December 2026). Commit and PR titles carry requirement IDs, for example `feat(sprint-186): R3 role turn reads notes first`.
 
 ## Phase 0: Entry gate (results into `research/live-checks.md`)
 - [ ] G1: live probe-skill run in Claude, ChatGPT, OpenCode and Gemini, with versions
