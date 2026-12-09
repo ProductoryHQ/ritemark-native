@@ -63,6 +63,8 @@ process.env.USERPROFILE = home;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { AgentLibraryViewProvider, revealInOsLabel } = require('./AgentLibraryViewProvider') as typeof import('./AgentLibraryViewProvider');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
+const { reachSettings } = require('../settings/reachSettings') as typeof import('../settings/reachSettings');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { discoverAgents } = require('../agent/discovery') as typeof import('../agent/discovery');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { AGENT_COLORS } = require('../agent/iconPack') as typeof import('../agent/iconPack');
@@ -237,17 +239,24 @@ async function main(): Promise<void> {
     );
   });
 
-  await test('a chosen colour is drawn on the row\'s icon; a guessed one or none keeps the muted icon', () => {
+  // Sprint 186 R9 (PR 5b): agent rows moved to Settings › AI accounts ("Each AI's own"); their colour went with them
+  await test('a chosen colour goes with the agent\'s row to Settings; a guessed one or none sends no colour', () => {
+    const rows = reachSettings(workspace, []).eachAiOwn;
+    const colorOf = (file: string) => rows.find((row) => row.filePath === file)?.color;
+    assert.equal(colorOf(outliner), 'yellow');
+    assert.equal(colorOf(path.join(agentsDir, 'quoted-red.md')), 'red');
+    for (const slug of ['draft-reviewer', 'helper', 'old-indigo', 'magenta']) {
+      assert.ok(rows.some((row) => row.filePath === path.join(agentsDir, `${slug}.md`)), `${slug} has a row`);
+      assert.equal(colorOf(path.join(agentsDir, `${slug}.md`)), undefined, slug);
+    }
+    assert.ok(!rows.some((row) => row.filePath === path.join(workspace, 'CLAUDE.md')), 'instructions stay in the Agents place');
+  });
+
+  await test('the Agents place says where the agents went, as a link to Settings', () => {
     const { view, lastItems } = openPlace();
     const page = runPage(view.webview.html);
     page.send(lastItems());
-    const content = page.content();
-    assert.equal(iconClassFor(content, outliner), 'ph row-icon agent-color-yellow');
-    assert.equal(iconClassFor(content, path.join(agentsDir, 'quoted-red.md')), 'ph row-icon agent-color-red');
-    for (const slug of ['draft-reviewer', 'helper', 'old-indigo', 'magenta']) {
-      assert.equal(iconClassFor(content, path.join(agentsDir, `${slug}.md`)), 'ph row-icon', slug);
-    }
-    assert.equal(iconClassFor(content, path.join(workspace, 'CLAUDE.md')), 'ph row-icon');
+    assert.match(page.content(), /Claude\u2019s agents and commands are now in Settings \u203a AI accounts|Claude’s agents and commands are now in Settings › AI accounts/);
   });
 
   await test('each colour class draws its theme colour, and the plain icon stays muted', () => {
@@ -262,22 +271,14 @@ async function main(): Promise<void> {
     }
   });
 
-  await test('a colour changed in the agent\'s file reaches its row on the next refresh', async () => {
-    const { provider, view, lastItems } = openPlace();
+  await test('a colour changed in the agent\'s file reaches its Settings row on the next read', () => {
     const original = fs.readFileSync(outliner, 'utf8');
+    const colorOf = () => reachSettings(workspace, []).eachAiOwn.find((row) => row.filePath === outliner)?.color;
     try {
       fs.writeFileSync(outliner, original.replace('color: yellow', 'color: cyan'), 'utf8');
-      provider.refresh();
-      await new Promise(resolve => setTimeout(resolve, 350));
-      const page = runPage(view.webview.html);
-      page.send(lastItems());
-      assert.equal(iconClassFor(page.content(), outliner), 'ph row-icon agent-color-cyan');
-
+      assert.equal(colorOf(), 'cyan');
       fs.writeFileSync(outliner, original.replace('color: yellow\n', ''), 'utf8');
-      provider.refresh();
-      await new Promise(resolve => setTimeout(resolve, 350));
-      page.send(lastItems());
-      assert.equal(iconClassFor(page.content(), outliner), 'ph row-icon');
+      assert.equal(colorOf(), undefined);
     } finally {
       fs.writeFileSync(outliner, original, 'utf8');
     }

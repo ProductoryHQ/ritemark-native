@@ -6,6 +6,10 @@
  */
 
 import { reachSettings } from './reachSettings';
+import { allRitemarkToolGroups } from '../runtime/ritemarkTools';
+
+/** Ritemark's own tools for Settings' "What each AI can use" (Sprint 186 R9). */
+const ritemarkToolList = () => allRitemarkToolGroups().flatMap((group) => group.tools.map((tool) => ({ group: group.id, name: tool.name, description: tool.description })));
 import { onReachRecorded } from '../runtime/reach';
 import * as vscode from 'vscode';
 import * as fs from 'fs';
@@ -553,7 +557,7 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
       case 'eachAiOwn:action': {
         // Sprint 186 R9 (PR 5b): a row of "Each AI's own" does what the Agents place's row did
         const row = message as { action?: unknown; filePath?: unknown; agentId?: unknown };
-        if (typeof row.action === 'string' && ['open', 'duplicate', 'reveal', 'delete', 'moveScope', 'launchChat'].includes(row.action)
+        if (typeof row.action === 'string' && ['open', 'duplicate', 'reveal', 'trash', 'moveScope', 'launchChat'].includes(row.action)
             && typeof row.filePath === 'string') {
           await vscode.commands.executeCommand('ritemark.agentLibrary.itemAction', row.action, row.filePath, typeof row.agentId === 'string' ? row.agentId : undefined);
           this.postReach(webview);
@@ -931,12 +935,12 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
   /** Sprint 186 R9 (PR 5b): the reach table's data, again whenever an AI reports a new list while Settings is open. */
   private postReach(webview: vscode.Webview): void {
     const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    void webview.postMessage(reachSettings(workspacePath)).then(undefined, () => false);
+    void webview.postMessage(reachSettings(workspacePath, ritemarkToolList())).then(undefined, () => false);
     if (!this.reachSubscription) {
       const panel = RitemarkSettingsProvider.panel;
       this.reachSubscription = onReachRecorded(() => {
         if (panel && RitemarkSettingsProvider.panel === panel && panel.webview === webview) {
-          void webview.postMessage(reachSettings(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath)).then(undefined, () => false);
+          void webview.postMessage(reachSettings(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, ritemarkToolList())).then(undefined, () => false);
         } else {
           this.reachSubscription?.();
           this.reachSubscription = undefined;
