@@ -1,0 +1,56 @@
+/**
+ * Sprint 186 (R6, R7): the team as the rail sees it. Types only, so the
+ * webview imports them without pulling in `fs`.
+ */
+import type { AgentId } from '../agent/types';
+
+export interface TeamRoleV1 {
+  id: string;
+  name: string;
+  serves: string;
+  face: string;
+  runsOn?: { runtime: AgentId; model?: string };
+  startsWithSkills: string[];
+  never: string;
+  /** The role's instructions, for the edit sheet. */
+  body: string;
+  notesCount: number;
+  /** The date at the start of the newest note, when it starts with one (YYYY-MM-DD). */
+  lastNoteDate?: string;
+  notesTruncated: boolean;
+}
+
+export interface UnreadableRoleV1 {
+  id: string;
+  unreadable: string;
+}
+
+export interface RolesListMessageV1 {
+  type: 'roles/list';
+  roles: TeamRoleV1[];
+  unreadable: UnreadableRoleV1[];
+}
+
+/** The fields the sheet sends; text is trimmed and capped so a pasted book can't fill role.md. */
+export interface RoleFieldsV1 {
+  name: string;
+  serves: string;
+  face: string;
+  runsOn?: { runtime: AgentId; model?: string };
+  startsWithSkills: string[];
+  never: string;
+  body: string;
+}
+
+/** Sprint 186 (R3): told to the rail when a role's turn starts (the "read its notes" step). */
+export interface RoleTurnContextMessageV1 {
+  type: 'role/turn-context';
+  conversationId: string;
+  roleId: string;
+  notesCount?: number;
+  notesTruncated?: boolean;
+  startsWithSkills?: string[];
+  unreadable?: string;
+}
+
+export type StarterIdV1 = 'writer' | 'researcher' | 'checker';

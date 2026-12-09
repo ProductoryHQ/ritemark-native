@@ -177,6 +177,10 @@ import {
 } from '../conversations/runtimeAttachmentPolicy';
 import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
+import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
+import { isRoleId } from '../roles/roleId';
+import { roleFieldsFrom, rolesListMessage } from '../roles/rolesProtocol';
+import { STARTERS, type StarterId } from '../roles/starters';
 import {
   buildAgentSidebarBootstrap,
   buildLegacyAgentSidebarConfig,
@@ -358,6 +362,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   private readonly _runtimeSessions = new Map<string, Map<AgentId, RuntimeSession>>();
   /** Sprint 186 (R3): the role text each warm runtime session started with, by `conversationId::agentId` ('' = none). */
   private readonly _roleContextHashes = new Map<string, string>();
+  /** Sprint 186 (R6): chats the rail opened for a role, by the webview's conversation id, until their first turn creates them. */
+  private readonly _pendingRoleChats = new Map<string, string>();
+  private _rolesTimer: ReturnType<typeof setTimeout> | undefined;
   /** Latest accepted execution per conversation; stale provider callbacks are ignored. */
   private _liveDeckPublisher?: DeckPublisher;
   private readonly _liveDeckTurns = new Map<string, ReturnType<typeof trackLiveDeckTurn>>();
@@ -649,6 +656,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             message.type === 'ready' ? 'agent:config' : 'agent:bootstrap',
           );
           if (!delivered || !this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          // Sprint 186 (R6): the team, for the rail's Team section
+          void webviewView.webview.postMessage(rolesListMessage(this._roleProjectRoot()));
           // Sprint 180 PR 6: the model menu's Gemini group, now and whenever agy names its models
           void webviewView.webview.postMessage({ type: 'gemini:models', models: geminiMenuModels() });
           this._geminiModelsOff?.();
@@ -880,6 +889,67 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           break;
         }
 
+        // ── Sprint 186 (R2, R6, R7): the team ──
+        case 'roles/list-request': {
+          if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          this._sendRoles();
+          break;
+        }
+        case 'roles/make':
+        case 'roles/save': {
+          if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          const requestId = typeof message.requestId === 'string' ? message.requestId.slice(0, 64) : '';
+          const root = this._roleProjectRoot();
+          try {
+            if (!root) throw new RoleNameError('Open a folder first.');
+            let roleId: string;
+            if (message.type === 'roles/make') {
+              const starter = typeof message.starter === 'string' && message.starter in STARTERS ? STARTERS[message.starter as StarterId] : undefined;
+              const fields = starter ? { ...starter } : roleFieldsFrom(message.fields, isAgentId);
+              if (!fields) throw new RoleNameError('Give the role a name.');
+              roleId = saveRole(root, { getsWorkFrom: 'you', signedBy: 'you', ...fields, extra: {} });
+            } else {
+              const fields = roleFieldsFrom(message.fields, isAgentId);
+              const current = typeof message.roleId === 'string' ? readRole(root, message.roleId) : undefined;
+              if (!fields) throw new RoleNameError('Give the role a name.');
+              if (!current?.ok) throw new RoleNameError("can't read this role file");
+              roleId = saveRole(root, { ...current.role, ...fields, runsOn: fields.runsOn });
+            }
+            this._sendRoles();
+            void webviewView.webview.postMessage({ type: 'roles/saved', requestId, roleId });
+          } catch (error) {
+            void webviewView.webview.postMessage({
+              type: 'roles/save-failed',
+              requestId,
+              message: error instanceof RoleNameError ? error.message : "Couldn't save the role.",
+            });
+          }
+          break;
+        }
+        case 'roles/remove': {
+          if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          const root = this._roleProjectRoot();
+          const dir = root && typeof message.roleId === 'string' ? roleDir(root, message.roleId) : null;
+          if (!dir) break;
+          try {
+            // The webview asked first (R6): the folder goes to the system trash, never a hard delete.
+            await vscode.workspace.fs.delete(vscode.Uri.file(dir), { recursive: true, useTrash: true });
+          } catch (error) {
+            void webviewView.webview.postMessage({ type: 'roles/remove-failed', roleId: message.roleId, message: "Couldn't move the role to the trash." });
+            console.warn('[Roles] remove failed:', error);
+          }
+          this._sendRoles();
+          break;
+        }
+        case 'roles/bind-chat': {
+          // A chat the rail opened for a role: its first turn creates it as that role's chat.
+          if (typeof message.conversationId === 'string' && message.conversationId.length <= 128
+            && typeof message.roleId === 'string' && isRoleId(message.roleId)) {
+            this._pendingRoleChats.set(message.conversationId, message.roleId);
+            if (this._pendingRoleChats.size > 50) this._pendingRoleChats.delete(this._pendingRoleChats.keys().next().value!);
+          }
+          break;
+        }
         case 'conversation/active': {
           if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
           this._noteActiveConversation(
@@ -1117,6 +1187,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
                     mode: message.approvalMode === 'ask' ? 'ask' : message.planFirst === true ? 'plan' : 'auto',
                     thinkingEffort,
                     ...(turnModelId ? { modelId: turnModelId } : {}),
+                    // Sprint 186 (R3): a chat opened for a role is created as that role's chat.
+                    ...(this._pendingRoleChats.has(clientConversationId) ? { roleId: this._pendingRoleChats.get(clientConversationId) } : {}),
                     attachments: Array.isArray(attachments)
                       ? attachments.map((attachment: { name?: string; kind?: string; mediaType?: string; data?: string }) => ({
                           name: attachment.name ?? 'Attachment',
@@ -3505,6 +3577,30 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       };
       this._agentFileWatchers.push(watcher, watcher.onDidCreate(changed), watcher.onDidChange(changed), watcher.onDidDelete(changed));
     }
+    // Sprint 186 (R6): a role made, edited by hand or removed shows on the rail.
+    if (workspaceRoot) {
+      const rolesWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(workspaceRoot), '.agents/roles/**'));
+      const rolesChanged = () => {
+        if (this._rolesTimer) clearTimeout(this._rolesTimer);
+        this._rolesTimer = setTimeout(() => {
+          this._rolesTimer = undefined;
+          this._sendRoles();
+        }, 300);
+      };
+      this._agentFileWatchers.push(rolesWatcher, rolesWatcher.onDidCreate(rolesChanged), rolesWatcher.onDidChange(rolesChanged), rolesWatcher.onDidDelete(rolesChanged));
+    }
+  }
+
+  /** Sprint 186: the folder roles live in. */
+  private _roleProjectRoot(): string | undefined {
+    return this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  }
+
+  /** Sprint 186 (R6): tell the rail who is on the team. */
+  private _sendRoles(): void {
+    const target = this._currentSidebarContext();
+    if (!target) return;
+    void target.webview.postMessage(rolesListMessage(this._roleProjectRoot()));
   }
 
   private async _sendAgentDiscovery(): Promise<void> {

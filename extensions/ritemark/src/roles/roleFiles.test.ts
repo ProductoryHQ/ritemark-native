@@ -48,7 +48,7 @@ try {
   assert.equal(id, 'writer');
   const file = path.join(p1, '.agents', 'roles', 'writer', 'role.md');
   assert.ok(fs.existsSync(file));
-  assert.equal(fs.existsSync(path.join(p1, '.agents', 'roles', 'writer', 'notes.md')), false, 'no notes file until the person writes one');
+  assert.equal(fs.readFileSync(path.join(p1, '.agents', 'roles', 'writer', 'notes.md'), 'utf8'), '', 'an empty notes file beside it');
   const read = readRole(p1, 'writer');
   assert.ok(read.ok);
   if (read.ok) {
@@ -62,6 +62,8 @@ try {
   // Duplicate names: refused, whatever the case.
   assert.throws(() => saveRole(p1, { ...STARTERS.writer, name: 'writer', extra: {} }), RoleNameError);
   assert.throws(() => saveRole(p1, { ...STARTERS.writer, name: '...', extra: {} }), RoleNameError);
+  for (const bad of ['../../x', '.hidden', 'a/b', 'a\\b']) assert.throws(() => saveRole(p1, { ...STARTERS.writer, name: bad, extra: {} }), RoleNameError, bad);
+  assert.equal(fs.existsSync(path.join(p1, '.agents', 'roles', 'x')), false);
 
   // ── Hand-written file: read as written, unknown fields kept on save ──
   const p2 = project('hand');
@@ -160,6 +162,8 @@ try {
   // ── Notes ──
   const p7 = project('notes');
   saveRole(p7, { ...STARTERS.writer, extra: {} });
+  assert.deepEqual(readNotes(p7, 'writer'), { count: 0, text: '', truncated: false }, 'an empty file = empty memory');
+  fs.rmSync(path.join(p7, '.agents', 'roles', 'writer', 'notes.md'));
   assert.deepEqual(readNotes(p7, 'writer'), { count: 0, text: '', truncated: false }, 'missing file = empty memory');
   const notesFile = path.join(p7, '.agents', 'roles', 'writer', 'notes.md');
   fs.writeFileSync(notesFile, '2026-12-01 Uses "we", not "I".\r\n\r\n2026-12-05 Board prefers short intros.\n');

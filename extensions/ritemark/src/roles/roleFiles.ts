@@ -224,6 +224,7 @@ export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?
   let id = role.id;
   const isNew = !id;
   if (isNew) {
+    if (/^\s*\./.test(role.name) || /[\\/]/.test(role.name)) throw new RoleNameError('A name can’t start with a dot or have / or \\ in it.');
     const made = roleIdFromName(role.name);
     if (!made) throw new RoleNameError('Use letters or digits in the name.');
     id = made;
@@ -239,6 +240,9 @@ export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?
   const file = path.join(dir, ROLE_FILE);
   if (fs.existsSync(file) && !fs.lstatSync(file).isFile()) throw new RoleNameError("can't write this role file");
   fs.writeFileSync(file, serializeRole({ ...role, id: id! }), 'utf8');
+  // A new role gets an empty notes file, so the person sees where its memory lives.
+  const notes = path.join(dir, NOTES_FILE);
+  if (isNew && !fs.existsSync(notes)) fs.writeFileSync(notes, '', 'utf8');
   return id!;
 }
 
@@ -263,7 +267,8 @@ export function readNotes(projectRoot: string, id: string): RoleNotes {
       text = nl >= 0 ? text.slice(nl + 1) : '';
     }
     const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-    return { count: lines.length, last: lines[lines.length - 1], text: lines.join('\n'), truncated };
+    const last = lines[lines.length - 1];
+    return { count: lines.length, ...(last ? { last } : {}), text: lines.join('\n'), truncated };
   } catch {
     return empty;
   } finally {

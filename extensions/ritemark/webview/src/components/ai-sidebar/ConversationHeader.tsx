@@ -26,6 +26,10 @@ import { useConversationDialogs } from './ConversationDialogs';
 import { conversationPinState, headerStatusLabel } from './conversationActionsModel';
 import { useAISidebarStore } from './store';
 import { deriveThreadTitle, NEW_THREAD_TITLE } from './threadStatus';
+import { RUNTIME_LABELS, openCodeLabel } from './runtimeAvailability';
+import { resolveAIIdentity } from './aiDisclosure';
+import { FaceAvatar } from './team/FaceAvatar';
+import { roleHeadLine, roleIdOfConversation } from './team/teamModel';
 
 export function ConversationHeader() {
   const activeId = useAISidebarStore((state) => state.activeConversationId);
@@ -46,6 +50,35 @@ export function ConversationHeader() {
   const status = summary ? headerStatusLabel(summary) : null;
   const pinState = summary ? conversationPinState(summary.conversationId, title, pinnedIds) : null;
   const menuLabel = `More actions for ${title}`;
+  // Sprint 186 (R7): a role's chat is headed by its face, its name and "AI · model · serves whom".
+  const conversations = useAISidebarStore((state) => state.conversations);
+  const roles = useAISidebarStore((state) => state.teamRoles);
+  const setRoleCardOpen = useAISidebarStore((state) => state.setRoleCardOpen);
+  const roleId = roleIdOfConversation(conversations, summaries, activeId);
+  const role = roleId ? roles.find((r) => r.id === roleId) : undefined;
+  const models = useAISidebarStore((state) => state.models);
+  const codexModels = useAISidebarStore((state) => state.codexModels);
+  const byokProviderModels = useAISidebarStore((state) => state.byokProviderModels);
+  const geminiModels = useAISidebarStore((state) => state.geminiModels);
+  // The same names the composer shows (aiDisclosure.ts), not raw model ids.
+  const roleIdentity = role && activeConversation
+    ? resolveAIIdentity({
+        runtimeId: activeConversation.pendingRuntime.runtimeId,
+        pendingModelId: activeConversation.pendingRuntime.modelId,
+        claudeModelId: activeConversation.selectedModel,
+        codexModelId: activeConversation.codexSelectedModel,
+        openCodeModelValue: activeConversation.opencodeSelectedModel,
+        claudeModels: models,
+        codexModels,
+        byokProviderModels,
+        geminiModels,
+      })
+    : null;
+  // OpenCode's models by their names, as the rail does (openCodeLabel); the others as the AI notice names them.
+  const roleModelLabel = !roleIdentity || !activeConversation ? null
+    : activeConversation.pendingRuntime.runtimeId === 'opencode'
+      ? openCodeLabel(byokProviderModels, activeConversation.opencodeSelectedModel || activeConversation.pendingRuntime.modelId) ?? null
+      : roleIdentity.modelLabel && roleIdentity.modelLabel !== 'Not selected' ? roleIdentity.modelLabel : null;
 
   return (
     <header
@@ -54,11 +87,28 @@ export function ConversationHeader() {
     >
       {document && activeId && <ChatDocumentButton document={document} onBringForward={() => bringForward(activeId)} />}
 
+      {role && activeConversation ? (
+        <button
+          type="button"
+          onClick={() => setRoleCardOpen(true)}
+          aria-label={`${role.name}: open the card`}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]"
+        >
+          <FaceAvatar faceId={role.face} size={28} />
+          <span className="flex min-w-0 flex-col">
+            <h2 className="m-0 truncate font-ui text-[13px] font-semibold leading-[1.3] text-[var(--r-ink-strong)]">{role.name}</h2>
+            <span className="truncate font-ui text-[11px] leading-[1.3] text-[var(--r-ink-muted)]" title={title}>
+              {roleHeadLine(role, RUNTIME_LABELS[activeConversation.pendingRuntime.runtimeId], roleModelLabel)}
+            </span>
+          </span>
+        </button>
+      ) : (
       <Tooltip label={title} className="min-w-0 flex-1">
         <h2 className="m-0 min-w-0 flex-1 truncate font-ui text-[13px] font-semibold leading-[1.35] text-[var(--r-ink-strong)]">
           {title}
         </h2>
       </Tooltip>
+      )}
 
       {status && (
         <span role="status" className="shrink-0 font-ui text-[11px] text-[var(--r-ink-muted)]">

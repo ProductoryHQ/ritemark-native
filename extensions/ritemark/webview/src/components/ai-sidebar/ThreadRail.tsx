@@ -6,6 +6,7 @@ import { conversationPinState, railEntryLabels } from './conversationActionsMode
 import { railMarkOf, selectRailConversationIds } from './conversationSelectors';
 import { openCodeLabel } from './runtimeAvailability';
 import { useAISidebarStore } from './store';
+import { TeamSection } from './team/TeamSection';
 
 export function ThreadRail() {
   const summaries = useAISidebarStore((state) => state.hostConversations);
@@ -21,7 +22,13 @@ export function ThreadRail() {
   const unpin = useAISidebarStore((state) => state.unpinConversation);
   const byokProviderModels = useAISidebarStore((state) => state.byokProviderModels);
 
-  const ids = useMemo(() => selectRailConversationIds(summaries, pinnedIds, activeId), [summaries, pinnedIds, activeId]);
+  // Sprint 186 (R6): a role's chats sit behind its face, so the rail's chat buttons are the plain chats only.
+  const plainSummaries = useMemo(() => summaries.filter((summary) => !summary.roleId), [summaries]);
+  const activeIsPlain = !activeId || !summaries.some((summary) => summary.conversationId === activeId && summary.roleId);
+  const ids = useMemo(
+    () => selectRailConversationIds(plainSummaries, pinnedIds, activeIsPlain ? activeId : null),
+    [plainSummaries, pinnedIds, activeId, activeIsPlain],
+  );
   const byId = useMemo(() => new Map(summaries.map((summary) => [summary.conversationId, summary])), [summaries]);
   const pinnedRailIds = ids.filter((id) => pinnedIds.includes(id));
   const automaticRailIds = ids.filter((id) => !pinnedIds.includes(id));
@@ -77,6 +84,8 @@ export function ThreadRail() {
   return (
     <aside className="relative z-[60] w-[56px] shrink-0 bg-transparent px-2 pb-3 pt-0" aria-label="Conversations">
       <div className="flex h-full min-h-0 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden pb-2">
+        {/* Sprint 186 (R6): the team on top, then plain chats and the history as before (option B). */}
+        <TeamSection />
         <ConversationTooltip label="New conversation">
           <button type="button" aria-label="New conversation" onClick={requestNew} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-[var(--r-accent)] text-[var(--r-on-accent)] shadow-md transition-colors motion-reduce:transition-none hover:bg-[var(--r-accent-deep)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/80">
             <Icon name="plus" size={16} tone="inherit" />
