@@ -196,24 +196,53 @@ try {
   assert.throws(() => saveRole(p12, { ...STARTERS.writer, extra: {} }), RoleNameError);
 
   // Rename retry: only on Windows, only for EPERM/EBUSY/EACCES, and it gives up.
+  const slept: number[] = [];
+  const noSleep = (ms: number) => { slept.push(ms); };
   const busy = (code: string, failures: number) => {
     let calls = 0;
     return { rename: () => { calls++; if (calls <= failures) throw Object.assign(new Error(code), { code }); }, calls: () => calls };
   };
   for (const code of ['EPERM', 'EBUSY', 'EACCES']) {
     const r = busy(code, 2);
-    renameWithRetry('a', 'b', 'win32', r.rename);
+    renameWithRetry('a', 'b', 'win32', r.rename, noSleep);
     assert.equal(r.calls(), 3, `${code} retried on win32`);
   }
   const mac = busy('EBUSY', 1);
-  assert.throws(() => renameWithRetry('a', 'b', 'darwin', mac.rename));
+  assert.throws(() => renameWithRetry('a', 'b', 'darwin', mac.rename, noSleep));
   assert.equal(mac.calls(), 1, 'no retry off Windows');
   const other = busy('ENOENT', 1);
-  assert.throws(() => renameWithRetry('a', 'b', 'win32', other.rename));
+  assert.throws(() => renameWithRetry('a', 'b', 'win32', other.rename, noSleep));
   assert.equal(other.calls(), 1, 'no retry for other codes');
   const stuck = busy('EBUSY', 99);
-  assert.throws(() => renameWithRetry('a', 'b', 'win32', stuck.rename));
+  slept.length = 0;
+  assert.throws(() => renameWithRetry('a', 'b', 'win32', stuck.rename, noSleep));
   assert.equal(stuck.calls(), 6, 'gives up after five retries');
+  assert.deepEqual(slept, [25, 50, 100, 200, 400]);
+
+  // A rename that never works: the save fails and leaves no temp file behind.
+  const p13 = project('stuckrename');
+  saveRole(p13, { ...STARTERS.writer, extra: {} });
+  const stuckSave = busy('EBUSY', 99);
+  assert.throws(() => saveRole(p13, { ...STARTERS.writer, id: 'writer', body: 'changed', extra: {} }, { platform: 'win32', rename: stuckSave.rename, sleep: noSleep }));
+  assert.deepEqual(fs.readdirSync(path.join(p13, '.agents', 'roles', 'writer')).sort(), ['notes.md', 'role.md'], 'no .role.md.*.tmp left');
+  assert.equal(readRole(p13, 'writer').ok && readRole(p13, 'writer').role.body.includes('changed'), false, 'role.md unchanged');
+
+  // The message says why: the folder is a link, not a bad name.
+  assert.throws(() => saveRole(p10, { ...STARTERS.writer, extra: {} }), /is a link or a file/);
+
+  // A dangling notes.md link: not read, and a new role never writes through it.
+  const p14 = project('notesdangling');
+  saveRole(p14, { ...STARTERS.writer, extra: {} });
+  const notesTarget = path.join(outside, 'notes-planted.txt');
+  fs.rmSync(path.join(p14, '.agents', 'roles', 'writer', 'notes.md'));
+  fs.symlinkSync(notesTarget, path.join(p14, '.agents', 'roles', 'writer', 'notes.md'));
+  assert.deepEqual(readNotes(p14, 'writer'), { count: 0, text: '', truncated: false });
+  saveRole(p14, { ...STARTERS.writer, id: 'writer', extra: {} });
+  assert.equal(fs.existsSync(notesTarget), false, 'nothing written through the notes link');
+
+  // roles/remove trashes only what roleDir gives: a linked role folder gives null, so nothing outside is trashed.
+  assert.equal(roleDir(p11, 'writer'), null);
+  assert.equal(roleDir(p10, 'writer'), null);
 
   // ── Notes ──
   const p7 = project('notes');

@@ -5,8 +5,9 @@
  *   <project>/.agents/roles/<id>/notes.md   dated lines, newest at the end
  *
  * vscode-free, so the tests run without the host. Every path goes through
- * `roleDir`, which takes only an id made by `roleIdFromName` and checks that
- * the resolved folder stays inside `<project>/.agents/roles/` (links included).
+ * `roleDir`, which takes only an `isRoleId` id and refuses the folder when
+ * `.agents`, `roles` or `<id>` is a link or a file. role.md and notes.md are
+ * never read or written through a link.
  */
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -78,9 +79,9 @@ export function rolesRoot(projectRoot: string): string {
 }
 
 /**
- * A role's folder, or null when the id is not a role id or any of `.agents`,
- * `roles` and `<id>` is a link or not a folder. Built from the project's real
- * path, so a link in any parent folder of a role is refused.
+ * A role's folder, or null when the id is not an `isRoleId` id, or any of
+ * `.agents`, `roles` and `<id>` that exists is a link or not a folder (lstat,
+ * never followed), checked from the project's real path.
  */
 export function roleDir(projectRoot: string, id: string): string | null {
   if (!isRoleId(id)) return null;
@@ -220,7 +221,16 @@ export class RoleNameError extends Error {}
  * must be free. An existing role keeps its id (its folder is not renamed).
  * Returns the id written.
  */
-export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?: string }): string {
+/** Test seams for saveRole: the rename and the retry sleep. */
+export interface SaveRoleIo {
+  rename?: (from: string, to: string) => void;
+  sleep?: (ms: number) => void;
+  platform?: NodeJS.Platform;
+}
+
+const LINKED_ROLES_FOLDER = "This project's .agents folder, or a folder inside it, is a link or a file, so Ritemark won't write roles there.";
+
+export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?: string }, io: SaveRoleIo = {}): string {
   let id = role.id;
   const isNew = !id;
   if (isNew) {
@@ -229,14 +239,15 @@ export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?
     if (!made) throw new RoleNameError('Use letters or digits in the name.');
     id = made;
   }
+  if (!isRoleId(id!)) throw new RoleNameError('This name cannot be a folder.');
   const dir = roleDir(projectRoot, id!);
-  if (!dir) throw new RoleNameError('This name cannot be a folder.');
+  if (!dir) throw new RoleNameError(LINKED_ROLES_FOLDER);
   if (isNew && fs.existsSync(dir)) throw new RoleNameError('A role with this name is already on the team.');
   const taken = listRoles(projectRoot).some((e) => e.ok && e.role.id !== id && e.role.name.trim().toLowerCase() === role.name.trim().toLowerCase());
   if (taken) throw new RoleNameError('A role with this name is already on the team.');
   fs.mkdirSync(dir, { recursive: true });
   // Check again now the folder exists: a link made in between is refused.
-  if (!roleDir(projectRoot, id!)) throw new RoleNameError('This name cannot be a folder.');
+  if (!roleDir(projectRoot, id!)) throw new RoleNameError(LINKED_ROLES_FOLDER);
   const file = path.join(dir, ROLE_FILE);
   // lstat, never existsSync: a link (even one to nothing) is not followed. The text goes to a new file in the
   // role's folder and is renamed into place, so a link planted as role.md is replaced, not written through.
@@ -245,7 +256,7 @@ export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?
   const temp = path.join(dir, `.role.md.${crypto.randomBytes(8).toString('hex')}.tmp`);
   try {
     writeNewFile(temp, serializeRole({ ...role, id: id! }));
-    renameWithRetry(temp, file);
+    renameWithRetry(temp, file, io.platform, io.rename, io.sleep);
   } catch (error) {
     fs.rmSync(temp, { force: true });
     throw error;
@@ -269,11 +280,21 @@ function writeNewFile(file: string, text: string): void {
   }
 }
 
-/** On Windows an antivirus or indexer can hold role.md for a moment: retry the rename a few times. */
+/**
+ * On Windows an antivirus or indexer can hold role.md for a moment: retry the rename a few times.
+ * The sleep is synchronous (saveRole is), so a role.md that stays held blocks the extension host
+ * for up to ~775 ms before the save fails. That happens only on Windows, only while the file is held.
+ */
 const RENAME_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
 const RENAME_BACKOFF_MS = [25, 50, 100, 200, 400];
 
-export function renameWithRetry(from: string, to: string, platform: NodeJS.Platform = process.platform, rename: (a: string, b: string) => void = fs.renameSync): void {
+export function renameWithRetry(
+  from: string,
+  to: string,
+  platform: NodeJS.Platform = process.platform,
+  rename: (a: string, b: string) => void = fs.renameSync,
+  sleep: (ms: number) => void = sleepSync,
+): void {
   for (let attempt = 0; ; attempt++) {
     try {
       rename(from, to);
@@ -281,9 +302,13 @@ export function renameWithRetry(from: string, to: string, platform: NodeJS.Platf
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (platform !== 'win32' || !code || !RENAME_RETRY_CODES.has(code) || attempt >= RENAME_BACKOFF_MS.length) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RENAME_BACKOFF_MS[attempt]);
+      sleep(RENAME_BACKOFF_MS[attempt]);
     }
   }
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 function lstatOrNull(p: string): fs.Stats | null {
