@@ -40,7 +40,23 @@ function packageDirOf(id: string): string | null {
  * renderer's own third-party notices). Written from what the bundle actually
  * contains, sorted, so it cannot drift and a rebuild does not change it.
  */
-function thirdPartyNotices(outFile: string) {
+/**
+ * Sprint 186 (tasks.md L28): what webview.js carries that is not an npm package, credited before the packages.
+ * The faces are CC0, which asks for nothing; the credit is the spec's (R10) and good manners.
+ */
+const WEBVIEW_ASSETS = [
+  'Assets in this bundle',
+  '',
+  'Notionists by Zoish - CC0 1.0 (public domain dedication) - https://heyzoish.gumroad.com/l/notionists',
+  'The team faces (webview/src/components/ai-sidebar/team/faces.ts), rendered once with DiceBear 9.x and inlined.',
+].join('\n')
+
+const NOTICE_HEADERS = {
+  office: 'Third-party software in office-preview.js, the Ritemark Office preview (Word, PowerPoint).\nGenerated at build time from the packages the bundle contains.',
+  webview: 'Third-party software in webview.js, the Ritemark editor and panels.\nGenerated at build time from the packages the bundle contains.',
+} as const
+
+function thirdPartyNotices(outFile: string, kind: keyof typeof NOTICE_HEADERS = 'office') {
   return {
     name: 'ritemark-third-party-notices',
     generateBundle(this: { getModuleIds(): IterableIterator<string> }) {
@@ -64,8 +80,9 @@ function thirdPartyNotices(outFile: string) {
         byRelease.set(release, { name: release, text: [`${release} (${license})`, ...texts].join('\n\n') })
       }
       const sections = [...byRelease.values()].sort((a, b) => a.name.localeCompare(b.name))
-      const header = 'Third-party software in office-preview.js, the Ritemark Office preview (Word, PowerPoint).\nGenerated at build time from the packages the bundle contains.'
-      fs.writeFileSync(outFile, `${[header, ...sections.map((s) => s.text)].join(`\n\n${'='.repeat(78)}\n\n`)}\n`)
+      const header = NOTICE_HEADERS[kind]
+      const fixed = kind === 'webview' ? [WEBVIEW_ASSETS] : []
+      fs.writeFileSync(outFile, `${[header, ...fixed, ...sections.map((s) => s.text)].join(`\n\n${'='.repeat(78)}\n\n`)}\n`)
     },
   }
 }
@@ -133,7 +150,10 @@ export default defineConfig(({ mode }) => {
           }
         },
       },
-      ...(mode === 'office' ? [thirdPartyNotices(path.resolve(__dirname, '../media/office-preview.NOTICES.txt'))] : []),
+      // Sprint 186 (tasks.md L28): webview.js gets its notices too; it shipped with none before.
+      mode === 'office'
+        ? thirdPartyNotices(path.resolve(__dirname, '../media/office-preview.NOTICES.txt'), 'office')
+        : thirdPartyNotices(path.resolve(__dirname, '../media/webview.NOTICES.txt'), 'webview'),
       ...(mode === 'office' ? [] : [katexAssets(path.resolve(__dirname, '../media'))]),
     ],
     build: {

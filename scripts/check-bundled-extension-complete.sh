@@ -233,6 +233,15 @@ else
   ok "media/office-preview.NOTICES.txt present"
 fi
 
+# Sprint 186 (tasks.md L28): webview.js's third-party notices, the team faces' credit first.
+if [[ ! -s "$EXT_DIR/media/webview.NOTICES.txt" ]]; then
+  fail "media/webview.NOTICES.txt missing from the bundled extension"
+elif ! grep -q "Notionists by Zoish" "$EXT_DIR/media/webview.NOTICES.txt"; then
+  fail "media/webview.NOTICES.txt does not credit the Notionists faces"
+else
+  ok "media/webview.NOTICES.txt present"
+fi
+
 # Sprint 133: the welcome's sample project, its task cards included (.ritemark/tasks),
 # and the welcome's own assets (served to the page, never inlined into webview.js).
 SAMPLE_DIR="$EXT_DIR/sample-project/Leadership programme"
