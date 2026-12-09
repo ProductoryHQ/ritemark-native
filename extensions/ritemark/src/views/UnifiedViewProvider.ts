@@ -807,12 +807,15 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             this._selectedConversationId = message.conversationId;
             this._runtimeSessionLastUsed.set(message.conversationId, Date.now());
           }
-          // Persist agent selection to settings
-          await vscode.workspace.getConfiguration('ritemark.ai').update(
-            'selectedAgent',
-            message.agentId,
-            vscode.ConfigurationTarget.Global
-          );
+          // Persist agent selection to settings. A role's own AI moves its chat only and is not the person's pick
+          // for plain chats (`remember: false`; the Experience lead, PR 1261 follow-up).
+          if (message.remember !== false) {
+            await vscode.workspace.getConfiguration('ritemark.ai').update(
+              'selectedAgent',
+              message.agentId,
+              vscode.ConfigurationTarget.Global
+            );
+          }
           // The selected label is local bootstrap state. Runtime readiness is
           // hydrated independently and cannot delay model selection. In
           // particular, do not start a new provider probe here: the picker can

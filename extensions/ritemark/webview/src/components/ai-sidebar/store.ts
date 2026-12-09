@@ -545,7 +545,11 @@ interface AISidebarState {
   selectAgent: (agentId: AgentId) => void;
   selectModel: (modelId: string) => void;
   /** Atomically apply the runtime + its model to the active conversation. */
-  selectRuntimeModel: (runtimeId: AgentId, modelId: string, options?: { confirmed?: boolean }) => void;
+  /**
+   * `forRole`: a role's own AI (opening Writer, who runs on OpenCode). It moves this chat only and leaves "the AI
+   * last chosen" alone: that is the person's pick for plain chats (the Experience lead, PR 1261 follow-up).
+   */
+  selectRuntimeModel: (runtimeId: AgentId, modelId: string, options?: { confirmed?: boolean; forRole?: boolean }) => void;
   /**
    * Sprint 128 (R9): a model or runtime switch that would end Claude's running
    * background work waits here for the user's answer in a dialog.
@@ -1666,8 +1670,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       }));
 
       if (conversation.selectedAgent !== runtimeId) {
-        set({ lastChosenAgent: runtimeId });
-        vscode.postMessage({ type: 'ai-select-agent', agentId: runtimeId, conversationId: conversation.id });
+        if (!options?.forRole) set({ lastChosenAgent: runtimeId });
+        vscode.postMessage({ type: 'ai-select-agent', agentId: runtimeId, conversationId: conversation.id, ...(options?.forRole ? { remember: false } : {}) });
       }
       if (runtimeId === 'claude-code' && conversation.selectedModel !== modelId) {
         vscode.postMessage({ type: 'ai-select-model', modelId, conversationId: conversation.id });
@@ -2663,7 +2667,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       vscode.postMessage({ type: 'roles/bind-chat', conversationId: id, roleId });
       // The role's AI (and model) when it names one; empty means the chat's AI.
       if (role.runsOn) {
-        if (role.runsOn.model) get().selectRuntimeModel(role.runsOn.runtime, role.runsOn.model);
+        if (role.runsOn.model) get().selectRuntimeModel(role.runsOn.runtime, role.runsOn.model, { forRole: true });
         else get().selectRoleRuntime(role.runsOn.runtime);
       }
       // The cursor waits at the "…" the person replaces, or at the end.
@@ -2688,7 +2692,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         gemini: state.geminiModels,
       });
       if (modelId) {
-        get().selectRuntimeModel(runtimeId, modelId);
+        get().selectRuntimeModel(runtimeId, modelId, { forRole: true });
         return;
       }
       // No model known yet (OpenCode without keys, lists still coming): still name the AI, so the head and the
@@ -2697,8 +2701,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         selectedAgent: runtimeId,
         pendingRuntime: { ...current.pendingRuntime, runtimeId, modelId: '' },
       }));
-      set({ lastChosenAgent: runtimeId });
-      vscode.postMessage({ type: 'ai-select-agent', agentId: runtimeId, conversationId: conversation.id });
+      vscode.postMessage({ type: 'ai-select-agent', agentId: runtimeId, conversationId: conversation.id, remember: false });
     },
 
     makeRole: (input, then) => {

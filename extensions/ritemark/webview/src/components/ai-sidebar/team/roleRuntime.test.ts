@@ -39,6 +39,10 @@ assert.equal(active().roleId, 'writer');
 assert.equal(active().selectedAgent, 'opencode');
 assert.equal(active().pendingRuntime.runtimeId, 'opencode', 'the head reads pendingRuntime');
 assert.equal(active().pendingRuntime.modelId, 'google/gemini-x');
+// The Experience lead (PR 1261 follow-up): a role's own AI is not "the AI last chosen" for plain chats.
+assert.equal(useAISidebarStore.getState().lastChosenAgent, 'claude-code', 'opening Writer leaves the last chosen AI alone');
+const select = posted.filter((m) => (m as { type?: string }).type === 'ai-select-agent').pop() as { remember?: boolean } | undefined;
+assert.equal(select?.remember, false, 'and the host is told not to remember it');
 
 // OpenCode with no key yet: still OpenCode, never a silent Claude.
 fresh({ teamRoles: [role({ runtime: 'opencode' })] });
