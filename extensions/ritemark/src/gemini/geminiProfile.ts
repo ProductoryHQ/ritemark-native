@@ -125,6 +125,6 @@ export function geminiProfile(
     // Sprint 180 PR 5 (R7): a quota refusal and Google's failure texts end the turn as a failure, not an answer
     failedTurn: geminiTurnFailure,
     isBoardTool: (params) => isAgyBoardTool(params, boardToolNames),
-    permissionRule: (params, workspaceRoot) => geminiPermissionRule(params, workspaceRoot, { isRitemarkTool: tools.isRitemarkTool }),
+    permissionRule: (params, workspaceRoot, approvalMode) => geminiPermissionRule(params, workspaceRoot, { isRitemarkTool: tools.isRitemarkTool, approvalMode }),
   };
 }

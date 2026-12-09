@@ -17,7 +17,7 @@ import { exportToWordV2 } from './export/v2/wordHtmlExporter';
 import { saveAsMarkdownHandler, type SaveAsMarkdownPayload } from './export/saveAsMarkdown';
 import { DictationRouting } from './voiceDictation/dictationRouting';
 import { isEnabled } from './features';
-import { isAppInstalled, openInExternalApp, openCsvInExcelWithHints, getSpreadsheetAppName, openMicrophoneSettings } from './utils/openExternal';
+import { isAppInstalled, openInExternalApp, openCsvInExcelWithHints, getSpreadsheetAppName, openMicrophoneSettings, openWebUrlInBrowser } from './utils/openExternal';
 import { writeImageRelativeTo, parseImageDataUrl } from './utils/imageWriter';
 import { ensureProjectSubfolder } from './projects/projectFolderGuard';
 import { addPointerLine, isAboutFile, needsNote, nodeAboutFileFs, readAboutState } from './projects/aboutFile';
@@ -652,7 +652,8 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
     try {
       const parsed = vscode.Uri.parse(externalUrl);
       if (parsed.scheme === 'http' || parsed.scheme === 'https') {
-        void vscode.env.openExternal(parsed);
+        // #1214: the system's browser, with no "open the external website?" question.
+        void openWebUrlInBrowser(externalUrl).catch(() => false);
       }
     } catch {
       // Ignore malformed external targets. Relative document links are handled in-editor.

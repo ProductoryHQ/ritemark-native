@@ -251,6 +251,16 @@ async function main(): Promise<void> {
     console.log('✓ a comment for another AI lands in the document’s chat');
   }
 
+  // ── #1213: a comment for Gemini goes to Gemini, as a card's task does ──
+  {
+    const h = harness({ chats: [] });
+    const dest = destinationOf(await h.controller.handleRequest(accept('r1', [[C1, 'Shorter please']], 'gemini'), doc()));
+    assert.ok(dest.conversationId, 'a Gemini comment gets a chat');
+    assert.equal(h.enqueued.length, 1);
+    assert.equal(h.enqueued[0].runtimeId, 'gemini');
+    console.log('✓ a comment for Gemini runs on Gemini');
+  }
+
   await check("No room for one more working chat: it waits, as a card's task does, and starts when there is room", async () => {
     const h = harness({
       chats: [{ conversationId: 'conv-draft', changedFiles: [{ path: DOC, changedAt: '2026-11-07T08:00:00Z' }] }],

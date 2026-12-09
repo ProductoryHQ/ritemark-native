@@ -240,7 +240,7 @@ export async function sendCommentTask(
     return
   }
   if (!indexed.alias) {
-    localFailure('Assign an agent with @claude, @chatgpt, or @opencode before sending.', {
+    localFailure('Type @ and choose an AI before sending.', {
       code: 'unsupported-alias',
     })
     return
@@ -473,7 +473,7 @@ const SendIcon = () => (
 )
 
 /**
- * Render a note's text with any `@claude`/`@chatgpt`/`@codex`/`@opencode` mention shown
+ * Render a note's text with any `@claude`/`@chatgpt`/`@codex`/`@gemini`/`@opencode` mention shown
  * inline with a light-background chip (instead of a separate agent badge) — the
  * assignment lives in the text, not in extra chrome.
  */

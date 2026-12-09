@@ -50,6 +50,8 @@ cp -R "$EXT/producticons" "$STAGE/producticons"
 cp -R "$EXT/sample-project" "$STAGE/sample-project"
 cp -R "$EXT/binaries/win32-x64" "$STAGE/binaries/win32-x64"
 cp "$EXT/binaries/whisper-manifest.json" "$STAGE/binaries/"
+# #1218: the voice-activity model dictation passes to whisper-cli; without it a branch test runs with voice detection off.
+cp -R "$EXT/binaries/models" "$STAGE/binaries/models"
 # 99.0.x sorts above every release (1.99.x stopped doing so at 2.0, and VS Code then kept the built-in copy
 # without a word, Sprint 145), so VS Code picks this copy over the built-in one.
 node -e '

@@ -3,11 +3,13 @@
  * person's own browser. Only an address `codeTools.openInAddresses` makes is opened (`openInTarget`); anything else
  * is dropped.
  *
- * The address goes to `openExternal` as the string it is: VS Code opens a string exactly as written
+ * #1214: a web address opens through `openWebUrlInBrowser`, the system's own opener, so VS Code never asks "open the
+ * external website?" first. Its fallback, and a mailto link, go to `openExternal` as the string it is: VS Code opens a string exactly as written
  * (`extHostWindow.openUri`, then the opener's `preserveOriginalString`), while a `Uri` is written out again decoded
  * (`toString(true)` and `encodeURI`), which reads a prompt's own `&` or `#` as the address's and cuts the prompt there.
  */
 import * as vscode from 'vscode';
+import { openWebUrlInBrowser } from '../utils/openExternal';
 import { openInTarget } from './blocks/codeTools';
 import { isButtonAddress, isWordLinkAddress } from './blocks/buttonBlock';
 
@@ -15,8 +17,7 @@ import { isButtonAddress, isWordLinkAddress } from './blocks/buttonBlock';
 export function openInBrowser(url: unknown): boolean {
   const target = openInTarget(url);
   if (target === null) return false;
-  // The runtime takes a string here and keeps it as written (above); the typing names only a Uri.
-  void Promise.resolve(vscode.env.openExternal(target as unknown as vscode.Uri)).catch(() => false);
+  void openWebUrlInBrowser(target).catch(() => false);
   return true;
 }
 
@@ -28,7 +29,7 @@ export function openInBrowser(url: unknown): boolean {
 export function openButtonLink(url: unknown, onDeck?: (address: string) => boolean): boolean {
   if (!isButtonAddress(url)) return false;
   if (onDeck && !onDeck(url)) return false;
-  void Promise.resolve(vscode.env.openExternal(url as unknown as vscode.Uri)).catch(() => false);
+  void openWebUrlInBrowser(url).catch(() => false);
   return true;
 }
 
@@ -39,6 +40,11 @@ export function openButtonLink(url: unknown, onDeck?: (address: string) => boole
  */
 export function openWordLink(url: unknown, onDeck: (address: string) => boolean): boolean {
   if (!isWordLinkAddress(url) || !onDeck(url)) return false;
+  if (/^https?:/i.test(url)) {
+    void openWebUrlInBrowser(url).catch(() => false);
+    return true;
+  }
+  // A mailto link: the mail app, as the string it is (above); the typing names only a Uri.
   void Promise.resolve(vscode.env.openExternal(url as unknown as vscode.Uri)).catch(() => false);
   return true;
 }

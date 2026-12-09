@@ -890,9 +890,9 @@ export class AcpRuntime implements AgentRuntime {
     session.markDispatchAccepted();
     const config = session.config;
 
-    // Sprint 180 PR 3: the agent's own rule comes first. Google's agent: a path outside the project is refused (E3),
-    // and a command always gets the card, in Auto too, since it can write anywhere without naming a path.
-    const rule = this.profile.permissionRule?.(params, config.workspacePath) ?? null;
+    // Sprint 180 PR 3: the agent's own rule comes first. Google's agent: a path outside the project is refused (E3) in
+    // every mode; in Asks first and Plans first a command gets the card; in Auto nothing asks (#1225).
+    const rule = this.profile.permissionRule?.(params, config.workspacePath, config.approvalMode) ?? null;
     if (rule?.action === 'refuse') {
       traceAcp('approval', 'refused by the agent rule', { conversationId: session.conversationId, reason: rule.reason });
       return this._selectOutcome(params, false);

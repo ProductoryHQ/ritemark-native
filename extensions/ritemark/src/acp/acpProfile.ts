@@ -51,7 +51,7 @@ export interface AcpAgentProfile {
   /** Whether a permission request is one of the board's own tools; default: OpenCode's title rule (`isBoardToolPermission`). */
   isBoardTool?(params: RequestPermissionRequest): boolean;
   /** Before the usual approval rules; null lets them decide. */
-  permissionRule?(params: RequestPermissionRequest, workspaceRoot: string): AcpPermissionRule;
+  permissionRule?(params: RequestPermissionRequest, workspaceRoot: string, approvalMode?: 'auto' | 'ask' | 'plan'): AcpPermissionRule;
   /**
    * Sprint 180 PR 5 (R7): the error a turn that ended really failed with, when the agent ended it as a stop reason or
    * as chat text rather than an ACP error (Gemini: `refusal` when the quota ran out, and Google's failure texts).

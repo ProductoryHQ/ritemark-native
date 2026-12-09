@@ -47,7 +47,12 @@ function systemDeps(): ExternalOpenDeps {
   };
 }
 
-/** Open a chat link in the default browser. Only validated web URLs reach either opener. */
+/**
+ * Open a web link in the default browser with no question first: AI chat (2.4), a document's links and a deck's
+ * buttons and Open in links (#1214). VS Code's `openExternal` asks "Do you want Ritemark to open the external
+ * website?" for every address that isn't a trusted domain, so the system's own opener goes first. Only validated
+ * http(s) URLs reach either opener.
+ */
 export async function openWebUrlInBrowser(
   raw: string,
   deps: Pick<ExternalOpenDeps, 'platform' | 'execFile'> = systemDeps(),
@@ -69,7 +74,9 @@ export async function openWebUrlInBrowser(
     // If the native launcher fails, give the workbench a chance to open the link.
   }
   try {
-    return await vscode.env.openExternal(vscode.Uri.parse(url.href, true));
+    // As a string: VS Code opens a string exactly as written, while a Uri is written out again decoded, which
+    // reads an encoded `&` or `#` in a prompt as the address's own (decks/openInLink.ts, Sprint 163).
+    return await vscode.env.openExternal(url.href as unknown as vscode.Uri);
   } catch {
     return false;
   }

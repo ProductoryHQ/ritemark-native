@@ -43,7 +43,7 @@ async function main() {
     preferredThoughtLevel: profile.preferredThoughtLevel,
     onModelOptions: (options) => profile.onModelOptions?.(options),
     requestPermission: async (params) => {
-      const rule = profile.permissionRule?.(params, project);
+      const rule = profile.permissionRule?.(params, project, 'ask');
       permissions.push(`${params.toolCall?.kind}:${params.toolCall?.title} → ${rule?.action ?? 'usual rules'}`);
       return { outcome: { outcome: 'cancelled' } };
     },

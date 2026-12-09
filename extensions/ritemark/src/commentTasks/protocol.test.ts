@@ -70,6 +70,8 @@ if (bulk.type === 'comment-task/accept') {
 // ── Rejections ───────────────────────────────────────────────────────────────
 
 rejectsWith(acceptRequest({ comments: [] }), 'invalid-request', 'an empty comment list is the old commentIds: [] bug');
+const forGemini = decodeCommentTaskRequest(acceptRequest({ alias: 'gemini' }));
+assert.equal(forGemini.type === 'comment-task/accept' && forGemini.alias, 'gemini', '#1213: @gemini can be given a comment');
 rejectsWith(acceptRequest({ alias: 'other' }), 'unsupported-alias', '@other never becomes a task');
 rejectsWith(acceptRequest({ alias: 'Claude' }), 'unsupported-alias', 'aliases are matched exactly as the collector parses them');
 rejectsWith(acceptRequest({ surface: 'toolbar' }), 'invalid-request', 'an unknown surface is rejected');
