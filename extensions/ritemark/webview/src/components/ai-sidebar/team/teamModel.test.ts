@@ -67,6 +67,9 @@ assert.equal(roleStartingSentence('Writer', 'OpenCode'), 'Writer works across yo
 assert.equal(roleHeadLine({ serves: '' }, 'OpenCode', 'Gemini 3.8 Flash'), 'OpenCode · Gemini 3.8 Flash · serves you');
 const head = fs.readFileSync(path.join(here, '..', 'ConversationHeader.tsx'), 'utf8');
 assert.ok(head.includes('state.composerModelLabel'), 'the head names the model as the composer does');
-assert.ok(/shrink-\[1000\][^>]*>&nbsp;·&nbsp;\{roleParts\.model\}/.test(head), 'the model shrinks first, so serves stays');
+assert.ok(head.includes('<RoleHeadLine ai={roleParts.ai} model={roleParts.model} serves={roleParts.serves} />'));
+const line = fs.readFileSync(path.join(here, 'RoleHeadLine.tsx'), 'utf8');
+assert.ok(line.includes('[ai, fits ? model : null, serves]'), 'the model whole or not at all; only serves is cut');
+assert.ok(line.includes('title={full}'), 'the whole line in the tooltip');
 
 console.log('teamModel: ok');

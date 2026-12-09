@@ -29,6 +29,7 @@ import { deriveThreadTitle, NEW_THREAD_TITLE } from './threadStatus';
 import { RUNTIME_LABELS } from './runtimeAvailability';
 import { FaceAvatar } from './team/FaceAvatar';
 import { roleHeadParts, roleIdOfConversation } from './team/teamModel';
+import { RoleHeadLine } from './team/RoleHeadLine';
 
 export function ConversationHeader() {
   const activeId = useAISidebarStore((state) => state.activeConversationId);
@@ -78,12 +79,7 @@ export function ConversationHeader() {
           <FaceAvatar faceId={role.face} size={28} />
           <span className="flex min-w-0 flex-col">
             <h2 className="m-0 truncate font-ui text-[13px] font-semibold leading-[1.3] text-[var(--r-ink-strong)]">{role.name}</h2>
-            {/* When the line is too long the model goes first, so "serves …" stays in view; the tooltip has it all. */}
-            <span className="flex min-w-0 items-baseline font-ui text-[11px] leading-[1.3] text-[var(--r-ink-muted)]" title={roleParts ? [roleParts.ai, roleParts.model, roleParts.serves].filter(Boolean).join(' · ') : undefined}>
-              <span className="shrink-0 whitespace-nowrap">{roleParts?.ai}</span>
-              {roleParts?.model && <span className="min-w-0 shrink-[1000] overflow-hidden whitespace-nowrap">&nbsp;·&nbsp;{roleParts.model}</span>}
-              <span className="min-w-0 shrink truncate">&nbsp;·&nbsp;{roleParts?.serves}</span>
-            </span>
+            {roleParts && <RoleHeadLine ai={roleParts.ai} model={roleParts.model} serves={roleParts.serves} />}
           </span>
         </button>
       ) : (
