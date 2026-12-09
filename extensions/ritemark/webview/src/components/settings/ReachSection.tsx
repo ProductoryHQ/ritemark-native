@@ -2,7 +2,7 @@
  * Sprint 186 R9 (PR 5b): Settings › AI accounts' "What each AI can use" and "Each AI's own" (Claude's agents and
  * commands, moved here from the Agents place, every row's actions kept). Words: the Experience lead, 9 December.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AGENTS, type AgentId } from '../../../../src/agent/types'
 import { RUNTIME_ORDER } from '../../../../src/runtime/registry'
 import type { EachAiOwnRowV1, ReachSettingsV1 } from '../../../../src/settings/reachSettings'
@@ -77,15 +77,33 @@ function rowTooltip(row: EachAiOwnRowV1): string {
   return [row.displayPath, row.description?.trim(), row.warn].filter(Boolean).join('\n')
 }
 
-export function ReachSection({ data, shown, onAction }: {
+/** How long a row made in the Toolbox flashes (the Experience lead: about 1.5 s). */
+export const ROW_FLASH_MS = 1500
+
+export function ReachSection({ data, shown, highlight, onAction }: {
   data: ReachSettingsV1 | null
   shown: { gemini: boolean; opencode: boolean }
+  /** A row to scroll to and flash: an agent or command just made in the Toolbox. */
+  highlight?: { filePath: string; at: number } | null
   onAction: (action: EachAiOwnAction, row: EachAiOwnRowV1) => void
 }) {
   const [open, setOpen] = useState<FoldOut | null>(null)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<EachAiOwnSort>('name')
   const rows = useMemo(() => (data ? filterEachAiOwn(data.eachAiOwn, query, sort) : []), [data, query, sort])
+  const [flashing, setFlashing] = useState<string | null>(null)
+  const hasHighlightRow = Boolean(highlight && data?.eachAiOwn.some((row) => row.filePath === highlight.filePath))
+  useEffect(() => {
+    // Once the row is in the data: clear a search that would hide it, scroll to it, flash it
+    if (!highlight || !hasHighlightRow) return
+    setQuery('')
+    setFlashing(highlight.filePath)
+    const frame = requestAnimationFrame(() => {
+      document.querySelector(`[data-each-ai-own-file="${CSS.escape(highlight.filePath)}"]`)?.scrollIntoView({ block: 'center' })
+    })
+    const timer = setTimeout(() => setFlashing(null), ROW_FLASH_MS)
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer) }
+  }, [highlight, hasHighlightRow])
   if (!data) return null
   const columns = reachColumns(shown)
   const toggle = (next: FoldOut) => setOpen((current) => (current && current.row === next.row && current.runtimeId === next.runtimeId ? null : next))
@@ -210,7 +228,13 @@ export function ReachSection({ data, shown, onAction }: {
         {data.eachAiOwn.length === 0 && <div className="py-1 text-[12px] text-[var(--r-ink-muted)]">No agents or commands of Claude's own here yet.</div>}
         {data.eachAiOwn.length > 0 && rows.length === 0 && <div className="py-1 text-[12px] text-[var(--r-ink-muted)]">Nothing matches “{query.trim()}”.</div>}
         {rows.map((row) => (
-          <div key={row.filePath} data-each-ai-own-row={row.id} className="flex items-start gap-2 border-t border-[var(--r-hairline)] py-2">
+          <div
+            key={row.filePath}
+            data-each-ai-own-row={row.id}
+            data-each-ai-own-file={row.filePath}
+            data-flashing={flashing === row.filePath || undefined}
+            className={`flex items-start gap-2 border-t border-[var(--r-hairline)] py-2 transition-colors duration-300 ${flashing === row.filePath ? 'bg-[color-mix(in_srgb,var(--r-accent)_12%,transparent)]' : ''}`}
+          >
             {/* asChild: the name block itself is the flex child, so a long description truncates instead of pushing the buttons out */}
             <Tooltip label={<span className="whitespace-pre-line">{rowTooltip(row)}</span>} asChild>
               <div className="flex min-w-0 flex-1 items-start gap-2">

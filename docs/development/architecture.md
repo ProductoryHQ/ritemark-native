@@ -1400,6 +1400,34 @@ ritemarkTools.ts (one definition per tool, zod)
 - **Approval.** Browser and board tools never ask, in any autonomy mode. Sprint 162 PR 5: `set_deck_theme` writes documents, so in Ask mode it asks on the unified approval card first, as the runtime's own file writes do. OpenCode's `session/request_permission` for `ritemark_board_*` (and its `doom_loop` on a board tool) is allowed by `AcpRuntime`; documents still change only through each runtime's own gated file tools.
 - **Adding a tool** is a definition in the registry and a test; no runtime file changes.
 
+## Roles and reach (Sprint 186)
+
+**Roles.** A role is a file in the person's folder: `<project>/.agents/roles/<id>/role.md` (frontmatter: name, face, optional `runsOn` runtime and model; then its instructions) and `notes.md` (dated lines, newest last). `src/roles/` is vscode-free:
+
+- `roleId.ts`: `isRoleId` (`/^[a-z0-9][a-z0-9_-]{0,63}$/`, Windows' reserved names refused). It is the only way to a role's folder. `saveRole` also refuses the AI names (claude, codex, chatgpt, gemini, opencode).
+- `roleFiles.ts`: reads and writes the files.
+- `starters.ts`: Writer, Researcher and Checker as code constants, written to the folder only when the person makes one.
+- `roleTurn.ts`: what a turn run as a role adds. The role's text and notes are read again every turn and reach the AI once per runtime session, through the capability-context channel. A changed text starts a new session.
+- `rolesProtocol.ts` / `teamTypes.ts`: what the right rail's Team section is told (`webview/src/components/ai-sidebar/team/`).
+
+**Where a role works.**
+- A card's Give to records `roleId` on the handoff. A new role, or none, starts a new conversation. Retry and follow-up use the role's AI.
+- @Role in the composer sends the turn to the role's own chat. It carries a "From: <title>" chip and the source chat's last answer. The source chat records `sentTo` (the last 50).
+- A comment's @role goes to the role, on its AI, in its latest free chat or a new one (`assignment.roleId`). The editor learns the roles in `load` and `comment/roles`.
+- A role's own AI never becomes the remembered "last chosen" AI (`remember: false`).
+
+**Reach (what each AI can use).**
+- `src/runtime/reach.ts` turns what a runtime reports into bounded `ReachItem`s (`tool | skill | command | agent | connector`, origin `ritemark | project | ai-own`, at most 200).
+- Claude: `claudeReach` reads `system/init`, then `supportedCommands()`.
+- OpenCode and Gemini: `acpReach` reads ACP's `available_commands_update`, kept per session in `acpManager`.
+- ChatGPT (Codex): never read. Settings links to ChatGPT instead.
+- The sidebar keeps each chat's list (`agent:reach`), and the composer's / list is built per chat with where each item comes from.
+- `recordReach` keeps each AI's last list for the window. `src/settings/reachSettings.ts` builds Settings › AI accounts' "What each AI can use" from it, together with Ritemark's tools (`toolGroupsFor`, the browser's only with browser control on) and the project's skills.
+
+**Each AI's own.** Claude's agents and commands moved from the left place to Settings › AI accounts ("Each AI's own"). A row's action runs the left place's own handler through `ritemark.agentLibrary.itemAction`. `findEachAiOwnRow` accepts only a listed file (resolved path) and an agent id only of its row. Duplicate refuses a symlinked item. Settings follows the place's refresh (`onDidRefresh`). The left place is now the Toolbox.
+
+**No feature flag.** Roles and reach have no flag of their own (the sprint spec: "No new feature flag (all features on by default)"). A person who makes no role keeps the chats, cards and comments they had, and the one moved view, Each AI's own, is a move, not something to switch off.
+
 ## Flows Architecture
 
 Flows are JSON-serialized, node-based automation workflows. The engine resolves node dependencies and executes nodes through pluggable executors.

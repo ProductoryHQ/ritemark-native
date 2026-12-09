@@ -914,6 +914,9 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Initialize Settings Provider
   settingsProvider = new RitemarkSettingsProvider(context, updateService);
+  // Sprint 186 (PR 6): an agent or command made in the Toolbox is shown in Settings, its row flashing
+  context.subscriptions.push(vscode.commands.registerCommand('ritemark.settings.revealEachAiOwnRow', (filePath: unknown) =>
+    typeof filePath === 'string' ? settingsProvider?.revealEachAiOwnRow(filePath) : undefined));
   // Sprint 186 R9 (PR 5b): "Each AI's own" follows the Agents place's files (watchers, New, a row action)
   if (agentLibraryViewProvider) context.subscriptions.push(agentLibraryViewProvider.onDidRefresh(() => settingsProvider?.refreshReach()));
   context.subscriptions.push(

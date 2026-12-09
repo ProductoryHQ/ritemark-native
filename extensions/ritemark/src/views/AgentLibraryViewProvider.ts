@@ -119,6 +119,11 @@ async function makeHelperFolder(dir: string, scope: ItemScope, workspacePath: st
   fs.mkdirSync(dir, { recursive: true });
 }
 
+/** Whether a path is itself a symbolic link (not followed). */
+function isSymlink(p: string): boolean {
+  try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; }
+}
+
 /** Determine the scope of a file path by checking which root it lives under. */
 function detectScope(filePath: string, workspacePath: string | undefined): ItemScope {
   // With the separator, so `.claude-foo` next to `.claude` is not the project's (review of #1266)
@@ -424,14 +429,30 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     }
 
     this.refresh();
+    if (type === 'agent' || type === 'command') {
+      // Sprint 186 (PR 6): agents and commands live in Settings › AI accounts now, so a new one is shown there (its
+      // row flashes) and its file opens beside it, rather than vanishing from the Toolbox (the Experience lead)
+      this._discover();
+      this._sendItems();
+      this._onDidRefresh.fire();
+      await vscode.commands.executeCommand('ritemark.settings.revealEachAiOwnRow', filePath);
+      await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(filePath), { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true, preview: false });
+      return;
+    }
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(filePath));
   }
 
-  private async _duplicateHelper(filePath: string) {
-    if (!fs.existsSync(filePath)) return;
+  private async _duplicateHelper(filePath: string): Promise<boolean> {
+    if (!fs.existsSync(filePath)) return false;
 
     const itemRoot = getItemRoot(filePath);
     const isDir = isSkillItem(filePath);
+    // A link copies what it points at, which can be any file on the computer, into the project: refuse it
+    // (Sprint 186, review of #1266). The folder copy below already skips links inside a skill.
+    if (isSymlink(itemRoot) || (isDir && isSymlink(filePath))) {
+      void vscode.window.showWarningMessage(`"${path.basename(itemRoot, isDir ? '' : '.md')}" is a link to a file elsewhere, so Ritemark doesn't duplicate it.`);
+      return false;
+    }
     const parentDir = path.dirname(itemRoot);
     const base = path.basename(itemRoot, isDir ? '' : '.md');
     const baseSlug = `${base}-copy`;
@@ -450,6 +471,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     this.refresh();
     const fileToOpen = isDir ? path.join(newPath, 'SKILL.md') : newPath;
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(fileToOpen));
+    return true;
   }
 
   private _copyDirRecursive(src: string, dest: string) {
@@ -937,7 +959,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
   <div class="search-container hidden" id="searchContainer">
     <div class="search-input-wrapper">
       <i class="ph search-icon" aria-hidden="true">&#xe30c;</i>
-      <input type="text" class="search-input" id="search" placeholder="Search agents, skills and flows" />
+      <input type="text" class="search-input" id="search" placeholder="Search skills, instructions and flows" />
     </div>
     <button class="sort-btn" id="sortBtn" title="Sort" aria-label="Sort">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="17" y2="6"/><line x1="3" y1="12" x2="13" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg>
@@ -1302,16 +1324,17 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       // CLAUDE.md / AGENTS.md are instruction files (no frontmatter, not agents) — own section.
       const instructionDocs = filteredAgents.filter((a) => a.isMainAgent);
       const subAgents = filteredAgents.filter((a) => !a.isMainAgent);
-      if (instructionDocs.length > 0) {
-        html += renderSection('Instructions', 'instructions', instructionDocs);
-      }
       // Sprint 186 R9 (PR 5b): Claude's agents and commands moved to Settings › AI accounts ("Each AI's own"); one
       // quiet line here says where, one line at the place's width, until PR 6 reshapes this place (the Experience lead)
       if (subAgents.length > 0 || filteredCommands.length > 0) {
         html += '<div class="moved-note">Agents are now in <button type="button" class="moved-link" data-open-ai-settings title="Opens Settings at AI accounts, where Claude\u2019s agents and commands are">Settings</button></div>';
       }
+      // Sprint 186 (PR 6): the Toolbox's order, Skills first (the Experience lead)
       if (filteredSkills.length > 0) {
         html += renderSection('Skills', 'skill', filteredSkills);
+      }
+      if (instructionDocs.length > 0) {
+        html += renderSection('Instructions', 'instructions', instructionDocs);
       }
 
       const filteredRuns = scheduledRuns.filter((r) => !filter || (r.taskId || '').toLowerCase().includes(filter));
@@ -1485,8 +1508,8 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     // experience 31: an empty list is one line in muted ink; New in the head makes every kind
     function renderEmptyState() {
       contentEl.innerHTML = '<div class="empty-state">' + (activeScope === 'project'
-        ? 'Agents, skills, commands and flows for this project live here. New makes one.'
-        : 'Agents, skills and commands for all your projects live here. New makes one.') + '</div>';
+        ? 'Skills, instructions and flows for this project live here. New makes one.'
+        : 'Skills and instructions for all your projects live here. New makes one.') + '</div>';
     }
 
     function renderSection(title, kind, items) {

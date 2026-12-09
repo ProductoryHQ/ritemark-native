@@ -320,6 +320,27 @@ async function main(): Promise<void> {
     }
   });
 
+  await test('Duplicate refuses an agent file that is a link, and copies a plain one (review of #1266)', async () => {
+    const { provider } = openPlace();
+    const secretDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-secret-'));
+    const secret = path.join(secretDir, 'id_rsa');
+    fs.writeFileSync(secret, '---\nname: linked\ndescription: not an agent\n---\nSECRET\n', 'utf8');
+    const link = path.join(agentsDir, 'linked.md');
+    fs.symlinkSync(secret, link);
+    try {
+      // The link is a listed row, so the refusal is Duplicate's own, not the path guard's
+      assert.ok(reachSettings(workspace, { ritemarkTools: [], revealLabel: 'x' }).eachAiOwn.some((row) => row.filePath === link), 'the link is a row');
+      await provider.runItemAction('duplicate', link);
+      assert.ok(!fs.existsSync(path.join(agentsDir, 'linked-copy.md')), 'the link target was not copied into the project');
+      assert.ok(await provider.runItemAction('duplicate', path.join(agentsDir, 'helper.md')));
+      assert.ok(fs.existsSync(path.join(agentsDir, 'helper-copy.md')), 'a plain agent is duplicated');
+    } finally {
+      fs.rmSync(link, { force: true });
+      fs.rmSync(path.join(agentsDir, 'helper-copy.md'), { force: true });
+      fs.rmSync(secretDir, { recursive: true, force: true });
+    }
+  });
+
   await test('the Agents place says where the agents went, as a link to Settings', () => {
     const { view, lastItems } = openPlace();
     const page = runPage(view.webview.html);

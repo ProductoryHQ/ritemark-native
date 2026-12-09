@@ -217,6 +217,7 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
   // Sprint 180 PR 4b: Gemini's status from the host, and the notice dialog (before signing in, or read again)
   const [gemini, setGemini] = useState<GeminiSettingsStatus | null>(null);
   const [reach, setReach] = useState<ReachSettingsV1 | null>(null);
+  const [reachHighlight, setReachHighlight] = useState<{ filePath: string; at: number } | null>(null);
   // Sprint 180 PR 5: a way in asked for Gemini's sign-in (its signed-out card); it starts once the status is known
   const [geminiSignInAsked, setGeminiSignInAsked] = useState(false);
   const [geminiNotice, setGeminiNotice] = useState<'sign-in' | 'read' | null>(null);
@@ -273,6 +274,15 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
 
         case 'settings:reach':
           setReach(message as ReachSettingsV1);
+          break;
+
+        case 'settings:reach-highlight':
+          // Sprint 186 (PR 6): an agent or command made in the Toolbox: AI accounts, its row flashing
+          if (typeof message.filePath !== 'string') break;
+          setSection('ai-accounts');
+          setDetailsFor(null);
+          setKeys((prev) => ({ ...prev, open: false }));
+          setReachHighlight({ filePath: message.filePath, at: Date.now() });
           break;
 
         case 'google-docs/settings':
@@ -464,7 +474,7 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
               onKeys={(opts) => openKeys(opts?.forOpenCode ? 'openrouter-api-key' : null, Boolean(opts?.forOpenCode))}
             />
             {/* Sprint 186 R9 (PR 5b): the table, then the rows you act on (the Experience lead) */}
-            <ReachSection data={reach} shown={{ gemini: Boolean(settings.geminiShown), opencode: Boolean(settings.opencodeEnabled) }} onAction={(action, row) => vscode.postMessage({ type: 'eachAiOwn:action', action, filePath: row.filePath, ...(row.kind === 'agent' ? { agentId: row.id } : {}) })} />
+            <ReachSection data={reach} highlight={reachHighlight} shown={{ gemini: Boolean(settings.geminiShown), opencode: Boolean(settings.opencodeEnabled) }} onAction={(action, row) => vscode.postMessage({ type: 'eachAiOwn:action', action, filePath: row.filePath, ...(row.kind === 'agent' ? { agentId: row.id } : {}) })} />
             <AiDetailsSheet
               open={detailsFor !== null}
               ai={detailsFor ?? lastDetails.current}

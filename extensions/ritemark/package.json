@@ -132,23 +132,23 @@
       {
         "command": "ritemark.agentLibrary.newAgent",
         "title": "New Agent",
-        "category": "Agents"
+        "category": "Toolbox"
       },
       {
         "command": "ritemark.agentLibrary.newSkill",
         "title": "New Skill",
-        "category": "Agents"
+        "category": "Toolbox"
       },
       {
         "command": "ritemark.agentLibrary.newCommand",
         "title": "New Command",
-        "category": "Agents"
+        "category": "Toolbox"
       },
       {
         "command": "ritemark.agentLibrary.search",
         "title": "Search",
         "icon": "$(search)",
-        "category": "Agents"
+        "category": "Toolbox"
       },
       {
         "command": "ritemark.configureApiKey",
@@ -708,7 +708,7 @@
         },
         {
           "id": "ritemark-agent-library",
-          "title": "Agents",
+          "title": "Toolbox",
           "icon": "media/agent-library-icon.svg"
         },
         {
@@ -776,7 +776,7 @@
         {
           "type": "webview",
           "id": "ritemark.agentLibraryView",
-          "name": "Agents",
+          "name": "Toolbox",
           "contextualTitle": "Agents",
           "visibility": "visible"
         }
