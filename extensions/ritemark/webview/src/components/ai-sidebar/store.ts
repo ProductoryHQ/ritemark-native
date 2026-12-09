@@ -385,7 +385,8 @@ interface AISidebarState {
   teamNotice: string | null;
   dismissTeamNotice: () => void;
   setComposerModelLabel: (label: string) => void;
-  roleTurnContexts: Record<string, { roleId: string; notesCount?: number; notesTruncated?: boolean; unreadable?: string }>;
+  /** Sprint 186 R3: per chat, what its latest role turn read first; `turnId` places the step at the top of that turn. */
+  roleTurnContexts: Record<string, { roleId: string; turnId?: string; notesCount?: number; notesTruncated?: boolean; startsWithSkills?: string[]; unreadable?: string }>;
   /** Open a role's latest chat, or a new one; `fresh` always starts a new one; `fill` puts words in its box. */
   openRoleChat: (roleId: string, options?: { fresh?: boolean; fill?: string }) => void;
   /**
@@ -3172,6 +3173,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
               conversations,
               activeConversationId: current.activeConversationId === data.conversationId ? nextOpenId : current.activeConversationId,
               pinnedConversationIds: current.pinnedConversationIds.filter((id) => id !== data.conversationId),
+              // Review of #1263: a deleted chat's role step goes with it.
+              roleTurnContexts: Object.fromEntries(Object.entries(current.roleTurnContexts).filter(([id]) => id !== data.conversationId)),
             });
             postConversationRequest({ type: 'conversation/list' });
             if (!nextOpenId && nextSummary) postConversationRequest({ type: 'conversation/get', conversationId: nextSummary.conversationId });
@@ -4070,6 +4073,10 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
                 ...st.roleTurnContexts,
                 [message.conversationId]: {
                   roleId: message.roleId,
+                  ...(typeof message.conversationTurnId === 'string' ? { turnId: message.conversationTurnId } : {}),
+                  ...(Array.isArray(message.startsWithSkills)
+                    ? { startsWithSkills: message.startsWithSkills.filter((x: unknown): x is string => typeof x === 'string').slice(0, 20) }
+                    : {}),
                   ...(typeof message.notesCount === 'number' ? { notesCount: message.notesCount } : {}),
                   ...(message.notesTruncated ? { notesTruncated: true } : {}),
                   ...(typeof message.unreadable === 'string' ? { unreadable: message.unreadable } : {}),

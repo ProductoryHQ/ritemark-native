@@ -7,7 +7,7 @@ import { useAISidebarStore, hydrateConversations } from '../store';
 import { createConversationState } from '../conversationState';
 import { mentionRows } from '../AgentMentionPopup';
 import { sentToBetween } from '../UnifiedConversationView';
-import { roleLine } from './teamModel';
+import { roleLine, roleStepLine } from './teamModel';
 import { vscode } from '../../../lib/vscode';
 import type { TeamRoleV1 } from '../../../../../src/roles/teamTypes';
 import type { AgentDefinition } from '../agentRegistry';
@@ -104,5 +104,11 @@ assert.ok(roleLine({ id: 'x', body: 'a'.repeat(80) }).endsWith('…'));
 // Review of #1261 (one rule): a role that names no AI, with no chat of its own, goes to the AI last chosen.
 useAISidebarStore.setState({ lastChosenAgent: 'gemini' } as never);
 assert.equal(useAISidebarStore.getState().roleSendRuntime('fact-checker'), 'gemini');
+
+// tasks.md L23: what a role read before its turn, as a step.
+assert.equal(roleStepLine('Writer', { notesCount: 0 }), 'Writer read the role. No notes yet.');
+assert.equal(roleStepLine('Writer', { notesCount: 1 }), 'Writer read the role and 1 note.');
+assert.equal(roleStepLine('Writer', { notesCount: 12, notesTruncated: true }), 'Writer read the role and 12 notes (older notes left out).');
+assert.equal(roleStepLine('Writer', { unreadable: "can't read this role file" }), "Writer's role file can't be read, so this turn ran without it.");
 
 console.log('roleMention: ok');

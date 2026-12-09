@@ -39,7 +39,6 @@ const FACE_SLOT = 44; // a 40px slot + 4px gap
  * ring and the focus ring are 2px inside the slot, so 2px of rail shows
  * between face and ring.
  */
-const SLOT_BUTTON = 'rm-focus-inset relative h-10 w-10 shrink-0 gap-0 rounded-full p-0 hover:bg-[var(--r-hairline)]';
 const RING_CURRENT = 'shadow-[inset_0_0_0_2px_var(--r-accent)]';
 /** The rail's own colour (`.rm-ai-ground`), for the 2px ring that parts the badge and dot from the face. */
 const RAIL_RING = { borderColor: 'var(--vscode-ritemark-ground, var(--vscode-sideBar-background))' };
@@ -118,10 +117,10 @@ export function TeamSection() {
           <ConversationTooltip label="Add Writer">
             <Button
               type="button"
-              variant="ghost"
+              variant="rail-slot" size="slot"
               aria-label="Add Writer"
               onClick={() => makeRole({ starter: 'writer' }, { open: true, fill: WRITER_FIRST_PROMPT })}
-              className={`${SLOT_BUTTON} hover:[&>span]:opacity-100`}
+              className="hover:[&>span]:opacity-100"
             >
               <FaceAvatar faceId="writer" size={32} faded className="transition-opacity motion-reduce:transition-none" />
             </Button>
@@ -132,7 +131,7 @@ export function TeamSection() {
       <DropdownMenu>
         <ConversationTooltip label="Add to team">
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" aria-label="Add to team" className={`${SLOT_BUTTON} text-[var(--r-ink-muted)] hover:text-[var(--r-ink-strong)]`}>
+            <Button type="button" variant="rail-slot" size="slot" aria-label="Add to team" className="text-[var(--r-ink-muted)] hover:text-[var(--r-ink-strong)]">
               <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-[var(--r-hairline-strong)]">
                 <Icon name="plus" size={14} tone="inherit" />
               </span>
@@ -195,12 +194,12 @@ function RoleFace({
           <ConversationTooltip label={tooltip}>
             <Button
               type="button"
-              variant="ghost"
+              variant="rail-slot" size="slot"
               data-team-face={role.id}
               aria-label={tooltip}
               aria-current={active ? 'true' : undefined}
               onClick={onOpen}
-              className={`${SLOT_BUTTON} ${active ? RING_CURRENT : ''}`}
+              className={active ? RING_CURRENT : undefined}
             >
               <FaceAvatar faceId={role.face} size={32} />
             </Button>

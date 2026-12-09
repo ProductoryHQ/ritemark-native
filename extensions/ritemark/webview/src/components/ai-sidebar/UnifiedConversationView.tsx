@@ -24,6 +24,7 @@ import type {
 import { continuationPresentation } from './continuationPresentation';
 import { takeTurnReveal, useTurnRevealVersion } from './turnReveal';
 import { Icon } from '../ui/Icon';
+import { roleStepLine } from './team/teamModel';
 import { Button } from '../ui/button';
 import { Tooltip } from '../ui/tooltip';
 
@@ -60,6 +61,16 @@ function ContinuationNotice({
       >
         <Icon name="x" size={14} tone="inherit" />
       </button>
+    </div>
+  );
+}
+
+/** Sprint 186 R3: what a role read before its turn, at the top of that turn. */
+function RoleStep({ line }: { line: string }) {
+  return (
+    <div data-role-step className="flex items-start gap-2 px-1 py-1 text-[12px] leading-[1.5] text-[var(--r-ink-muted)]">
+      <span className="mt-0.5 shrink-0"><Icon name="book-open-text" size={14} tone="inherit" /></span>
+      <span>{line}</span>
     </div>
   );
 }
@@ -110,6 +121,15 @@ export function UnifiedConversationView() {
     transcriptBoundaries,
     sentTo,
   } = activeConversation;
+  // Sprint 186 R3 (tasks.md L23): what the role read before its turn, drawn at the top of that turn. A role no
+  // longer on the team shows no step (review of #1263).
+  const roleStepTurnId = useAISidebarStore((s) => s.roleTurnContexts[activeConversation.id]?.turnId ?? null);
+  const roleStepLineText = useAISidebarStore((s) => {
+    const context = s.roleTurnContexts[activeConversation.id];
+    const name = context ? s.teamRoles.find((r) => r.id === context.roleId)?.name : undefined;
+    return context && name ? roleStepLine(name, context) : null;
+  });
+  const roleStep = roleStepTurnId && roleStepLineText ? { turnId: roleStepTurnId, line: roleStepLineText } : null;
   const codexStatus = useAISidebarStore((s) => s.codexStatus);
   const dismissedCodexNoticeKey = useAISidebarStore((s) => s.dismissedCodexNoticeKey);
   const dismissCodexNotice = useAISidebarStore((s) => s.dismissCodexNotice);
@@ -275,6 +295,7 @@ export function UnifiedConversationView() {
               {boundaries.map((boundary) => (
                 <TranscriptBoundary key={boundary.id} boundary={boundary} />
               ))}
+              {roleStep?.turnId === item.turn.id && <RoleStep line={roleStep.line} />}
               {showLiveNotice && (
                 <ContinuationNotice
                   notice={continuationNotice}
