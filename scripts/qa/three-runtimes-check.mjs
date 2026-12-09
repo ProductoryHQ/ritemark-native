@@ -384,7 +384,7 @@ async function run() {
     step(`S33 a message on ${OTHER_MODEL}`, { ok: picked === OTHER_MODEL && second?.status === 'completed', detail: { picked } });
 
     // 4. A refused model, in a new chat.
-    await clickIn(SHEET, "d.querySelector('button[aria-label=\"New conversation\"]')");
+    await clickIn(SHEET, "d.querySelector('button[aria-label=\"New chat\"]')");
     await sleep(1500);
     await waitFor(SHEET, TRACE, 10);
     await pickModel(REFUSED_MODEL);

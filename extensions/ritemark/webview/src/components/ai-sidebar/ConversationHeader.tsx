@@ -26,6 +26,11 @@ import { useConversationDialogs } from './ConversationDialogs';
 import { conversationPinState, headerStatusLabel } from './conversationActionsModel';
 import { useAISidebarStore } from './store';
 import { deriveThreadTitle, NEW_THREAD_TITLE } from './threadStatus';
+import { RUNTIME_LABELS } from './runtimeAvailability';
+import { FaceAvatar } from './team/FaceAvatar';
+import { roleHeadLine, roleHeadParts, roleIdOfConversation } from './team/teamModel';
+import { Button } from '../ui/button';
+import { RoleHeadLine } from './team/RoleHeadLine';
 
 export function ConversationHeader() {
   const activeId = useAISidebarStore((state) => state.activeConversationId);
@@ -46,6 +51,17 @@ export function ConversationHeader() {
   const status = summary ? headerStatusLabel(summary) : null;
   const pinState = summary ? conversationPinState(summary.conversationId, title, pinnedIds) : null;
   const menuLabel = `More actions for ${title}`;
+  // Sprint 186 (R7): a role's chat is headed by its face, its name and "AI · model · serves whom".
+  const conversations = useAISidebarStore((state) => state.conversations);
+  const roles = useAISidebarStore((state) => state.teamRoles);
+  const setRoleCardOpen = useAISidebarStore((state) => state.setRoleCardOpen);
+  const roleId = roleIdOfConversation(conversations, summaries, activeId);
+  const role = roleId ? roles.find((r) => r.id === roleId) : undefined;
+  // The model by the composer's own name for it (the Experience lead: never a catalogue id).
+  const composerModelLabel = useAISidebarStore((state) => state.composerModelLabel);
+  const roleParts = role && activeConversation
+    ? roleHeadParts(role, RUNTIME_LABELS[activeConversation.pendingRuntime.runtimeId], composerModelLabel || null)
+    : null;
 
   return (
     <header
@@ -54,11 +70,29 @@ export function ConversationHeader() {
     >
       {document && activeId && <ChatDocumentButton document={document} onBringForward={() => bringForward(activeId)} />}
 
+      {role && activeConversation ? (
+        <Tooltip label={roleParts ? roleHeadLine(role, roleParts.ai, roleParts.model) : role.name} className="min-w-0 flex-1" side="bottom">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setRoleCardOpen(true)}
+            aria-label={`${role.name}: open the card`}
+            className="h-auto min-w-0 flex-1 justify-start gap-2 px-1 py-0.5 text-left"
+          >
+            <FaceAvatar faceId={role.face} size={28} />
+            <span className="flex min-w-0 flex-col">
+              <h2 className="m-0 truncate font-ui text-[13px] font-semibold leading-[1.3] text-[var(--r-ink-strong)]">{role.name}</h2>
+              {roleParts && <RoleHeadLine ai={roleParts.ai} model={roleParts.model} serves={roleParts.serves} />}
+            </span>
+          </Button>
+        </Tooltip>
+      ) : (
       <Tooltip label={title} className="min-w-0 flex-1">
         <h2 className="m-0 min-w-0 flex-1 truncate font-ui text-[13px] font-semibold leading-[1.35] text-[var(--r-ink-strong)]">
           {title}
         </h2>
       </Tooltip>
+      )}
 
       {status && (
         <span role="status" className="shrink-0 font-ui text-[11px] text-[var(--r-ink-muted)]">

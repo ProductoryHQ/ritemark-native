@@ -1,0 +1,93 @@
+/**
+ * Sprint 186 (R6, R7): the Team section's words and states. Pure, so tests
+ * read it without React.
+ */
+import type { ConversationSummaryV1 } from '../../../../../src/conversations/types';
+import type { TeamRoleV1 } from '../../../../../src/roles/teamTypes';
+
+/** After this many faces the section scrolls inside itself. */
+export const TEAM_SCROLL_AFTER = 6;
+
+interface LocalConversation {
+  id: string;
+  roleId?: string;
+  agentConversation: Array<{ isRunning?: boolean }>;
+  codexConversation: Array<{ isRunning?: boolean }>;
+}
+
+/** The role a chat runs as: set when the rail opened it, or read from the host's index. */
+export function roleIdOfConversation(
+  conversations: Record<string, LocalConversation>,
+  hostConversations: Pick<ConversationSummaryV1, 'conversationId' | 'roleId'>[],
+  conversationId: string | null | undefined,
+): string | undefined {
+  if (!conversationId) return undefined;
+  return conversations[conversationId]?.roleId
+    ?? hostConversations.find((summary) => summary.conversationId === conversationId)?.roleId;
+}
+
+export interface RoleStatus {
+  working: boolean;
+  /** Approval cards open in this role's chats (only approvals in 186). */
+  waitingCount: number;
+}
+
+export function roleStatus(
+  roleId: string,
+  hostConversations: Pick<ConversationSummaryV1, 'conversationId' | 'roleId' | 'lifecycle'>[],
+  conversations: Record<string, LocalConversation>,
+): RoleStatus {
+  let working = false;
+  let waitingCount = 0;
+  const seen = new Set<string>();
+  for (const summary of hostConversations) {
+    if (summary.roleId !== roleId) continue;
+    seen.add(summary.conversationId);
+    if (summary.lifecycle.state === 'working') working = true;
+    if (summary.lifecycle.state === 'needs-user' && summary.lifecycle.attentionKind === 'approval') waitingCount += 1;
+  }
+  for (const conversation of Object.values(conversations)) {
+    if (conversation.roleId !== roleId || seen.has(conversation.id)) continue;
+    if (conversation.agentConversation.some((t) => t.isRunning) || conversation.codexConversation.some((t) => t.isRunning)) working = true;
+  }
+  return { working, waitingCount };
+}
+
+/** The face's tooltip: name and status in words, so colour is never the only signal. */
+export function roleTooltip(name: string, status: RoleStatus): string {
+  if (status.waitingCount > 0) return `${name} · waiting for your yes`;
+  if (status.working) return `${name} · working`;
+  return name;
+}
+
+/** The head's second line, in parts: the AI, the model, and whom it serves ("you" when the file names no one). */
+export function roleHeadParts(role: Pick<TeamRoleV1, 'serves'>, aiLabel: string, modelLabel: string | null): { ai: string; model: string | null; serves: string } {
+  return { ai: aiLabel, model: modelLabel, serves: `serves ${role.serves.trim() || 'you'}` };
+}
+
+/** The whole line, "AI · model · serves whom", for the tooltip. */
+export function roleHeadLine(role: Pick<TeamRoleV1, 'serves'>, aiLabel: string, modelLabel: string | null): string {
+  const p = roleHeadParts(role, aiLabel, modelLabel);
+  return [p.ai, p.model, p.serves].filter(Boolean).join(' · ');
+}
+
+/** The card's memory line: "Remembers 4 notes, the last on 1 Dec." */
+export function roleMemoryLine(role: Pick<TeamRoleV1, 'notesCount' | 'lastNoteDate' | 'notesTruncated'>): string {
+  if (role.notesCount === 0) return 'No notes yet.';
+  const count = `${role.notesCount} note${role.notesCount === 1 ? '' : 's'}`;
+  const last = role.lastNoteDate ? `, the last on ${shortDate(role.lastNoteDate)}` : '';
+  return `Remembers ${count}${last}.${role.notesTruncated ? ' Older notes not read.' : ''}`;
+}
+
+function shortDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1];
+  return month ? `${d} ${month}${y !== new Date().getFullYear() ? ` ${y}` : ''}` : iso;
+}
+
+/** What a starter row in the + menu says under its name. */
+export const STARTER_LINES = {
+  writer: 'Drafts in your voice',
+  researcher: 'Finds and cites sources',
+  checker: 'Checks a draft before you sign',
+} as const;

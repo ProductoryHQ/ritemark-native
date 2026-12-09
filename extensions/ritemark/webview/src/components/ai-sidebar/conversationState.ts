@@ -80,6 +80,8 @@ export function policyOf(p: PendingRuntimeSelection): { autonomy: 'auto' | 'ask'
 export interface ConversationState {
   id: string;
   createdAt: number;
+  /** Sprint 186 (R6): the role this chat was opened for, before its first turn creates it on the host. */
+  roleId?: string;
 
   // ── Transcript ──
   /** Claude Code turns. */

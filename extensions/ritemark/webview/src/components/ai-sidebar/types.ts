@@ -7,6 +7,7 @@ import type { AnswerFeedbackResult, AnswerReactionResult, AnswerReactionsMessage
  */
 
 import type { AgentId } from '../../../../src/agent/types';
+import type { RoleTurnContextMessageV1, RolesListMessageV1 } from '../../../../src/roles/teamTypes';
 import type { StartingPlacesByAgent, StartingReadyRequest } from '../../../../src/guidance/startingPlace';
 import type { ToolStep } from '../../../../src/runtime/toolStep';
 import type { AgentSidebarProtocolMessage, SheetSignInAttentionMessage, SheetSignInMessage } from '../../../../src/views/agentSidebarProtocol';
@@ -599,6 +600,12 @@ export type ExtensionMessage =
   | { type: 'gemini:availability'; availability: RuntimeAvailability }
   /** Sprint 180 PR 6: the Gemini models agy offers, by its names. */
   | { type: 'gemini:models'; models: Array<{ value: string; name: string }> }
+  /** Sprint 186 (R6): who is on the team. */
+  | RolesListMessageV1
+  | { type: 'roles/saved'; requestId: string; roleId: string }
+  | { type: 'roles/save-failed'; requestId: string; message: string }
+  | { type: 'roles/remove-failed'; roleId: string; message: string }
+  | RoleTurnContextMessageV1
   | ({ type: 'codex-result'; turnId?: string; liveDeckSteps?: LiveDeckStep[]; status?: string; error?: string; errorKind?: RuntimeErrorKind; errorDetail?: RuntimeErrorDetail; rawError?: string } & ConversationScopedMessage)
   | ({ type: 'codex-approval'; approvalType: 'command' | 'fileChange'; requestId: string | number; command?: string; workingDir?: string; fileChanges?: Record<string, unknown> } & ConversationScopedMessage)
   // Onboarding messages

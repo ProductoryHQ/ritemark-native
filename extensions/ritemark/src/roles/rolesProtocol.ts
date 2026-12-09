@@ -1,0 +1,65 @@
+/**
+ * Sprint 186 R6, R7: what the rail is told about the team, and what it asks.
+ * Pure: the provider reads the files with `roleFiles` and posts this.
+ */
+import { listRoles, readNotes, type RoleEntry } from './roleFiles';
+import type { AgentId } from '../agent/types';
+import type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 } from './teamTypes';
+
+export type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 };
+
+export function rolesListMessage(projectRoot: string | undefined, entries?: RoleEntry[]): RolesListMessageV1 {
+  if (!projectRoot) return { type: 'roles/list', roles: [], unreadable: [] };
+  const list = entries ?? listRoles(projectRoot);
+  const roles: TeamRoleV1[] = [];
+  const unreadable: UnreadableRoleV1[] = [];
+  for (const entry of list) {
+    if (!entry.ok) {
+      unreadable.push({ id: entry.id, unreadable: entry.reason });
+      continue;
+    }
+    const { role } = entry;
+    const notes = readNotes(projectRoot, role.id);
+    const date = notes.last?.match(/^(\d{4}-\d{2}-\d{2})\b/)?.[1];
+    roles.push({
+      id: role.id,
+      name: role.name,
+      serves: role.serves,
+      face: role.face,
+      ...(role.runsOn ? { runsOn: role.runsOn } : {}),
+      startsWithSkills: role.startsWithSkills,
+      never: role.never,
+      body: role.body,
+      notesCount: notes.count,
+      ...(date ? { lastNoteDate: date } : {}),
+      notesTruncated: notes.truncated,
+    });
+  }
+  return { type: 'roles/list', roles, unreadable };
+}
+
+const MAX_FIELD = 2_000;
+const MAX_BODY = 50_000;
+
+export function roleFieldsFrom(value: unknown, isAgentId: (v: unknown) => v is AgentId): RoleFieldsV1 | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Record<string, unknown>;
+  const text = (x: unknown, max = MAX_FIELD) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
+  const name = text(v.name, 80);
+  if (!name) return null;
+  const runsOnRaw = v.runsOn as Record<string, unknown> | undefined;
+  const runsOn = runsOnRaw && isAgentId(runsOnRaw.runtime)
+    ? { runtime: runsOnRaw.runtime, ...(text(runsOnRaw.model, 256) ? { model: text(runsOnRaw.model, 256) } : {}) }
+    : undefined;
+  return {
+    name,
+    serves: text(v.serves),
+    face: text(v.face, 40),
+    ...(runsOn ? { runsOn } : {}),
+    startsWithSkills: Array.isArray(v.startsWithSkills)
+      ? v.startsWithSkills.map((s) => text(s, 120)).filter(Boolean).slice(0, 20)
+      : [],
+    never: text(v.never),
+    body: typeof v.body === 'string' ? v.body.slice(0, MAX_BODY) : '',
+  };
+}

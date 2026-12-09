@@ -226,6 +226,7 @@ export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?
   let id = role.id;
   const isNew = !id;
   if (isNew) {
+    if (/^\s*\./.test(role.name) || /[\\/]/.test(role.name)) throw new RoleNameError('A name can’t start with a dot or have / or \\ in it.');
     const made = roleIdFromName(role.name);
     if (!made) throw new RoleNameError('Use letters or digits in the name.');
     id = made;

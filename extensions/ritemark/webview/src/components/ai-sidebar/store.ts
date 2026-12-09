@@ -56,6 +56,7 @@ import {
   type PendingRuntimeSelection,
 } from './conversationState';
 import { clearSlot, setSlot, type ComposerSlots } from './composerQueue';
+import type { RoleFieldsV1, StarterIdV1, TeamRoleV1, UnreadableRoleV1 } from '../../../../src/roles/teamTypes';
 import {
   enqueueItem,
   removeItem as removeQueueItem,
@@ -368,6 +369,32 @@ interface AISidebarState {
   startingPlace: { places: StartingPlacesByAgent; hasAbout: boolean; readyRequest: StartingReadyRequest | null } | null;
   /** Sprint 140 (R8, D4): a fill for the composer of one chat, with where the cursor waits; ChatInput takes it. */
   composerFill: { conversationId: string; text: string; cursor: number; nonce: number } | null;
+  // ── Sprint 186 (R6, R7): the team ──
+  teamRoles: TeamRoleV1[];
+  teamUnreadable: UnreadableRoleV1[];
+  /** The make/edit sheet: a starter or blank to make, or a role to edit. */
+  roleSheet: { mode: 'make'; starter?: StarterIdV1 } | { mode: 'edit'; roleId: string } | null;
+  /** The role card opened from the head. */
+  roleCardOpen: boolean;
+  /** A save the sheet waits on, and its failure words. */
+  roleSave: { requestId: string; error?: string; then?: { open: boolean; fill?: string } } | null;
+  /** The newest "read its notes" fact per chat, from the host. */
+  /** The model's name as the composer shows it, for the role head (one naming, never a catalogue id). */
+  composerModelLabel: string;
+  /** A team action that failed and says why (a remove the trash refused). */
+  teamNotice: string | null;
+  dismissTeamNotice: () => void;
+  setComposerModelLabel: (label: string) => void;
+  roleTurnContexts: Record<string, { roleId: string; notesCount?: number; notesTruncated?: boolean; unreadable?: string }>;
+  /** Open a role's latest chat, or a new one; `fresh` always starts a new one; `fill` puts words in its box. */
+  openRoleChat: (roleId: string, options?: { fresh?: boolean; fill?: string }) => void;
+  /** Make a role (a starter, or the sheet's fields) and, when asked, open its chat. */
+  makeRole: (input: { starter?: StarterIdV1; fields?: RoleFieldsV1 }, then?: { open: boolean; fill?: string }) => void;
+  saveRole: (roleId: string, fields: RoleFieldsV1) => void;
+  removeRole: (roleId: string) => void;
+  openRoleSheet: (sheet: { mode: 'make'; starter?: StarterIdV1 } | { mode: 'edit'; roleId: string }) => void;
+  closeRoleSheet: () => void;
+  setRoleCardOpen: (open: boolean) => void;
   /** Put words in the open chat's box, focused, the cursor at `cursor`; `origin` tells the host where they came from. */
   fillComposer: (text: string, cursor: number, origin?: { readyRequest?: 'what_is_here' | 'what_for'; startingPoint?: StartingPlace }) => void;
   /**
@@ -600,6 +627,21 @@ type ConversationRequestWithoutId = ConversationRequest extends infer Request
 
 function postConversationRequest(message: ConversationRequestWithoutId): void {
   sendConversationRequest({ ...message, requestId: nextId() } as ConversationRequest);
+}
+
+/** Sprint 186 (R6): the role's newest chat, open or saved. */
+function latestRoleConversationId(state: Pick<AISidebarState, 'conversations' | 'hostConversations'>, roleId: string): string | null {
+  let best: { id: string; at: number } | null = null;
+  for (const summary of state.hostConversations) {
+    if (summary.roleId !== roleId) continue;
+    const at = Date.parse(summary.lastActivityAt);
+    if (!best || at > best.at) best = { id: summary.conversationId, at };
+  }
+  for (const conversation of Object.values(state.conversations)) {
+    if (conversation.roleId !== roleId) continue;
+    if (!best || conversation.createdAt > best.at) best = { id: conversation.id, at: conversation.createdAt };
+  }
+  return best?.id ?? null;
 }
 
 const initialConversation = createConversationState(generateId());
@@ -1231,6 +1273,14 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     pendingLanding: null,
     startingPlace: null,
     composerFill: null,
+    teamRoles: [],
+    teamUnreadable: [],
+    roleSheet: null,
+    roleCardOpen: false,
+    roleSave: null,
+    roleTurnContexts: {},
+    composerModelLabel: '',
+    teamNotice: null,
     composerEmpty: true,
     conversationRolloutMode: 'unknown',
     startConversationsPending: 0,
@@ -2428,6 +2478,78 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     },
 
     takeComposerFill: () => set({ composerFill: null }),
+
+    // ── Sprint 186 (R6, R7): the team ──
+    openRoleChat: (roleId, options) => {
+      const state = get();
+      const role = state.teamRoles.find((r) => r.id === roleId);
+      if (!role) return;
+      if (!options?.fresh) {
+        const latest = latestRoleConversationId(state, roleId);
+        if (latest) {
+          get().loadSavedConversation(latest);
+          set({ roleCardOpen: false });
+          if (options?.fill) get().fillComposer(options.fill, options.fill.length);
+          return;
+        }
+      }
+      const current = state.activeConversationId ? state.conversations[state.activeConversationId] : null;
+      // A blank chat is reused only when it is already this role's, or has no role.
+      const reuse = current && isConversationEmpty(current) && (current.roleId === roleId || !current.roleId);
+      const id = reuse ? current!.id : (() => {
+        if (current && isConversationEmpty(current) && current.roleId !== roleId) {
+          // createConversation would hand back the other role's blank chat: start one beside it.
+          const conversation = createConversationState(generateId(), {
+            selectedAgent: current.selectedAgent,
+            selectedModel: current.selectedModel,
+            codexSelectedModel: current.codexSelectedModel,
+            opencodeSelectedModel: current.opencodeSelectedModel,
+            pendingRuntime: current.pendingRuntime,
+          });
+          set({ conversations: { ...get().conversations, [conversation.id]: conversation }, activeConversationId: conversation.id });
+          return conversation.id;
+        }
+        get().startNewConversation();
+        return get().activeConversationId!;
+      })();
+      set((s2) => ({
+        conversations: { ...s2.conversations, [id]: { ...s2.conversations[id], roleId } },
+        activeConversationId: id,
+        showHistoryPanel: false,
+        roleCardOpen: false,
+      }));
+      vscode.postMessage({ type: 'roles/bind-chat', conversationId: id, roleId });
+      // The role's AI (and model) when it names one; empty means the chat's AI.
+      if (role.runsOn) {
+        if (role.runsOn.model) get().selectRuntimeModel(role.runsOn.runtime, role.runsOn.model);
+        else get().selectAgent(role.runsOn.runtime);
+      }
+      // The cursor waits at the "…" the person replaces, or at the end.
+      if (options?.fill) get().fillComposer(options.fill, options.fill.includes('…') ? options.fill.indexOf('…') : options.fill.length);
+      focusComposerSoon();
+    },
+
+    makeRole: (input, then) => {
+      const requestId = nextId();
+      set({ roleSave: { requestId, ...(then ? { then } : {}) } });
+      vscode.postMessage({ type: 'roles/make', requestId, ...(input.starter ? { starter: input.starter } : { fields: input.fields }) });
+    },
+
+    saveRole: (roleId, fields) => {
+      const requestId = nextId();
+      set({ roleSave: { requestId } });
+      vscode.postMessage({ type: 'roles/save', requestId, roleId, fields });
+    },
+
+    removeRole: (roleId) => {
+      vscode.postMessage({ type: 'roles/remove', roleId });
+    },
+
+    openRoleSheet: (sheet) => set({ roleSheet: sheet, roleSave: null }),
+    closeRoleSheet: () => set({ roleSheet: null, roleSave: null }),
+    setRoleCardOpen: (open) => set({ roleCardOpen: open }),
+    dismissTeamNotice: () => set({ teamNotice: null }),
+    setComposerModelLabel: (label) => { if (get().composerModelLabel !== label) set({ composerModelLabel: label }); },
 
     setComposerEmpty: (empty) => {
       if (get().composerEmpty !== empty) set({ composerEmpty: empty });
@@ -3714,6 +3836,60 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         // Sprint 180 PR 6: Gemini's readiness (the window's one sign-in state)
         case 'gemini:availability':
           if (message.availability && typeof message.availability.state === 'string') set({ geminiAvailability: message.availability });
+          break;
+
+        // ── Sprint 186 (R6): the team ──
+        case 'roles/list':
+          set({
+            teamRoles: Array.isArray(message.roles) ? message.roles : [],
+            teamUnreadable: Array.isArray(message.unreadable) ? message.unreadable : [],
+          });
+          break;
+
+        case 'roles/saved': {
+          const pending = get().roleSave;
+          if (!pending || pending.requestId !== message.requestId) break;
+          set({ roleSave: null, roleSheet: null });
+          if (pending.then?.open) {
+            const roleId = message.roleId;
+            // The list arrives with or just before this answer; open once the role is known.
+            const open = () => get().openRoleChat(roleId, { fresh: true, ...(pending.then?.fill ? { fill: pending.then.fill } : {}) });
+            if (get().teamRoles.some((r) => r.id === roleId)) open();
+            else {
+              const off = useAISidebarStore.subscribe((st) => {
+                if (st.teamRoles.some((r) => r.id === roleId)) { off(); open(); }
+              });
+              setTimeout(off, 5000);
+            }
+          }
+          break;
+        }
+
+        case 'roles/save-failed': {
+          const pending = get().roleSave;
+          if (!pending || pending.requestId !== message.requestId) break;
+          set({ roleSave: { ...pending, error: message.message } });
+          break;
+        }
+
+        case 'roles/remove-failed':
+          set({ teamNotice: typeof message.message === 'string' ? message.message : "Couldn't move the role to the trash." });
+          break;
+
+        case 'role/turn-context':
+          if (typeof message.conversationId === 'string' && typeof message.roleId === 'string') {
+            set((st) => ({
+              roleTurnContexts: {
+                ...st.roleTurnContexts,
+                [message.conversationId]: {
+                  roleId: message.roleId,
+                  ...(typeof message.notesCount === 'number' ? { notesCount: message.notesCount } : {}),
+                  ...(message.notesTruncated ? { notesTruncated: true } : {}),
+                  ...(typeof message.unreadable === 'string' ? { unreadable: message.unreadable } : {}),
+                },
+              },
+            }));
+          }
           break;
 
         case 'gemini:models':

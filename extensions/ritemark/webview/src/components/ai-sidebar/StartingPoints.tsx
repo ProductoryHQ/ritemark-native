@@ -12,7 +12,8 @@ import type { ReactNode } from 'react'
 import { Button } from '../ui/button'
 import { Tooltip } from '../ui/tooltip'
 import { selectStartingPlace, useAISidebarStore } from './store'
-import { pickOrigin, startingPointsFor, startingSentence } from './startingPointWords'
+import { pickOrigin, roleStartingHeading, roleStartingSentence, startingPointsFor, startingSentence } from './startingPointWords'
+import { roleIdOfConversation } from './team/teamModel'
 
 export function StartingPoints({ aiName, notice, onPicked, sentence = true }: { aiName: string; notice?: ReactNode; onPicked?: () => void; sentence?: boolean }) {
   const place = useAISidebarStore(selectStartingPlace)
@@ -22,12 +23,18 @@ export function StartingPoints({ aiName, notice, onPicked, sentence = true }: { 
   const composerEmpty = useAISidebarStore((s) => s.composerEmpty)
   const fillComposer = useAISidebarStore((s) => s.fillComposer)
   const points = place ? startingPointsFor(place, { hasAbout, readyRequest }) : []
+  // Sprint 186 (R7): in a role's chat the sheet speaks as the role; the conversations panel (no sentence) stays general
+  const roleName = useAISidebarStore((s) => {
+    if (!sentence) return null
+    const id = roleIdOfConversation(s.conversations, s.hostConversations, s.activeConversationId)
+    return id ? s.teamRoles.find((r) => r.id === id)?.name ?? null : null
+  })
   return (
     <div className="flex flex-1 flex-col justify-center overflow-y-auto px-4 py-6">
       {notice && <div className="mb-4 text-left">{notice}</div>}
-      <h2 className="m-0 text-center text-[17px] font-semibold leading-6 text-[var(--r-ink-strong)]">What shall we work on?</h2>
+      <h2 className="m-0 text-center text-[17px] font-semibold leading-6 text-[var(--r-ink-strong)]">{roleName ? roleStartingHeading(roleName) : 'What shall we work on?'}</h2>
       {/* The conversations panel draws the heading and the points only (experience 29, frame 3) */}
-      {sentence && <p className="m-0 mt-2 text-center text-[13px] leading-5 text-[var(--r-ink-muted)]">{startingSentence(aiName)}</p>}
+      {sentence && <p className="m-0 mt-2 text-center text-[13px] leading-5 text-[var(--r-ink-muted)]">{roleName ? roleStartingSentence(roleName, aiName) : startingSentence(aiName)}</p>}
       {points.length > 0 && (
         <ul
           className="m-0 mt-4 grid list-none gap-2 p-0"

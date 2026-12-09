@@ -38,7 +38,8 @@ import { composerBounds, forgetComposerHeight, rememberComposerHeight, remembere
 import { ComposerResizeHandle } from './ComposerResizeHandle';
 import { dragCeiling } from './composerResize';
 import { ModelMenu, type ModelMenuGroup } from './ModelMenu';
-import { EFFORT_LABELS, MODE_WORDS, modeLine, planFirstPlaceholder, type ComposerModeValue } from './composerWords';
+import { roleIdOfConversation } from './team/teamModel';
+import { EFFORT_LABELS, MODE_WORDS, effortStops, modeLine, planFirstPlaceholder, type ComposerModeValue } from './composerWords';
 import { isAgentId } from '../../../../src/runtime/registry';
 import { deriveRuntimeAvailabilities, RUNTIME_LABELS } from './runtimeAvailability';
 import { AgentMentionPopup, type AgentMentionPopupHandle } from './AgentMentionPopup';
@@ -1286,6 +1287,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     geminiModels,
   });
   const aiInformation = useAIInformationDisclosure();
+  const activeRoleId = useAISidebarStore((s) => roleIdOfConversation(s.conversations, s.hostConversations, s.activeConversationId));
+  const setComposerModelLabel = useAISidebarStore((s) => s.setComposerModelLabel);
+  useEffect(() => { setComposerModelLabel(runtimeModelLabel); }, [runtimeModelLabel, setComposerModelLabel]);
 
   const applyRuntimeChange = useCallback((value: string) => {
     if (value.startsWith('claude-code:')) {
@@ -1683,18 +1687,26 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               </Button>
             </Tooltip>
           )}
+          {/* Sprint 186 (R7): in a role's chat the menu lists no models (the AI is changed in the role's card) but keeps
+              the thinking effort (PR 1251 review); with no effort to choose there is nothing to open, only the name. */}
+          {activeRoleId && !(composerThinkingEffortEnabled && effortStops(effortCapability).length > 0) ? (
+            <Tooltip label="The AI is changed in the role's card" side="top">
+              <span className="flex h-6 max-w-[42vw] shrink items-center truncate px-1.5 text-[11px] font-medium text-[var(--r-ink-muted)]">{runtimeModelLabel}</span>
+            </Tooltip>
+          ) : (
           <ModelMenu
-            value={runtimeSelectValue}
-            onSelect={handleRuntimeChange}
-            groups={modelMenuGroups}
-            wideLabel={runtimeFooterLabel}
-            narrowLabel={runtimeModelLabel}
-            effort={composerThinkingEffortEnabled
-              ? { capability: effortCapability, value: composerThinkingEffort, onChange: setThinkingEffort, running: isLoading }
-              : null}
-            boundary={menuBoundary}
-            triggerClassName="flex h-6 w-36 max-w-[42vw] shrink min-w-[var(--model-min,2.5rem)] items-center gap-[3px] rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] max-[531px]:w-auto max-[531px]:basis-[var(--model-min,2.5rem)] max-[531px]:grow max-[531px]:max-w-max max-[531px]:px-1"
-          />
+              value={runtimeSelectValue}
+              onSelect={handleRuntimeChange}
+              groups={activeRoleId ? [] : modelMenuGroups}
+              wideLabel={runtimeFooterLabel}
+              narrowLabel={runtimeModelLabel}
+              effort={composerThinkingEffortEnabled
+                ? { capability: effortCapability, value: composerThinkingEffort, onChange: setThinkingEffort, running: isLoading }
+                : null}
+              boundary={menuBoundary}
+              triggerClassName="flex h-6 w-36 max-w-[42vw] shrink min-w-[var(--model-min,2.5rem)] items-center gap-[3px] rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] max-[531px]:w-auto max-[531px]:basis-[var(--model-min,2.5rem)] max-[531px]:grow max-[531px]:max-w-max max-[531px]:px-1"
+            />
+          )}
 
           {/* Sprint 103 R8 + 2026-08-05 Jarmo: ONE mode select. Sprint 182 (the Experience lead's "⚡ and ✦ in words",
               4 December 2026): the mode is its word, "Asks first" or "Auto", a dropdown like the model's; "Manual" never

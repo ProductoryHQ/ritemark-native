@@ -66,6 +66,8 @@ try {
   // Duplicate names: refused, whatever the case.
   assert.throws(() => saveRole(p1, { ...STARTERS.writer, name: 'writer', extra: {} }), RoleNameError);
   assert.throws(() => saveRole(p1, { ...STARTERS.writer, name: '...', extra: {} }), RoleNameError);
+  for (const bad of ['../../x', '.hidden', 'a/b', 'a\\b']) assert.throws(() => saveRole(p1, { ...STARTERS.writer, name: bad, extra: {} }), RoleNameError, bad);
+  assert.equal(fs.existsSync(path.join(p1, '.agents', 'roles', 'x')), false);
 
   // ── Hand-written file: read as written, unknown fields kept on save ──
   const p2 = project('hand');

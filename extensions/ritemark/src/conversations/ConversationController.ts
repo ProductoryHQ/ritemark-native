@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { isRoleId } from '../roles/roleId';
 import { unassignedLegacyScope, type ResolvedProjectScopeV1 } from './projectScope';
 import {
   ConversationProtocolError,
@@ -461,6 +462,8 @@ export class ConversationController {
     attachments?: Array<{ name: string; kind: string; mediaType: string | null; sizeBytes: number | null }>;
     /** Sprint 139 (#417, R6): the model the host resolved for this turn, saved with it. */
     modelId?: string;
+    /** Sprint 186 (R3): the role a new chat runs as; set only when this turn creates the chat. */
+    roleId?: string;
   }): Promise<ConversationRecordV1> {
     const existing = input.conversationId && /^[0-9a-f]{8}-/i.test(input.conversationId)
       ? await this.dependencies.store.get(input.conversationId)
@@ -480,7 +483,7 @@ export class ConversationController {
         data: '',
       })),
     };
-    return this.persistAcceptedTurn(request, input.modelId);
+    return this.persistAcceptedTurn(request, input.modelId, input.roleId);
   }
 
   /**
@@ -807,6 +810,7 @@ export class ConversationController {
   private async persistAcceptedTurn(
     request: Extract<ConversationRequest, { type: 'conversation/accept-turn' }>,
     modelId?: string,
+    roleId?: string,
   ): Promise<ConversationRecordV1> {
     const scope = this.dependencies.currentScope();
     const now = this.now().toISOString();
@@ -915,6 +919,7 @@ export class ConversationController {
           request.agentId,
           modelId,
         ),
+        ...(roleId && isRoleId(roleId) ? { roleId } : {}),
       });
     }
 

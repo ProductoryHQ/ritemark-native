@@ -99,7 +99,7 @@ async function quit() {
   }
   if (portBusy()) throw new Error(`port ${PORT} is still in use after quitting: stopping rather than talking to the wrong instance`);
 }
-const SHEET = "d.querySelector('textarea') && d.querySelector('[aria-label=\"New conversation\"]')";
+const SHEET = "d.querySelector('textarea') && d.querySelector('[aria-label=\"New chat\"]')";
 const SNAP = "const ta=d.querySelector('textarea'); const rt=[...d.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')||'').find(t=>/, thinking effort /.test(t))||null; return {runtime: rt, placeholder: ta? ta.placeholder: null};";
 
 async function one(index) {
