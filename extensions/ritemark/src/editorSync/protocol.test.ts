@@ -101,6 +101,37 @@ test('a document carries the operating system\'s language for dictation (#486)',
   assert.throws(() => update(42), DocumentProtocolError);
 });
 
+test('a document carries the team for @writer in comments, read leniently (Sprint 186 R8)', () => {
+  const update = (commentRoles: unknown) => parseDocumentHostMessage({
+    type: 'document:update',
+    ...identity,
+    revision: 1,
+    baseDiskHash: sha,
+    modelHash: sha,
+    payloadHash: sha,
+    reason: 'open',
+    attempt: 1,
+    payload: {
+      fileType: 'markdown',
+      filename: 'example.md',
+      content: '# Example',
+      properties: {},
+      hasProperties: false,
+      imageMappings: {},
+      features: { voiceDictation: true, markdownExport: true },
+      commentRoles,
+    },
+  });
+  const message = update([
+    { id: 'writer', name: 'Writer', face: 'writer', runtimeId: 'opencode' },
+    { id: '../evil', name: 'X', face: 'x', runtimeId: 'codex' },
+    'nonsense',
+  ]);
+  assert.ok(message.type === 'document:update' && message.payload.fileType === 'markdown');
+  assert.deepEqual(message.type === 'document:update' && message.payload.fileType === 'markdown' && message.payload.commentRoles,
+    [{ id: 'writer', name: 'Writer', face: 'writer', runtimeId: 'opencode' }]);
+});
+
 test('a task card page carries its card id, and nothing else', () => {
   const update = (cardMode: unknown) => parseDocumentHostMessage({
     type: 'document:update',

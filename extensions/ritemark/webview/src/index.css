@@ -975,6 +975,8 @@ body {
 }
 .rm-mention-opt-alias { font-weight: 600; }
 .rm-mention-opt-label { color: var(--r-ink-muted); }
+/* Sprint 186 R8: "Your team" and "AIs" over their rows in the comment @ list */
+.rm-mention-group { padding: 6px 10px 2px; font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--r-ink-muted); list-style: none; }
 .rm-mention-opt[data-active="true"] .rm-mention-opt-label { color: inherit; }
 
 /* Send / Open conversation / recovery actions in a comment bubble */

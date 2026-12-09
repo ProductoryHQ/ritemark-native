@@ -123,7 +123,9 @@ async function main(): Promise<void> {
     const rail = readFileSync(fileURLToPath(new URL('../MarginCommentRail.tsx', import.meta.url)), 'utf-8')
     const slides = readFileSync(fileURLToPath(new URL('../decks/SlideComments.tsx', import.meta.url)), 'utf-8')
     assert.match(rail, /const offersSend = sendable && !!alias/, 'the line shows only while the comment names an AI, and never on a note whose task has run')
-    assert.match(rail, /Send to \{ALIAS_LABEL\[alias\]\} now/, 'it names the AI the @ names')
+    assert.match(rail, /Send to \{who\} now/, 'it names who the @ names')
+    // Sprint 186 R8: a role by its name, an AI by its label
+    assert.match(rail, /const who = assignee\?\.roleId \? roles\.find\(\(r\) => r\.id === assignee\.roleId\)\?\.name \?\? assignee\.roleId : alias \? ALIAS_LABEL\[alias\] : ''/)
     assert.match(rail, /onSave\(text, offersSend && sendAtOnce\)/, 'Comment sends only when the line shows and is ticked')
     assert.match(rail, /sendable=\{!projection\}/, 'the rail hides it on a note whose task has run')
     assert.match(rail, /if \(sendNow && text\.trim\(\)\) \{\s+setOpenKey\(m\.key\)\s+setPinnedKey\(m\.key\)\s+void sendAtOnce\(m\)/, 'the rail sends after the save, its card kept open for Sending')
