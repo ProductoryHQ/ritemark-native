@@ -24,6 +24,7 @@ import type {
 import { continuationPresentation } from './continuationPresentation';
 import { takeTurnReveal, useTurnRevealVersion } from './turnReveal';
 import { Icon } from '../ui/Icon';
+import { roleStepLine } from './team/teamModel';
 import { Button } from '../ui/button';
 import { Tooltip } from '../ui/tooltip';
 
@@ -110,6 +111,12 @@ export function UnifiedConversationView() {
     transcriptBoundaries,
     sentTo,
   } = activeConversation;
+  const roleStep = useAISidebarStore((s) => {
+    const context = s.roleTurnContexts[activeConversation.id];
+    if (!context) return null;
+    const name = s.teamRoles.find((r) => r.id === context.roleId)?.name ?? context.roleId;
+    return roleStepLine(name, context);
+  });
   const codexStatus = useAISidebarStore((s) => s.codexStatus);
   const dismissedCodexNoticeKey = useAISidebarStore((s) => s.dismissedCodexNoticeKey);
   const dismissCodexNotice = useAISidebarStore((s) => s.dismissCodexNotice);
@@ -320,6 +327,14 @@ export function UnifiedConversationView() {
         {transcriptBoundaries
           .filter((boundary) => !merged.some((item) => item.turn.id === boundary.turnId))
           .map((boundary) => <TranscriptBoundary key={boundary.id} boundary={boundary} />)}
+
+        {/* Sprint 186 R3 (tasks.md L23): what the role read before this turn, as a step */}
+        {merged.length > 0 && roleStep && (
+          <div data-role-step className="flex items-start gap-2 px-1 py-1 text-[12px] leading-[1.5] text-[var(--r-ink-muted)]">
+            <span className="mt-0.5 shrink-0"><Icon name="book-open-text" size={14} tone="inherit" /></span>
+            <span>{roleStep}</span>
+          </div>
+        )}
 
         {/* Sprint 103 R7: single truthful status line under the transcript. */}
         {merged.length > 0 && (

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { FaceAvatar } from './team/FaceAvatar';
 import { RUNTIME_LABELS } from '../../../../src/runtime/availability';
 import { isAgentId } from '../../../../src/runtime/registry';
 import type { ConversationSummaryV1 } from '../../../../src/conversations/types';
@@ -124,6 +125,7 @@ export function ConversationRow({
   onPin,
   onDelete,
 }: ConversationRowProps) {
+  const role = useAISidebarStore((st) => (summary.roleId ? st.teamRoles.find((r) => r.id === summary.roleId) ?? null : null));
   const actions: RowAction[] = [
     { label: 'Rename…', icon: 'pencil-simple', run: onRename },
     { label: pin.atCapacity ? pin.label : pin.action, icon: pin.icon as PhosphorIconName, disabled: pin.atCapacity, run: onPin },
@@ -137,10 +139,19 @@ export function ConversationRow({
         aria-label={`Open ${summary.title}`}
         className="absolute inset-0 rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]"
       />
-      <ConversationBubbleIcon identityColorSlot={summary.identityColorSlot} className={ROW_ICON} />
+      {/* Sprint 186 (tasks.md L33): a role's chat is marked with the role's face, as on the rail */}
+      {role ? (
+        <span className={`${ROW_ICON} flex shrink-0`} data-history-role={role.id} title={undefined}>
+          <FaceAvatar faceId={role.face} size={18} />
+        </span>
+      ) : (
+        <ConversationBubbleIcon identityColorSlot={summary.identityColorSlot} className={ROW_ICON} />
+      )}
       <div className="pointer-events-none relative min-w-0 flex-1">
         <div className={ROW_TITLE}>{summary.title}</div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-[var(--r-ink-muted)]">
+          {role && <span className="whitespace-nowrap">{role.name}</span>}
+          {role && <span aria-hidden="true">·</span>}
           {/* Sprint 155 (PR 2): the file icon at 11, the file name (muted), a middle dot, then the time or status */}
           {document && (
             <span className="flex min-w-0 max-w-full items-center gap-1.5">
