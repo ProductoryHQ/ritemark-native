@@ -7,12 +7,36 @@
 import type { AgentId } from '../../../../../src/agent/types';
 import { RUNTIME_ORDER } from '../../../../../src/runtime/registry';
 import type { TeamRoleV1 } from '../../../../../src/roles/teamTypes';
+import { Alert, AlertDescription } from '../../ui/alert';
+import { Button } from '../../ui/button';
 import { Icon } from '../../ui/Icon';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
+import { Tooltip } from '../../ui/tooltip';
 import { RUNTIME_LABELS } from '../runtimeAvailability';
 import { useAISidebarStore } from '../store';
 import { FaceAvatar } from './FaceAvatar';
 import { FACES } from './faces';
 import { roleIdOfConversation, roleMemoryLine } from './teamModel';
+
+/** Radix Select has no empty value: this stands for "the chat's AI". */
+const CHAT_AI = 'chat';
+
+/** Sprint 186 (R6): a team action that failed, said where the person is looking (PR 1251 review). */
+export function TeamNotice() {
+  const notice = useAISidebarStore((s) => s.teamNotice);
+  const dismiss = useAISidebarStore((s) => s.dismissTeamNotice);
+  if (!notice) return null;
+  return (
+    <div className="mx-3 mb-2 mt-1">
+      <Alert variant="destructive" className="flex items-start justify-between gap-2">
+        <AlertDescription>{notice}</AlertDescription>
+        <Tooltip label="Close" side="left">
+          <Button type="button" variant="ghost" size="icon-2xs" aria-label="Close" onClick={dismiss}><Icon name="x" size={12} tone="inherit" /></Button>
+        </Tooltip>
+      </Alert>
+    </div>
+  );
+}
 
 export function RoleCardSlot() {
   const activeId = useAISidebarStore((s) => s.activeConversationId);
@@ -35,6 +59,9 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
   const openRoleChat = useAISidebarStore((s) => s.openRoleChat);
   const openRoleSheet = useAISidebarStore((s) => s.openRoleSheet);
   const selectAgent = useAISidebarStore((s) => s.selectAgent);
+  // A save from the card (AI, face) shows its failure here, not in the closed sheet (PR 1251 review).
+  const save = useAISidebarStore((s) => s.roleSave);
+  const sheetOpen = useAISidebarStore((s) => s.roleSheet !== null);
   // The AI an empty Runs on resolves to: the chat's own (the Experience lead: name it, the chat has no model menu).
   const chatAI = useAISidebarStore((s) => (s.activeConversationId ? s.conversations[s.activeConversationId]?.pendingRuntime.runtimeId : undefined) ?? 'claude-code');
   const fields = { name: role.name, serves: role.serves, face: role.face, startsWithSkills: role.startsWithSkills, never: role.never, body: role.body, ...(role.runsOn ? { runsOn: role.runsOn } : {}) };
@@ -52,13 +79,19 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
   return (
     <section aria-label={`${role.name}'s card`} className="relative mx-3 mb-2 mt-1 flex flex-col items-center gap-1.5 rounded-[10px] border border-[var(--r-hairline)] bg-[var(--r-surface)] px-4 pb-3.5 pt-4 text-center">
       {closable && (
-        <button type="button" aria-label="Close the card" onClick={() => setOpen(false)} className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md text-[var(--r-ink-muted)] outline-none hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]">
-          <Icon name="x" size={12} tone="inherit" />
-        </button>
+        <span className="absolute right-1.5 top-1.5">
+          <Tooltip label="Close the card" side="left">
+            <Button type="button" variant="ghost" size="icon-2xs" aria-label="Close the card" onClick={() => setOpen(false)}>
+              <Icon name="x" size={12} tone="inherit" />
+            </Button>
+          </Tooltip>
+        </span>
       )}
-      <button type="button" aria-label={`Change ${role.name}'s face`} title="Change face" onClick={nextFace} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]">
-        <FaceAvatar faceId={role.face} size={52} />
-      </button>
+      <Tooltip label="Change face" side="top">
+        <Button type="button" variant="ghost" aria-label={`Change ${role.name}'s face`} onClick={nextFace} className="h-auto rounded-full p-0">
+          <FaceAvatar faceId={role.face} size={52} />
+        </Button>
+      </Tooltip>
       <h3 className="m-0 text-[14px] font-semibold text-[var(--r-ink-strong)]">{role.name}</h3>
       <p className="m-0 max-w-[36ch] text-[12px] leading-[1.45] text-[var(--r-ink-body)]">
         {role.serves ? `Serves ${role.serves}. ` : ''}{roleMemoryLine(role)}
@@ -70,16 +103,26 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
           ))}
         </ul>
       )}
-      <label className="mt-1 flex items-center gap-1.5 text-[12px] text-[var(--r-ink-muted)]">
-        Runs on
-        <select value={role.runsOn?.runtime ?? ''} onChange={(e) => changeAI(e.target.value)} className="rounded-md border border-[var(--r-hairline-strong)] bg-[var(--r-surface)] px-1.5 py-0.5 text-[12px] text-[var(--r-ink-strong)] outline-none focus:border-[var(--r-accent)]">
-          <option value="">{`The chat's AI (${RUNTIME_LABELS[chatAI]})`}</option>
-          {RUNTIME_ORDER.map((id) => <option key={id} value={id}>{RUNTIME_LABELS[id]}</option>)}
-        </select>
-      </label>
-      <div className="mt-1 flex flex-wrap justify-center gap-3 text-[12px]">
-        <button type="button" onClick={() => openRoleChat(role.id, { fresh: true })} className="font-medium text-[var(--r-accent)] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]">New conversation with {role.name}</button>
-        <button type="button" onClick={() => openRoleSheet({ mode: 'edit', roleId: role.id })} className="text-[var(--r-ink-muted)] outline-none hover:text-[var(--r-ink-strong)] focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]">Edit role</button>
+      <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[var(--r-ink-muted)]">
+        <label htmlFor={`runs-on-${role.id}`}>Runs on</label>
+        <Tooltip label="The AI this role works on" side="top">
+          <Select value={role.runsOn?.runtime ?? CHAT_AI} onValueChange={(v) => changeAI(v === CHAT_AI ? '' : v)}>
+            <SelectTrigger id={`runs-on-${role.id}`} className="h-7 w-auto gap-1.5 text-[12px]"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={CHAT_AI}>{`The chat's AI (${RUNTIME_LABELS[chatAI]})`}</SelectItem>
+              {RUNTIME_ORDER.map((id) => <SelectItem key={id} value={id}>{RUNTIME_LABELS[id]}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </Tooltip>
+      </div>
+      {save?.error && !sheetOpen && <p role="alert" className="m-0 text-[12px] text-[var(--r-error)]">{save.error}</p>}
+      <div className="mt-1 flex flex-wrap justify-center gap-1">
+        <Tooltip label={`Start a new conversation with ${role.name}`} side="top">
+          <Button type="button" variant="link" size="compact" onClick={() => openRoleChat(role.id, { fresh: true })}>New conversation with {role.name}</Button>
+        </Tooltip>
+        <Tooltip label="Open the role's sheet" side="top">
+          <Button type="button" variant="ghost" size="compact" onClick={() => openRoleSheet({ mode: 'edit', roleId: role.id })}>Edit role</Button>
+        </Tooltip>
       </div>
     </section>
   );

@@ -381,6 +381,9 @@ interface AISidebarState {
   /** The newest "read its notes" fact per chat, from the host. */
   /** The model's name as the composer shows it, for the role head (one naming, never a catalogue id). */
   composerModelLabel: string;
+  /** A team action that failed and says why (a remove the trash refused). */
+  teamNotice: string | null;
+  dismissTeamNotice: () => void;
   setComposerModelLabel: (label: string) => void;
   roleTurnContexts: Record<string, { roleId: string; notesCount?: number; notesTruncated?: boolean; unreadable?: string }>;
   /** Open a role's latest chat, or a new one; `fresh` always starts a new one; `fill` puts words in its box. */
@@ -1277,6 +1280,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     roleSave: null,
     roleTurnContexts: {},
     composerModelLabel: '',
+    teamNotice: null,
     composerEmpty: true,
     conversationRolloutMode: 'unknown',
     startConversationsPending: 0,
@@ -2544,6 +2548,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     openRoleSheet: (sheet) => set({ roleSheet: sheet, roleSave: null }),
     closeRoleSheet: () => set({ roleSheet: null, roleSave: null }),
     setRoleCardOpen: (open) => set({ roleCardOpen: open }),
+    dismissTeamNotice: () => set({ teamNotice: null }),
     setComposerModelLabel: (label) => { if (get().composerModelLabel !== label) set({ composerModelLabel: label }); },
 
     setComposerEmpty: (empty) => {
@@ -3866,6 +3871,10 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           set({ roleSave: { ...pending, error: message.message } });
           break;
         }
+
+        case 'roles/remove-failed':
+          set({ teamNotice: typeof message.message === 'string' ? message.message : "Couldn't move the role to the trash." });
+          break;
 
         case 'role/turn-context':
           if (typeof message.conversationId === 'string' && typeof message.roleId === 'string') {

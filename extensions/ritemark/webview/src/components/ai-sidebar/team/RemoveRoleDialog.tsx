@@ -12,6 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../ui/dialog';
+import { Button } from '../../ui/button';
+import { Tooltip } from '../../ui/tooltip';
 import { useAISidebarStore } from '../store';
 
 export function RemoveRoleDialog({ target, onClose }: { target: { id: string; name: string } | null; onClose: () => void }) {
@@ -26,8 +28,8 @@ export function RemoveRoleDialog({ target, onClose }: { target: { id: string; na
           </DialogDescription>
         </DialogBody>
         <DialogFooter className="justify-between">
-          <button type="button" onClick={onClose} className="rounded-md px-2 py-2 text-[13px] font-medium text-[var(--r-ink-muted)] outline-none hover:text-[var(--r-ink-strong)] focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]">Cancel</button>
-          <DialogButton type="button" variant="danger" onClick={() => { if (target) removeRole(target.id); onClose(); }}>Move to trash</DialogButton>
+          <Tooltip label="Keep the role" side="top"><Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button></Tooltip>
+          <Tooltip label="Move its folder to the system trash" side="top"><DialogButton type="button" variant="danger" onClick={() => { if (target) removeRole(target.id); onClose(); }}>Move to trash</DialogButton></Tooltip>
         </DialogFooter>
       </DialogContent>
     </Dialog>

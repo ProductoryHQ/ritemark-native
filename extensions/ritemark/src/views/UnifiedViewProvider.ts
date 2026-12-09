@@ -943,6 +943,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
         }
         case 'roles/bind-chat': {
           // A chat the rail opened for a role: its first turn creates it as that role's chat.
+          if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
           if (typeof message.conversationId === 'string' && message.conversationId.length <= 128
             && typeof message.roleId === 'string' && isRoleId(message.roleId)) {
             this._pendingRoleChats.set(message.conversationId, message.roleId);
@@ -1219,6 +1220,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             break;
           }
           const conversationId = acceptedConversation?.conversationId ?? clientConversationId;
+          // Sprint 186: the role binding has done its work once the turn is accepted (PR 1251 review).
+          if (acceptedConversation) this._pendingRoleChats.delete(clientConversationId);
           // Sprint 140 (R6, R15): the first day's guidance hears about every accepted turn.
           for (const listener of this._turnListeners) {
             try {

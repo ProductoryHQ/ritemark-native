@@ -19,13 +19,20 @@ import {
   DialogTitle,
 } from '../../ui/dialog';
 import { RUNTIME_LABELS } from '../runtimeAvailability';
+import { Button } from '../../ui/button';
+import { Input } from '../../ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
+import { Textarea } from '../../ui/textarea';
+import { Tooltip } from '../../ui/tooltip';
 import { useAISidebarStore } from '../store';
 import { FaceAvatar } from './FaceAvatar';
 import { FACES } from './faces';
 
 export const NEVER_LINE = 'Ritemark tells the AI this; your approval setting still decides what runs.';
 
-const FIELD = 'mt-1 w-full rounded-[6px] border border-[var(--r-hairline-strong)] bg-[var(--r-surface)] px-3 py-2 text-[13px] text-[var(--r-ink-strong)] outline-none focus:border-[var(--r-accent)] focus:ring-4 focus:ring-[var(--r-ring-color)]';
+const FIELD = 'mt-1';
+/** Radix Select has no empty value: this stands for "the chat's AI". */
+const CHAT_AI = 'chat';
 const LABEL = 'block text-[12px] font-medium text-[var(--r-ink-body)]';
 
 const blank: RoleFieldsV1 = { name: '', serves: '', face: 'aria', startsWithSkills: [], never: '', body: '' };
@@ -77,53 +84,54 @@ export function RoleSheet() {
               <span className={LABEL}>Face</span>
               <div role="radiogroup" aria-label="Face" className="mt-1.5 flex flex-wrap gap-1.5">
                 {FACES.map((face) => (
-                  <button
-                    key={face.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={fields.face === face.id}
-                    aria-label={face.label}
-                    onClick={() => set('face', face.id)}
-                    className={`rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--r-accent)] ${fields.face === face.id ? 'ring-2 ring-[var(--r-accent)] ring-offset-2 ring-offset-[var(--r-surface)]' : 'opacity-80 hover:opacity-100'}`}
-                  >
-                    <FaceAvatar faceId={face.id} size={32} />
-                  </button>
+                  <Tooltip key={face.id} label={face.label} side="top" asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      role="radio"
+                      aria-checked={fields.face === face.id}
+                      aria-label={face.label}
+                      onClick={() => set('face', face.id)}
+                      className={`rounded-full p-0 ${fields.face === face.id ? 'ring-2 ring-[var(--r-accent)] ring-offset-2 ring-offset-[var(--r-surface)]' : 'opacity-80 hover:opacity-100'}`}
+                    >
+                      <FaceAvatar faceId={face.id} size={32} />
+                    </Button>
+                  </Tooltip>
                 ))}
               </div>
             </div>
             <div>
               <label className={LABEL} htmlFor="role-name">Name</label>
-              <input id="role-name" autoFocus maxLength={80} value={fields.name} onChange={(e) => set('name', e.target.value)} className={FIELD} />
+              <Input id="role-name" autoFocus maxLength={80} value={fields.name} onChange={(e) => set('name', e.target.value)} className={FIELD} />
             </div>
             <div>
               <label className={LABEL} htmlFor="role-serves">Serves</label>
-              <input id="role-serves" placeholder="A client or a purpose, e.g. Northwind, the Q1 proposal" value={fields.serves} onChange={(e) => set('serves', e.target.value)} className={FIELD} />
+              <Input id="role-serves" placeholder="A client or a purpose, e.g. Northwind, the Q1 proposal" value={fields.serves} onChange={(e) => set('serves', e.target.value)} className={FIELD} />
             </div>
             <div>
               <label className={LABEL} htmlFor="role-runs-on">Runs on</label>
-              <select
-                id="role-runs-on"
-                value={fields.runsOn?.runtime ?? ''}
-                onChange={(e) => set('runsOn', e.target.value ? { runtime: e.target.value as AgentId } : undefined)}
-                className={FIELD}
-              >
-                <option value="">The chat's AI</option>
-                {RUNTIME_ORDER.map((id) => <option key={id} value={id}>{RUNTIME_LABELS[id]}</option>)}
-              </select>
+              <Select value={fields.runsOn?.runtime ?? CHAT_AI} onValueChange={(v) => set('runsOn', v === CHAT_AI ? undefined : { runtime: v as AgentId })}>
+                <SelectTrigger id="role-runs-on" className={FIELD} aria-label="Runs on"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={CHAT_AI}>The chat's AI</SelectItem>
+                  {RUNTIME_ORDER.map((id) => <SelectItem key={id} value={id}>{RUNTIME_LABELS[id]}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <label className={LABEL} htmlFor="role-skills">Starts with skills</label>
-              <input id="role-skills" placeholder="Skill names, with commas" value={skillsText} onChange={(e) => setSkillsText(e.target.value)} className={FIELD} />
+              <Input id="role-skills" placeholder="Skill names, with commas" value={skillsText} onChange={(e) => setSkillsText(e.target.value)} className={FIELD} />
               <p className="mt-1 text-[11px] text-[var(--r-ink-muted)]">It looks at these first. Every AI can still use all of the folder's skills.</p>
             </div>
             <div>
               <label className={LABEL} htmlFor="role-never">Never</label>
-              <textarea id="role-never" rows={2} value={fields.never} onChange={(e) => set('never', e.target.value)} className={FIELD} />
+              <Textarea id="role-never" rows={2} value={fields.never} onChange={(e) => set('never', e.target.value)} className={FIELD} />
               <p className="mt-1 text-[11px] text-[var(--r-ink-muted)]">{NEVER_LINE}</p>
             </div>
             <div>
               <label className={LABEL} htmlFor="role-body">Instructions</label>
-              <textarea id="role-body" rows={6} value={fields.body} onChange={(e) => set('body', e.target.value)} className={`${FIELD} font-[inherit]`} />
+              <Textarea id="role-body" rows={6} value={fields.body} onChange={(e) => set('body', e.target.value)} className={FIELD} />
             </div>
             <div className="flex items-baseline justify-between gap-3 text-[12px]">
               <span className="text-[var(--r-ink-body)]">Gives it work and signs it</span>
@@ -132,8 +140,8 @@ export function RoleSheet() {
             {save?.error && <p role="alert" className="text-[12px] text-[var(--r-error)]">{save.error}</p>}
           </DialogBody>
           <DialogFooter className="justify-between">
-            <button type="button" onClick={close} className="rounded-md px-2 py-2 text-[13px] font-medium text-[var(--r-ink-muted)] outline-none hover:text-[var(--r-ink-strong)] focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]">Cancel</button>
-            <DialogButton type="submit" disabled={!fields.name.trim() || Boolean(save && !save.error)}>{action}</DialogButton>
+            <Tooltip label="Close without saving" side="top"><Button type="button" variant="ghost" size="sm" onClick={close}>Cancel</Button></Tooltip>
+            <Tooltip label={editing ? 'Save the role file' : 'Write the role file to this folder'} side="top"><DialogButton type="submit" disabled={!fields.name.trim() || Boolean(save && !save.error)}>{action}</DialogButton></Tooltip>
           </DialogFooter>
         </form>
       </DialogContent>

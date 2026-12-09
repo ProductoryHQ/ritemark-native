@@ -36,7 +36,7 @@ import { RUNTIME_LABEL } from './threadStatus';
 import { deriveRuntimeAvailabilities, listReadyAlternatives, RUNTIME_LABELS } from './runtimeAvailability';
 import { START_EXTRAS_GRACE_MS, START_SLOW_AFTER_MS, startLook } from './startLook';
 import { RuntimeNotice } from './RuntimeNotice';
-import { RoleCardSlot } from './team/RoleCard';
+import { RoleCardSlot, TeamNotice } from './team/RoleCard';
 import { RoleSheet } from './team/RoleSheet';
 import { StartFailure, StartingLook } from './StartingLook';
 import { AI_STARTING_MARK_ID } from '../../../../src/views/aiStartingMark';
@@ -350,6 +350,7 @@ export function AISidebar() {
               {/* Sprint 122 (#282): the conversation you are in, named, with History's actions. */}
               <ConversationHeader />
               {/* Sprint 186 (R7): a role's card, on a new role chat or when its head is pressed. */}
+              <TeamNotice />
               <RoleCardSlot />
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                 {agentConversation.length > 0 || codexConversation.length > 0

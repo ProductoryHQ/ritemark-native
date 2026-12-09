@@ -28,7 +28,8 @@ import { useAISidebarStore } from './store';
 import { deriveThreadTitle, NEW_THREAD_TITLE } from './threadStatus';
 import { RUNTIME_LABELS } from './runtimeAvailability';
 import { FaceAvatar } from './team/FaceAvatar';
-import { roleHeadParts, roleIdOfConversation } from './team/teamModel';
+import { roleHeadLine, roleHeadParts, roleIdOfConversation } from './team/teamModel';
+import { Button } from '../ui/button';
 import { RoleHeadLine } from './team/RoleHeadLine';
 
 export function ConversationHeader() {
@@ -70,18 +71,21 @@ export function ConversationHeader() {
       {document && activeId && <ChatDocumentButton document={document} onBringForward={() => bringForward(activeId)} />}
 
       {role && activeConversation ? (
-        <button
-          type="button"
-          onClick={() => setRoleCardOpen(true)}
-          aria-label={`${role.name}: open the card`}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]"
-        >
-          <FaceAvatar faceId={role.face} size={28} />
-          <span className="flex min-w-0 flex-col">
-            <h2 className="m-0 truncate font-ui text-[13px] font-semibold leading-[1.3] text-[var(--r-ink-strong)]">{role.name}</h2>
-            {roleParts && <RoleHeadLine ai={roleParts.ai} model={roleParts.model} serves={roleParts.serves} />}
-          </span>
-        </button>
+        <Tooltip label={roleParts ? roleHeadLine(role, roleParts.ai, roleParts.model) : role.name} className="min-w-0 flex-1" side="bottom">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setRoleCardOpen(true)}
+            aria-label={`${role.name}: open the card`}
+            className="h-auto min-w-0 flex-1 justify-start gap-2 px-1 py-0.5 text-left"
+          >
+            <FaceAvatar faceId={role.face} size={28} />
+            <span className="flex min-w-0 flex-col">
+              <h2 className="m-0 truncate font-ui text-[13px] font-semibold leading-[1.3] text-[var(--r-ink-strong)]">{role.name}</h2>
+              {roleParts && <RoleHeadLine ai={roleParts.ai} model={roleParts.model} serves={roleParts.serves} />}
+            </span>
+          </Button>
+        </Tooltip>
       ) : (
       <Tooltip label={title} className="min-w-0 flex-1">
         <h2 className="m-0 min-w-0 flex-1 truncate font-ui text-[13px] font-semibold leading-[1.35] text-[var(--r-ink-strong)]">

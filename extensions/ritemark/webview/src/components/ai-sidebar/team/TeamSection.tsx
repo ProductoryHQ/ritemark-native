@@ -6,6 +6,7 @@
  * Writer offers itself.
  */
 import { useMemo, useState } from 'react';
+import { Button } from '../../ui/button';
 import { Icon } from '../../ui/Icon';
 import {
   ContextMenu,
@@ -103,14 +104,15 @@ export function TeamSection() {
         ))}
         {empty && (
           <ConversationTooltip label="Add Writer">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               aria-label="Add Writer"
               onClick={() => makeRole({ starter: 'writer' }, { open: true, fill: WRITER_FIRST_PROMPT })}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full outline-none transition-opacity motion-reduce:transition-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-[var(--r-accent)] [&>span]:hover:opacity-100"
+              className="h-10 w-10 shrink-0 rounded-full p-0 hover:[&>span]:opacity-100"
             >
               <FaceAvatar faceId="writer" size={36} faded className="transition-opacity motion-reduce:transition-none" />
-            </button>
+            </Button>
           </ConversationTooltip>
         )}
       </div>
@@ -118,13 +120,15 @@ export function TeamSection() {
       <DropdownMenu>
         <ConversationTooltip label="Add to team">
           <DropdownMenuTrigger asChild>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               aria-label="Add to team"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-dashed border-[var(--r-hairline-strong)] text-[var(--r-ink-muted)] outline-none transition-colors motion-reduce:transition-none hover:border-[var(--r-accent)] hover:text-[var(--r-accent)] focus-visible:ring-2 focus-visible:ring-[var(--r-accent)]"
+              className="rounded-full border border-dashed border-[var(--r-hairline-strong)] text-[var(--r-ink-muted)]"
             >
               <Icon name="plus" size={14} tone="inherit" />
-            </button>
+            </Button>
           </DropdownMenuTrigger>
         </ConversationTooltip>
         <DropdownMenuContent side="left" align="start" className="w-[232px]">
@@ -181,15 +185,16 @@ function RoleFace({
       <ContextMenuTrigger asChild>
         <div className="relative h-10 w-10 shrink-0">
           <ConversationTooltip label={tooltip}>
-            <button
+            <Button
               type="button"
+              variant="ghost"
               aria-label={tooltip}
               aria-current={active ? 'true' : undefined}
               onClick={onOpen}
-              className={`flex h-10 w-10 items-center justify-center rounded-full outline-none transition-shadow motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-[var(--r-accent)] ${active ? 'ring-2 ring-[var(--r-accent)] ring-offset-2 ring-offset-[var(--r-surface-muted)]' : ''}`}
+              className={`h-10 w-10 rounded-full p-0 ${active ? 'ring-2 ring-[var(--r-accent)] ring-offset-2 ring-offset-[var(--r-surface-muted)]' : ''}`}
             >
               <FaceAvatar faceId={role.face} size={36} />
-            </button>
+            </Button>
           </ConversationTooltip>
           {working && waitingCount === 0 && (
             <span aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[var(--r-success)] ring-2 ring-[var(--r-surface-muted)]" />

@@ -70,6 +70,15 @@ assert.ok(head.includes('state.composerModelLabel'), 'the head names the model a
 assert.ok(head.includes('<RoleHeadLine ai={roleParts.ai} model={roleParts.model} serves={roleParts.serves} />'));
 const line = fs.readFileSync(path.join(here, 'RoleHeadLine.tsx'), 'utf8');
 assert.ok(line.includes('[ai, fits ? model : null, serves]'), 'the model whole or not at all; only serves is cut');
-assert.ok(line.includes('title={full}'), 'the whole line in the tooltip');
+assert.ok(head.includes('<Tooltip label={roleParts ? roleHeadLine(role, roleParts.ai, roleParts.model) : role.name}'), 'the whole line in the head\'s tooltip');
+
+// PR 1251 review: ui/ controls only, every button with a tooltip, no native title.
+for (const file of ['TeamSection.tsx', 'RoleCard.tsx', 'RoleSheet.tsx', 'RemoveRoleDialog.tsx', 'RoleHeadLine.tsx', '../ConversationHeader.tsx']) {
+  const src = fs.readFileSync(path.join(here, file), 'utf8');
+  assert.ok(!/<(button|select|input|textarea)[\s>]/.test(src), `${file}: no hand-rolled control`);
+  assert.ok(!/\stitle=\{|\stitle="/.test(src), `${file}: no native title`);
+}
+const store = fs.readFileSync(path.join(here, '..', 'store.ts'), 'utf8');
+assert.ok(store.includes("case 'roles/remove-failed':"), 'a failed remove says so');
 
 console.log('teamModel: ok');
