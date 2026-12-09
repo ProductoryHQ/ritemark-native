@@ -3,7 +3,7 @@ import { useVoiceDictation, type DictationState } from '../../hooks/useVoiceDict
 import { onMessage, sendToExtension } from '../../bridge';
 import { dictationHoldsSend, joinDictatedText } from './dictatedText';
 import { PromptRecordBar } from './PromptRecordBar';
-import { cancelledValue, finishAction, recordBarView, startSession, type DictationSession, type RecordBarFinish } from './recordBar';
+import { boxTakesFocus, cancelledValue, finishAction, recordBarView, startSession, type DictationSession, type RecordBarFinish } from './recordBar';
 /**
  * ChatInput — shared textarea + Send/Stop buttons for both agent modes.
  * Supports file attachments (images, PDFs, text files) when Claude Code agent is selected.
@@ -579,6 +579,17 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       });
     }
   }, [dictation.state, handleSend]);
+
+  // #1238: a recording started with a click (or stopped with ■ Stop) leaves the focus on a button that just hid, so the
+  // box takes it back and Esc (Cancel) and Enter (Send) work however the recording started
+  useEffect(() => {
+    if (!recordBar) return;
+    const frame = requestAnimationFrame(() => {
+      const field = textareaRef.current;
+      if (field && boxTakesFocus(document.activeElement, document.body, containerRef.current)) field.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [recordBar]);
 
   const finishDictation = useCallback((finish: Exclude<RecordBarFinish, null>) => {
     const session = dictationSessionRef.current;
