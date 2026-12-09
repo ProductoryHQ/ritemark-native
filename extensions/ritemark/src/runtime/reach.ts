@@ -134,3 +134,30 @@ export interface ReachSnapshotV1 {
   runtimeId: AgentId;
   items: ReachItem[];
 }
+
+/**
+ * Sprint 186 R9 (PR 5b): the last list each AI reported in this window, for Settings' "What each AI can use".
+ * The chat sidebar and Settings are separate panels, so it lives here, in the extension host.
+ */
+export interface ReachRegistryEntry {
+  items: ReachItem[];
+  /** When it was read (ms). */
+  at: number;
+}
+
+const lastReach = new Map<AgentId, ReachRegistryEntry>();
+const reachListeners = new Set<() => void>();
+
+export function recordReach(runtimeId: AgentId, items: ReachItem[], at: number = Date.now()): void {
+  lastReach.set(runtimeId, { items, at });
+  for (const listener of reachListeners) listener();
+}
+
+export function lastReachByRuntime(): Partial<Record<AgentId, ReachRegistryEntry>> {
+  return Object.fromEntries(lastReach) as Partial<Record<AgentId, ReachRegistryEntry>>;
+}
+
+export function onReachRecorded(listener: () => void): () => void {
+  reachListeners.add(listener);
+  return () => reachListeners.delete(listener);
+}

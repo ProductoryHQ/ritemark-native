@@ -1,4 +1,7 @@
 import * as vscode from 'vscode';
+/** Sprint 186 R9 (PR 5b): what a row of "Each AI's own" in Settings can do (the library's own row actions). */
+export type EachAiOwnAction = 'open' | 'duplicate' | 'reveal' | 'delete' | 'trash' | 'moveScope' | 'launchChat';
+import { findEachAiOwnRow } from '../settings/reachSettings';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -118,7 +121,8 @@ async function makeHelperFolder(dir: string, scope: ItemScope, workspacePath: st
 
 /** Determine the scope of a file path by checking which root it lives under. */
 function detectScope(filePath: string, workspacePath: string | undefined): ItemScope {
-  if (workspacePath && filePath.startsWith(path.join(workspacePath, '.claude'))) return 'project';
+  // With the separator, so `.claude-foo` next to `.claude` is not the project's (review of #1266)
+  if (workspacePath && filePath.startsWith(path.join(workspacePath, '.claude') + path.sep)) return 'project';
   return 'user';
 }
 
@@ -191,6 +195,9 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
         case 'openFile':
           this._openFile(message.filePath);
           break;
+        case 'openAiSettings':
+          void vscode.commands.executeCommand('ritemark.aiSettings', 'ai-accounts');
+          break;
         case 'refresh':
           this._discover();
           this._sendItems();
@@ -231,6 +238,38 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     });
   }
 
+  /**
+   * Sprint 186 R9 (PR 5b): the same actions on an agent or command from Settings › AI accounts' "Each AI's own",
+   * where Claude's agents and commands moved. Nothing a row could do here is lost there.
+   */
+  /**
+   * Sprint 186 R9 (PR 5b): a row action from Settings' "Each AI's own". It acts only on a file that list holds (and an
+   * agent id only of that row), and resolves once the action is done, so Settings reads the disk after it.
+   */
+  public async runItemAction(action: EachAiOwnAction, filePath: unknown, agentId?: unknown): Promise<boolean> {
+    const row = findEachAiOwnRow(this._workspacePath, filePath, action === 'launchChat' ? agentId : undefined);
+    if (!row || (action === 'launchChat' && row.kind !== 'agent')) return false;
+    switch (action) {
+      case 'open': await this._openFile(row.filePath); break;
+      case 'duplicate': await this._duplicateHelper(row.filePath); break;
+      case 'reveal': await this._revealInFinder(row.filePath); break;
+      case 'delete': await this._deleteHelper(row.filePath); break;
+      // The Experience lead: it goes to the trash, so it says so and doesn't ask (as Remove from team)
+      case 'trash': await this._deleteHelper(row.filePath, false); break;
+      case 'moveScope': await this._moveScope(row.filePath); break;
+      case 'launchChat': await this._launchChat(row.id, row.filePath); break;
+      default: return false;
+    }
+    this._discover();
+    this._sendItems();
+    this._onDidRefresh.fire();
+    return true;
+  }
+
+  private readonly _onDidRefresh = new vscode.EventEmitter<void>();
+  /** Fires after the place re-reads its files (a watcher, New, a row action): Settings' rows follow it. */
+  public readonly onDidRefresh = this._onDidRefresh.event;
+
   /** Opens the library's New dialog for a kind: New at the column's head (Ritemark 2.0, experience 31). */
   public openCreate(kind: HelperType): void {
     this._postWhenReady({ type: 'openCreate', kind });
@@ -258,6 +297,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       this._discover();
       this._sendItems();
       this._refreshTimer = null;
+      this._onDidRefresh.fire();
     }, 200);
   }
 
@@ -341,9 +381,9 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     });
   }
 
-  private _openFile(filePath: string) {
+  private _openFile(filePath: string): Thenable<unknown> {
     const uri = vscode.Uri.file(filePath);
-    vscode.commands.executeCommand('vscode.open', uri);
+    return vscode.commands.executeCommand('vscode.open', uri);
   }
 
   private async _launchChat(agentId: string, filePath: string) {
@@ -431,7 +471,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     await vscode.commands.executeCommand('revealFileInOS', uri);
   }
 
-  private async _deleteHelper(filePath: string) {
+  private async _deleteHelper(filePath: string, ask = true) {
     if (!fs.existsSync(filePath)) return;
 
     const itemRoot = getItemRoot(filePath);
@@ -444,12 +484,14 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
         ? 'This file is part of your project. Teammates who pull this branch will lose access to it.\n\nThe file will be moved to your OS trash and can be restored from there.'
         : 'The file will be moved to your OS trash and can be restored from there.';
 
-    const choice = await vscode.window.showWarningMessage(
-      `Delete "${displayName}"?`,
-      { modal: true, detail },
-      'Delete'
-    );
-    if (choice !== 'Delete') return;
+    if (ask) {
+      const choice = await vscode.window.showWarningMessage(
+        `Delete "${displayName}"?`,
+        { modal: true, detail },
+        'Delete'
+      );
+      if (choice !== 'Delete') return;
+    }
 
     try {
       await vscode.workspace.fs.delete(vscode.Uri.file(itemRoot), {
@@ -753,6 +795,14 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
 
     /* === Empty state === */
     /* experience 31: an empty list is one line in muted ink */
+    /* Sprint 186 R9 (PR 5b): where Claude's agents and commands went */
+    .moved-note { margin: 12px 16px; font-size: 12px; line-height: 18px; color: var(--r-ink-muted); }
+    .moved-link {
+      background: none; border: none; padding: 0; cursor: pointer;
+      font: inherit; color: var(--vscode-textLink-foreground);
+    }
+    .moved-link:hover { text-decoration: underline; }
+    .moved-link:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
     .empty-state {
       padding: 12px 8px;
       font-size: 13px; line-height: 20px;
@@ -926,6 +976,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
 
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
+    document.addEventListener('click', (event) => { const target = event.target; if (target instanceof Element && target.closest('[data-open-ai-settings]')) vscode.postMessage({ type: 'openAiSettings' }); });
     // An agent's chosen colour, from its file; a colour guessed from its name is never sent (R24)
     const AGENT_COLORS = ${JSON.stringify(AGENT_COLORS)};
     // The system's words for showing a file in its folder (W18)
@@ -1254,15 +1305,15 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       if (instructionDocs.length > 0) {
         html += renderSection('Instructions', 'instructions', instructionDocs);
       }
-      if (subAgents.length > 0) {
-        html += renderSection('Agents', 'agent', subAgents);
+      // Sprint 186 R9 (PR 5b): Claude's agents and commands moved to Settings › AI accounts ("Each AI's own"); one
+      // quiet line here says where, one line at the place's width, until PR 6 reshapes this place (the Experience lead)
+      if (subAgents.length > 0 || filteredCommands.length > 0) {
+        html += '<div class="moved-note">Agents are now in <button type="button" class="moved-link" data-open-ai-settings title="Opens Settings at AI accounts, where Claude\u2019s agents and commands are">Settings</button></div>';
       }
       if (filteredSkills.length > 0) {
         html += renderSection('Skills', 'skill', filteredSkills);
       }
-      if (filteredCommands.length > 0) {
-        html += renderSection('Commands', 'command', filteredCommands);
-      }
+
       const filteredRuns = scheduledRuns.filter((r) => !filter || (r.taskId || '').toLowerCase().includes(filter));
       if (filteredRuns.length > 0) {
         html += renderScheduledSection(filteredRuns);

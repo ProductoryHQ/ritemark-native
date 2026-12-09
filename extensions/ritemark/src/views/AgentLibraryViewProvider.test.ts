@@ -2,7 +2,9 @@
  * Tests for the Agents place's rows (Sprint 134, R24 and W18):
  * - an agent whose file chose a colour (`color:`, its settings' Color field) is sent with it and drawn in it;
  * - a colour guessed from the name is neither sent nor drawn, and an agent with no colour keeps the muted icon;
- * - a change of colour in the file reaches the row on the place's next refresh, the one its file watchers run;
+ * - Sprint 186 R9 (PR 5b): agent and command rows moved to Settings › AI accounts ("Each AI's own"); the colour moved
+ *   with the row (drawn on its icon there), and a change of colour in the file reaches that row on the next read;
+ * - every agent and command row the place has is a Settings row; a Settings action acts only on a listed file;
  * - the row menu says Reveal in Finder on the Mac and Reveal in File Explorer on Windows.
  *
  * The place's own script runs here in a small stand-in for the page, so what it draws is what is checked.
@@ -27,12 +29,21 @@ const vscodeStub = {
     joinPath: (base: FakeUri, ...parts: string[]) => fakeUri([base.fsPath, ...parts].join('/')),
   },
   commands: { executeCommand: () => Promise.resolve() },
+  EventEmitter: class<T> {
+    private listeners: Array<(value: T) => void> = [];
+    event = (listener: (value: T) => void) => { this.listeners.push(listener); return { dispose: () => undefined }; };
+    fire(value: T) { for (const listener of this.listeners) listener(value); }
+  },
   window: {
     showWarningMessage: () => Promise.resolve(undefined),
     showErrorMessage: () => Promise.resolve(undefined),
   },
-  workspace: {},
+  workspace: {
+    // What the row actions send to the trash, for the Settings action tests
+    fs: { delete: (uri: FakeUri) => { trashed.push(uri.fsPath); return Promise.resolve(); } },
+  },
 };
+const trashed: string[] = [];
 
 const originalResolve = Module._resolveFilename;
 Module._resolveFilename = function (request: string, parent: unknown, isMain: boolean) {
@@ -62,6 +73,8 @@ process.env.USERPROFILE = home;
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { AgentLibraryViewProvider, revealInOsLabel } = require('./AgentLibraryViewProvider') as typeof import('./AgentLibraryViewProvider');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { reachSettings } = require('../settings/reachSettings') as typeof import('../settings/reachSettings');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { discoverAgents } = require('../agent/discovery') as typeof import('../agent/discovery');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -237,17 +250,82 @@ async function main(): Promise<void> {
     );
   });
 
-  await test('a chosen colour is drawn on the row\'s icon; a guessed one or none keeps the muted icon', () => {
+  // Sprint 186 R9 (PR 5b): the place's agent and command rows moved to Settings › AI accounts ("Each AI's own").
+  // Checked against what the place itself sends and draws from (its items message, both scopes, no instruction files),
+  // not against the discovery filters Settings uses (review of #1266).
+  await test('every agent and command row the place has is a Settings row, in both scopes', () => {
+    const { lastItems } = openPlace();
+    const sent = lastItems() as Message & { agents: Array<AgentRow & { isMainAgent?: boolean; filePath: string }>; commands: Array<{ filePath: string }> };
+    const placeRows = [
+      ...sent.agents.filter((agent) => !agent.isMainAgent).map((agent) => agent.filePath),
+      ...sent.commands.map((command) => command.filePath),
+    ].sort();
+    assert.ok(placeRows.length > 0);
+    const settingsRows = reachSettings(workspace, { ritemarkTools: [], revealLabel: 'x' }).eachAiOwn.map((row) => row.filePath).sort();
+    assert.deepEqual(settingsRows, placeRows);
+  });
+
+  await test('a Settings row keeps the place\'s warning and its path for the tooltip', () => {
+    const rows = reachSettings(workspace, { ritemarkTools: [], revealLabel: 'x' }).eachAiOwn;
+    const outlinerRow = rows.find((row) => row.filePath === outliner);
+    assert.equal(outlinerRow?.displayPath, path.join('.claude', 'agents', 'outliner.md'));
+    assert.equal(outlinerRow?.warn, undefined);
+    const helperRow = rows.find((row) => row.filePath === path.join(agentsDir, 'helper.md'));
+    assert.ok(helperRow, 'helper has a row');
+  });
+
+  await test('a Settings action acts only on a listed agent or command file (review of #1266)', async () => {
+    const { provider } = openPlace();
+    trashed.length = 0;
+    const outside = path.join(workspace, 'notes.md');
+    fs.writeFileSync(outside, '# notes\n', 'utf8');
+    try {
+      assert.equal(await provider.runItemAction('trash', outside), false, 'a file outside the list');
+      assert.equal(await provider.runItemAction('trash', path.join(os.homedir(), '.ssh', 'id_rsa')), false, 'a file outside the folder');
+      assert.equal(await provider.runItemAction('trash', path.join(agentsDir, '..', '..', 'notes.md')), false, 'a path that climbs out');
+      assert.equal(await provider.runItemAction('trash', 'relative/outliner.md'), false, 'a relative path');
+      assert.equal(await provider.runItemAction('launchChat', outliner, 'helper'), false, 'an agent id of another row');
+      assert.deepEqual(trashed, [], 'nothing went to the trash');
+      // A listed file, written with a detour, is acted on as its listed path
+      const detour = path.join(agentsDir, '..', 'agents', 'helper.md');
+      assert.equal(await provider.runItemAction('trash', detour), true);
+      assert.deepEqual(trashed, [path.join(agentsDir, 'helper.md')]);
+    } finally {
+      fs.rmSync(outside, { force: true });
+    }
+  });
+
+  // The colour moved with the agent's row to Settings (hard rule 1; review of #1266)
+  await test('a chosen colour goes with the agent\'s row to Settings; a guessed one or none sends no colour', () => {
+    const rows = reachSettings(workspace, { ritemarkTools: [], revealLabel: 'x' }).eachAiOwn;
+    const colorOf = (file: string) => rows.find((row) => row.filePath === file)?.color;
+    assert.equal(colorOf(outliner), 'yellow');
+    assert.equal(colorOf(path.join(agentsDir, 'quoted-red.md')), 'red');
+    for (const slug of ['draft-reviewer', 'helper', 'old-indigo', 'magenta']) {
+      assert.ok(rows.some((row) => row.filePath === path.join(agentsDir, `${slug}.md`)), `${slug} has a row`);
+      assert.equal(colorOf(path.join(agentsDir, `${slug}.md`)), undefined, slug);
+    }
+  });
+
+  await test('a colour changed in the agent\'s file reaches its Settings row on the next read', () => {
+    const original = fs.readFileSync(outliner, 'utf8');
+    const colorOf = () => reachSettings(workspace, { ritemarkTools: [], revealLabel: 'x' }).eachAiOwn.find((row) => row.filePath === outliner)?.color;
+    try {
+      fs.writeFileSync(outliner, original.replace('color: yellow', 'color: cyan'), 'utf8');
+      assert.equal(colorOf(), 'cyan');
+      fs.writeFileSync(outliner, original.replace('color: yellow\n', ''), 'utf8');
+      assert.equal(colorOf(), undefined);
+    } finally {
+      fs.writeFileSync(outliner, original, 'utf8');
+    }
+  });
+
+  await test('the Agents place says where the agents went, as a link to Settings', () => {
     const { view, lastItems } = openPlace();
     const page = runPage(view.webview.html);
     page.send(lastItems());
-    const content = page.content();
-    assert.equal(iconClassFor(content, outliner), 'ph row-icon agent-color-yellow');
-    assert.equal(iconClassFor(content, path.join(agentsDir, 'quoted-red.md')), 'ph row-icon agent-color-red');
-    for (const slug of ['draft-reviewer', 'helper', 'old-indigo', 'magenta']) {
-      assert.equal(iconClassFor(content, path.join(agentsDir, `${slug}.md`)), 'ph row-icon', slug);
-    }
-    assert.equal(iconClassFor(content, path.join(workspace, 'CLAUDE.md')), 'ph row-icon');
+    // One line; only "Settings" is the link, and it opens AI accounts (the Experience lead)
+    assert.match(page.content(), /Agents are now in <button[^>]*data-open-ai-settings[^>]*>Settings<\/button>/);
   });
 
   await test('each colour class draws its theme colour, and the plain icon stays muted', () => {
@@ -259,27 +337,6 @@ async function main(): Promise<void> {
         html.includes(`.item .row-icon.agent-color-${name} { color: var(--vscode-ritemark-agentColor\\.${name}); }`),
         `no rule for ${name}`,
       );
-    }
-  });
-
-  await test('a colour changed in the agent\'s file reaches its row on the next refresh', async () => {
-    const { provider, view, lastItems } = openPlace();
-    const original = fs.readFileSync(outliner, 'utf8');
-    try {
-      fs.writeFileSync(outliner, original.replace('color: yellow', 'color: cyan'), 'utf8');
-      provider.refresh();
-      await new Promise(resolve => setTimeout(resolve, 350));
-      const page = runPage(view.webview.html);
-      page.send(lastItems());
-      assert.equal(iconClassFor(page.content(), outliner), 'ph row-icon agent-color-cyan');
-
-      fs.writeFileSync(outliner, original.replace('color: yellow\n', ''), 'utf8');
-      provider.refresh();
-      await new Promise(resolve => setTimeout(resolve, 350));
-      page.send(lastItems());
-      assert.equal(iconClassFor(page.content(), outliner), 'ph row-icon');
-    } finally {
-      fs.writeFileSync(outliner, original, 'utf8');
     }
   });
 
