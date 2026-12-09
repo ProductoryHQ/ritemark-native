@@ -49,10 +49,21 @@ fresh({ teamRoles: [role({ runtime: 'opencode' })] });
 useAISidebarStore.getState().openRoleChat('writer');
 assert.equal(active().pendingRuntime.runtimeId, 'opencode');
 assert.equal(active().pendingRuntime.modelId, '');
+// Review of #1262: the no-model branch doesn't make the role's AI the last chosen either.
+assert.equal(useAISidebarStore.getState().lastChosenAgent, 'claude-code');
+const noModel = posted.filter((m) => (m as { type?: string }).type === 'ai-select-agent').pop() as { remember?: boolean } | undefined;
+assert.equal(noModel?.remember, false);
 
 // No Runs on: the chat's AI stays.
 fresh({ teamRoles: [role()] });
 useAISidebarStore.getState().openRoleChat('writer');
 assert.equal(active().pendingRuntime.runtimeId, 'claude-code');
+
+// A person's own pick in a plain chat's model menu is remembered.
+fresh({});
+useAISidebarStore.getState().selectRuntimeModel('codex', 'gpt-x');
+assert.equal(useAISidebarStore.getState().lastChosenAgent, 'codex');
+const own = posted.filter((m) => (m as { type?: string }).type === 'ai-select-agent').pop() as { remember?: boolean } | undefined;
+assert.equal(own?.remember, undefined, 'the host saves it');
 
 console.log('roleRuntime: ok');

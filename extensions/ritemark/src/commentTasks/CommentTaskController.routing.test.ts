@@ -528,6 +528,14 @@ async function main(): Promise<void> {
     const h6 = harness({}, { roleFor: () => ({ name: 'Checker' }), roleConversation: async () => null, chosenRuntime: () => 'gemini' });
     await h6.controller.handleRequest({ ...accept('rc2', [[C2, 'Check it']]), roleId: 'checker' }, doc());
     assert.equal(h6.enqueued[0].runtimeId, 'gemini', 'a new chat: the AI last chosen');
+    // Review of #1262: a refusal names the AI it is about, so the sign-in button opens that AI's, not @'s alias.
+    const h7 = harness({ records: new Map([['conv-checker', CHECKER]]) }, {
+      roleFor: () => ({ name: 'Checker' }),
+      roleConversation: async () => CHECKER,
+      checkAvailability: async () => ({ usable: false, message: 'Sign in to ChatGPT.', recovery: 'sign-in-codex' }),
+    });
+    const refused = await h7.controller.handleRequest({ ...accept('rc3', [[C3, 'Check it']]), roleId: 'checker' }, doc());
+    assert.equal(!refused.ok && refused.error.runtimeId, 'codex');
     console.log('✓ a role with no AI: its chat’s AI, or the AI last chosen');
   }
 

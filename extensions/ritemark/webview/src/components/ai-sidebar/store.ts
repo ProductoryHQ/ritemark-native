@@ -3156,7 +3156,9 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
             });
             focusComposerSoon();
             postConversationRequest({ type: 'conversation/list' });
-            vscode.postMessage({ type: 'ai-select-agent', agentId: restored.selectedAgent, conversationId: restored.id });
+            // Review of #1262: a role's chat reopened from History doesn't make the role's AI "the AI last chosen".
+            if (!restored.roleId) set({ lastChosenAgent: restored.selectedAgent });
+            vscode.postMessage({ type: 'ai-select-agent', agentId: restored.selectedAgent, conversationId: restored.id, ...(restored.roleId ? { remember: false } : {}) });
             break;
           }
           if (message.operation === 'conversation/delete' && typeof data.conversationId === 'string' && typeof data.undoToken === 'string') {

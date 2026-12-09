@@ -28,6 +28,7 @@ import type { Editor as TipTapEditor } from '@tiptap/react'
 import {
   hasCommentTerminator,
   detectAssignee,
+  RUNTIME_TO_ALIAS,
   mentionSourceWith,
   ALIAS_LABEL,
   type CommentAgentAlias,
@@ -876,7 +877,10 @@ export function CommentBubble({
             <Button
               size="sm"
               variant={recovery.kind === 'retry' ? 'default' : 'outline'}
-              onClick={() => (recovery.kind === 'retry' ? onSend() : onRecovery(recovery.recovery, alias))}
+              // Review of #1262: sign in to the AI the refusal is about (a role may run on its chat's AI), else this alias.
+              onClick={() => (recovery.kind === 'retry'
+                ? onSend()
+                : onRecovery(recovery.recovery, rejection?.runtimeId ? RUNTIME_TO_ALIAS[rejection.runtimeId] ?? null : roleName ? null : alias))}
             >
               {recovery.label}
             </Button>

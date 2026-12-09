@@ -413,13 +413,14 @@ export class CommentTaskController {
     if (!availability.usable) {
       // Gated BEFORE the queue, so a signed-out runtime fails where the user is
       // looking instead of at the runtime boundary minutes later (audit F19).
-      return reject(
-        commentTaskError(
+      return reject({
+        ...commentTaskError(
           'runtime-unavailable',
           availability.message ?? 'That agent is not ready yet.',
           availability.recovery,
         ),
-      );
+        runtimeId,
+      });
     }
 
     // Sprint 155: pick the chat and record the task one comment at a time per
@@ -695,7 +696,7 @@ export class CommentTaskController {
       return commentTaskFailure(
         requestId,
         'comment-task/retry',
-        commentTaskError('runtime-unavailable', availability.message ?? 'That agent is not ready yet.', availability.recovery),
+        { ...commentTaskError('runtime-unavailable', availability.message ?? 'That agent is not ready yet.', availability.recovery), runtimeId: record.assignment.runtimeId },
       );
     }
 

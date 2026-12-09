@@ -28,7 +28,10 @@ export interface AgentMentionOption {
   /** What the row shows and inserts after the `@`. */
   mention: string
   label: string
-  /** Sprint 186 R8: a role on the team (`@writer`); `alias` is then the AI it runs on. */
+  /**
+   * Sprint 186 R8: a role on the team (`@writer`). `alias` is the AI it names, or only a placeholder when it names
+   * none: the host reads that role's chat's AI at send.
+   */
   roleId?: string
 }
 

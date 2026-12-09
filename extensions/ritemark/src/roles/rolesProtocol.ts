@@ -80,7 +80,7 @@ const commentRolesCache = new Map<string, CommentRoleV1[]>();
 
 /**
  * The team for a document's comment @, read once and kept (review of #1261: a document's every edit builds its
- * payload). `invalidateCommentRoles` drops it when a role or the AI last chosen changes.
+ * payload). `invalidateCommentRoles` drops it when a role changes.
  */
 export function commentRoles(projectRoot: string | undefined): CommentRoleV1[] {
   if (!projectRoot) return [];

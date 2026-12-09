@@ -2293,8 +2293,6 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       if (e.affectsConfiguration('ritemark.chat.fontSize')) {
         this._sendChatFontSize();
       }
-      // Review of #1261: a role that names no AI starts a new chat on the AI last chosen; comments show it.
-      if (e.affectsConfiguration('ritemark.ai.selectedAgent')) this.sendCommentRoles();
     });
 
     // Track active tab changes to update context chip in webview
@@ -3652,7 +3650,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     return this._roleProjectRoot();
   }
 
-  /** The team again for open documents' comment @ (a role or the AI last chosen changed). */
+  /** The team again for open documents' comment @ (a role changed). */
   public sendCommentRoles(): void {
     invalidateCommentRoles();
     RitemarkEditorProvider.postToAllDocumentEditors({ type: 'comment/roles', roles: commentRoles(this._roleProjectRoot()) });
