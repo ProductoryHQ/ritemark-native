@@ -29,22 +29,28 @@ Three things made it slow. The prompt box sends `--language auto`, so whisper ru
 
 The q8_0 model Windows uses is not on this Mac, so the Windows path is stood in for by the same binary with `--no-gpu` (CPU only). Clips: FLEURS et_ee 1697 (11.6 s, Estonian) and a `say` English prompt (5.1 s). Three runs each.
 
-| Path | Before | After |
-| --- | --- | --- |
-| CPU only, Estonian (`auto`, 12 threads → `et`, 10 threads) | 11.8, 16.8, 13.3 s | 7.7, 7.7, 7.7 s |
-| CPU only, English (`auto`, 12 → `en`, 10) | 12.3, 11.8, 11.7 s | 7.7, 7.7, 7.7 s |
-| CPU only, Estonian, 4 other cores busy (12 → 10 threads, language named in both) | 23.9, 37.5 s | 16.8, 18.8 s |
-| Apple silicon (Metal), prompt box | 2.1 s | 2.1 s (unchanged: `auto` kept) |
+Second round (the coordinator's question: is the thread change alone enough?). "Busy" is 4 `yes` processes on 4 of the 12 cores. Median of three runs, one session, beam 8:
+
+| CPU only | Before: `auto`, 12 threads | (a) threads only: `auto`, 10 threads | (b) this PR: language named, 10 threads |
+| --- | --- | --- | --- |
+| Estonian, idle | 12.3 s | 13.3 s | 7.2 s |
+| English, idle | 12.3 s | 13.3 s | 6.7 s |
+| Estonian, 4 cores busy | 38.6 s | 21.9 s | 11.8 s |
+| English, 4 cores busy | 36.6 s | 20.9 s | 11.3 s |
+
+Threads alone fix the collapse under load but gain nothing idle; skipping the language pass is the larger share, so the PR keeps both. On Apple silicon (Metal) the prompt box is unchanged: `auto` kept, 2.1 s against 1.6 s with the language named.
 
 The text was the same before and after on both clips: "Ta ei ole saanud võtta ravimeid, mida ta vajab valust üle saamiseks, kuna need on olümpiamäingudel keelatud." and "Please summarize the open comments in this document and list the three most urgent ones first." On all 20 FLEURS Estonian sentences, `et` at beam 8 gave the same text as `auto` at beam 8.
 
 A wrongly named language: the English clip with `et` came out "Kõike kõige kõige, …"; the Estonian clip with `en` came out as invented English.
 
+**A guard, measured but not built.** A detect-only pass (`whisper-cli -dl`) on the first 3 s costs as much as the pass we skip (6.7 s on the CPU, with any `--audio-ctx`: detection always encodes the full window). The text's own confidence separates a wrong language: whisper-cli's JSON (`-ojf`) gives each token a probability. With the right language named, the mean was 0.93–0.99 on 5 English prompts and 20 FLEURS Estonian sentences; with the wrong language, the runs that came out as nonsense (all 5 English, 10 of 20 Estonian) were 0.41–0.61, and the rest, where whisper still wrote the Estonian correctly, 0.82–0.94. So a guard could re-run with `auto` when the mean falls below about 0.75, at the cost of one extra pass on the prompt where the person switched. It waits for a decision: one Mac, 25 clips, synthetic English.
+
 What Windows should expect, from the issue's Ryzen numbers: the language pass goes (about 40 s → about 20 s idle), and a busy PC no longer collapses to 148 s. The issue's 10 s needed `--audio-ctx`, which is out for now. Jarmo's Windows run measures it (the PR's Windows measurement brief).
 
 ## Risks
 
-**A person who switches languages on Windows.** The prompt box names the last language; one prompt in the other language comes out as nonsense, and the person has to dictate once in the editor in the new language (its menu) to switch. On Apple silicon nothing changes. If this bites, the next step is a language choice for the prompt box on those computers, which is the Experience lead's call.
+**A person who switches languages on Windows.** The prompt box names the last language; one prompt in the other language comes out as nonsense, and the person has to dictate once in the editor in the new language (its menu) to switch. On Apple silicon nothing changes. The confidence guard above would catch it without UI; a language choice for the prompt box would be the Experience lead's call.
 
 **Thread headroom on an idle PC** costs a little speed (the Ryzen: 16 threads 20.1 s, 8 threads 26.8 s; 12 lies between) in exchange for no collapse under load.
 
