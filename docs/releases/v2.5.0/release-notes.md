@@ -19,6 +19,7 @@ Sign in with your Google account, and Gemini works on your documents, just like 
 <!-- screenshot: The AI's prompt box with its microphone, while recording -->
 
 - **Speak your question.** Press the microphone in the prompt box, or hold Ctrl+Option on a Mac (Ctrl+Alt on Windows). Your words appear in the box, and you send them when you're ready.
+- **Stop when you're done.** While you speak, the box shows the time and your voice. Choose **Stop** to edit your words, **Send** to send them right away, or **Cancel** to throw them away.
 - **Speak in your own language.** Ritemark hears which language you speak. You don't have to pick one first.
 - **Keep your voice on your computer.** Your speech is turned into text on your own computer and is never sent anywhere.
 
@@ -48,3 +49,5 @@ Sign in with your Google account, and Gemini works on your documents, just like 
 - **Gemini works in chat only.** Flows and scheduled agents still use Claude, ChatGPT or OpenCode.
 - **Signing out of Gemini signs you out of Google's Antigravity app too.** They share one sign-in.
 - **Use past your plan's limit can cost money.** If your Google plan allows it, you turn that on or off in Google's Antigravity app.
+- **Speaking a question is slow on Windows.** A short question can take up to a minute to appear in the box. The next version makes it faster. On a Mac it takes a few seconds.
+- **Esc and Enter wait for a click after you start recording with the mouse.** Click in the prompt box first, or use the **Cancel** and **Send** buttons.

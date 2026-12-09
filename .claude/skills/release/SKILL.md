@@ -92,6 +92,8 @@ Sequence: **build DMG → Jarmo tests un-notarized → ≥60 min hardening (no n
 > throws away everything built from this point on.
 
 ```bash
+git fetch -q origin || { echo "STOP: could not fetch origin"; exit 1; }
+[ "$(git rev-list --count HEAD..origin/main)" = 0 ] || { echo "STOP: this checkout is behind origin/main, so its skills are stale: fast-forward it first"; exit 1; }
 node ./scripts/worktree-hygiene.mjs --check
 ./scripts/create-release-worktree.sh
 # cd to the new path printed by the command

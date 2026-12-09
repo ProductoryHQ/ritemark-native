@@ -118,5 +118,13 @@
       ],
       "config": "V: CPU variants chosen at run time; Microsoft VC++ runtime DLLs beside the exe (app-local); UTF-8 code-page manifest"
     }
+  },
+  "vadModel": {
+    "about": "#1218: Silero VAD v5.1.2 in ggml format, used by dictation (whisper-cli --vad). One file for every target, in binaries/models/. Checked by scripts/validate-build-output.sh (Check 5b).",
+    "source": "https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v5.1.2.bin",
+    "licence": "MIT (Silero VAD by snakers4; ggml-org/whisper-vad repository, licence: mit)",
+    "path": "models/ggml-silero-v5.1.2.bin",
+    "sha256": "29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf",
+    "bytes": 885098
   }
 }

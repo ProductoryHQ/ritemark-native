@@ -6,16 +6,20 @@
  *    This covers reads too (live, 4 December, agy 1.5.24): `read_file` asks before reading outside the project, never
  *    inside, naming the file in `locations` and `rawInput.Path`, and the gate refuses the ask; a `~/…` path comes
  *    unexpanded and is refused as it is. agy lists and searches outside folders with `run_command` (`ls`, `grep`), which
- *    always gets the card (rule 2).
- * 2. A command (ACP kind `execute`, agy's `run_command`) always gets the approval card, in Auto too, with the full
- *    command from `rawInput.CommandLine` and its folder (run 08): a command can write anywhere without naming a path.
- * 3. A change or a read that names no path the gate can see (kind `edit`, `delete`, `move`, `read`, `search`) gets
- *    the card: the gate can't vouch for it (review round 1, finding 6; round 2, A). agy asks before a read only when it
- *    is outside the project, so a read ask whose path the gate missed is exactly the one to show.
+ *    the gate can't check.
+ * 2. In Auto, every call the gate didn't refuse is allowed, commands included, as Claude and ChatGPT do in Auto
+ *    (#1225, Jarmo, 6 December 2026: "Auto tähendab, et ei pea approveima - ehk siis All in project"; this replaces
+ *    his 4 December "commands always ask"). A command's own paths can't be checked, so in Auto a command can reach
+ *    outside the project until the OS sandbox comes, the same as the other AIs.
+ * In Asks first and Plans first:
+ * 3. A command (ACP kind `execute`, agy's `run_command`) gets the approval card, with the full command from
+ *    `rawInput.CommandLine` and its folder (run 08).
+ * 4. A change or a read that names no path the gate can see (kind `edit`, `delete`, `move`, `read`, `search`) gets
+ *    the card: the gate can't vouch for it (review round 1, finding 6; round 2, A).
  *    Ritemark's own tools are gated on their path keys only (round 2, B).
- * 4. Auto passes only what Ritemark knows: a file call whose paths the gate checked, or one of Ritemark's own tools by
- *    its exact name. Any other kind (`other`, `fetch`, one agy adds later, a call with no kind, another server's tool)
- *    gets the card, so nothing slips past as a command under another name.
+ * 5. Ritemark's usual rules decide only what Ritemark knows: a file call whose paths the gate checked, or one of
+ *    Ritemark's own tools by its exact name. Any other kind (`other`, `fetch`, one agy adds later, a call with no kind,
+ *    another server's tool) gets the card.
  * The board's tools are recognised by `isAgyBoardTool`: exact name, never a title, never a command or a change.
  * Everything here runs before the board's fast allow (AcpRuntime: an `ask` wins).
  *
@@ -42,6 +46,8 @@ export interface GeminiRuleOptions {
   fsLike?: RealPathFs;
   /** Whether a call's name is one of Ritemark's own tools (`mcp_<server>_<tool>`, exact). */
   isRitemarkTool?: (name: string) => boolean;
+  /** The chat's mode. In Auto nothing asks; only the gate's refusal stands (#1225). */
+  approvalMode?: 'auto' | 'ask' | 'plan';
 }
 
 function nameOf(toolCall: ToolCall): string | undefined {
@@ -117,6 +123,7 @@ export function geminiPermissionRule(
   const ritemarkTool = !!name && !!options.isRitemarkTool?.(name);
   const gate = checkProjectPaths(call as Parameters<typeof checkProjectPaths>[0], projectRoot, options.fsLike, { pathKeysOnly: ritemarkTool });
   if (!gate.allowed) return { action: 'refuse', reason: `outside the project: ${gate.outside}` };
+  if (options.approvalMode === 'auto') return null;
   if (isCommandCall(call)) {
     const command = commandLineOf(call);
     const cwd = commandFolderOf(call);

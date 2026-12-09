@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { effortStops, effortSuffix, MODE_WORDS, modeLine, planFirstPlaceholder } from './composerWords';
+import { approvalLine, effortStops, effortSuffix, MODE_WORDS, modeLine, planFirstPlaceholder } from './composerWords';
 import type { ThinkingEffortCapability } from './types';
 
 const capability = (selectable: ThinkingEffortCapability['selectable']): ThinkingEffortCapability => ({
@@ -23,6 +23,17 @@ assert.equal(modeLine('plan', 'ChatGPT'), 'ChatGPT writes a plan and waits for y
 assert.equal(modeLine('auto', 'Gemini'), 'Gemini works without asking. You review what it did.', "The lines name the chat's AI");
 assert.equal(planFirstPlaceholder('Claude'), 'Describe the task — Claude will plan first and wait for your approval…');
 assert.equal(planFirstPlaceholder('ChatGPT'), 'Describe the task — ChatGPT will plan first and wait for your approval…', "Plans first's placeholder names the chat's AI, not \"the agent\" (#1206)");
+
+// ── The approval card's line (#1225): the mode shows only when it is the reason for asking; "Manual" never shows ──
+assert.equal(approvalLine(true, 'ask'), 'Command · Asks first');
+assert.equal(approvalLine(false, 'ask'), 'File change · Asks first');
+assert.equal(approvalLine(true, 'auto'), 'Command', 'Auto names no mode on a card that asks');
+assert.equal(approvalLine(false, 'plan'), 'File change', 'Plans first neither');
+{
+  const card = readFileSync(fileURLToPath(new URL('./CodexView.tsx', import.meta.url)), 'utf-8');
+  assert.doesNotMatch(card, /Manual mode|Shell command ·/, 'the card has no fixed mode');
+  assert.match(card, /approvalLine\(isCommand, mode\)/, "the card's line comes from the chat's mode");
+}
 
 // ── Thinking: Auto first, then the levels the model really has ──
 assert.deepEqual(effortStops(capability(['low', 'medium', 'high', 'max'])), ['auto', 'low', 'medium', 'high', 'max']);

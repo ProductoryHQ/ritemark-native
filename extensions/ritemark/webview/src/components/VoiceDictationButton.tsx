@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { speakPromptTooltip, startsHoldToTalk } from './holdToTalk'
 import { Icon } from './ui/Icon'
-import { useVoiceDictation, type DictationState } from '../hooks/useVoiceDictation'
+import { useVoiceDictation, type DictationState, type VoiceDictationHook } from '../hooks/useVoiceDictation'
 import { LanguagePickerModal, WHISPER_LANGUAGES } from './LanguagePickerModal'
 import { DictationSettingsModal } from './DictationSettingsModal'
 import { DictationProblemDialog } from './DictationProblemDialog'
@@ -44,7 +44,7 @@ function getLastLanguage(): string {
 }
 
 // Get language name by code
-function getLanguageName(code: string): string {
+export function getLanguageName(code: string): string {
   const lang = WHISPER_LANGUAGES.find(l => l.code === code)
   return lang?.name || code.toUpperCase()
 }
@@ -72,13 +72,24 @@ function saveRecentLanguage(code: string): void {
  * - Primary (left): Start/stop dictation with last used language
  * - Secondary (right dropdown): Select language
  */
-export function VoiceDictationButton({ onText, focusRef, onActiveChange }: {
+interface VoiceDictationButtonProps {
   onText?: (text: string) => void
   focusRef?: React.RefObject<HTMLTextAreaElement>
   /** Sprint 182 PR 2b: tells the prompt box when dictation starts and stops, so Send waits (the Experience lead) */
   onActiveChange?: (active: boolean) => void
-} = {}) {
-  const { state, mode, problem, dismissProblem, currentLanguage, startDictation, stopDictation, cancelStart } = useVoiceDictation(getLanguageName, onText)
+}
+
+export function VoiceDictationButton(props: VoiceDictationButtonProps = {}) {
+  const dictation = useVoiceDictation(getLanguageName, props.onText)
+  return <VoiceDictationControl {...props} dictation={dictation} />
+}
+
+/**
+ * #1217: the button itself, around a dictation its owner holds. The prompt box holds its own (its record bar stops,
+ * cancels and sends it), so the button, its hold-to-talk keys and its problem dialog stay mounted while the bar shows.
+ */
+export function VoiceDictationControl({ onText, focusRef, onActiveChange, dictation }: VoiceDictationButtonProps & { dictation: VoiceDictationHook }) {
+  const { state, mode, problem, dismissProblem, currentLanguage, startDictation, stopDictation, cancelStart } = dictation
   const [showDropdown, setShowDropdown] = useState(false)
   const [showFullPicker, setShowFullPicker] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
