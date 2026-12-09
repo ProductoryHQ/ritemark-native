@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+/** Sprint 186 R9 (PR 5b): what a row of "Each AI's own" in Settings can do (the library's own row actions). */
+export type EachAiOwnAction = 'open' | 'duplicate' | 'reveal' | 'delete' | 'moveScope' | 'launchChat';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -229,6 +231,21 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
           break;
       }
     });
+  }
+
+  /**
+   * Sprint 186 R9 (PR 5b): the same actions on an agent or command from Settings › AI accounts' "Each AI's own",
+   * where Claude's agents and commands moved. Nothing a row could do here is lost there.
+   */
+  public runItemAction(action: EachAiOwnAction, filePath: string, agentId?: string): void {
+    switch (action) {
+      case 'open': this._openFile(filePath); break;
+      case 'duplicate': void this._duplicateHelper(filePath); break;
+      case 'reveal': void this._revealInFinder(filePath); break;
+      case 'delete': void this._deleteHelper(filePath); break;
+      case 'moveScope': void this._moveScope(filePath); break;
+      case 'launchChat': if (agentId) void this._launchChat(agentId, filePath); break;
+    }
   }
 
   /** Opens the library's New dialog for a kind: New at the column's head (Ritemark 2.0, experience 31). */

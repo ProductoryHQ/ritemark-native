@@ -1,5 +1,5 @@
 import { DictationRouting } from '../voiceDictation/dictationRouting';
-import type { ReachSnapshotV1 } from '../runtime/reach';
+import { recordReach, type ReachSnapshotV1 } from '../runtime/reach';
 import { openMicrophoneSettings } from '../utils/openExternal';
 import type { DeckPublisher } from '../decks/deckPublish';
 import { trackLiveDeckTurn } from './liveDeckTurn';
@@ -1586,6 +1586,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             // Sprint 186 R9: what this chat's AI can reach, for its / list (each call replaces the chat's list)
             onReach: (items) => {
               const snapshot: ReachSnapshotV1 = { type: 'agent:reach', conversationId, runtimeId: agentId as AgentId, items };
+              recordReach(agentId as AgentId, items);
               void this._view?.webview.postMessage(snapshot);
             },
             onContinuationState: (state) => {

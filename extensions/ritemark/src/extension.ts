@@ -36,7 +36,7 @@ import { buildCommentTaskPrompt } from './commentTasks/commentTaskPrompt';
 import { slideAtSendForComments, slideCommentPlaces } from './decks/blocks/slideComments';
 import { createGoogleDocsFeature, type GoogleDocsFeature } from './googleDocs/vscodeGoogleDocs';
 import { createPublishFeature, type PublishFeature } from './publish/vscodePublish';
-import { AgentLibraryViewProvider } from './views/AgentLibraryViewProvider';
+import { AgentLibraryViewProvider, type EachAiOwnAction } from './views/AgentLibraryViewProvider';
 import { FlowEditorProvider } from './flows/FlowEditorProvider';
 import { FlowStorage } from './flows/FlowStorage';
 import { createFlowScheduler, FlowScheduler } from './flows/FlowScheduler';
@@ -765,6 +765,10 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('ritemark.agentLibrary.newSkill', () => agentLibraryViewProvider?.openCreate('skill')),
     vscode.commands.registerCommand('ritemark.agentLibrary.newCommand', () => agentLibraryViewProvider?.openCreate('command')),
     vscode.commands.registerCommand('ritemark.agentLibrary.search', () => agentLibraryViewProvider?.focusSearch()),
+    // Sprint 186 R9 (PR 5b): Settings › AI accounts' "Each AI's own" runs the library's own row actions
+    vscode.commands.registerCommand('ritemark.agentLibrary.itemAction', (action: EachAiOwnAction, filePath: string, agentId?: string) => {
+      if (typeof filePath === 'string' && filePath) agentLibraryViewProvider?.runItemAction(action, filePath, agentId);
+    }),
   );
   // Live-refresh the Agent Library SCHEDULED section when daemon runs change
   daemon.onRunsChanged(() => agentLibraryViewProvider?.refresh());

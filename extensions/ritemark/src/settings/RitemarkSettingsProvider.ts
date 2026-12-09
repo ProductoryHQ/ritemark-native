@@ -5,6 +5,8 @@
  * Reads/writes VS Code settings and manages API keys in SecretStorage.
  */
 
+import { reachSettings } from './reachSettings';
+import { onReachRecorded } from '../runtime/reach';
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import { isEnabled } from '../features/featureGate';
@@ -205,6 +207,8 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
   private panelOrigin = 0;
   /** When this open's `settings` went out, in ms since the panel's creation (0 until it has). */
   private drawnMs = 0;
+  /** Sprint 186 R9: re-sends the reach table while this Settings panel is open. */
+  private reachSubscription: (() => void) | undefined;
   /** Each part's last answer, so a page that asks again (`ready`) is drawn whole without a second probe run. */
   private readonly lastParts = new Map<SettingsPartName, unknown>();
   private lastCodexAuth: unknown = null;
@@ -545,6 +549,17 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
         // The event asks Claude's parts again (the constructor's listener)
         emitClaudeStatusInvalidated('status-refresh');
         break;
+
+      case 'eachAiOwn:action': {
+        // Sprint 186 R9 (PR 5b): a row of "Each AI's own" does what the Agents place's row did
+        const row = message as { action?: unknown; filePath?: unknown; agentId?: unknown };
+        if (typeof row.action === 'string' && ['open', 'duplicate', 'reveal', 'delete', 'moveScope', 'launchChat'].includes(row.action)
+            && typeof row.filePath === 'string') {
+          await vscode.commands.executeCommand('ritemark.agentLibrary.itemAction', row.action, row.filePath, typeof row.agentId === 'string' ? row.agentId : undefined);
+          this.postReach(webview);
+        }
+        break;
+      }
 
       case 'codex:startLogin':
         // Start Codex ChatGPT OAuth login
@@ -909,6 +924,25 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
       },
     }).then(undefined, () => false);
     if (!this.drawnMs && this.panelOrigin) this.drawnMs = Date.now() - this.panelOrigin;
+    // Sprint 186 R9 (PR 5b): "What each AI can use" and "Each AI's own"
+    this.postReach(webview);
+  }
+
+  /** Sprint 186 R9 (PR 5b): the reach table's data, again whenever an AI reports a new list while Settings is open. */
+  private postReach(webview: vscode.Webview): void {
+    const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    void webview.postMessage(reachSettings(workspacePath)).then(undefined, () => false);
+    if (!this.reachSubscription) {
+      const panel = RitemarkSettingsProvider.panel;
+      this.reachSubscription = onReachRecorded(() => {
+        if (panel && RitemarkSettingsProvider.panel === panel && panel.webview === webview) {
+          void webview.postMessage(reachSettings(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath)).then(undefined, () => false);
+        } else {
+          this.reachSubscription?.();
+          this.reachSubscription = undefined;
+        }
+      });
+    }
   }
 
   /** Whether each of the five keys is saved (a key whose flag is off reads as not saved, as before). */
