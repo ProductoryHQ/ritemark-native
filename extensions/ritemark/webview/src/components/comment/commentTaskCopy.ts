@@ -125,8 +125,12 @@ export function destinationCaption(
  * Map one host projection to the comment bubble's words. Exhaustive over
  * `CommentTaskState`: a new state cannot be added without deciding its copy.
  */
-export function presentCommentTask(projection: CommentTaskProjectionV1): CommentTaskPresentation {
-  const who = runtimeLabel(projection.alias)
+export function presentCommentTask(
+  projection: CommentTaskProjectionV1,
+  /** Sprint 186 R8: a task sent to a role is named by the role ("Writer is working"), while it is on the team. */
+  roleNameOf?: (roleId: string) => string | null,
+): CommentTaskPresentation {
+  const who = (projection.roleId ? roleNameOf?.(projection.roleId) : null) ?? runtimeLabel(projection.alias)
   const base = {
     state: projection.state,
     tone: COMMENT_TASK_TONE[projection.state],

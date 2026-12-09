@@ -41,7 +41,7 @@ Tick only when the change is on the sprint branch `sprint-186-roles`. Approved b
 ## Phase 4: Give to and @ (R8), PR 4
 - [x] Roles first in the task card's Give to, then "An AI, no role"; card actor carries `roleId` (on the handoff record, kept across the card's turns)
 - [x] @ in the composer lists roles, then the agent files; @Writer sends one message as Writer (the chat's own role stays). Open: a role on another AI than the chat's (the Experience lead decides)
-- [ ] Comment @ for roles (in main, so in 186): PR 4b
+- [x] Comment @ for roles (in main, so in 186): PR 4b. `@writer` in a comment goes to Writer, on Writer's AI, in Writer's own chat; the Comments menu's AI groups leave role comments out
 - [x] Not-ready AI shows the existing next step, no silent fallback (test): Give to greys the role with its AI's reason; the host refuses with `runtime-unavailable` (BoardController test)
 - [x] An OpenCode role's head said "Claude · Sonnet 5.5": `selectRoleRuntime` moves `pendingRuntime` too (roleRuntime test, live)
 - [ ] Later: a `rail-slot` variant in `ui/button.tsx` for the team faces instead of className overrides (Development manager's nit on #1258)

@@ -294,6 +294,20 @@ export class ConversationController {
       }));
   }
 
+  /**
+   * Sprint 186 R8: the role's latest chat in this project when it is free (not working, not waiting on the person),
+   * for a comment `@writer` sends there. Null when it has none, or its latest is busy (a new one is made).
+   */
+  async latestFreeRoleChat(roleId: string): Promise<Pick<ConversationSummaryV1, 'conversationId' | 'title' | 'bindingGeneration'> | null> {
+    if (this.disposed) throw new Error('Conversation controller is disposed');
+    const summaries = (await this.dependencies.store.list(this.dependencies.currentScope().scopeId))
+      .filter((summary) => summary.integrity === 'verified' && summary.roleId === roleId)
+      .sort((a, b) => Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt));
+    const latest = summaries[0];
+    if (!latest || latest.lifecycle.state === 'working' || latest.lifecycle.state === 'needs-user') return null;
+    return { conversationId: latest.conversationId, title: latest.title, bindingGeneration: latest.bindingGeneration };
+  }
+
   /** Sprint 155: which chat in this project last changed `file`, and when. */
   async lastChatToChange(file: string, samePath?: (stored: string, file: string) => boolean): Promise<{ conversationId: string; changedAt: string } | null> {
     return lastChatToChange(await this.changedFilesByChat(), file, samePath);

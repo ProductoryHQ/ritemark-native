@@ -13,11 +13,13 @@
  * The caret maths and the key handling are pure functions below the component
  * so they can be tested without a DOM.
  */
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
+import type { CommentRole } from '../../extensions/comment/commentRoles'
 import {
   ALIAS_LABEL,
   ALIAS_MENTION,
   COMMENT_AGENT_ALIASES,
+  RUNTIME_TO_ALIAS,
   type CommentAgentAlias,
 } from '../../extensions/comment/commentModel'
 
@@ -26,6 +28,23 @@ export interface AgentMentionOption {
   /** What the row shows and inserts after the `@`. */
   mention: string
   label: string
+  /** Sprint 186 R8: a role on the team (`@writer`); `alias` is then the AI it runs on. */
+  roleId?: string
+}
+
+/** Sprint 186 R8: the team first, as the AI sidebar's @ lists it; each row says the role's AI. */
+export function roleMentionOptions(roles: readonly CommentRole[]): AgentMentionOption[] {
+  return roles
+    .filter((role) => !(COMMENT_AGENT_ALIASES as readonly string[]).includes(role.id) && !Object.values(ALIAS_MENTION).includes(role.id))
+    .map((role) => {
+      const alias = RUNTIME_TO_ALIAS[role.runtimeId] ?? 'claude'
+      return { alias, mention: role.id, label: `${role.name} · ${ALIAS_LABEL[alias]}`, roleId: role.id }
+    })
+}
+
+/** The key a row is known by: its role, or its AI. */
+export function optionKey(option: AgentMentionOption): string {
+  return option.roleId ? `role-${option.roleId}` : option.alias
 }
 
 /** Every assignable agent, in the collector's own order. */
@@ -54,7 +73,8 @@ export function findMentionQuery(text: string, caret: number): MentionQuery | nu
   if (caret < 0 || caret > text.length) return null
   let index = caret - 1
   while (index >= 0 && text[index] !== '@') {
-    if (!/[A-Za-z]/.test(text[index])) return null
+    // Sprint 186 R8: a role id has digits, - and _ too (`@fact-checker`).
+    if (!/[A-Za-z0-9_-]/.test(text[index])) return null
     index -= 1
   }
   if (index < 0) return null
@@ -75,11 +95,12 @@ export function filterAgentOptions(
 ): AgentMentionOption[] {
   const needle = query.trim().toLowerCase()
   if (!needle) return [...options]
-  return options.filter(
-    (option) =>
-      option.mention.startsWith(needle) ||
-      option.alias.startsWith(needle) ||
-      option.label.toLowerCase().startsWith(needle),
+  return options.filter((option) =>
+    // Review of #1261: a role is found by its id and its name, never by its AI's alias, or @claude would pick
+    // the first role that runs on Claude.
+    option.roleId
+      ? option.mention.startsWith(needle) || option.label.toLowerCase().startsWith(needle)
+      : option.mention.startsWith(needle) || option.alias.startsWith(needle) || option.label.toLowerCase().startsWith(needle),
   )
 }
 
@@ -175,9 +196,13 @@ export function AgentMentionPicker({
       className="rm-mention-pop"
     >
       {options.map((option, index) => (
+        <Fragment key={optionKey(option)}>
+        {/* Sprint 186 R8: "Your team" over the roles, "AIs" over the rest, when both are listed */}
+        {(index === 0 || Boolean(options[index - 1].roleId) !== Boolean(option.roleId)) && options.some((o) => o.roleId) && (
+          <li role="presentation" className="rm-mention-group">{option.roleId ? 'Your team' : 'AIs'}</li>
+        )}
         <li
-          key={option.alias}
-          id={mentionOptionId(listId, option.alias)}
+          id={mentionOptionId(listId, optionKey(option))}
           role="option"
           aria-selected={index === activeIndex}
           data-active={index === activeIndex}
@@ -192,6 +217,7 @@ export function AgentMentionPicker({
           <span className="rm-mention-opt-alias">@{option.mention}</span>
           <span className="rm-mention-opt-label">{option.label}</span>
         </li>
+        </Fragment>
       ))}
     </ul>
   )

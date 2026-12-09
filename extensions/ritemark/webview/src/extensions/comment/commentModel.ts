@@ -12,6 +12,8 @@
  *    never silently stripped — silent stripping is data loss.
  */
 
+import { getCommentRoles, type CommentRole } from './commentRoles'
+
 /** The agent aliases a comment may be assigned to, in the app's order (Claude, ChatGPT, Gemini, OpenCode): the
  *  @ list and the Comments menu's groups show them in this order (#1213). */
 export const COMMENT_AGENT_ALIASES = ['claude', 'codex', 'gemini', 'opencode'] as const
@@ -120,6 +122,54 @@ export const MENTION_SOURCE = `@(${SPELLINGS.join('|')})(?=$|[\\s:,])`
 export function detectAgentAlias(body: string): CommentAgentAlias | null {
   const m = new RegExp(MENTION_SOURCE, 'i').exec(body)
   return m ? aliasOf(m[1]) : null
+}
+
+/** Sprint 186 R8: the alias a role's AI is written as; a comment sent to a role records its AI's alias. */
+export const RUNTIME_TO_ALIAS: Record<string, CommentAgentAlias> = {
+  'claude-code': 'claude',
+  codex: 'codex',
+  gemini: 'gemini',
+  opencode: 'opencode',
+}
+
+/** Who a comment is for: an AI (`@claude`), or a role (`@writer`) with the alias of the AI it runs on. */
+export interface CommentAssignee {
+  alias: CommentAgentAlias
+  roleId?: string
+}
+
+/** Roles a comment can name: an id that is also an AI's spelling stays the AI's. */
+function mentionableRoles(roles: readonly CommentRole[]): CommentRole[] {
+  return roles.filter((role) => !SPELLINGS.includes(role.id.toLowerCase()))
+}
+
+/** The pattern of every mention that assigns, the team's ids included (for the rail's highlight). */
+export function mentionSourceWith(roles: readonly CommentRole[] = getCommentRoles()): string {
+  const ids = mentionableRoles(roles).map((role) => role.id.replace(/[-]/g, '\\-'))
+  return `@(${[...SPELLINGS, ...ids].join('|')})(?=$|[\\s:,])`
+}
+
+/**
+ * Sprint 186 R8: the FIRST mention that assigns, an AI's or a role's, as `detectAgentAlias` does for AIs. A role
+ * goes with the alias of the AI it runs on (the host reads the role again).
+ */
+export function detectAssignee(body: string, roles: readonly CommentRole[] = getCommentRoles()): CommentAssignee | null {
+  const m = new RegExp(mentionSourceWith(roles), 'i').exec(body)
+  if (!m) return null
+  const word = m[1].toLowerCase()
+  if (SPELLING_TO_ALIAS[word]) return { alias: aliasOf(word) }
+  const role = mentionableRoles(roles).find((r) => r.id === word)
+  if (!role) return null
+  return { alias: RUNTIME_TO_ALIAS[role.runtimeId] ?? 'claude', roleId: role.id }
+}
+
+/** Strip the first mention of whoever the comment is for: a role's `@writer`, or the AI's own spelling. */
+export function stripAssigneeMention(body: string, assignee: CommentAssignee): string {
+  if (!assignee.roleId) return stripAssignmentMention(body, assignee.alias)
+  return body
+    .replace(new RegExp(`@${assignee.roleId.replace(/[-]/g, '\\-')}(?=$|[\\s:,])\\s*[:,]?`, 'i'), '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
 }
 
 /**

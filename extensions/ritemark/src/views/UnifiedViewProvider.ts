@@ -179,7 +179,8 @@ import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
 import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
 import { isRoleId } from '../roles/roleId';
-import { roleFieldsFrom, rolesListMessage } from '../roles/rolesProtocol';
+import { commentRoles, invalidateCommentRoles, roleFieldsFrom, rolesListMessage } from '../roles/rolesProtocol';
+import { RitemarkEditorProvider, chosenAI } from '../ritemarkEditor';
 import { STARTERS, type StarterId } from '../roles/starters';
 import {
   buildAgentSidebarBootstrap,
@@ -2289,6 +2290,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       if (e.affectsConfiguration('ritemark.chat.fontSize')) {
         this._sendChatFontSize();
       }
+      // Review of #1261: a role that names no AI starts a new chat on the AI last chosen; comments show it.
+      if (e.affectsConfiguration('ritemark.ai.selectedAgent')) this.sendCommentRoles();
     });
 
     // Track active tab changes to update context chip in webview
@@ -2784,6 +2787,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     | 'revealConversation'
     | 'cancelTurn'
     | 'conversationTitle'
+    | 'roleFor'
+    | 'roleConversation'
+    | 'chosenRuntime'
   > {
     return {
       areDurableConversationsEnabled: async () => (
@@ -2798,6 +2804,27 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       notifySent: (text) => { void showBriefToast(text); },
       setConversationTitle: (conversationId, title) => this._setConversationTitle(conversationId, title),
       checkAvailability: (runtimeId) => this._checkRuntimeAvailability(runtimeId as AgentId),
+      // Sprint 186 R8: `@writer` in a comment runs on Writer's AI (or the AI last chosen) in Writer's own chat.
+      roleFor: (roleId) => {
+        const root = this._roleProjectRoot();
+        const entry = root ? readRole(root, roleId) : null;
+        if (!entry?.ok) return null;
+        return { name: entry.role.name, ...(entry.role.runsOn ? { runtimeId: entry.role.runsOn.runtime } : {}) };
+      },
+      chosenRuntime: () => chosenAI(),
+      roleConversation: async (roleId) => {
+        const latest = await this._conversationController.latestFreeRoleChat(roleId);
+        if (!latest) return null;
+        const destination = await this._conversationDestination(latest.conversationId);
+        return {
+          conversationId: latest.conversationId,
+          bindingGeneration: latest.bindingGeneration,
+          title: latest.title,
+          created: false,
+          runtimeId: destination?.runtimeId ?? null,
+          isOpen: latest.conversationId === this._activeConversationId,
+        };
+      },
       runtimeSettings: (conversationId, runtimeId) => (
         this._commentTaskRuntimeSettings(conversationId, runtimeId as AgentId)
       ),
@@ -3617,8 +3644,21 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     return this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   }
 
+  /** Sprint 186 R8 (review of #1261): the one folder roles live in, for the document editors too. */
+  public roleProjectRoot(): string | undefined {
+    return this._roleProjectRoot();
+  }
+
+  /** The team again for open documents' comment @ (a role or the AI last chosen changed). */
+  public sendCommentRoles(): void {
+    invalidateCommentRoles();
+    RitemarkEditorProvider.postToAllDocumentEditors({ type: 'comment/roles', roles: commentRoles(this._roleProjectRoot(), chosenAI()) });
+  }
+
   /** Sprint 186 (R6): tell the rail who is on the team. */
   private _sendRoles(): void {
+    // Sprint 186 R8: open documents' comment @ lists the team too.
+    this.sendCommentRoles();
     const target = this._currentSidebarContext();
     if (!target) return;
     void target.webview.postMessage(rolesListMessage(this._roleProjectRoot()));

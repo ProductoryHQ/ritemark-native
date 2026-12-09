@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useReducer, useRef } from 'react'
+import { setCommentRoles } from './extensions/comment/commentRoles'
 import { setTableHandlesEnabled } from './extensions/tables/TableHandles'
 import { setPictureEditorEnabled } from './extensions/pictures/pictureCommands'
 import {
@@ -219,6 +220,8 @@ function App() {
       setImageMappings(payload.imageMappings)
       setDictationSystemLanguage(payload.systemLanguage)
       setSendAtOnceFromHost(payload.commentSendAtOnce)
+      // Sprint 186 R8: the team, for `@writer` in a comment
+      setCommentRoles(payload.commentRoles)
       // Before the editor is made: it reads the switch then.
       setTableHandlesEnabled(payload.features.tableHandles !== false)
       setPictureEditorEnabled(payload.features.pictureEditor !== false)
@@ -399,6 +402,9 @@ function App() {
           break
         }
 
+        case 'comment/roles':
+          setCommentRoles(message.roles)
+          break
         case 'agentFlowsUpdated':
           setAgentFlows((message.flows as string[]) || [])
           break

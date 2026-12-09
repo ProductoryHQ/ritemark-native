@@ -18,6 +18,7 @@
  */
 
 import { createHash, randomUUID } from 'crypto';
+import type { AgentId } from '../agent/types';
 import type { ProjectScopeDescriptorV1 } from '../conversations/types';
 import type { SlideAtSend } from '../decks/currentSlide';
 import { CommentTaskStore, CommentTaskStoreError } from './CommentTaskStore';
@@ -28,6 +29,7 @@ import {
 } from './commentTaskDestination';
 import {
   ALIAS_TO_RUNTIME_ID,
+  RUNTIME_ID_TO_ALIAS,
   projectCommentTask,
   type CommentTaskAlias,
   type CommentTaskAttentionKind,
@@ -169,6 +171,18 @@ export interface CommentTaskControllerDependencies {
   /** Normalized runtime availability — the same policy the Composer uses, so
    *  the comment path cannot invent a stricter or looser gate (audit F19). */
   checkAvailability(runtimeId: string): Promise<CommentTaskAvailability>;
+  /**
+   * Sprint 186 R8: a role `@writer` names, while it is on the team: its name and the AI it runs on (its own, or the
+   * AI the person last chose when it names none). Null when it is gone.
+   */
+  roleFor?(roleId: string): { name: string; runtimeId?: AgentId } | null;
+  /**
+   * Review of #1261, one rule with the composer's @Writer: a role that names no AI runs on the AI of its chat the
+   * task lands in, and a new chat on the AI the person last chose (this).
+   */
+  chosenRuntime?(): AgentId;
+  /** The role's latest chat when it is free (not working or waiting on the person); null for a new one. */
+  roleConversation?(roleId: string): Promise<(CommentTaskDestination & { isOpen: boolean }) | null>;
   /** Frozen per-turn settings for the destination conversation. */
   runtimeSettings(conversationId: string, runtimeId: string): CommentTaskRuntimeSettings;
   /** One prompt builder for both surfaces, given the REAL document label. */
@@ -382,7 +396,19 @@ export class CommentTaskController {
       );
     }
 
-    const runtimeId = ALIAS_TO_RUNTIME_ID[request.alias];
+    // Sprint 186 R8: `@writer` goes to Writer, on Writer's AI, in Writer's own chat (the Experience lead: "@ someone
+    // = take it to them"). The record keeps that AI's alias, so alias and runtime still agree.
+    const role = request.roleId ? this.dependencies.roleFor?.(request.roleId) ?? null : null;
+    if (request.roleId && !role) {
+      return reject(commentTaskError('unsupported-alias', 'That role is no longer on the team.'));
+    }
+    const commentText = request.comments.map((comment) => comment.instruction).join(' ');
+    // The role's chat first: a role that names no AI runs on that chat's AI (or the AI last chosen for a new one).
+    const roleRouted = request.roleId ? await this.resolveRoleDestination(request.roleId, commentText) : null;
+    const runtimeId: AgentId = role
+      ? role.runtimeId ?? (roleRouted?.destination.runtimeId as AgentId | null | undefined) ?? this.dependencies.chosenRuntime?.() ?? ALIAS_TO_RUNTIME_ID[request.alias]
+      : ALIAS_TO_RUNTIME_ID[request.alias];
+    const alias = role ? RUNTIME_ID_TO_ALIAS[runtimeId] : request.alias;
     const availability = await this.dependencies.checkAvailability(runtimeId);
     if (!availability.usable) {
       // Gated BEFORE the queue, so a signed-out runtime fails where the user is
@@ -400,12 +426,7 @@ export class CommentTaskController {
     // document, so a second comment sent at once sees the first one's chat.
     let storedWaiting = false;
     const result = await this.serializeDocument(document.uri, async () => {
-      const routed = await this.resolveDestination(
-        runtimeId,
-        document,
-        request.comments.map((comment) => comment.instruction).join(' '),
-        false,
-      );
+      const routed = roleRouted ?? await this.resolveDestination(runtimeId, document, commentText, false);
       if (!routed) {
         return reject(commentTaskError('sidebar-unreachable', 'The AI sidebar is not responding. Try again.'));
       }
@@ -433,7 +454,7 @@ export class CommentTaskController {
           contentSha256: sha256(document.text),
         },
         comments: request.comments,
-        assignment: { alias: request.alias, runtimeId, surface: request.surface },
+        assignment: { alias, runtimeId, surface: request.surface, ...(request.roleId ? { roleId: request.roleId } : {}) },
         runtime: {
           modelId: settings.modelId,
           approvalMode: settings.approvalMode,
@@ -535,6 +556,26 @@ export class CommentTaskController {
    * preview, at send and when a retried task's chat is gone. Returns null only
    * when the sidebar cannot be reached and the open chat was needed.
    */
+  /** Sprint 186 R8: the role's latest free chat, else a new one named from the comment (made as the role's chat). */
+  private async resolveRoleDestination(roleId: string, commentText: string): Promise<RoutedDestination | null> {
+    const existing = await this.dependencies.roleConversation?.(roleId).catch(() => null);
+    if (existing) {
+      const { isOpen, ...destination } = existing;
+      return { destination, isOpen, newChat: false };
+    }
+    return {
+      destination: {
+        conversationId: this.newConversationId(),
+        bindingGeneration: 0,
+        title: chatNameFromComment(commentText),
+        created: true,
+        runtimeId: null,
+      },
+      isOpen: false,
+      newChat: true,
+    };
+  }
+
   private async resolveDestination(
     runtimeId: string,
     document: CommentTaskDocument | null,
@@ -641,6 +682,14 @@ export class CommentTaskController {
         commentTaskError('unknown-task', 'That task no longer exists.'),
       );
     }
+    // Review of #1261: a task sent to a role is retried by that role, or not at all; never by its old AI alone.
+    if (record.assignment.roleId && !this.dependencies.roleFor?.(record.assignment.roleId)) {
+      return commentTaskFailure(
+        requestId,
+        'comment-task/retry',
+        commentTaskError('unsupported-alias', 'That role is no longer on the team.'),
+      );
+    }
     const availability = await this.dependencies.checkAvailability(record.assignment.runtimeId);
     if (!availability.usable) {
       return commentTaskFailure(
@@ -690,13 +739,15 @@ export class CommentTaskController {
       // picked again. A sheet that gave no verdict, or a chat that still
       // exists, fails honestly instead of making a second chat.
       if (answer.outcome === 'no-conversation' && !answer.unreachable && !(await this.chatStillExists(ownChat))) {
-        const routed = await this.resolveDestination(
-          retried.assignment.runtimeId,
-          document ?? this.documentOf(retried),
-          retried.comments.map((comment) => comment.instruction).join(' '),
-          false,
-          { taskId: retried.taskId, conversationId: ownChat },
-        );
+        const routed = retried.assignment.roleId
+          ? await this.resolveRoleDestination(retried.assignment.roleId, retried.comments.map((comment) => comment.instruction).join(' '))
+          : await this.resolveDestination(
+            retried.assignment.runtimeId,
+            document ?? this.documentOf(retried),
+            retried.comments.map((comment) => comment.instruction).join(' '),
+            false,
+            { taskId: retried.taskId, conversationId: ownChat },
+          );
         const fallback = routed && routed.destination.conversationId !== ownChat ? routed : null;
         if (fallback) {
           retried = await this.dependencies.store.rebindDestination(retried.taskId, {
@@ -1091,6 +1142,8 @@ export class CommentTaskController {
       autonomy: settings.approvalMode,
       thinkingEffort: settings.thinkingEffort,
       sourceDisplayPath: displayPath ?? record.source.displayPath,
+      // Sprint 186 R8: the turn runs as the role; a new chat it starts is the role's chat.
+      ...(record.assignment.roleId ? { roleId: record.assignment.roleId } : {}),
       ...(newConversation ? { newConversation } : {}),
       // The chip's path is the message's own file, so the turn's active file and the slide agree (`withSlideAtSend`).
       ...(slideAtSend ? { slideAtSend: { ...slideAtSend, path: displayPath ?? record.source.displayPath } } : {}),

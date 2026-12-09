@@ -101,4 +101,8 @@ assert.equal(roleLine({ id: 'editor', body: 'Tightens prose for the board. Keeps
 assert.equal(roleLine({ id: 'editor', body: '' }), 'A role on your team');
 assert.ok(roleLine({ id: 'x', body: 'a'.repeat(80) }).endsWith('…'));
 
+// Review of #1261 (one rule): a role that names no AI, with no chat of its own, goes to the AI last chosen.
+useAISidebarStore.setState({ lastChosenAgent: 'gemini' } as never);
+assert.equal(useAISidebarStore.getState().roleSendRuntime('fact-checker'), 'gemini');
+
 console.log('roleMention: ok');

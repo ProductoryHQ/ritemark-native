@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict'
 import {
+  roleMentionOptions,
   AGENT_MENTION_OPTIONS,
   filterAgentOptions,
   findMentionQuery,
@@ -110,6 +111,19 @@ import { COMMENT_AGENT_ALIASES, detectAgentAlias } from '../../extensions/commen
   const ids = AGENT_MENTION_OPTIONS.map((o) => mentionOptionId('rm-mention-1', o.alias))
   assert.equal(new Set(ids).size, ids.length)
   assert.equal(ids[0], 'rm-mention-1-claude')
+}
+
+// Review of #1261: roles are found by id and name only, so @claude never picks a role that runs on Claude.
+{
+  const roles = roleMentionOptions([
+    { id: 'writer', name: 'Writer', face: 'writer', runtimeId: 'claude-code' },
+    { id: 'scout', name: 'Scout', face: 'scout', runtimeId: 'gemini' },
+  ])
+  const all = [...roles, ...AGENT_MENTION_OPTIONS]
+  assert.deepEqual(filterAgentOptions('claude', all).map((o) => o.roleId ?? o.alias), ['claude'])
+  assert.deepEqual(filterAgentOptions('g', all).map((o) => o.roleId ?? o.alias), ['gemini'])
+  assert.deepEqual(filterAgentOptions('wri', all).map((o) => o.roleId ?? o.alias), ['writer'])
+  assert.deepEqual(filterAgentOptions('sc', all).map((o) => o.roleId ?? o.alias), ['scout'])
 }
 
 console.log('AgentMentionPicker: all assertions passed')
