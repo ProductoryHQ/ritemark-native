@@ -206,6 +206,12 @@ export function registerTaskBoard(deps: TaskBoardHostDependencies): TaskBoardHos
     projectFiles.onDidCreate(filesChanged);
     projectFiles.onDidDelete(filesChanged);
     context.subscriptions.push(projectFiles, { dispose: () => recheck && clearTimeout(recheck) });
+    // Sprint 186 R8: Give to lists the team, so a role made, edited or removed redraws the board.
+    const roleFiles = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, '.agents/roles/*/role.md'));
+    roleFiles.onDidChange(filesChanged);
+    roleFiles.onDidCreate(filesChanged);
+    roleFiles.onDidDelete(filesChanged);
+    context.subscriptions.push(roleFiles);
     // The badge is right from the start, not only once a surface opens.
     void boardController.refresh().catch((error) => console.warn('[taskBoard] first refresh failed', error));
   }
