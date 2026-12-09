@@ -974,6 +974,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           // its own document. Composer items send neither, so the host keeps
           // resolving the active file for them exactly as before.
           ...(item.taskId ? { taskId: item.taskId } : {}),
+          ...(item.roleId ? { roleId: item.roleId } : {}),
           ...(item.source === 'card' ? { taskKind: 'card' } : {}),
           ...(item.sourceDisplayPath ? { sourceDisplayPath: item.sourceDisplayPath } : {}),
         });
@@ -1021,6 +1022,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           slideAtSend: item.skipActiveFile ? null : item.slideAtSend,
           attachments: item.attachments?.map((att) => ({ id: att.id, kind: att.kind, name: att.name, data: att.data, mediaType: att.mediaType })),
           ...(item.taskId ? { taskId: item.taskId } : {}),
+          ...(item.roleId ? { roleId: item.roleId } : {}),
           ...(item.source === 'card' ? { taskKind: 'card' } : {}),
           ...(item.sourceDisplayPath ? { sourceDisplayPath: item.sourceDisplayPath } : {}),
         });
@@ -1156,6 +1158,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       ...(message.sourceDisplayPath ? { sourceDisplayPath: message.sourceDisplayPath } : {}),
       // Sprint 161: a comment on a deck's slide names its slide, as the composer's chip names one (checked field by field).
       ...(message.slideAtSend ? { slideAtSend: slideAtSendOf(message.slideAtSend) } : {}),
+      ...(typeof message.roleId === 'string' && message.roleId ? { roleId: message.roleId } : {}),
     });
 
     // Audit F17: the queue's `full` answer used to be dropped on the floor and

@@ -179,7 +179,7 @@ async function route(request: Exclude<BoardRequest, { type: 'board/ready' }>, co
     case 'board/bring-back':
       return controller.setDropped(request.cardId, false);
     case 'board/give':
-      return controller.give(request.cardId, request.runtimeId, { force: request.force, overLimit: request.overLimit });
+      return controller.give(request.cardId, request.runtimeId, { force: request.force, overLimit: request.overLimit, ...(request.roleId ? { roleId: request.roleId } : {}) });
     case 'board/queue':
       return controller.queue(request.cardId, request.runtimeId);
     case 'board/wait':

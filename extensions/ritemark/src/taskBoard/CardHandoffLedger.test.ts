@@ -146,6 +146,23 @@ async function main(): Promise<void> {
     assert.equal(twice.ok, false);
   }
 
+  // ── Sprint 186 R8: a card given to a role keeps the role on its turns ─────
+  {
+    const { board, sidebar, ledger } = setup();
+    sidebar.conversations.add('client-1');
+    const card = await board.create({ title: 'Write the intro', stage: 'doing', by: 'you' });
+    assert.deepEqual(await ledger.start({ card, runtimeId: 'opencode', kind: 'give', roleId: 'writer' }), { ok: true });
+    assert.equal(sidebar.enqueued[0].roleId, 'writer', 'the turn runs as the role');
+    assert.equal(ledger.list().get(card.id)?.roleId, 'writer', 'the card shows the role');
+    await ledger.stop(card.id);
+    assert.deepEqual(await ledger.start({ card, runtimeId: 'opencode', kind: 'retry' }), { ok: true });
+    assert.equal(sidebar.enqueued[1].roleId, 'writer', 'a later turn keeps the role');
+    await ledger.stop(card.id);
+    await ledger.start({ card, runtimeId: 'claude-code', kind: 'give', roleId: null });
+    assert.equal(sidebar.enqueued[2].roleId, undefined, 'given to an AI with no role');
+    assert.equal(ledger.list().get(card.id)?.roleId, undefined);
+  }
+
   // ── The agent reported with report_result: its words stay ──────────────────
   {
     const { board, sidebar, ledger } = setup();

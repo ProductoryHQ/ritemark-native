@@ -50,6 +50,7 @@ import {
   WIP_LIMIT_DEFAULT,
   WIP_LIMIT_MAX,
   type BoardAnswer,
+  type BoardRoleView,
   type BoardCall,
   type BoardCardView,
   type BoardErrorCode,
@@ -73,6 +74,8 @@ export interface StartTurn {
    *  again. */
   kind: 'give' | 'follow-up' | 'answer' | 'retry';
   text?: string;
+  /** Sprint 186 R8: Give to's role (null: an AI with no role); absent keeps the card's. */
+  roleId?: string | null;
 }
 
 export type StartOutcome =
@@ -86,7 +89,7 @@ export type StartOutcome =
 export interface HandoffLedger {
   list(): ReadonlyMap<string, CardHandoffView>;
   start(turn: StartTurn): Promise<StartOutcome>;
-  wait(cardId: string, runtimeId: AgentId, reason: WaitReason): Promise<void>;
+  wait(cardId: string, runtimeId: AgentId, reason: WaitReason, roleId?: string | null): Promise<void>;
   unwait(cardId: string): Promise<void>;
   stop(cardId: string): Promise<void>;
   openConversation(cardId: string): Promise<boolean>;
@@ -112,6 +115,8 @@ export interface BoardControllerDependencies {
   checkRuntime?: (runtimeId: AgentId) => Promise<RuntimeAvailability>;
   enabled: () => boolean;
   fileExists: (relativePath: string) => Promise<boolean>;
+  /** Sprint 186 R8: the project's roles that can be read, for Give to (none when absent). */
+  roles?: () => BoardRoleView[];
   setBadge?: (count: number) => void;
   /** Idea review (W6): one tool-free call to an agent; rejects with the copy to show. */
   reviewer?: { review(input: IdeaReviewInput): Promise<ReviewFields> };
@@ -342,6 +347,7 @@ export class BoardController {
         };
       }),
       defaultRuntime: this.defaultRuntime(),
+      roles: this.deps.roles?.() ?? [],
       revision,
       boardId: this.store.id,
     };
@@ -825,9 +831,19 @@ export class BoardController {
    * guard (unless `force`); the Doing limit for a card outside Doing (unless
    * `overLimit`); room in the AI sidebar (else the card waits for it).
    */
-  async give(cardId: string, runtimeId: AgentId, options: { force?: boolean; overLimit?: boolean } = {}): Promise<BoardAnswer> {
+  async give(cardId: string, runtimeId: AgentId, options: { force?: boolean; overLimit?: boolean; roleId?: string } = {}): Promise<BoardAnswer> {
+    const { roleId, ...rest } = options;
+    if (roleId) {
+      // Sprint 186 R8: a role runs on the AI it names; one that names none runs on the AI picked. Its AI not
+      // ready is refused by the same gate as any AI: never another AI in its place.
+      const role = this.deps.roles?.().find((r) => r.id === roleId);
+      if (!role) return answerError('not-found', 'That role is no longer on the team.');
+      const roleRuntime = role.runtimeId ?? runtimeId;
+      if (!role.runtimeId) await this.rememberRuntime(roleRuntime);
+      return this.tryStart(cardId, roleRuntime, { ...rest, why: `Gave it to ${role.name}`, roleId });
+    }
     await this.rememberRuntime(runtimeId);
-    return this.tryStart(cardId, runtimeId, { ...options, why: null });
+    return this.tryStart(cardId, runtimeId, { ...rest, why: null, roleId: null });
   }
 
   /** Doing is full: keep the card in To do and start it when Doing has room. */
@@ -982,7 +998,7 @@ export class BoardController {
   private async tryStart(
     cardId: string,
     runtimeId: AgentId,
-    options: { force?: boolean; overLimit?: boolean; why: string | null },
+    options: { force?: boolean; overLimit?: boolean; why: string | null; roleId?: string | null },
   ): Promise<BoardAnswer> {
     const entries = await this.store.list();
     const card = this.cardOf(entries, cardId);
@@ -1013,12 +1029,12 @@ export class BoardController {
       }
     }
     if (!(await this.ledger.canAttach(cardId))) {
-      await this.ledger.wait(cardId, runtimeId, { kind: 'capacity' });
+      await this.ledger.wait(cardId, runtimeId, { kind: 'capacity' }, options.roleId);
       this.scheduleRefresh();
       return { ok: true, cardId, waiting: { kind: 'capacity' } };
     }
     const what = options.why ?? `Gave it to ${RUNTIME_LABELS[runtimeId]}`;
-    return this.startTurn(card, runtimeId, { kind: 'give' }, { by: 'you', what });
+    return this.startTurn(card, runtimeId, { kind: 'give', ...(options.roleId !== undefined ? { roleId: options.roleId } : {}) }, { by: 'you', what });
   }
 
   /** Move the card into Doing (with its history line), then start the turn. A
@@ -1026,7 +1042,7 @@ export class BoardController {
   private async startTurn(
     card: Card,
     runtimeId: AgentId,
-    turn: { kind: StartTurn['kind']; text?: string },
+    turn: { kind: StartTurn['kind']; text?: string; roleId?: string | null },
     history: { by: BoardActor; what: string } | null,
   ): Promise<BoardAnswer> {
     if (card.archived !== undefined) return answerError('not-allowed', 'This card is archived. Restore it first.');
@@ -1042,7 +1058,7 @@ export class BoardController {
   private async startTurnOnce(
     card: Card,
     runtimeId: AgentId,
-    turn: { kind: StartTurn['kind']; text?: string },
+    turn: { kind: StartTurn['kind']; text?: string; roleId?: string | null },
     history: { by: BoardActor; what: string } | null,
   ): Promise<BoardAnswer> {
     let current = card;
@@ -1056,10 +1072,16 @@ export class BoardController {
     } catch (error) {
       return fromStoreError(error);
     }
-    const outcome = await this.ledger.start({ card: current, runtimeId, kind: turn.kind, ...(turn.text ? { text: turn.text } : {}) });
+    const outcome = await this.ledger.start({
+      card: current,
+      runtimeId,
+      kind: turn.kind,
+      ...(turn.text ? { text: turn.text } : {}),
+      ...(turn.roleId !== undefined ? { roleId: turn.roleId } : {}),
+    });
     if (outcome.ok) return { ok: true, cardId: card.id };
     if (outcome.code === 'capacity') {
-      await this.ledger.wait(card.id, runtimeId, { kind: 'capacity' });
+      await this.ledger.wait(card.id, runtimeId, { kind: 'capacity' }, turn.roleId);
       this.scheduleRefresh();
       return { ok: true, cardId: card.id, waiting: { kind: 'capacity' } };
     }

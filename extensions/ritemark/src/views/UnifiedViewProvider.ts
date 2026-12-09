@@ -1100,6 +1100,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           // Sprint 99: every conversation-scoped message carries its conversation.
           // A missing id means a webview path that has not been migrated yet.
           const clientConversationId: string = message.conversationId ?? DEFAULT_CONVERSATION_ID;
+          // Sprint 186 R8: one turn run as a role (a card given to a role, @Writer in the composer). The chat's own
+          // role, if any, stays; a new chat started by such a turn becomes that role's chat.
+          const messageRoleId: string | undefined = typeof message.roleId === 'string' && isRoleId(message.roleId) ? message.roleId : undefined;
           // Sprint 127 R6 (S28): a saved Claude model the catalog no longer offers is
           // replaced, and the transcript says so before the turn runs. The sidebar
           // usually sends the replacement itself, so compare against the saved model.
@@ -1189,7 +1192,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
                     thinkingEffort,
                     ...(turnModelId ? { modelId: turnModelId } : {}),
                     // Sprint 186 (R3): a chat opened for a role is created as that role's chat.
-                    ...(this._pendingRoleChats.has(clientConversationId) ? { roleId: this._pendingRoleChats.get(clientConversationId) } : {}),
+                    ...(this._pendingRoleChats.has(clientConversationId)
+                      ? { roleId: this._pendingRoleChats.get(clientConversationId) }
+                      : messageRoleId ? { roleId: messageRoleId } : {}),
                     attachments: Array.isArray(attachments)
                       ? attachments.map((attachment: { name?: string; kind?: string; mediaType?: string; data?: string }) => ({
                           name: attachment.name ?? 'Attachment',
@@ -1238,8 +1243,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           }
           const bindingGeneration = acceptedConversation?.bindingGeneration ?? 0;
           // Sprint 186 (R3): a chat run as a role reads its role file and notes again every turn.
-          const roleTurn = acceptedConversation?.roleId
-            ? roleTurnFor(this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', acceptedConversation.roleId)
+          const turnRoleId = messageRoleId ?? acceptedConversation?.roleId;
+          const roleTurn = turnRoleId
+            ? roleTurnFor(this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', turnRoleId)
             : null;
           const conversationTurnId = typeof message.conversationTurnId === 'string' && message.conversationTurnId.length <= 128
             ? message.conversationTurnId

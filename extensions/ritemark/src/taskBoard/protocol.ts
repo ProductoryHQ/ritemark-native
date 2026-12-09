@@ -14,6 +14,7 @@
 
 import type { AgentId } from '../agent/types';
 import { RUNTIME_ORDER } from '../runtime/registry';
+import { isRoleId } from '../roles/roleId';
 import { capabilitiesFor } from '../runtime/capabilities';
 import type { RuntimeAvailabilityRecovery, RuntimeAvailabilityState } from '../runtime/availability';
 import { CARD_STAGES, type CardAsk, type CardHistoryEntry, type CardResult, type CardReview, type CardStage } from './cardTypes';
@@ -68,6 +69,8 @@ export type WaitReason =
 export interface CardHandoffView {
   state: HandoffState;
   runtimeId: AgentId;
+  /** Sprint 186 R8: the role the card was given to; absent when given to an AI with no role. */
+  roleId?: string;
   /** When the handoff entered `state`. */
   since: string;
   needs?: NeedsKind;
@@ -136,6 +139,15 @@ export interface BoardRuntimeView {
   recovery: RuntimeAvailabilityRecovery;
 }
 
+/** Sprint 186 R8: a team role, for Give to and the card's face. */
+export interface BoardRoleView {
+  id: string;
+  name: string;
+  face: string;
+  /** The AI the role names; absent means the board's own AI. */
+  runtimeId?: AgentId;
+}
+
 export interface BoardSnapshot {
   /** The project folder's name; null without a folder. */
   folder: string | null;
@@ -155,6 +167,8 @@ export interface BoardSnapshot {
   runtimes: BoardRuntimeView[];
   /** The agent the board's buttons name; the user's last choice. */
   defaultRuntime: AgentId;
+  /** Sprint 186 R8: the project's roles, listed first in Give to. An older host sends none. */
+  roles?: BoardRoleView[];
   /** The count of the store's changes this snapshot includes (Sprint 145, #597): a surface ignores a snapshot older
    *  than one it has, and a move it drew early ends at the first snapshot at or after the move's own revision. */
   revision?: number;
@@ -242,7 +256,7 @@ export type BoardRequest =
   /** Archive every card in Done. */
   | { type: 'board/archive-done'; requestId: string }
   | { type: 'board/bring-back'; requestId: string; cardId: string }
-  | { type: 'board/give'; requestId: string; cardId: string; runtimeId: AgentId; force?: boolean; overLimit?: boolean }
+  | { type: 'board/give'; requestId: string; cardId: string; runtimeId: AgentId; force?: boolean; overLimit?: boolean; roleId?: string }
   | { type: 'board/queue'; requestId: string; cardId: string; runtimeId: AgentId }
   | { type: 'board/wait'; requestId: string; cardId: string; runtimeId: AgentId }
   | { type: 'board/unwait'; requestId: string; cardId: string }
@@ -285,7 +299,7 @@ function invalid(message: string): never {
 }
 
 /** Field rules per request type: the decoder refuses any other field. */
-type FieldRule = 'requestId' | 'cardId' | 'stage' | 'runtime' | 'text' | 'shortText' | 'bool' | 'files' | 'index' | 'limit' | 'path' | 'fileName' | 'surface' | 'recover' | 'tab';
+type FieldRule = 'requestId' | 'cardId' | 'stage' | 'runtime' | 'roleId' | 'text' | 'shortText' | 'bool' | 'files' | 'index' | 'limit' | 'path' | 'fileName' | 'surface' | 'recover' | 'tab';
 
 const FIELDS: Record<BoardRequestType, { required: Record<string, FieldRule>; optional?: Record<string, FieldRule> }> = {
   'board/ready': { required: { surface: 'surface' } },
@@ -307,7 +321,7 @@ const FIELDS: Record<BoardRequestType, { required: Record<string, FieldRule>; op
   'board/bring-back': { required: { requestId: 'requestId', cardId: 'cardId' } },
   'board/give': {
     required: { requestId: 'requestId', cardId: 'cardId', runtimeId: 'runtime' },
-    optional: { force: 'bool', overLimit: 'bool' },
+    optional: { force: 'bool', overLimit: 'bool', roleId: 'roleId' },
   },
   'board/queue': { required: { requestId: 'requestId', cardId: 'cardId', runtimeId: 'runtime' } },
   'board/wait': { required: { requestId: 'requestId', cardId: 'cardId', runtimeId: 'runtime' } },
@@ -347,6 +361,9 @@ function decodeField(key: string, rule: FieldRule, value: unknown): unknown {
       return value;
     case 'runtime':
       if (!(BOARD_AGENTS as readonly unknown[]).includes(value)) invalid(`${key} must be one of ${BOARD_AGENTS.join(', ')}`);
+      return value;
+    case 'roleId':
+      if (typeof value !== 'string' || !isRoleId(value)) invalid(`${key} must be a role id`);
       return value;
     case 'shortText':
       if (typeof value !== 'string' || value.length > 4096) invalid(`${key} must be text of at most 4096 characters`);

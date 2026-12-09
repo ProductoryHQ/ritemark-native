@@ -189,6 +189,8 @@ export interface CommentTaskEnqueueMessage {
    * which sends a comment to its document's chat, open or not).
    */
   sourceKind?: 'comment' | 'card';
+  /** Sprint 186 R8: the role this turn runs as (a card given to a role). The host checks it again. */
+  roleId?: string;
   /**
    * Sprint 161: a comment on a deck's slide names that slide, as the composer's
    * chip names the slide a message is sent on: the queued message carries it,
