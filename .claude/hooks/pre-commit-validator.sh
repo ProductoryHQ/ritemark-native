@@ -83,39 +83,43 @@ STAGED_WEBVIEW_INPUTS=$(
   } | sort -u
 )
 if [[ -n "$STAGED_WEBVIEW_INPUTS" ]]; then
-  # One `npm run build` writes both bundles (Sprint 124): webview.js and office-preview.js, and their third-party
-  # notices (Sprint 186, review of #1264), which must be as fresh as the bundles they describe.
+  # One `npm run build` writes both bundles (Sprint 124), webview.js and office-preview.js, and their third-party
+  # notices (Sprint 186). What is checked is the INDEX, the version that is committed, never the working tree
+  # (review of #1264: a rebuilt but unstaged file used to read as "current").
+  index_hash() { git show ":$1" 2>/dev/null | { shasum -a 256 2>/dev/null || sha256sum; } | cut -d" " -f1; }
+  file_hash() { { shasum -a 256 "$1" 2>/dev/null || sha256sum "$1" 2>/dev/null; } | cut -d" " -f1; }
+  OUTPUTS="webview.js office-preview.js webview.NOTICES.txt office-preview.NOTICES.txt"
+
+  # Notices that differ between the working tree and the index were rebuilt and not staged.
+  for notices in webview.NOTICES.txt office-preview.NOTICES.txt; do
+    path="extensions/ritemark/media/$notices"
+    if [[ -f "$path" && "$(file_hash "$path")" != "$(index_hash "$path")" ]]; then
+      echo "ERROR: $notices was rebuilt but not staged - stage $path and retry."
+      ERRORS=$((ERRORS + 1))
+    fi
+  done
+
+  # The old skip rule: rebuild only when a bundle is not staged (an input change may provably not reach it).
   UNSTAGED_BUNDLES=""
-  for bundle in webview.js office-preview.js webview.NOTICES.txt office-preview.NOTICES.txt; do
+  for bundle in webview.js office-preview.js; do
     if [[ -z "$(git diff --cached --name-only -- "extensions/ritemark/media/$bundle" 2>/dev/null || true)" ]]; then
       UNSTAGED_BUNDLES="$UNSTAGED_BUNDLES $bundle"
     fi
   done
   if [[ -n "$UNSTAGED_BUNDLES" ]]; then
-    # Inputs moved but a bundle did not. That is usually a forgotten rebuild,
-    # but it is also the correct outcome for an input change that provably does
-    # not reach that output -- removing a platform-specific optional native
-    # dependency, for example, or a change only the other bundle imports.
-    # Rebuilding settles which one this is instead of rejecting both. Only
-    # reached when inputs are staged and a bundle is not.
-    bundle_hash() { { shasum -a 256 "$1" 2>/dev/null || sha256sum "$1" 2>/dev/null; } | cut -d" " -f1; }
-    BEFORE_HASHES=""
-    for bundle in $UNSTAGED_BUNDLES; do
-      BEFORE_HASHES="$BEFORE_HASHES $bundle=$(bundle_hash "extensions/ritemark/media/$bundle")"
-    done
     echo "Webview inputs changed without a bundle change ($UNSTAGED_BUNDLES ) - rebuilding to confirm..."
     if ! (cd extensions/ritemark/webview && npm run build >/dev/null 2>&1); then
       echo "ERROR: Webview inputs changed and the verification rebuild failed"
       ERRORS=$((ERRORS + 1))
     else
-      for bundle in $UNSTAGED_BUNDLES; do
-        BEFORE=$(printf '%s\n' $BEFORE_HASHES | awk -F= -v b="$bundle" '$1 == b { print $2 }')
-        AFTER=$(bundle_hash "extensions/ritemark/media/$bundle")
-        if [[ -n "$BEFORE" && "$BEFORE" == "$AFTER" ]]; then
-          echo "OK: $bundle is current (rebuild reproduced it byte-for-byte)"
+      # Whenever the rebuild runs, all four outputs must equal what is staged.
+      for output in $OUTPUTS; do
+        path="extensions/ritemark/media/$output"
+        if [[ "$(file_hash "$path")" == "$(index_hash "$path")" ]]; then
+          echo "OK: $output is current (the rebuild reproduced the staged file byte-for-byte)"
         else
-          echo "ERROR: Webview production inputs changed but $bundle was stale!"
-          echo "  The bundle has been rebuilt - stage extensions/ritemark/media/$bundle and retry."
+          echo "ERROR: Webview production inputs changed but the staged $output is stale!"
+          echo "  It has been rebuilt - stage $path and retry."
           ERRORS=$((ERRORS + 1))
         fi
       done
