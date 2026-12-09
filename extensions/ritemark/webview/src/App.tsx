@@ -28,6 +28,7 @@ import type { AgentFrontmatter, AgentSkill } from './components/agent'
 import { FindBar } from './components/FindBar'
 import { decodeFindOpen, type FindRequest } from './utils/findRequest'
 import { dictationPlaceholderPos } from './extensions/DictationPlaceholder'
+import { dictatedEditorText } from './extensions/dictatedEditorText'
 import { InlineTableOfContents } from './components/InlineTableOfContents'
 import { inlineMermaidDiagramsForExport } from './lib/mermaidExport'
 import { inlineSvgImagesForExport } from './lib/svgRasterExport'
@@ -375,7 +376,9 @@ function App() {
           const editor = editorRef.current
           if (transcribedText && editor) {
             const at = dictationPlaceholderPos(editor.state)
-            const text = transcribedText + ' '
+            // #1237: a space in front when the words would otherwise touch the text before them
+            const text = dictatedEditorText(editor.state.doc, at ?? editor.state.selection.from, transcribedText)
+            if (!text) break
             if (at === null) {
               editor.chain().focus().insertContent(text).run()
             } else {
