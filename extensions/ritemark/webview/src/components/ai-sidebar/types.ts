@@ -8,6 +8,7 @@ import type { AnswerFeedbackResult, AnswerReactionResult, AnswerReactionsMessage
 
 import type { AgentId } from '../../../../src/agent/types';
 import type { RoleTurnContextMessageV1, RolesListMessageV1 } from '../../../../src/roles/teamTypes';
+import type { ReachSnapshotV1 } from '../../../../src/runtime/reach';
 import type { StartingPlacesByAgent, StartingReadyRequest } from '../../../../src/guidance/startingPlace';
 import type { ToolStep } from '../../../../src/runtime/toolStep';
 import type { AgentSidebarProtocolMessage, SheetSignInAttentionMessage, SheetSignInMessage } from '../../../../src/views/agentSidebarProtocol';
@@ -355,6 +356,10 @@ export interface DiscoveredCommand {
   description: string;
   source: 'commands' | 'skills';
   filePath: string;
+  /** Sprint 186 R9 (sent by the host since discovery.ts knew it): `project` folder or the person's own (`user`). */
+  scope?: 'project' | 'user';
+  /** Where it was found: `.claude` (claude), `.agents` (codex), or both (shared). */
+  provenance?: 'claude' | 'codex' | 'shared';
 }
 
 // ── Codex types ──
@@ -610,6 +615,7 @@ export type ExtensionMessage =
   | { type: 'roles/save-failed'; requestId: string; message: string }
   | { type: 'roles/remove-failed'; roleId: string; message: string }
   | RoleTurnContextMessageV1
+  | ReachSnapshotV1
   | ({ type: 'codex-result'; turnId?: string; liveDeckSteps?: LiveDeckStep[]; status?: string; error?: string; errorKind?: RuntimeErrorKind; errorDetail?: RuntimeErrorDetail; rawError?: string } & ConversationScopedMessage)
   | ({ type: 'codex-approval'; approvalType: 'command' | 'fileChange'; requestId: string | number; command?: string; workingDir?: string; fileChanges?: Record<string, unknown> } & ConversationScopedMessage)
   // Onboarding messages

@@ -152,6 +152,11 @@ export interface RuntimeSessionConfig {
   onContinuationCheckpoint?: (descriptor: RuntimeContinuationDescriptorV1) => void;
   /** Runtime reports the truthful continuation result; no provider IDs. */
   onContinuationState?: (state: RuntimeContinuationState) => void;
+  /**
+   * Sprint 186 R9: what this chat's AI can reach (its skills, commands, agents, connectors), each with its origin;
+   * a later call replaces the list. Claude reports it from init, OpenCode and Gemini from ACP.
+   */
+  onReach?: (items: import('./reach').ReachItem[]) => void;
   /** First audit-approved positive signal that the current turn was accepted. */
   onDispatchAccepted?: () => void;
   /** Session-local capability update (ACP discovers thought_level lazily). */

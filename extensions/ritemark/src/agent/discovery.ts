@@ -329,6 +329,33 @@ export function discoverAgents(workspacePath: string | undefined): DiscoveredAge
  * Scan a single root for commands and skills.
  * framework: 'claude' for .claude/ roots, 'codex' for .agents/ roots.
  */
+/**
+ * Sprint 186 R9: the ids of the project's own `.claude` skills and commands (Claude reports them without a prefix),
+ * so the reach marks them "this project", not Claude's own (review of #1265).
+ */
+export function listProjectClaudeNames(workspaceRoot: string | undefined): string[] {
+  if (!workspaceRoot) return [];
+  try {
+    return discoverCommandsInRoot(path.join(workspaceRoot, '.claude'), 'project', 'claude').map((command) => command.id);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Sprint 186 R9: the names of the project's skills (`<workspace>/.agents/skills/<name>/SKILL.md`), which every AI
+ * gets: the reach marks a command by one of these names as "this project".
+ */
+export function listProjectSkillNames(workspaceRoot: string | undefined): string[] {
+  if (!workspaceRoot) return [];
+  try {
+    // The id (the skill's folder, `cite-sources`) is what an AI sends, never the display name (review of #1265)
+    return discoverCommandsInRoot(path.join(workspaceRoot, '.agents'), 'project', 'codex').map((command) => command.id);
+  } catch {
+    return [];
+  }
+}
+
 function discoverCommandsInRoot(
   claudeRoot: string,
   scope: ItemScope,
@@ -448,7 +475,9 @@ export function discoverCommands(workspacePath: string | undefined): DiscoveredC
         // skill dedup: if already seen, merge to 'shared'
         const existing = skillMap.get(cmd.id);
         if (existing) {
-          existing.provenance = 'shared';
+          // 'shared' means in .claude AND .agents: two .claude copies (the project's and the person's) stay Claude's
+          // (review of #1265: a Claude-only skill read as "This project" in every AI's chat)
+          if (existing.provenance === 'codex' || cmd.provenance === 'codex') existing.provenance = 'shared';
           // canonical filePath stays as .claude/ copy (the first-seen entry)
         } else {
           skillMap.set(cmd.id, { ...cmd });
