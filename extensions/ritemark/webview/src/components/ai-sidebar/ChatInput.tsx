@@ -38,7 +38,7 @@ import { composerBounds, forgetComposerHeight, rememberComposerHeight, remembere
 import { ComposerResizeHandle } from './ComposerResizeHandle';
 import { dragCeiling } from './composerResize';
 import { ModelMenu, type ModelMenuGroup } from './ModelMenu';
-import { EFFORT_LABELS, MODE_WORDS, modeLine, type ComposerModeValue } from './composerWords';
+import { EFFORT_LABELS, MODE_WORDS, modeLine, planFirstPlaceholder, type ComposerModeValue } from './composerWords';
 import { isAgentId } from '../../../../src/runtime/registry';
 import { deriveRuntimeAvailabilities, RUNTIME_LABELS } from './runtimeAvailability';
 import { AgentMentionPopup, type AgentMentionPopupHandle } from './AgentMentionPopup';
@@ -393,7 +393,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     // Sprint 103 R8: the placeholder is the cheapest honest signal that the
     // next message runs plan-first.
     : composerPolicy.planFirst && planCapable
-      ? 'Describe the task — the agent will plan first and wait for your approval…'
+      ? planFirstPlaceholder(aiLineName)
       // Sprint 133 (R6): the welcome's landing, until this new chat has its first message.
       : landingText
         ? landingText

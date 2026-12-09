@@ -25,9 +25,9 @@ const vscodeStub = {
     parse: (href: string) => new URL(href),
   },
   env: {
-    openExternal: async (uri: { scheme: string; fsPath: string } | URL) => {
-      if (uri instanceof URL) {
-        openedWebUrls.push(uri.href);
+    openExternal: async (uri: { scheme: string; fsPath: string } | string) => {
+      if (typeof uri === 'string') {
+        openedWebUrls.push(uri);
         return openExternalAnswer;
       }
       openedUris.push(uri);
@@ -226,4 +226,15 @@ test('external file handling', async () => {
   assert.ok(openingCode.length > 0, 'found the opening functions');
   assert.doesNotMatch(openingCode, /execAsync\(/, 'openInExternalApp and openWithDefaultApp never run a command string');
   assert.doesNotMatch(openingCode, /start ""/, 'no cmd start');
+});
+
+test('#1214: the fallback gets the address as written, so an encoded & or # in a prompt stays encoded', async () => {
+  const { openWebUrlInBrowser } = await import('./openExternal');
+  openedWebUrls.length = 0;
+  const prompt = 'https://claude.ai/new?q=Fish%20%26%20chips%20%23menu';
+  assert.equal(await openWebUrlInBrowser(prompt, {
+    platform: 'darwin',
+    execFile: async () => { throw new Error('Browser unavailable'); },
+  }), true);
+  assert.deepEqual(openedWebUrls, [prompt]);
 });
