@@ -59,6 +59,7 @@ const after = s.conversations[SOURCE];
 assert.equal(after.agentConversation.length, 1, 'the source chat got no message');
 assert.equal(after.selectedAgent, 'claude-code', 'nor another AI');
 assert.equal(after.roleId, undefined, 'nor a role');
+assert.deepEqual(after.sentTo?.map((n) => [n.roleId, n.conversationId]), [['writer', target.id]], 'it shows "Sent to Writer" at once');
 assert.equal(s.mentionedRole, null);
 assert.equal(s.roleHandoff, null);
 // A role no longer on the team sends nothing.

@@ -1404,7 +1404,16 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       else if (runtime === 'codex') get().sendCodexMessage(prompt);
       else get().sendAgentMessage(prompt);
       // A send that could not start (its AI not ready) leaves nothing half-taken.
-      if (get().roleHandoff?.conversationId === target.id) set({ roleHandoff: null });
+      if (get().roleHandoff?.conversationId === target.id) {
+        set({ roleHandoff: null });
+        return true;
+      }
+      // The source chat shows "Sent to Writer ↗" at once; the host saves the same note when Writer's chat has its id.
+      if (from) {
+        patchConversation(from.conversationId, (c) => ({
+          sentTo: [...(c.sentTo ?? []), { at: Date.now(), roleId, conversationId: target.id }].slice(-50),
+        }));
+      }
       return true;
     },
     setMentionedRole: (roleId) => {
@@ -2866,6 +2875,15 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           if (!local) break;
           const conversations = { ...current.conversations };
           delete conversations[message.clientConversationId];
+          // Sprint 186 R8: a "Sent to Writer" note that points at the chat's client id follows it to its canonical id.
+          for (const [id, other] of Object.entries(conversations)) {
+            if (other.sentTo?.some((note) => note.conversationId === message.clientConversationId)) {
+              conversations[id] = {
+                ...other,
+                sentTo: other.sentTo.map((note) => (note.conversationId === message.clientConversationId ? { ...note, conversationId: message.conversationId } : note)),
+              };
+            }
+          }
           conversations[message.conversationId] = {
             ...local,
             id: message.conversationId,
