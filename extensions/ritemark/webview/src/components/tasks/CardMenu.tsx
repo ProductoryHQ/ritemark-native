@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react'
-import type { AgentId } from '../../../../src/agent/types'
+import { AGENTS, type AgentId } from '../../../../src/agent/types'
 import type { BoardCardView, BoardSnapshot, CardStage } from '../../../../src/taskBoard/protocol'
 import { CARD_STAGES } from '../../../../src/taskBoard/cardTypes'
 import { cn } from '../../lib/utils'
@@ -15,7 +15,6 @@ import { Icon, type PhosphorIconName } from '../ui/Icon'
 import { act, giveCard, markCardDone, moveCard, useBoardUi } from './boardUi'
 import { STAGE_NAMES, agentName, type CardPresentation } from './taskCopy'
 
-const FULL_NAMES: Record<AgentId, string> = { 'claude-code': 'Claude Code', codex: 'ChatGPT', opencode: 'OpenCode', gemini: 'Gemini' }
 type Sub = 'give' | 'retry' | 'review' | 'move'
 
 interface Item {
@@ -125,7 +124,7 @@ export function CardMenu({
         onSelect={() => runAgent(sub, runtime.id)}
       >
         <span>
-          {FULL_NAMES[runtime.id]}
+          {AGENTS[runtime.id].label}
           {runtime.usable ? '' : ' · not ready'}
         </span>
         {runtime.id === selected ? <span className="ml-auto"><Icon name="check" size={14} tone="inherit" /></span> : null}

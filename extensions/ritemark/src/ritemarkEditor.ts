@@ -17,7 +17,7 @@ import { exportToWordV2 } from './export/v2/wordHtmlExporter';
 import { saveAsMarkdownHandler, type SaveAsMarkdownPayload } from './export/saveAsMarkdown';
 import { DictationRouting } from './voiceDictation/dictationRouting';
 import { isEnabled } from './features';
-import { isAppInstalled, openInExternalApp, openCsvInExcelWithHints, getSpreadsheetAppName, openMicrophoneSettings } from './utils/openExternal';
+import { isAppInstalled, openInExternalApp, openCsvInExcelWithHints, getSpreadsheetAppName, openMicrophoneSettings, openWebUrlInBrowser } from './utils/openExternal';
 import { writeImageRelativeTo, parseImageDataUrl } from './utils/imageWriter';
 import { ensureProjectSubfolder } from './projects/projectFolderGuard';
 import { addPointerLine, isAboutFile, needsNote, nodeAboutFileFs, readAboutState } from './projects/aboutFile';
@@ -42,6 +42,7 @@ import { resolveDocumentResourceRoots, resolveDocumentRoot, toMarkdownRelativePa
 import { resolveProjectScope } from './conversations/projectScope';
 import type { CommentTaskProjectionV1 } from './commentTasks/types';
 import type { CommentTaskDocument } from './commentTasks/CommentTaskController';
+import { SEND_AT_ONCE_SET, applySendAtOnceSet, readSendAtOnce, sendAtOnceMessage } from './commentTasks/sendAtOnce';
 import { systemLanguage } from './voiceDictation/systemLanguage';
 import { pickerFolder } from './utils/dialogDefaults';
 import { findRequests } from './search/findAtPassage';
@@ -434,6 +435,8 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
         pictureEditor: isEnabled('picture-editor'),
       },
       systemLanguage: systemLanguage(process.env, vscode.env.language),
+      // Sprint 185: whether a comment to an AI is sent when Comment is pressed (remembered on this computer)
+      commentSendAtOnce: readSendAtOnce(this.context.globalState),
       ...agentFields,
       ...(cardMode ? { cardMode } : {}),
       ...(deckMode ? { deckMode: true } : {}),
@@ -649,7 +652,8 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
     try {
       const parsed = vscode.Uri.parse(externalUrl);
       if (parsed.scheme === 'http' || parsed.scheme === 'https') {
-        void vscode.env.openExternal(parsed);
+        // #1214: the system's browser, with no "open the external website?" question.
+        void openWebUrlInBrowser(externalUrl).catch(() => false);
       }
     } catch {
       // Ignore malformed external targets. Relative document links are handled in-editor.
@@ -869,6 +873,8 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
           RitemarkEditorProvider._activeMarkdownPanel = null;
         }
         RitemarkEditorProvider.refreshWordCountStatusBar();
+        // Sprint 185: another window may have changed "Send to Claude now"; a shown tab reads it again
+        if (panel.visible) void panel.webview.postMessage(sendAtOnceMessage(readSendAtOnce(this.context.globalState)));
       }, undefined, this.context.subscriptions);
       RitemarkEditorProvider.refreshWordCountStatusBar();
     }
@@ -951,6 +957,13 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
           if (themePage) {
             void RitemarkEditorProvider.themePages()?.handle(document, webview, message);
           }
+          return;
+        }
+
+        // Sprint 185: "Send to Claude now" ticked or unticked; one choice on this computer, told to the other editors.
+        if (message.type === SEND_AT_ONCE_SET) {
+          const others = [...RitemarkEditorProvider.activeWebviews].filter((other) => other !== webview);
+          void applySendAtOnceSet(this.context.globalState, message, others);
           return;
         }
 

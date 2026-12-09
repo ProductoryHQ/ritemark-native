@@ -250,6 +250,21 @@ async function main(): Promise<void> {
     assert.equal(h.enqueued.length, 0, 'a signed-out runtime never reaches the queue');
   }
 
+  // ── #1213: Gemini is checked the same way, and recorded as Gemini ──────────
+  {
+    const h = harness();
+    h.set({ availability: { usable: false, message: 'Gemini needs you to sign in with Google.', recovery: 'sign-in' } });
+    const result = await h.controller.handleRequest(acceptMessage({ alias: 'gemini' }), doc());
+    expectError(result, 'runtime-unavailable', 'Gemini signed out');
+    if (!result.ok) assert.equal(result.error.message, 'Gemini needs you to sign in with Google.', 'Gemini says it in its own words');
+    assert.equal(h.enqueued.length, 0, 'a signed-out Gemini never reaches the queue');
+
+    const ready = harness();
+    expectOk(await ready.controller.handleRequest(acceptMessage({ alias: 'gemini' }), doc()), 'accept for Gemini');
+    const [record] = await ready.store.listForDocument(doc().uri);
+    assert.deepEqual([record.assignment.alias, record.assignment.runtimeId], ['gemini', 'gemini'], 'the task is recorded for Gemini');
+  }
+
   // ── A full queue is not a success (F17, F18) ───────────────────────────────
   {
     const h = harness();

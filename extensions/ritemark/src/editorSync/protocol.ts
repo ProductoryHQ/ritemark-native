@@ -32,6 +32,8 @@ export type DocumentRenderPayload =
       themeMode?: true;
       /** The operating system's language, such as "et-ee": dictation's first default (#486). */
       systemLanguage?: string;
+      /** Sprint 185: "Send to Claude now" is ticked; remembered on this computer. */
+      commentSendAtOnce?: boolean;
     }
   | {
       fileType: 'csv';
@@ -387,11 +389,12 @@ function parseRenderPayload(value: unknown): DocumentRenderPayload {
     return { fileType, filename, content, sizeBytes: integer(input, 'sizeBytes') };
   }
   if (fileType !== 'markdown') throw new DocumentProtocolError('Unknown render file type');
-  exactKeys(input, ['fileType', 'filename', 'content', 'properties', 'hasProperties', 'imageMappings', 'features', 'isAgentMode', 'agentFrontmatter', 'agentFlows', 'agentSkills', 'cardMode', 'deckMode', 'themeMode', 'systemLanguage']);
+  exactKeys(input, ['fileType', 'filename', 'content', 'properties', 'hasProperties', 'imageMappings', 'features', 'isAgentMode', 'agentFrontmatter', 'agentFlows', 'agentSkills', 'cardMode', 'deckMode', 'themeMode', 'systemLanguage', 'commentSendAtOnce']);
   if (typeof input.hasProperties !== 'boolean') throw new DocumentProtocolError('hasProperties must be boolean');
   if (input.isAgentMode !== undefined && typeof input.isAgentMode !== 'boolean') throw new DocumentProtocolError('isAgentMode must be boolean');
   if (input.deckMode !== undefined && input.deckMode !== true) throw new DocumentProtocolError('deckMode must be true when present');
   if (input.themeMode !== undefined && input.themeMode !== true) throw new DocumentProtocolError('themeMode must be true when present');
+  if (input.commentSendAtOnce !== undefined && typeof input.commentSendAtOnce !== 'boolean') throw new DocumentProtocolError('commentSendAtOnce must be boolean');
   const features = record(input.features, 'features');
   exactKeys(features, ['voiceDictation', 'markdownExport', 'saveAsMarkdownFromPreview', 'commentCallouts', 'tableHandles', 'pictureEditor']);
   if (typeof features.voiceDictation !== 'boolean' || typeof features.markdownExport !== 'boolean') {
@@ -432,6 +435,7 @@ function parseRenderPayload(value: unknown): DocumentRenderPayload {
     ...(input.deckMode === true ? { deckMode: true as const } : {}),
     ...(input.themeMode === true ? { themeMode: true as const } : {}),
     ...(input.systemLanguage === undefined ? {} : { systemLanguage: requiredString(input, 'systemLanguage', 64) }),
+    ...(typeof input.commentSendAtOnce === 'boolean' ? { commentSendAtOnce: input.commentSendAtOnce } : {}),
   };
 }
 

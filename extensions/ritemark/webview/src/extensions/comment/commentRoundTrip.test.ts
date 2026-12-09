@@ -173,6 +173,14 @@ assert.equal(parseCommentBody('@ChatGPT tighten this').alias, 'codex', 'case-ins
 assert.equal(detectAgentAlias('tighten this @chatgpt'), 'codex', 'a trailing @chatgpt assigns')
 assert.equal(detectAgentAlias('@chatgptx tighten this'), null, '@chatgptx does NOT assign')
 assert.equal(detectAgentAlias('see @chatgpt.com'), null, '@chatgpt.com (a domain) does NOT assign')
+
+// #1213: Gemini takes comments like the others.
+assert.deepEqual(parseCommentBody('@gemini: tighten this'), { alias: 'gemini', text: 'tighten this' }, '@gemini: … assigns')
+assert.deepEqual(parseCommentBody('@gemini, tighten this'), { alias: 'gemini', text: 'tighten this' }, '@gemini, … assigns')
+assert.deepEqual(parseCommentBody('@Gemini tighten this'), { alias: 'gemini', text: 'tighten this' }, '@Gemini … assigns, case-insensitive')
+assert.equal(detectAgentAlias('tighten this @gemini'), 'gemini', 'a trailing @gemini assigns')
+assert.equal(detectAgentAlias('@geminix tighten this'), null, '@geminix does NOT assign')
+assert.equal(detectAgentAlias('see @gemini.google.com'), null, '@gemini.google.com (a domain) does NOT assign')
 assert.equal(detectAgentAlias('@codex: an old comment'), 'codex', 'an old @codex comment still assigns')
 assert.equal(stripAgentMentions('@chatgpt, tighten the intro'), 'tighten the intro', '@chatgpt is stripped for the prompt')
 assert.equal(stripAssignmentMention('@chatgpt: compare with @claude notes', 'codex'), 'compare with @claude notes', 'the assigned @chatgpt is stripped, another agent stays')

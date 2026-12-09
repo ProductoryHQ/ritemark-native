@@ -50,10 +50,14 @@ import { COMMENT_AGENT_ALIASES, detectAgentAlias } from '../../extensions/commen
 
 // Every keystroke filters; nothing matching closes the list.
 {
-  assert.equal(filterAgentOptions('').length, 3)
+  assert.equal(filterAgentOptions('').length, 4)
   assert.deepEqual(filterAgentOptions('c').map((o) => o.alias), ['claude', 'codex'])
   // #685: ChatGPT is offered and inserted as `@chatgpt`; `@co…` still finds it.
-  assert.deepEqual(AGENT_MENTION_OPTIONS.map((o) => o.mention), ['claude', 'chatgpt', 'opencode'])
+  assert.deepEqual(AGENT_MENTION_OPTIONS.map((o) => o.mention), ['claude', 'chatgpt', 'gemini', 'opencode'])
+  // #1213: Gemini third, in the app's order, named as people read it.
+  assert.deepEqual(AGENT_MENTION_OPTIONS.map((o) => o.label), ['Claude', 'ChatGPT', 'Gemini', 'OpenCode'])
+  assert.deepEqual(filterAgentOptions('g').map((o) => o.alias), ['gemini'])
+  assert.deepEqual(filterAgentOptions('GEM').map((o) => o.mention), ['gemini'])
   assert.deepEqual(filterAgentOptions('ch').map((o) => o.mention), ['chatgpt'])
   assert.deepEqual(filterAgentOptions('chatgpt').map((o) => o.alias), ['codex'])
   assert.deepEqual(filterAgentOptions('cod').map((o) => o.mention), ['chatgpt'])

@@ -7,7 +7,7 @@
  *    click is on its background. Every new comment comes through the handout's one door (`startComment`), so the one-
  *    box rule (#687) and "a selection over a saved comment opens it" hold here too.
  *  - **The card** is the margin rail's (`ComposeBubble`, `CommentBubble`), anchored under what the comment is on, with
- *    its head saying what that is ("On the four boxes, slide 6"). `@claude`, `@chatgpt` or `@opencode` makes it a
+ *    its head saying what that is ("On the four boxes, slide 6"). `@claude`, `@chatgpt`, `@gemini` or `@opencode` makes it a
  *    request, sent through the comment-task ledger as any comment is; the host names the slide in the message's chip.
  *  - **While a card is open,** what it is on has a thin amber ring.
  *  - **Markers:** a saved comment is an amber speech bubble at the top right of what it is on, on the stage only. The
@@ -40,9 +40,11 @@ import {
   recoverCommentTask,
   removeComment,
   sendCommentTask,
+  sendOnce,
   type ComposeBoxHandle,
   type SendState,
 } from '../MarginCommentRail'
+import { useCommentTaskProjection } from '../../extensions/comment/commentTaskStatus'
 import { onDocChanged } from '../../lib/docChange'
 import { Tooltip } from '../ui/tooltip'
 import { placeSlideNote, slideMarkersOf, topBlockAt, type SlideMarker, type SlideTarget } from './blocks/slideCommentPlace'
@@ -461,6 +463,17 @@ export function SlideComments({ editor, frame, slideNumber, open, onOpenTaken }:
 
   const onBoxDirtyChange = useCallback((dirty: boolean) => { boxDirty.current = dirty }, [])
 
+  // Sprint 185: a note whose task has run offers no "Send to … now"; one press sends once
+  const boxProjection = useCommentTaskProjection(boxMarker?.commentId)
+  const sendingAtOnce = useRef(new Set<string>())
+  const sendAtOnce = (key: string) => {
+    if (!editor || !sendOnce(sendingAtOnce.current, key)) return
+    void sendCommentTask(editor, key, {
+      state: setSendState,
+      moved: (from, to) => setOpenKey(current => (current === from ? to : current)),
+    }).finally(() => sendingAtOnce.current.delete(key))
+  }
+
   if (!editor || !frame) return null
 
   const card: ReactNode = openMarker && layout.card ? createPortal(
@@ -482,11 +495,17 @@ export function SlideComments({ editor, frame, slideNumber, open, onOpenTaken }:
           on={anchorLine(boxMarker.anchor, slideNumber)}
           handleRef={boxHandle}
           onDirtyChange={onBoxDirtyChange}
-          onSave={text => {
+          sendable={!boxProjection}
+          onSave={(text, sendNow) => {
             applyCommentNote(editor, boxMarker, text)
             leaveHiddenNote(editor)
             setComposeKey(null)
             rescan()
+            // Sprint 185: "Send to Claude now" ticked: the same send as Send, after the save
+            if (sendNow && text.trim()) {
+              setOpenKey(boxMarker.key)
+              sendAtOnce(boxMarker.key)
+            }
           }}
           onCancel={() => {
             // A new comment's box: its empty comment goes. An Edit: back to how it was.

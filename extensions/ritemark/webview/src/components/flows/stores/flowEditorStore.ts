@@ -17,6 +17,7 @@ import {
   EdgeChange,
 } from '@xyflow/react';
 import { getDefaultLLMModel, getDefaultImageModel } from '../../../config/modelConfig';
+import { AGENTS } from '../../../../../src/agent/types';
 
 // Flow input type (used in Trigger node)
 export interface FlowInput {
@@ -347,13 +348,13 @@ function getDefaultNodeData(type: string): FlowNodeData {
       };
     case 'claudeCodeNode':
       return {
-        label: 'Claude Code',
+        label: AGENTS['claude-code'].label,
         prompt: '',
         timeout: 5,
       };
     case 'codexNode':
       return {
-        label: 'ChatGPT',
+        label: AGENTS.codex.label,
         prompt: '',
         model: '',
         timeout: 5,
