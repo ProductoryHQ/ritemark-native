@@ -69,6 +69,19 @@ const LANGUAGE_KEY = 'ritemark.dictation.lastLanguage';
  */
 export const LANGUAGE_GUARD_MIN_CONFIDENCE = 0.75;
 
+/** #1240: the guard says once per session (extension host) that it could not read whisper's confidence. */
+let confidenceMissingLogged = false;
+function logConfidenceMissing(): void {
+  if (confidenceMissingLogged) return;
+  confidenceMissingLogged = true;
+  console.warn('[DictationController] whisper-cli gave no readable confidence (JSON missing or broken); the language check keeps the first text');
+}
+
+/** Test only: the once-per-session log starts afresh. */
+export function resetConfidenceMissingLog(): void {
+  confidenceMissingLogged = false;
+}
+
 /** A Whisper language code ("et", "haw"), never `auto`. */
 export function isKnownLanguage(value: unknown): value is string {
   return typeof value === 'string' && /^[a-z]{2,3}$/.test(value);
@@ -303,24 +316,32 @@ export class DictationController {
   }
 
   /**
-   * #1240: a result in a recalled language that whisper was unsure of is heard again with `auto`; that text is used and
-   * the language heard is remembered. A rerun that fails, finds no words or cannot run keeps the first result: the
-   * guard never shows an error of its own.
+   * #1240: a result in a recalled language that whisper was unsure of is heard again with `auto`, and the pass whisper
+   * was surer of wins. The heard language is remembered only when the rerun wins on a clip of PIN_LANGUAGE_SECONDS or
+   * more: on shorter clips `auto` is unreliable (FLEURS: 1 s never heard as Estonian, 2 s 12 of 20), so a short prompt
+   * keeps its first text and is not heard again. A rerun that fails, finds no words, cannot run or has no readable
+   * confidence keeps the first result: the guard never shows an error of its own.
    */
   private async checkLanguage(
     first: TranscriptionResult,
     wav: Buffer,
+    pcmBytes: number,
     options: Pick<WhisperOptions, 'binaryPath' | 'vadModelPath' | 'modelPath'>
   ): Promise<TranscriptionResult> {
-    if (!first.success || first.confidence === undefined || first.confidence >= LANGUAGE_GUARD_MIN_CONFIDENCE) return first;
+    if (!first.success || !first.text.trim()) return first;
+    if (first.confidence === undefined) { logConfidenceMissing(); return first; }
+    if (first.confidence >= LANGUAGE_GUARD_MIN_CONFIDENCE) return first;
+    if (pcmBytes < PIN_LANGUAGE_SECONDS * BYTES_PER_SECOND) return first;
     let heard: TranscriptionResult;
     try {
-      heard = await this.deps.transcribe(wav, { ...options, language: AUTO_LANGUAGE });
+      heard = await this.deps.transcribe(wav, { ...options, language: AUTO_LANGUAGE, confidence: true });
     } catch (error) {
       console.warn('[DictationController] The language check could not run:', error);
       return first;
     }
     if (!heard.success || !heard.text.trim()) return first;
+    if (heard.confidence === undefined) { logConfidenceMissing(); return first; }
+    if (heard.confidence <= first.confidence) return first;
     if (isKnownLanguage(heard.language)) {
       this.language = heard.language;
       this.deps.rememberLanguage(heard.language);
@@ -484,6 +505,7 @@ export class DictationController {
       const started = this.deps.now();
       this.callStartedAt = started;
       let result: TranscriptionResult;
+      let firstPassMs = 0;
       try {
         const wav = buildPcmWav(pcm);
         const options = {
@@ -493,7 +515,9 @@ export class DictationController {
         };
         const guarded = this.guardLanguage;
         result = await this.deps.transcribe(wav, { ...options, language: this.language, ...(guarded ? { confidence: true } : {}) });
-        if (guarded) result = await this.checkLanguage(result, wav, options);
+        // #1240: the wait estimate times the first pass only; a language check's rerun is rare and would double it
+        firstPassMs = this.deps.now() - started;
+        if (guarded) result = await this.checkLanguage(result, wav, pcm.length, options);
       } catch (error) {
         // The temp file could not be written (full disk), or the process
         // could not be started: stop with a reason, never hang (QA B1).
@@ -505,7 +529,7 @@ export class DictationController {
       }
       if (result.success) {
         // Only real calls feed the wait estimate; a quick failure would skew it.
-        this.lastCallMs = this.deps.now() - started;
+        this.lastCallMs = firstPassMs;
         this.deps.rememberCallMs(this.lastCallMs);
       }
 

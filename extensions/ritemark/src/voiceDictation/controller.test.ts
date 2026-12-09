@@ -16,6 +16,8 @@ import {
   audioLevel,
   isKnownLanguage,
   LANGUAGE_GUARD_MIN_CONFIDENCE,
+  PIN_LANGUAGE_SECONDS,
+  resetConfidenceMissingLog,
   parsePcmWav,
   type AudioLevel,
 } from './controller';
@@ -216,16 +218,16 @@ async function run(): Promise<void> {
   // #1240 guard: a doubtful result is heard again with `auto`; that text is used and its language remembered, and the
   // rest of the dictation is in that language without another check
   {
-    const h = harness({ mode: 'deferred', lastLanguage: 'et' });
+    const h = harness({ mode: 'deferred', lastLanguage: 'et', callMs: 1000 });
     h.controller.startDictation('auto');
     void h.controller.handleAudioChunk(chunk(28, 1));
     await h.callStarted(1);
     h.calls[0].finish({ success: true, text: 'Kõige kõige kõige', confidence: LANGUAGE_GUARD_MIN_CONFIDENCE - 0.2 });
     await h.callStarted(2);
     assert.equal(h.calls[1].language, 'auto', 'heard again with auto');
-    assert.equal(h.calls[1].confidence, undefined);
+    assert.equal(h.calls[1].confidence, true, 'the rerun reports its own confidence');
     assert.equal(contents(h.calls[1].wav), contents(h.calls[0].wav), 'the same audio');
-    h.calls[1].finish({ success: true, text: 'Please summarize the comments', language: 'en' });
+    h.calls[1].finish({ success: true, text: 'Please summarize the comments', language: 'en', confidence: 0.97 });
     void h.controller.handleAudioChunk(chunk(28, 2));
     await h.callStarted(3);
     assert.equal(h.calls[2].language, 'en');
@@ -235,10 +237,66 @@ async function run(): Promise<void> {
     assert.deepEqual(h.texts(), ['Please summarize the comments and list them']);
     assert.deepEqual(h.languages, ['et', 'en']);
     assert.deepEqual(h.problems(), []);
+    assert.deepEqual(h.remembered, [1000, 1000], 'the wait estimate times the first pass only, not first + rerun');
+  }
+  // #1240 guard (review): a prompt shorter than PIN_LANGUAGE_SECONDS keeps its first text and is not heard again;
+  // `auto` is unreliable there, and the remembered language stays
+  {
+    const h = harness({ mode: 'deferred', lastLanguage: 'et' });
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(PIN_LANGUAGE_SECONDS - 1, 1));
+    const stopped = h.controller.stopDictation();
+    await h.callStarted(1);
+    h.calls[0].finish({ success: true, text: 'jah, tee seda', confidence: 0.4 });
+    await stopped;
+    assert.equal(h.calls.length, 1, 'no rerun under 3 s');
+    assert.deepEqual(h.texts(), ['jah, tee seda']);
+    assert.deepEqual(h.languages, ['et'], 'the remembered language stays');
+  }
+  // #1240 guard (review): a rerun that hears the remembered language and is surer wins; the language stays the same
+  {
+    const h = harness({ mode: 'deferred', lastLanguage: 'et' });
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(28, 1));
+    await h.callStarted(1);
+    h.calls[0].finish({ success: true, text: 'kirjuta lüh ike', confidence: 0.6 });
+    await h.callStarted(2);
+    h.calls[1].finish({ success: true, text: 'Kirjuta lühike kokkuvõte', language: 'et', confidence: 0.9 });
+    void h.controller.handleAudioChunk(chunk(28, 2));
+    await h.callStarted(3);
+    assert.equal(h.calls[2].language, 'et');
+    assert.equal(h.calls[2].confidence, undefined, 'heard, so no further check');
+    h.calls[2].finish(ok('palun'));
+    await h.controller.stopDictation();
+    assert.deepEqual(h.texts(), ['Kirjuta lühike kokkuvõte palun']);
+    assert.deepEqual(h.languages, ['et', 'et']);
+  }
+  // #1240 guard (review): a rerun less sure than the first pass loses; the first text and the remembered language stay
+  {
+    const h = harness({ mode: 'deferred', lastLanguage: 'et' });
+    h.controller.startDictation('auto');
+    void h.controller.handleAudioChunk(chunk(28, 1));
+    await h.callStarted(1);
+    h.calls[0].finish({ success: true, text: 'Tere hommikust kõigile', confidence: 0.6 });
+    await h.callStarted(2);
+    h.calls[1].finish({ success: true, text: 'Terry homework', language: 'en', confidence: 0.5 });
+    void h.controller.handleAudioChunk(chunk(28, 2));
+    await h.callStarted(3);
+    assert.equal(h.calls[2].language, 'et', 'still the remembered language');
+    assert.equal(h.calls[2].confidence, true, 'still checked');
+    h.calls[2].finish({ success: true, text: 'ja head päeva', confidence: 0.95 });
+    await h.controller.stopDictation();
+    assert.deepEqual(h.texts(), ['Tere hommikust kõigile ja head päeva']);
+    assert.deepEqual(h.languages, ['et']);
   }
   // #1240 guard: no confidence (missing or broken JSON), a failed rerun, a rerun with no words and a rerun that throws
   // all keep the first text, with no problem shown
-  for (const rerun of [undefined, { success: false, text: '', error: 'exit 1' }, { success: true, text: '  ' }, 'throw'] as const) {
+  // (and a rerun with no readable confidence); a missing confidence is logged once per session
+  resetConfidenceMissingLog();
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (...parts: unknown[]) => { warnings.push(parts.map(String).join(' ')); };
+  for (const rerun of [undefined, { success: false, text: '', error: 'exit 1' }, { success: true, text: '  ' }, 'throw', { success: true, text: 'Other text', language: 'en' }, undefined] as const) {
     const transcribe: Array<{ language?: string }> = [];
     const messages: Array<Record<string, unknown>> = [];
     const controller = new DictationController(
@@ -263,6 +321,8 @@ async function run(): Promise<void> {
     assert.deepEqual(messages.filter(m => m.type === 'dictation:transcription').map(m => m.text), ['Esimene tekst']);
     assert.deepEqual(messages.filter(m => m.type === 'dictation:problem'), []);
   }
+  console.warn = warn;
+  assert.equal(warnings.filter(w => w.includes('no readable confidence')).length, 1, 'logged once, not per prompt');
   // #1240 guard: off on Apple silicon (live), where the prompt box asks `auto` anyway, and off for the editor's pick
   {
     const h = harness({ lastLanguage: 'et' });
