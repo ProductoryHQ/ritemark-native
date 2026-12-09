@@ -1564,19 +1564,20 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               </div>
             ))}
             {mentionedRole && (
-              <div data-mentioned-role={mentionedRole.id} className="inline-flex min-w-0 max-w-full items-center gap-1 px-2 py-1 rounded-md text-[10px] border border-[color:color-mix(in_srgb,var(--r-accent)_35%,transparent)] bg-[var(--r-accent-soft)] text-[var(--r-accent)]">
-                <FaceAvatar faceId={mentionedRole.face} size={14} className="shrink-0" />
+              <div data-mentioned-role={mentionedRole.id} className="inline-flex min-w-0 max-w-full items-center gap-1.5 px-2 py-1 rounded-md text-[10px] border border-[color:color-mix(in_srgb,var(--r-accent)_35%,transparent)] bg-[var(--r-accent-soft)] text-[var(--r-accent)]">
+                {/* A 1px ring in the chip's border colour, so the face reads as a face on the lavender chip too */}
+                <FaceAvatar faceId={mentionedRole.face} size={16} className="shrink-0 rounded-full ring-1 ring-[color:color-mix(in_srgb,var(--r-accent)_35%,transparent)]" />
                 <span className="min-w-0 truncate">To {mentionedRole.name}</span>
                 <Tooltip label={`Don't send to ${mentionedRole.name}`}>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    className="size-5 shrink-0 rounded p-0 hover:bg-transparent hover:opacity-70"
+                    className="size-4 shrink-0 rounded p-0 text-[var(--r-ink-muted)] hover:bg-transparent hover:text-[var(--r-accent)]"
                     aria-label={`Don't send to ${mentionedRole.name}`}
                     onClick={() => setMentionedRole(null)}
                   >
-                    <Icon name="x" size={12} />
+                    <Icon name="x" size={12} tone="inherit" />
                   </Button>
                 </Tooltip>
               </div>
