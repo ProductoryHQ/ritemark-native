@@ -39,7 +39,7 @@ const FACE_SLOT = 44; // a 40px slot + 4px gap
  * ring and the focus ring are 2px inside the slot, so 2px of rail shows
  * between face and ring.
  */
-const SLOT_BUTTON = 'rm-focus-inset relative h-10 w-10 shrink-0 gap-0 rounded-full p-0 hover:bg-[var(--r-surface-soft)]';
+const SLOT_BUTTON = 'rm-focus-inset relative h-10 w-10 shrink-0 gap-0 rounded-full p-0 hover:bg-[var(--r-hairline)]';
 const RING_CURRENT = 'shadow-[inset_0_0_0_2px_var(--r-accent)]';
 /** The rail's own colour (`.rm-ai-ground`), for the 2px ring that parts the badge and dot from the face. */
 const RAIL_RING = { borderColor: 'var(--vscode-ritemark-ground, var(--vscode-sideBar-background))' };
