@@ -40,7 +40,7 @@ Safety contract:
     the canonical patch set; one unexpected path or commit blocks the worktree
     as possible hand-editing.
 
---clean is a human-authorized operation. The scheduled janitor runs --report
+--clean is the Development manager's decision. The scheduled janitor runs --report
 and never deletes anything.`);
 }
 
@@ -562,13 +562,13 @@ try {
     console.log('');
 
     if (review.length > 0) {
-      console.log('## Safe to remove — needs your go-ahead');
+      console.log('## Safe to remove — the Development manager decides');
       console.log('');
       console.log('Each one is fully pushed, already in main (merged, or squash-merged through a pull request GitHub reports as merged), and holds no build output.');
       console.log('');
       console.log(list(review));
       console.log('');
-      console.log('To remove them, reply to Claude with the go-ahead, or run:');
+      console.log('The Development manager removes them with:');
       console.log('');
       console.log('```bash');
       console.log(`cd ${primaryPath} && node ./scripts/worktree-hygiene.mjs --clean`);

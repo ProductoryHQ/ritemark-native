@@ -58,7 +58,7 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
   const saveRole = useAISidebarStore((s) => s.saveRole);
   const openRoleChat = useAISidebarStore((s) => s.openRoleChat);
   const openRoleSheet = useAISidebarStore((s) => s.openRoleSheet);
-  const selectAgent = useAISidebarStore((s) => s.selectAgent);
+  const selectRoleRuntime = useAISidebarStore((s) => s.selectRoleRuntime);
   // A save from the card (AI, face) shows its failure here, not in the closed sheet (PR 1251 review).
   const save = useAISidebarStore((s) => s.roleSave);
   const sheetOpen = useAISidebarStore((s) => s.roleSheet !== null);
@@ -69,7 +69,7 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
   const changeAI = (value: string) => {
     const runsOn = value ? { runtime: value as AgentId } : undefined;
     saveRole(role.id, { ...fields, runsOn });
-    if (runsOn) selectAgent(runsOn.runtime);
+    if (runsOn) selectRoleRuntime(runsOn.runtime);
   };
   const nextFace = () => {
     const at = FACES.findIndex((f) => f.id === role.face);

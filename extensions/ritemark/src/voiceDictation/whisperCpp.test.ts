@@ -22,6 +22,8 @@ import {
   resetWhisperProbeCache,
   stripNonSpeech,
   whisperThreads,
+  meanTokenProbability,
+  WHISPER_MAX_THREADS,
   withFileRetry,
 } from './whisperCpp';
 
@@ -50,13 +52,37 @@ async function run(): Promise<void> {
   assert.equal(getWhisperBinaryPath(ext, 'win32', 'x64'), path.join(ext.extensionPath, 'binaries', 'win32-x64', 'whisper-cli.exe'));
   assert.doesNotThrow(() => getWhisperBinaryPath(ext, 'linux', 'x64'), 'a platform without a build gets a path, not an exception');
 
-  // R9: all logical threads without a GPU (A2); Apple silicon keeps 4.
-  assert.equal(whisperThreads('win32', 'x64', 16), 16);
-  assert.equal(whisperThreads('darwin', 'x64', 8), 8);
+  // R9 + #1240: without a GPU, every thread but one (small computers) or two, at most WHISPER_MAX_THREADS; Apple silicon keeps 4.
+  assert.equal(whisperThreads('win32', 'x64', 2), 1);
+  assert.equal(whisperThreads('win32', 'x64', 4), 3);
+  assert.equal(whisperThreads('win32', 'x64', 8), 6);
+  assert.equal(whisperThreads('win32', 'x64', 16), 12, 'a 16-thread PC leaves room and stops at the cap');
+  assert.equal(WHISPER_MAX_THREADS, 12);
+  assert.equal(whisperThreads('win32', 'x64', 32), WHISPER_MAX_THREADS);
+  assert.equal(whisperThreads('darwin', 'x64', 8), 6);
   assert.equal(whisperThreads('darwin', 'arm64', 14), 4);
+  assert.equal(whisperThreads('win32', 'x64', 1), 1);
   assert.equal(whisperThreads('win32', 'x64', 0), 1);
   const args = dictationArgs({ modelPath: 'm', audioPath: 'a.wav', language: 'et', threads: 6 });
   assert.deepEqual(args.slice(0, 6), ['--model', 'm', '--language', 'et', '--threads', '6']);
+  // #1240: beam 8 for every dictation, the prompt box's too (a smaller beam saved no time on the CPU and changed
+  // Estonian words), and no clip-scaled --audio-ctx (it looped Estonian sentences; see the sprint plan)
+  const beam = (list: string[]) => list[list.indexOf('--beam-size') + 1];
+  assert.equal(beam(args), '8');
+  assert.equal(beam(dictationArgs({ modelPath: 'm', audioPath: 'a.wav', language: 'auto', threads: 6 })), '8');
+  assert.ok(!args.includes('--audio-ctx'));
+  // #1240: the language guard asks for the full JSON beside the text; the audio stays last
+  const json = dictationArgs({ modelPath: 'm', audioPath: 'a.wav', language: 'et', threads: 6, jsonOutputBase: '/tmp/x' });
+  assert.deepEqual(json.slice(-4), ['--output-json-full', '--output-file', '/tmp/x', 'a.wav']);
+  assert.ok(!args.includes('--output-json-full'), 'no JSON unless asked');
+  const tokens = (list: Array<[string, number]>) => JSON.stringify({ transcription: [{ text: 'x', tokens: list.map(([text, p]) => ({ text, p })) }] });
+  assert.equal(meanTokenProbability(tokens([['[_BEG_]', 0.1], [' Tere', 0.9], [' päevast', 0.7]])), 0.8, 'special tokens are left out');
+  assert.equal(meanTokenProbability(undefined), undefined, 'missing JSON');
+  assert.equal(meanTokenProbability(''), undefined);
+  assert.equal(meanTokenProbability('{"transcription": [{"tokens": [{"text": " a", "p": 0.9}'), undefined, 'broken JSON');
+  assert.equal(meanTokenProbability('{"transcription": []}'), undefined, 'no words');
+  assert.equal(meanTokenProbability('{"transcription": [{"tokens": [{"text": " a", "p": "high"}]}]}'), undefined, 'no numbers');
+  assert.equal(meanTokenProbability('null'), undefined);
   assert.equal(args.at(-1), 'a.wav');
   assert.ok(!args.includes('--vad'), 'no voice detection without its model');
   // #1218: with the bundled model, whisper transcribes only speech, padded so a first word stays; the audio stays last

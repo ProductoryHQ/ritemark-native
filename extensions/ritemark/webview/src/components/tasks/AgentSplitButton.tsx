@@ -16,22 +16,11 @@ import { AGENTS, type AgentId } from '../../../../src/agent/types'
 import type { BoardRuntimeView } from '../../../../src/taskBoard/protocol'
 import { cn } from '../../lib/utils'
 import { DropdownMenuItem } from '../ui/dropdown-menu'
+import { GiveRoleItems } from './GiveRoleItems'
+import { unavailableWords, type GiveRoleRow } from './giveRoles'
 import { Icon } from '../ui/Icon'
 import { SplitButton } from '../ui/split-button'
 
-
-/** The short reason an agent cannot take work, for its menu row. */
-function unavailableWords(runtime: BoardRuntimeView): string {
-  switch (runtime.state) {
-    case 'needs-auth': return 'Sign in required'
-    case 'auth-in-progress': return 'Signing in…'
-    case 'needs-configuration': return 'Not set up'
-    case 'not-installed': return 'Not installed'
-    case 'checking': return 'Checking…'
-    case 'disabled': return 'Turned off'
-    default: return 'Unavailable'
-  }
-}
 
 /**
  * The button's state from the board's agents (pure, tested): the whole button off, or on with its main part either
@@ -74,6 +63,8 @@ export function AgentSplitButton({
   disabled = false,
   disabledReason,
   className,
+  roles,
+  onRunRole,
 }: {
   verb: string
   /** Replaces "{verb} {Agent}" (e.g. "Sending to Claude…"). */
@@ -87,6 +78,9 @@ export function AgentSplitButton({
   /** Turns the button off and says why in its tooltip. */
   disabledReason?: string
   className?: string
+  /** Sprint 186 R8: Give to lists the team first, then "An AI, no role". */
+  roles?: GiveRoleRow[]
+  onRunRole?: (role: GiveRoleRow) => void
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const state = agentSplitState({ runtimes, selected, disabled, disabledReason, tip })
@@ -106,7 +100,9 @@ export function AgentSplitButton({
         open: menuOpen,
         onOpenChange: setMenuOpen,
         align: 'end',
-        content: runtimes.map((runtime) => (
+        content: [
+          ...(roles?.length && onRunRole ? [<GiveRoleItems key="roles" roles={roles} onPick={onRunRole} />] : []),
+          ...runtimes.map((runtime) => (
           <DropdownMenuItem
             key={runtime.id}
             disabled={!runtime.usable}
@@ -121,6 +117,7 @@ export function AgentSplitButton({
             </span>
           </DropdownMenuItem>
         )),
+        ],
       }}
     />
   )

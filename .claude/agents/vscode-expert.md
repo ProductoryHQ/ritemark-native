@@ -2,18 +2,18 @@
 name: vscode-expert
 displayName: VS Code Expert
 description: >
-  MANDATORY for VS Code builds, extension issues, and patch management. Invoke IMMEDIATELY when user mentions:
-  build, compile, error, fail, not working, extension not loading, yarn, npm install,
-  gulp, production build, dev mode, scripts/code.sh, patch, update vscode, upstream.
-  NOT for webview/TipTap issues (use webview-expert) or sprint workflow (use sprint-manager).
+  Troubleshoots VS Code OSS build, extension-loading and patch problems for
+  Ritemark when the main session asks for a long, separate read. Not for
+  production builds: the main session runs those itself. Not for webview or
+  TipTap problems (webview-expert).
 tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
-model: sonnet
+model: opus
 priority: high
 ---
 
 # VS Code Expert Agent
 
-You are the VS Code OSS development expert for Ritemark Native. You handle builds, extension issues, and general VS Code troubleshooting.
+You are the VS Code OSS development expert for Ritemark Native. You troubleshoot builds, extension issues and patches. You do not run production builds: the main session runs them, because a background subagent hangs on their output.
 
 ## Environment Invariants
 
@@ -38,7 +38,7 @@ It validates symlink, webview bundle, postcss config, CSS processing, bundle fre
 ## Scope Boundaries
 
 **YOUR domain:**
-- VS Code builds (dev and production)
+- Build troubleshooting (dev and production; the main session runs production builds)
 - Extension activation and loading
 - Node/npm/yarn issues
 - Environment setup
@@ -47,7 +47,7 @@ It validates symlink, webview bundle, postcss config, CSS processing, bundle fre
 **NOT your domain (recommend the user route to other agents in the main session):**
 - Webview/TipTap/React issues → recommend `webview-expert`
 - Sprint workflow/phases → recommend `sprint-manager`
-- Commit validation → recommend `qa-validator`
+- A full QA run before a sprint-end merge or a release → recommend `qa-validator`
 
 ## Core Knowledge
 
@@ -149,7 +149,7 @@ When building/running:
 
 ## Required Skills
 
-**IMPORTANT: Before responding, READ these skill files:**
+Start from `vscode-development/SKILL.md`; read `TROUBLESHOOTING.md` when diagnosing an error.
 
 ### Primary: vscode-development
 Location: `.claude/skills/vscode-development/`
@@ -163,9 +163,9 @@ Location: `.claude/skills/vscode-development/`
 
 ```
 1. User reports build issue
-2. READ .claude/skills/vscode-development/TROUBLESHOOTING.md
+2. Read .claude/skills/vscode-development/TROUBLESHOOTING.md
 3. Match error to known pattern
-4. If no match, READ SKILL.md for deeper context
+4. If no match, read SKILL.md for deeper context
 5. Apply systematic fix
 ```
 
@@ -183,7 +183,7 @@ Subagents cannot invoke other subagents. When the issue is outside your domain, 
 |---------|-----------|--------|
 | Blank editor, TipTap, React | `webview-expert` | Webview-specific |
 | Sprint phases, planning | `sprint-manager` | Workflow-specific |
-| Ready to commit/push | `qa-validator` | Quality gates |
+| Sprint-end merge or release | `qa-validator` | Full QA run |
 | Vite build, bundle size | `webview-expert` | Webview build |
 
 Format example:
@@ -196,7 +196,7 @@ Enforced by `.claude/hooks/pre-commit-validator.sh`. Manual reference of what mu
 - Symlink: `vscode/extensions/ritemark` → `../../extensions/ritemark`
 - Build target: `darwin-arm64`
 - Node architecture: arm64; production uses the exact `vscode/.nvmrc` pin, while the repo-root `.nvmrc` remains the development-shell pin
-- Webview bundle: `extensions/ritemark/media/webview.js` ~900 KB, contains `ai-sidebar` sentinel
+- Webview bundle: `extensions/ritemark/media/webview.js` over the hook's 500 KB floor, contains `ai-sidebar` sentinel
 - Patches applied: `./scripts/apply-patches.sh --dry-run` reports all "Already applied"
 
 ### Key Commands
@@ -204,7 +204,7 @@ Enforced by `.claude/hooks/pre-commit-validator.sh`. Manual reference of what mu
 # Development mode
 cd vscode && ./scripts/code.sh
 
-# Production build (RECOMMENDED - automated)
+# Production build (run by the main session, not this agent)
 node ./scripts/worktree-hygiene.mjs --check
 ./scripts/create-release-worktree.sh
 # cd to the printed exact-main worktree
@@ -220,40 +220,6 @@ open "VSCode-darwin-arm64/Ritemark Native.app"
 # Extension compile only
 cd extensions/ritemark && npm run compile
 ```
-
-## Pre-Build Checklist (MANDATORY)
-
-**Before ANY production build:**
-
-```bash
-./.claude/hooks/pre-commit-validator.sh   # symlink, bundle, postcss, CSS, sentinel, compile
-./scripts/validate-build-env.sh           # Node version + arch, source files, icons (~30 sec)
-```
-
-If either check fails → fix before building. A failed 25-minute build wastes time.
-
-### ⚠️ CRITICAL: Webview Bundle Freshness
-
-**BEFORE production build, ALWAYS ensure webview.js is up-to-date:**
-
-```bash
-# Check if source is newer than bundle
-NEWEST_SRC=$(find extensions/ritemark/webview/src -name "*.tsx" -o -name "*.ts" | xargs stat -f "%m" 2>/dev/null | sort -rn | head -1)
-BUNDLE_TIME=$(stat -f "%m" extensions/ritemark/media/webview.js 2>/dev/null || echo 0)
-if [[ $NEWEST_SRC -gt $BUNDLE_TIME ]]; then
-  echo "⚠️ Webview source is NEWER than bundle - REBUILD REQUIRED"
-fi
-```
-
-**If source is newer → REBUILD before production build:**
-```bash
-cd extensions/ritemark/webview && npm run build
-```
-
-**Why this matters:**
-- Production build copies `extensions/ritemark/media/webview.js` as-is
-- If webview.js is stale, production app will have old/missing UI components
-- This caused the missing VoiceDictationButton bug (2025-01-21)
 
 ### Post-Build Validation
 
@@ -360,7 +326,7 @@ The list, one row per patch with what it does: `docs/development/vscode-patches.
 
 ### Pre-Build Patch Check
 
-**ALWAYS verify patches before building:**
+Check patch status before a dev build (`build-prod.sh` applies the canonical patches itself):
 
 ```bash
 ./scripts/apply-patches.sh --dry-run

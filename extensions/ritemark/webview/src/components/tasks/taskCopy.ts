@@ -185,7 +185,10 @@ export function doneAt(card: BoardCardView): string | null {
  * The state of one card. `titleOf` names another card (Starts after "…"),
  * `call` comes from the snapshot (who moves next is derived on the host).
  */
-export function presentCard(card: BoardCardView, context: { now: Date; titleOf: (cardId: string) => string | null }): CardPresentation {
+export function presentCard(
+  card: BoardCardView,
+  context: { now: Date; titleOf: (cardId: string) => string | null; /** Sprint 186 R8: a role's name, for a card given to it. */ roleNameOf?: (roleId: string) => string | null },
+): CardPresentation {
   const base = { spin: false, call: card.call, busy: false, waiting: false, plain: false }
   const h = card.handoff
   const since = (iso: string | null | undefined) => waited(iso, context.now)
@@ -233,7 +236,7 @@ export function presentCard(card: BoardCardView, context: { now: Date; titleOf: 
   }
 
   if (h) {
-    const agent = agentName(h.runtimeId)
+    const agent = (h.roleId ? context.roleNameOf?.(h.roleId) : null) ?? agentName(h.runtimeId)
     switch (h.state) {
       case 'accepting':
         return { ...base, glyph: 'circle-notch', spin: true, tone: 'accent', row: `Sending to ${agent}…`, full: `Sending to ${agent}…`, busy: true }
@@ -279,11 +282,15 @@ export function presentCard(card: BoardCardView, context: { now: Date; titleOf: 
   return { ...base, glyph: 'circle', tone: 'faint', row: '', full: '', plain: true }
 }
 
-/** "Claude finished in 4m 12s" for a result, when the turn's length is known. */
-export function finishedLine(card: BoardCardView): string | null {
+/**
+ * "Claude finished in 4m 12s" for a result, when the turn's length is known. Sprint 186 R8: a card a role ran
+ * says the role's name ("Writer finished in 19s"), when the role is still on the team and ran on that AI.
+ */
+export function finishedLine(card: BoardCardView, roleNameOf?: (roleId: string) => string | null): string | null {
   if (!card.result) return null
   const runtime = runtimeOfActor(card.result.by)
-  const agent = runtime ? RUNTIME_LABELS[runtime] : 'The agent'
+  const roleName = card.handoff?.roleId && card.handoff.runtimeId === runtime ? roleNameOf?.(card.handoff.roleId) : null
+  const agent = roleName ?? (runtime ? RUNTIME_LABELS[runtime] : 'The agent')
   return card.result.seconds !== undefined ? `${agent} finished in ${duration(card.result.seconds)}` : `${agent} finished`
 }
 

@@ -34,7 +34,13 @@ rl.on('line',(line)=>{
   if(msg.method==='initialize'){
     result(msg.id,{protocolVersion:1,agentCapabilities:{},authMethods:[],agentInfo:{name:'Scripted',version:'0'}});
   } else if(msg.method==='session/new'){
-    result(msg.id,{sessionId:'ses_'+(++sessionSeq),configOptions:[]});
+    const newSid='ses_'+(++sessionSeq);
+    // Sprint 186 R9: agy sends its command list while the session is still being set up
+    if(process.env.AGENT_EARLY_COMMANDS==='1'){
+      notify('session/update',{sessionId:newSid,update:{sessionUpdate:'available_commands_update',availableCommands:[{name:'init',description:'Create AGENTS.md',input:null},{name:'review',description:'Review it',input:{hint:'<file>'}}]}});
+      notify('session/update',{sessionId:'ses_other',update:{sessionUpdate:'available_commands_update',availableCommands:[{name:'not-mine',description:'x',input:null}]}});
+    }
+    result(msg.id,{sessionId:newSid,configOptions:[]});
   } else if(msg.method==='session/prompt'){
     const sid=msg.params.sessionId;
     if(process.env.AGENT_SLOW==='1'){
@@ -159,6 +165,35 @@ async function testSoleSessionCancelReportsCancelledNotError(): Promise<void> {
 
   manager.dispose();
   console.log('✓ sole-session cancel settles as cancelled with no user-facing error');
+}
+
+/** Sprint 186 R9: a command list sent before the session is registered is kept for that session only. */
+async function testEarlyCommandsAreKeptForTheirSession(): Promise<void> {
+  const events: AgentProgress[] = [];
+  const heard: Array<{ sessionId: string; names: unknown[] }> = [];
+  const agentScript = writeAgentScript();
+  const manager = new AcpManager({
+    binaryPath: process.execPath,
+    args: [agentScript],
+    workspaceRoot: os.tmpdir(),
+    byokEnv: { AGENT_EARLY_COMMANDS: '1' },
+    requestPermission: async () => ({ outcome: { outcome: 'cancelled' } }),
+    approveWrite: async () => true,
+    onProgress: (p) => events.push(p),
+    onAvailableCommands: (commands, sessionId) => heard.push({ sessionId, names: commands.map((c) => c.name) }),
+    fsBackend: fakeBackend,
+  });
+  const sessionId = await manager.start();
+  assert.deepStrictEqual(manager.availableCommands(sessionId)?.map((c) => c.name), ['init', 'review'], 'kept although it came before the session was known');
+  assert.deepStrictEqual(heard, [], 'nobody was told while the session was unknown');
+  assert.deepStrictEqual(manager.availableCommands('ses_other')?.map((c) => c.name), ['not-mine'], 'another session’s list stays its own');
+  await manager.prompt(sessionId, 'go');
+  assert.deepStrictEqual(heard.filter((h) => h.sessionId === sessionId).at(-1)?.names, [], 'a later update replaces the list, for this session');
+  assert.ok(heard.every((h) => h.sessionId === sessionId), 'never delivered for another session');
+  manager.closeSession(sessionId);
+  assert.equal(manager.availableCommands(sessionId), undefined, 'forgotten when the session closes');
+  manager.dispose();
+  console.log('✓ early command lists are kept for their own session');
 }
 
 async function run() {
@@ -314,6 +349,7 @@ async function run() {
   }
 
   await testSoleSessionCancelReportsCancelledNotError();
+  await testEarlyCommandsAreKeptForTheirSession();
 
   console.log('acpManager.test.ts: all tests passed');
 }

@@ -20,14 +20,17 @@
  *  - The gutter is width-aware, so a collapsed marker never covers document
  *    text, and the composer resizes with its controls always reachable (R10).
  */
+import { FaceAvatar } from './ai-sidebar/team/FaceAvatar'
+import { useCommentRoles } from '../extensions/comment/commentRoles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getMarkRange } from '@tiptap/core'
 import type { Editor as TipTapEditor } from '@tiptap/react'
 import {
   hasCommentTerminator,
-  detectAgentAlias,
+  detectAssignee,
+  RUNTIME_TO_ALIAS,
+  mentionSourceWith,
   ALIAS_LABEL,
-  MENTION_SOURCE,
   type CommentAgentAlias,
 } from '../extensions/comment/commentModel'
 import { assignMissingCommentIds } from '../extensions/comment/commentIds'
@@ -58,6 +61,9 @@ import {
 import {
   AgentMentionPicker,
   filterAgentOptions,
+  roleMentionOptions,
+  optionKey,
+  AGENT_MENTION_OPTIONS,
   findMentionQuery,
   insertMention,
   mentionKeyAction,
@@ -151,7 +157,10 @@ export function removeComment(editor: TipTapEditor, m: CommentTarget): void {
 /** Save (or cancel) a note into a comment (mark or node): an empty one removes a new comment. */
 export function applyCommentNote(editor: TipTapEditor, m: CommentTarget, text: string): void {
   const note = text.trim()
-  const alias = note ? detectAgentAlias(note) : null
+  // Review of #1261: a role's comment writes no data-agent into the file; the body names the role, and the AI is the
+  // host's to read again.
+  const assignee = note ? detectAssignee(note) : null
+  const alias = assignee && !assignee.roleId ? assignee.alias : null
   if (m.kind === 'mark') {
     // Apply to EVERY range (audit H-A for link splits; #150 for multi-block)
     // so a comment fills/clears all its fragments, not just the first. The
@@ -250,6 +259,8 @@ export async function sendCommentTask(
     batchId: null,
     surface: 'rail',
     alias: indexed.alias,
+    // Sprint 186 R8: `@writer`: the host sends it to Writer, on Writer's AI, in Writer's own chat.
+    ...(indexed.roleId ? { roleId: indexed.roleId } : {}),
     // The webview does not know the host's TextDocument.version; the host
     // validates the request by comment id against the live document.
     documentVersion: 0,
@@ -478,7 +489,8 @@ const SendIcon = () => (
  * assignment lives in the text, not in extra chrome.
  */
 function renderNoteWithMentions(note: string): ReactNode {
-  const re = new RegExp(MENTION_SOURCE, 'gi')
+  // Sprint 186 R8: a role's `@writer` assigns too, so it is marked the same way.
+  const re = new RegExp(mentionSourceWith(), 'gi')
   const out: ReactNode[] = []
   let last = 0
   let i = 0
@@ -569,7 +581,9 @@ export function ComposeBubble({
   }, [handleRef])
 
   const mention = findMentionQuery(text, caret)
-  const options = useMemo(() => (mention ? filterAgentOptions(mention.query) : []), [mention])
+  const roles = useCommentRoles()
+  // Sprint 186 R8: the team first, then the AIs
+  const options = useMemo(() => (mention ? filterAgentOptions(mention.query, [...roleMentionOptions(roles), ...AGENT_MENTION_OPTIONS]) : []), [mention, roles])
   const pickerOpen = !!mention && options.length > 0 && mention.start !== dismissedStart
 
   const aliasSignature = options.map((o) => o.alias).join(',')
@@ -584,7 +598,10 @@ export function ComposeBubble({
 
   // H1: a literal `-->` cannot be stored inside an HTML comment — reject at input.
   const terminator = hasCommentTerminator(text)
-  const alias = detectAgentAlias(text)
+  const assignee = detectAssignee(text, roles)
+  const alias = assignee?.alias ?? null
+  // Sprint 186 R8: a role is named by its name ("Send to Writer now"), an AI by its label.
+  const who = assignee?.roleId ? roles.find((r) => r.id === assignee.roleId)?.name ?? assignee.roleId : alias ? ALIAS_LABEL[alias] : ''
   const sendAtOnce = useSendAtOnce()
   const offersSend = sendable && !!alias
   const sendAtOnceId = useId()
@@ -648,7 +665,7 @@ export function ComposeBubble({
           'aria-controls': pickerOpen ? listId : undefined,
           'aria-autocomplete': 'list',
           'aria-activedescendant':
-            pickerOpen && options[activeIndex] ? mentionOptionId(listId, options[activeIndex].alias) : undefined,
+            pickerOpen && options[activeIndex] ? mentionOptionId(listId, optionKey(options[activeIndex])) : undefined,
           'aria-label': 'Comment text',
           onKeyUp: syncCaret,
           onClick: syncCaret,
@@ -668,7 +685,7 @@ export function ComposeBubble({
         error={terminator ? <div className="rm-compose-err">A comment can’t contain “--&gt;”.</div> : null}
         footer={
           <>
-            {alias && <span className="rm-agent-pill">{ALIAS_LABEL[alias]}</span>}
+            {alias && <span className="rm-agent-pill">{who}</span>}
             <span className="rm-grow" />
             <Button variant="ghost" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={onCancel}>
               Cancel
@@ -682,7 +699,7 @@ export function ComposeBubble({
       {/* Sprint 185, the Experience lead's "Send at once": one line under Cancel / Comment while the comment names an
           AI; ticked, Comment saves and sends in one press. Remembered on this computer. */}
       {offersSend && alias ? (
-        <Tooltip label={`Comment also sends this to ${ALIAS_LABEL[alias]}, so you don't have to open it and press Send`} side="bottom" hoverOnly>
+        <Tooltip label={`Comment also sends this to ${who}, so you don't have to open it and press Send`} side="bottom" hoverOnly>
           <label htmlFor={sendAtOnceId} className="rm-send-at-once" onMouseDown={(e) => e.preventDefault()}>
             <input
               id={sendAtOnceId}
@@ -691,7 +708,7 @@ export function ComposeBubble({
               checked={sendAtOnce}
               onChange={(e) => chooseSendAtOnce(e.target.checked)}
             />
-            Send to {ALIAS_LABEL[alias]} now
+            Send to {who} now
           </label>
         </Tooltip>
       ) : null}
@@ -733,8 +750,14 @@ export function CommentBubble({
   on?: string
 }) {
   const projection = useCommentTaskProjection(commentId)
-  const alias = detectAgentAlias(note)
-  const presentation = projection ? presentCommentTask(projection) : null
+  const roles = useCommentRoles()
+  const assignee = detectAssignee(note, roles)
+  const alias = assignee?.alias ?? null
+  const roleName = assignee?.roleId ? roles.find((r) => r.id === assignee.roleId)?.name ?? assignee.roleId : null
+  const roleFace = assignee?.roleId ? roles.find((r) => r.id === assignee.roleId)?.face ?? null : null
+  const roleOfTask = projection?.roleId ? roles.find((r) => r.id === projection.roleId) ?? null : null
+  const who = roleName ?? (alias ? ALIAS_LABEL[alias] : '')
+  const presentation = projection ? presentCommentTask(projection, (id) => roles.find((r) => r.id === id)?.name ?? null) : null
   const sending = sendState?.status === 'pending'
   // The destination caption is only worth asking for while a Send control is
   // actually on screen (this card is) and no task exists yet.
@@ -802,7 +825,12 @@ export function CommentBubble({
       {presentation && (
         <>
           <div className={`rm-task-status rm-task-status--${presentation.tone}`} role="status">
-            <span className="rm-task-glyph" aria-hidden="true">{presentation.glyph}</span>
+            {/* Working is the rail's green dot (the Experience lead, PR 1261); the other states keep their glyph */}
+            {projection?.state === 'running'
+              ? <span className="rm-task-working" aria-hidden="true" />
+              : <span className="rm-task-glyph" aria-hidden="true">{presentation.glyph}</span>}
+            {/* Sprint 186 R8: a role looks the same everywhere: its face before its name */}
+            {roleOfTask && <FaceAvatar faceId={roleOfTask.face} size={16} className="shrink-0 self-center" />}
             <span>{presentation.statusLine}</span>
           </div>
           {presentation.destinationLine && (
@@ -826,7 +854,8 @@ export function CommentBubble({
         </div>
       )}
 
-      {!projection && !sending && alias && destination && (
+      {/* A role's comment says where it goes on its button ("Send to Writer"), so it has no caption (the Experience lead) */}
+      {!projection && !sending && alias && !roleName && destination && (
         <div className="rm-task-dest">
           {destinationCaption(destination.title, { alias, conversationRuntimeId: destination.runtimeId })}
         </div>
@@ -848,15 +877,18 @@ export function CommentBubble({
             <Button
               size="sm"
               variant={recovery.kind === 'retry' ? 'default' : 'outline'}
-              onClick={() => (recovery.kind === 'retry' ? onSend() : onRecovery(recovery.recovery, alias))}
+              // Review of #1262: sign in to the AI the refusal is about (a role may run on its chat's AI), else this alias.
+              onClick={() => (recovery.kind === 'retry'
+                ? onSend()
+                : onRecovery(recovery.recovery, rejection?.runtimeId ? RUNTIME_TO_ALIAS[rejection.runtimeId] ?? null : roleName ? null : alias))}
             >
               {recovery.label}
             </Button>
           )}
           {!projection && alias && recovery?.kind !== 'retry' && (
             <Button size="sm" onClick={onSend} disabled={sending}>
-              <SendIcon />
-              {sending ? 'Sending…' : `Send to ${ALIAS_LABEL[alias]}`}
+              {roleFace ? <FaceAvatar faceId={roleFace} size={16} className="shrink-0" /> : <SendIcon />}
+              {sending ? 'Sending…' : `Send to ${who}`}
             </Button>
           )}
         </div>
@@ -916,7 +948,8 @@ function RailItem({
     if (reveal && itemRef.current) onRevealed(itemRef.current)
   }, [reveal, onRevealed])
   const projection = useCommentTaskProjection(marker.commentId)
-  const presentation = projection ? presentCommentTask(projection) : null
+  const roles = useCommentRoles()
+  const presentation = projection ? presentCommentTask(projection, (id) => roles.find((r) => r.id === id)?.name ?? null) : null
   const markerRef = useRef<HTMLButtonElement>(null)
 
   const preview = marker.note.length > 24 ? marker.note.slice(0, 24) + '…' : marker.note

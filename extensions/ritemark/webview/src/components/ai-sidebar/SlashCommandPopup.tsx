@@ -16,7 +16,8 @@
 
 import { useState, useEffect, useRef, useMemo, forwardRef, useImperativeHandle } from 'react';
 import { Icon, type PhosphorIconName } from '../ui/Icon';
-import { type SlashCommand, filterCommands, mergeCommands } from './slashCommands';
+import { type SlashCommand, chatCommands, filterCommands } from './slashCommands';
+import { AGENTS, type AgentId } from '../../../../src/agent/types';
 import { useAISidebarStore } from './store';
 
 // Map lucide icon names (as stored in SlashCommand.icon) to Phosphor icon names
@@ -52,19 +53,25 @@ export const SlashCommandPopup = forwardRef<SlashCommandPopupHandle, SlashComman
     const [selectedIndex, setSelectedIndex] = useState(0);
     const listRef = useRef<HTMLDivElement>(null);
     const discoveredCommands = useAISidebarStore((s) => s.discoveredCommands);
-
-    // Merge built-in + discovered commands
+    // Sprint 186 R9: THIS chat's list: its AI decides what is its own, and what it reported fills the list in
+    const runtimeId = useAISidebarStore((s) => (s.activeConversationId ? s.conversations[s.activeConversationId]?.pendingRuntime.runtimeId : undefined) ?? 'claude-code');
+    const reach = useAISidebarStore((s) => (s.activeConversationId ? s.reachByConversation[s.activeConversationId]?.[runtimeId as AgentId] : undefined));
     const allCommands = useMemo(
-      () => mergeCommands(discoveredCommands),
-      [discoveredCommands]
+      () => chatCommands(discoveredCommands, reach, runtimeId),
+      [discoveredCommands, reach, runtimeId]
     );
 
     // Filter commands based on query
     const commands = query ? filterCommands(allCommands, query) : allCommands;
 
-    // Split into built-in and custom for display grouping
-    const builtinCommands = commands.filter((c) => c.action !== 'custom');
-    const customCommands = commands.filter((c) => c.action === 'custom');
+    // Sprint 186 R9: three groups, each saying where its commands come from
+    const groups = [
+      { key: 'ritemark', title: 'Ritemark', items: commands.filter((c) => c.origin === 'ritemark' || c.action !== 'custom') },
+      { key: 'project', title: 'This project', items: commands.filter((c) => c.action === 'custom' && c.origin === 'project') },
+      { key: 'ai-own', title: `${AGENTS[runtimeId as keyof typeof AGENTS]?.label ?? 'The AI'}'s own`, items: commands.filter((c) => c.action === 'custom' && c.origin === 'ai-own') },
+    ].filter((group) => group.items.length > 0);
+    // The keyboard walks the groups in this order
+    const ordered = groups.flatMap((group) => group.items);
 
     // Reset selection when commands list changes
     useEffect(() => {
@@ -95,8 +102,8 @@ export const SlashCommandPopup = forwardRef<SlashCommandPopupHandle, SlashComman
           case 'Enter':
           case 'Tab':
             e.preventDefault();
-            if (commands[selectedIndex]) {
-              onSelect(commands[selectedIndex]);
+            if (ordered[selectedIndex]) {
+              onSelect(ordered[selectedIndex]);
             }
             return true;
           case 'Escape':
@@ -131,17 +138,17 @@ export const SlashCommandPopup = forwardRef<SlashCommandPopupHandle, SlashComman
         style={{ bottom: '100%', left: position.left, right: 0, marginBottom: 4, ...(maxHeight === undefined ? {} : { maxHeight: Math.min(280, maxHeight) }) }}
         ref={listRef}
       >
-        {builtinCommands.length > 0 && (
-          <>
+        {groups.map((group) => (
+          <div key={group.key} data-cmd-group={group.key}>
             <div className="px-3 py-1.5 text-[10px] uppercase tracking-wide text-[var(--r-ink-muted)] border-b border-[var(--vscode-editorWidget-border)]">
-              Commands
+              {group.title}
             </div>
-            {builtinCommands.map((cmd) => {
+            {group.items.map((cmd) => {
               const idx = flatIndex++;
-              const iconName = ICON_MAP[cmd.icon] || 'question';
+              const iconName = ICON_MAP[cmd.icon] || (group.key === 'ritemark' ? 'question' : 'terminal');
               return (
                 <button
-                  key={cmd.id}
+                  key={`${group.key}:${cmd.id}`}
                   data-cmd-item
                   className={`w-full px-3 py-2 flex items-start gap-2 text-left hover:bg-[var(--r-surface-soft)] ${
                     idx === selectedIndex
@@ -165,44 +172,8 @@ export const SlashCommandPopup = forwardRef<SlashCommandPopupHandle, SlashComman
                 </button>
               );
             })}
-          </>
-        )}
-        {customCommands.length > 0 && (
-          <>
-            <div className="px-3 py-1.5 text-[10px] uppercase tracking-wide text-[var(--r-ink-muted)] border-b border-[var(--vscode-editorWidget-border)]">
-              Project Commands
-            </div>
-            {customCommands.map((cmd) => {
-              const idx = flatIndex++;
-              const iconName = ICON_MAP[cmd.icon] || 'terminal';
-              return (
-                <button
-                  key={cmd.id}
-                  data-cmd-item
-                  className={`w-full px-3 py-2 flex items-start gap-2 text-left hover:bg-[var(--r-surface-soft)] ${
-                    idx === selectedIndex
-                      ? 'bg-[var(--r-accent-soft)] text-[var(--r-accent-deep)]'
-                      : ''
-                  }`}
-                  onClick={() => onSelect(cmd)}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                >
-                  <Icon
-                    name={iconName}
-                    size={16}
-                    className="mt-0.5 shrink-0"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <span className="block truncate text-sm font-medium">/{cmd.id}</span>
-                    <div className="text-xs text-[var(--r-ink-muted)] truncate">
-                      {cmd.description}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </>
-        )}
+          </div>
+        ))}
       </div>
     );
   }

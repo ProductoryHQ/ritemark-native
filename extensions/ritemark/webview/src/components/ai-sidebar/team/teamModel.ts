@@ -79,6 +79,21 @@ export function roleMemoryLine(role: Pick<TeamRoleV1, 'notesCount' | 'lastNoteDa
   return `Remembers ${count}${last}.${role.notesTruncated ? ' Older notes not read.' : ''}`;
 }
 
+/**
+ * Sprint 186 R3 (tasks.md L23): the step a role's turn shows, from the host's `role/turn-context`: what it read
+ * before it started. Older notes left out and an unreadable role file are said, never hidden.
+ */
+export function roleStepLine(name: string, context: { notesCount?: number; notesTruncated?: boolean; startsWithSkills?: string[]; unreadable?: string }): string {
+  if (context.unreadable) return `${name}'s role file can't be read, so this turn ran without it.`;
+  const count = context.notesCount ?? 0;
+  const read = count === 0
+    ? `${name} read the role. No notes yet.`
+    : `${name} read the role and ${count} note${count === 1 ? '' : 's'}${context.notesTruncated ? ' (older notes left out)' : ''}.`;
+  // Review of #1263 (tasks.md L23 "and the skill used"): the skills the role starts with, as its file names them.
+  const skills = context.startsWithSkills?.filter(Boolean) ?? [];
+  return skills.length ? `${read} Starts with ${skills.join(', ')}.` : read;
+}
+
 function shortDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1];
@@ -91,3 +106,16 @@ export const STARTER_LINES = {
   researcher: 'Finds and cites sources',
   checker: 'Checks a draft before you sign',
 } as const;
+
+/**
+ * Sprint 186 R8: one line on what a role does, for the @ list (the Experience lead, PR 1260): a starter's own line,
+ * else the first sentence of its instructions, else a plain fallback.
+ */
+export function roleLine(role: Pick<TeamRoleV1, 'id' | 'body'>): string {
+  const starter = (STARTER_LINES as Record<string, string>)[role.id];
+  if (starter) return starter;
+  const first = role.body.split('\n').map((l) => l.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean);
+  if (!first) return 'A role on your team';
+  const sentence = first.split(/(?<=[.!?])\s/)[0].replace(/[.!?]$/, '');
+  return sentence.length > 48 ? `${sentence.slice(0, 47).trimEnd()}…` : sentence;
+}

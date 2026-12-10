@@ -73,6 +73,23 @@ async function main(): Promise<void> {
   )
   surface!(false)
 
+  // Review of #1262: a refusal from the host keeps the AI it is about (the real path, through the window message),
+  // so the card's sign-in button opens that AI's; anything that isn't one of the comments' AIs is dropped.
+  {
+    const refusedAccept = status.requestCommentTask('comment-task/accept', { alias: 'claude', roleId: 'writer' })
+    const sent = posted.filter((m) => m.type === 'comment-task/accept') as Array<{ requestId?: string }>
+    host({ type: 'comment-task/result', requestId: sent[sent.length - 1].requestId, ok: false, operation: 'comment-task/accept',
+      error: { code: 'runtime-unavailable', message: 'Sign in to ChatGPT.', retryable: false, recovery: 'sign-in', runtimeId: 'codex' } })
+    const outcome = await refusedAccept
+    assert.equal(!outcome.ok && outcome.error.runtimeId, 'codex')
+    const bogus = status.requestCommentTask('comment-task/accept', { alias: 'claude' })
+    const sent2 = posted.filter((m) => m.type === 'comment-task/accept') as Array<{ requestId?: string }>
+    host({ type: 'comment-task/result', requestId: sent2[sent2.length - 1].requestId, ok: false, operation: 'comment-task/accept',
+      error: { code: 'runtime-unavailable', message: 'x', retryable: false, recovery: 'sign-in', runtimeId: 'toString' } })
+    const bogusOutcome = await bogus
+    assert.equal(!bogusOutcome.ok && bogusOutcome.error.runtimeId, undefined)
+  }
+
   console.log('commentTaskStatus: all assertions passed')
 }
 

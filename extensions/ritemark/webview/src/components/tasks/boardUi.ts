@@ -22,8 +22,8 @@ export type FileRowState =
   | { note: string; sentence: string; busy?: undefined }
 
 export type GivePrompt =
-  | { cardId: string; runtimeId: AgentId; kind: 'conflict'; withCardId: string; withTitle: string; file: string }
-  | { cardId: string; runtimeId: AgentId; kind: 'doing-full'; count: number; limit: number }
+  | { cardId: string; runtimeId: AgentId; roleId?: string; kind: 'conflict'; withCardId: string; withTitle: string; file: string }
+  | { cardId: string; runtimeId: AgentId; roleId?: string; kind: 'doing-full'; count: number; limit: number }
 
 interface BoardUiState {
   /** A note box open on a card; `where` keeps two copies of one card apart (row vs page). */
@@ -101,17 +101,19 @@ export async function act(call: BoardCall): Promise<BoardAnswer> {
  * Give to {agent}. A conflict or a full Doing does not start anything: the
  * card shows the choice (Wait for it / Start now, Queue it / Start anyway).
  */
-export async function giveCard(cardId: string, runtimeId: AgentId, options: { force?: boolean; overLimit?: boolean } = {}): Promise<void> {
+export async function giveCard(cardId: string, runtimeId: AgentId, options: { force?: boolean; overLimit?: boolean; roleId?: string } = {}): Promise<void> {
   const ui = useBoardUi.getState()
   if (ui.prompt?.cardId === cardId) ui.clearPrompt()
-  const answer = await act({ type: 'board/give', cardId, runtimeId, ...options })
+  const { roleId, ...rest } = options
+  const role = roleId ? { roleId } : {}
+  const answer = await act({ type: 'board/give', cardId, runtimeId, ...rest, ...role })
   if (answer.ok) return
   if (answer.code === 'conflict') {
     useBoardUi.setState({
-      prompt: { cardId, runtimeId, kind: 'conflict', withCardId: answer.withCardId, withTitle: answer.withTitle, file: answer.file },
+      prompt: { cardId, runtimeId, ...role, kind: 'conflict', withCardId: answer.withCardId, withTitle: answer.withTitle, file: answer.file },
     })
   } else if (answer.code === 'doing-full') {
-    useBoardUi.setState({ prompt: { cardId, runtimeId, kind: 'doing-full', count: answer.count, limit: answer.limit } })
+    useBoardUi.setState({ prompt: { cardId, runtimeId, ...role, kind: 'doing-full', count: answer.count, limit: answer.limit } })
   }
 }
 

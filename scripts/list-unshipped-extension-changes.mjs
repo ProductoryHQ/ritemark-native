@@ -24,6 +24,7 @@ export const SHIPPED_FILES = [
   'media/webview.js.map',
   'media/office-preview.js',
   'media/office-preview.NOTICES.txt',
+  'media/webview.NOTICES.txt',
   'package.json',
 ];
 

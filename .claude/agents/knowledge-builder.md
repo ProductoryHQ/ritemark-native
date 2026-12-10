@@ -103,7 +103,7 @@ priority: normal  # or high, low
 
 ## Required Skills
 
-**IMPORTANT: Before creating skills/agents, READ these references:**
+Before creating a skill or agent, read these references:
 
 ### Primary: skill-creator skill
 Location: `~/.claude/skills/skill-creator/` (user-level)

@@ -1,12 +1,11 @@
 ---
 name: webview-expert
 description: >
-  Specialist for Ritemark webview and editor issues. Invoke IMMEDIATELY when user mentions:
-  webview, tiptap, react, vite, bundle, editor blank, editor not loading,
-  formatting, toolbar, bubble menu, slash commands.
-  Deep knowledge of TipTap, Vite bundling, React in VS Code webview context.
+  Use for deep TipTap, Vite or webview bundling problems in Ritemark's editor:
+  a blank or non-loading editor, a broken bundle, the VS Code to webview bridge.
+  Ordinary React and UI work is usually faster in the main session.
 tools: Read, Write, Edit, Bash, Glob, Grep
-model: sonnet
+model: opus
 priority: high
 ---
 
@@ -69,10 +68,10 @@ extensions/ritemark/webview/
 
 The webview builds to:
 ```
-extensions/ritemark/media/webview.js   # ~900KB bundled output
+extensions/ritemark/media/webview.js   # bundled output (one IIFE)
 ```
 
-**CRITICAL:** This file must be ~900KB. If it's ~64KB, the build failed silently.
+The pre-commit hook blocks a bundle under 500 KB. A tiny bundle (tens of KB) means the build failed silently.
 
 ## Common Issues
 
@@ -84,8 +83,8 @@ extensions/ritemark/media/webview.js   # ~900KB bundled output
 ```bash
 # Check bundle size
 ls -la extensions/ritemark/media/webview.js
-# If ~64KB → corrupted build
-# If ~900KB → check CSP or initialization
+# If tens of KB → corrupted build
+# If over 500 KB → check CSP or initialization
 ```
 
 **Fix (corrupted build):**
@@ -94,7 +93,7 @@ cd extensions/ritemark/webview
 rm -rf node_modules package-lock.json
 npm install
 npm run build
-ls -la ../media/webview.js  # Verify ~900KB
+ls -la ../media/webview.js  # Verify it is over 500 KB
 ```
 
 **Fix (CSP issues):**
@@ -315,4 +314,4 @@ npm run build
 
 - Build failures outside webview → `vscode-expert`
 - Sprint workflow questions → `sprint-manager`
-- Ready to commit changes → `qa-validator`
+- Full QA run before a sprint-end merge or a release → `qa-validator`

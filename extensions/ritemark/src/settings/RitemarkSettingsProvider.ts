@@ -5,6 +5,10 @@
  * Reads/writes VS Code settings and manages API keys in SecretStorage.
  */
 
+import { reachSettings, type ReachSettingsV1 } from './reachSettings';
+import { toolGroupsFor } from '../runtime/ritemarkTools';
+import { onReachRecorded } from '../runtime/reach';
+import { revealInOsLabel } from '../views/AgentLibraryViewProvider';
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import { isEnabled } from '../features/featureGate';
@@ -205,6 +209,10 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
   private panelOrigin = 0;
   /** When this open's `settings` went out, in ms since the panel's creation (0 until it has). */
   private drawnMs = 0;
+  /** Sprint 186 R9: re-sends the reach table while this Settings panel is open. */
+  private reachSubscription: (() => void) | undefined;
+  /** The panel the reach subscription posts to; a reopened panel subscribes again (review of #1266). */
+  private reachPanel: vscode.WebviewPanel | undefined;
   /** Each part's last answer, so a page that asks again (`ready`) is drawn whole without a second probe run. */
   private readonly lastParts = new Map<SettingsPartName, unknown>();
   private lastCodexAuth: unknown = null;
@@ -545,6 +553,18 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
         // The event asks Claude's parts again (the constructor's listener)
         emitClaudeStatusInvalidated('status-refresh');
         break;
+
+      case 'eachAiOwn:action': {
+        // Sprint 186 R9 (PR 5b): a row of "Each AI's own" does what the Agents place's row did
+        const row = message as { action?: unknown; filePath?: unknown; agentId?: unknown };
+        if (typeof row.action === 'string' && ['open', 'duplicate', 'reveal', 'trash', 'moveScope', 'launchChat'].includes(row.action)
+            && typeof row.filePath === 'string') {
+          // Resolves once the action is done (a trashed or moved file is gone), so the rows are read after it
+          await vscode.commands.executeCommand('ritemark.agentLibrary.itemAction', row.action, row.filePath, typeof row.agentId === 'string' ? row.agentId : undefined);
+          this.refreshReach();
+        }
+        break;
+      }
 
       case 'codex:startLogin':
         // Start Codex ChatGPT OAuth login
@@ -909,6 +929,60 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
       },
     }).then(undefined, () => false);
     if (!this.drawnMs && this.panelOrigin) this.drawnMs = Date.now() - this.panelOrigin;
+    // Sprint 186 R9 (PR 5b): "What each AI can use" and "Each AI's own"
+    this.postReach(webview);
+  }
+
+  /** Sprint 186 R9 (PR 5b): what "What each AI can use" and "Each AI's own" show now. */
+  private reachData(): ReachSettingsV1 {
+    // The tools the AIs get now: the browser's only while browser control is on, as the runtimes do (review of #1266)
+    const ritemarkTools = toolGroupsFor({ browser: isEnabled('browser-agent-control') })
+      .flatMap((group) => group.tools.map((tool) => ({ group: group.id, name: tool.name, description: tool.description })));
+    return reachSettings(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, { ritemarkTools, revealLabel: revealInOsLabel() });
+  }
+
+  /** Sends the reach to the open Settings panel, if there is one: when an AI reports, and when the rows' files change. */
+  public refreshReach(): void {
+    const panel = RitemarkSettingsProvider.panel;
+    if (panel) {
+      void panel.webview.postMessage(this.reachData()).then(undefined, () => false);
+      this.postRowHighlight(panel.webview);
+    }
+  }
+
+  private postRowHighlight(webview: vscode.Webview): void {
+    if (!this.pendingRowHighlight) return;
+    void webview.postMessage({ type: 'settings:reach-highlight', filePath: this.pendingRowHighlight }).then(undefined, () => false);
+    this.pendingRowHighlight = undefined;
+  }
+
+  /** A row "Each AI's own" should scroll to and flash once its data is in (Sprint 186 PR 6: made in the Toolbox). */
+  private pendingRowHighlight: string | undefined;
+
+  /** Opens Settings at AI accounts and flashes the row for this agent or command file. */
+  public async revealEachAiOwnRow(filePath: string): Promise<void> {
+    this.pendingRowHighlight = filePath;
+    const wasOpen = Boolean(RitemarkSettingsProvider.panel);
+    // The page moves to AI accounts itself on the highlight message
+    await this.open();
+    if (wasOpen) this.refreshReach();
+  }
+
+  /** The first send for a panel, and one subscription per panel, ended with it (review of #1266). */
+  private postReach(webview: vscode.Webview): void {
+    void webview.postMessage(this.reachData()).then(undefined, () => false);
+    this.postRowHighlight(webview);
+    const panel = RitemarkSettingsProvider.panel;
+    if (!panel || this.reachPanel === panel) return;
+    this.reachSubscription?.();
+    this.reachPanel = panel;
+    this.reachSubscription = onReachRecorded(() => this.refreshReach());
+    panel.onDidDispose(() => {
+      if (this.reachPanel !== panel) return;
+      this.reachSubscription?.();
+      this.reachSubscription = undefined;
+      this.reachPanel = undefined;
+    });
   }
 
   /** Whether each of the five keys is saved (a key whose flag is off reads as not saved, as before). */

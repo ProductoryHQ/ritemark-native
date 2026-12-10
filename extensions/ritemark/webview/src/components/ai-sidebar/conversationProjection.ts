@@ -138,6 +138,7 @@ export function projectionToConversation(
         id: user.turnId,
         conversationId: projection.conversationId,
         userPrompt: user.text,
+        ...(user.from ? { from: user.from } : {}),
         activities: [],
         ...(terminalEvent ? { result: {
           ...(terminalEvent.liveDeckSteps?.length ? { liveDeckSteps: terminalEvent.liveDeckSteps } : {}),
@@ -173,6 +174,7 @@ export function projectionToConversation(
         conversationId: projection.conversationId,
         runtime,
         userPrompt: user.text,
+        ...(user.from ? { from: user.from } : {}),
         requestedPlanMode: user.mode === 'plan',
         streamingText: assistantContent,
         activities: [],
@@ -238,5 +240,10 @@ export function projectionToConversation(
       ...projection.composerPreferences.thinkingEffortByRuntime,
     },
     transcriptBoundaries,
+    // Review of #1262: a role's chat stays the role's when it comes back from the host (History, a restart).
+    ...(projection.roleId ? { roleId: projection.roleId } : {}),
+    ...(projection.sentTo?.length
+      ? { sentTo: projection.sentTo.map((entry) => ({ at: Date.parse(entry.at), roleId: entry.roleId, conversationId: entry.conversationId })) }
+      : {}),
   });
 }

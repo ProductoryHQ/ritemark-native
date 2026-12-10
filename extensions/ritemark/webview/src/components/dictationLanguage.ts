@@ -32,6 +32,8 @@ export function defaultRecentLanguages(known: readonly string[]): string[] {
 /**
  * Sprint 182 PR 2c (Jarmo, 4 December 2026: "auto-detect, as claude does"): the prompt box has no language picker.
  * It asks Whisper to hear the language itself (`whisper-cli --language auto`); the editor keeps its picker.
+ * #1240: on a computer without Apple's GPU the host names the language the person last dictated in instead, once one
+ * is known (`DictationController.startDictation`), so Whisper skips its language pass.
  */
 export const AUTO_DICTATION_LANGUAGE = 'auto'
 

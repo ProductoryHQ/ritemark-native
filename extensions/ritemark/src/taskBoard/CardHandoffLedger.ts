@@ -125,7 +125,10 @@ export class CardHandoffLedger implements HandoffLedger, AgentTaskListener {
 
     // The card's conversation, if it still exists on this computer. Retry after
     // a deleted conversation starts a new one; anything else says it is gone.
-    let conversationId = previous?.conversationId ?? null;
+    // Sprint 186 R8 (review of #1260): a chat runs as one role for good, so Give to another role (or to an AI with
+    // no role, or from none to a role) starts a new conversation instead of reusing the old role's.
+    const roleChanged = turn.roleId !== undefined && (turn.roleId ?? undefined) !== previous?.roleId;
+    let conversationId = roleChanged ? null : previous?.conversationId ?? null;
     if (conversationId && !(await this.deps.sidebar.conversationExists(conversationId))) {
       if (turn.kind !== 'retry') {
         await this.transition(card.id, { state: 'conversation-gone', runtimeId }, previous);
@@ -137,6 +140,8 @@ export class CardHandoffLedger implements HandoffLedger, AgentTaskListener {
       return { ok: false, code: 'capacity', message: 'Five conversations are already working or waiting for you.' };
     }
 
+    // Sprint 186 R8: Give to sets the role (null: an AI with no role); every other turn keeps the card's.
+    const roleId = turn.roleId !== undefined ? turn.roleId ?? undefined : previous?.roleId;
     const texts = buildCardTurn(card, ask, { boardTools: this.deps.hasBoardTools?.(runtimeId) ?? false });
     const settings = this.deps.sidebar.runtimeSettings(runtimeId);
     const at = this.timestamp();
@@ -145,6 +150,7 @@ export class CardHandoffLedger implements HandoffLedger, AgentTaskListener {
       cardId: card.id,
       taskId: this.randomId(),
       runtimeId,
+      ...(roleId ? { roleId } : {}),
       conversationId,
       conversationTitle: conversationId ? previous?.conversationTitle ?? null : card.title,
       turnId: this.randomId(),
@@ -171,6 +177,7 @@ export class CardHandoffLedger implements HandoffLedger, AgentTaskListener {
       thinkingEffort: settings.thinkingEffort,
       sourceDisplayPath: '',
       sourceKind: 'card',
+      ...(roleId ? { roleId } : {}),
       ...(conversationId ? {} : { newConversation: { title: card.title } }),
     });
     const current = this.deps.store.get(card.id);
@@ -197,18 +204,22 @@ export class CardHandoffLedger implements HandoffLedger, AgentTaskListener {
     return { ok: false, code: answer.outcome === 'full' ? 'failed' : 'sidebar-unreachable', message };
   }
 
-  async wait(cardId: string, runtimeId: AgentId, reason: WaitReason): Promise<void> {
+  async wait(cardId: string, runtimeId: AgentId, reason: WaitReason, roleId?: string | null): Promise<void> {
     const previous = this.deps.store.get(cardId);
     if (previous && ACTIVE_HANDOFF_STATES.has(previous.state)) return;
     const at = this.timestamp();
+    const keptRole = roleId !== undefined ? roleId ?? undefined : previous?.roleId;
+    // Review of #1260 (A): a role changed while the card waits gets its own conversation, as a direct Give to does.
+    const roleChanged = roleId !== undefined && (roleId ?? undefined) !== previous?.roleId;
     await this.put(
       {
         schemaVersion: 1,
         cardId,
         taskId: previous?.taskId ?? this.randomId(),
         runtimeId,
-        conversationId: previous?.conversationId ?? null,
-        conversationTitle: previous?.conversationTitle ?? null,
+        ...(keptRole ? { roleId: keptRole } : {}),
+        conversationId: roleChanged ? null : previous?.conversationId ?? null,
+        conversationTitle: roleChanged ? null : previous?.conversationTitle ?? null,
         turnId: null,
         state: 'waiting',
         since: at,

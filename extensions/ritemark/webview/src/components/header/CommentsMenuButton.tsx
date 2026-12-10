@@ -115,12 +115,12 @@ export function CommentsMenuButton({ getEditor }: { getEditor: () => TipTapEdito
       if (!editor || aliases.length === 0) return groups
       const wanted = new Set<CommentAgentAlias>(aliases)
       const before = collectDocumentComments(editor.state.doc as unknown as MinimalNode)
-      const keys = before.filter((c) => c.alias && wanted.has(c.alias)).map((c) => c.key)
+      const keys = before.filter((c) => c.alias && !c.roleId && wanted.has(c.alias)).map((c) => c.key)
       if (!keys.length) return groups
       const minted = new Set(assignMissingCommentIds(editor, keys).values())
       for (const comment of collectDocumentComments(editor.state.doc as unknown as MinimalNode)) {
         if (!comment.commentId || !minted.has(comment.commentId)) continue
-        if (!comment.alias || !wanted.has(comment.alias)) continue
+        if (!comment.alias || comment.roleId || !wanted.has(comment.alias)) continue
         const list = groups.get(comment.alias) ?? []
         list.push(comment)
         groups.set(comment.alias, list)
