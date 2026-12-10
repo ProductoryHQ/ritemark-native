@@ -419,6 +419,8 @@ export interface AgentSessionConfig {
   resumeSessionId?: string;
   /** Authoritative session id reported by the SDK init event. */
   onSessionCheckpoint?: (sessionId: string) => void;
+  /** Sprint 186 R9: what this session can reach, from init and then `supportedCommands()` (runtime/reach.ts). */
+  onReach?: (items: import('../runtime/reach').ReachItem[]) => void;
 }
 
 /**

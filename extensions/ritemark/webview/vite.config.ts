@@ -34,13 +34,72 @@ function packageDirOf(id: string): string | null {
 }
 
 /**
+ * Sprint 186 (tasks.md L28): what webview.js carries that is not an npm package, credited before the packages.
+ * The faces are CC0, which asks for nothing; the credit is the spec's (R10). The fonts are SIL OFL 1.1, whose
+ * copyright notices and licence text travel with them (review of #1264); the copyright lines are the fonts' own
+ * (branding/ATTRIBUTION.md, media/fonts/OFL.txt).
+ */
+function webviewAssets(): string {
+  const ofl = fs.readFileSync(path.resolve(__dirname, '../media/fonts/OFL.txt'), 'utf8')
+  const licence = ofl.slice(ofl.indexOf('SIL OPEN FONT LICENSE Version 1.1')).trim()
+  return [
+    'Assets in this bundle',
+    '',
+    'Notionists by Zoish - CC0 1.0 (public domain dedication) - https://heyzoish.gumroad.com/l/notionists',
+    'The team faces (webview/src/components/ai-sidebar/team/faces.ts), rendered once with DiceBear 9.x and inlined.',
+    '',
+    'Sofia Sans 4.101 (SofiaSans-latin.woff2, SofiaSans-latin-ext.woff2) - SIL Open Font License 1.1',
+    'Copyright 2019 The Sofia Sans Project Authors (https://github.com/lettersoup/Sofia-Sans)',
+    '',
+    'Ritemark Grid Sans and Ritemark Grid Serif (RitemarkGrid*.woff2) - SIL Open Font License 1.1',
+    'Modified versions (Latin subsets, renamed as the licence asks) of:',
+    'Carlito: Copyright 2013 The Carlito Project Authors (https://github.com/googlefonts/carlito), with Reserved Font Name "Carlito". Carlito is a trademark of tyPoland Lukasz Dziedzic.',
+    'Caladea: Copyright 2012 The Caladea Project Authors (https://github.com/huertatipografica/Caladea). Caladea is a trademark of Carolina Giovagnoli & Andres Torresi.',
+    '',
+    licence,
+  ].join('\n')
+}
+
+/** The MIT licence's standard text, for a package that declares MIT but ships no licence file (review of #1264). */
+const MIT_TEXT = [
+  'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:',
+  '',
+  'The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.',
+  '',
+  'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
+].join('\n')
+
+/** Who holds a package's copyright when it ships no licence file: its author, else its project's owner. */
+const COPYRIGHT_OF_SCOPE: Record<string, string> = {
+  '@tiptap/': 'Tiptap GmbH (https://github.com/ueberdosis/tiptap)',
+  '@radix-ui/': 'WorkOS (https://github.com/radix-ui/primitives)',
+}
+
+function copyrightHolder(pkg: { name: string; author?: unknown; repository?: unknown }): string {
+  const author = typeof pkg.author === 'string' ? pkg.author : (pkg.author as { name?: string } | undefined)?.name
+  if (author) return author.replace(/\s*<[^>]*>/, '').trim()
+  const scope = Object.keys(COPYRIGHT_OF_SCOPE).find((prefix) => pkg.name.startsWith(prefix))
+  if (scope) return COPYRIGHT_OF_SCOPE[scope]
+  const repo = typeof pkg.repository === 'string' ? pkg.repository : (pkg.repository as { url?: string } | undefined)?.url
+  return `the ${pkg.name} authors${repo ? ` (${repo.replace(/^git\+/, '')})` : ''}`
+}
+
+/** Code-unit order, never the machine's locale: a release built on another locale gets the same bytes. */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+const NOTICE_HEADERS = {
+  office: 'Third-party software in office-preview.js, the Ritemark Office preview (Word, PowerPoint).\nGenerated at build time from the packages the bundle contains.',
+  webview: 'Third-party software in webview.js, the Ritemark editor and panels.\nGenerated at build time from the packages the bundle contains.',
+} as const
+
+/**
  * Sprint 125 (#285): the Office bundle carries third-party code whose licences
  * ask for their notices to travel with it — ECharts' Apache-2.0 NOTICE, and the
  * MPL-2.0 font decompressor inside the PowerPoint renderer (listed in the
  * renderer's own third-party notices). Written from what the bundle actually
  * contains, sorted, so it cannot drift and a rebuild does not change it.
  */
-function thirdPartyNotices(outFile: string) {
+function thirdPartyNotices(outFile: string, kind: keyof typeof NOTICE_HEADERS) {
   return {
     name: 'ritemark-third-party-notices',
     generateBundle(this: { getModuleIds(): IterableIterator<string> }) {
@@ -59,13 +118,21 @@ function thirdPartyNotices(outFile: string) {
         const texts = fs
           .readdirSync(dir)
           .filter((name) => LICENSE_FILE.test(name))
-          .sort()
+          .sort(byCodeUnit)
           .map((name) => fs.readFileSync(path.join(dir, name), 'utf8').trim())
-        byRelease.set(release, { name: release, text: [`${release} (${license})`, ...texts].join('\n\n') })
+        // No licence file: the declared licence's standard text with the holder, or an explicit marker, never a
+        // bare header (review of #1264).
+        const fallback = texts.length > 0
+          ? []
+          : license === 'MIT'
+            ? [`Copyright (c) ${copyrightHolder(pkg)}\n\n${MIT_TEXT}`]
+            : [`Licence text not found in the package. Declared licence: ${license}.`]
+        byRelease.set(release, { name: release, text: [`${release} (${license})`, ...texts, ...fallback].join('\n\n') })
       }
-      const sections = [...byRelease.values()].sort((a, b) => a.name.localeCompare(b.name))
-      const header = 'Third-party software in office-preview.js, the Ritemark Office preview (Word, PowerPoint).\nGenerated at build time from the packages the bundle contains.'
-      fs.writeFileSync(outFile, `${[header, ...sections.map((s) => s.text)].join(`\n\n${'='.repeat(78)}\n\n`)}\n`)
+      const sections = [...byRelease.values()].sort((a, b) => byCodeUnit(a.name, b.name))
+      const header = NOTICE_HEADERS[kind]
+      const fixed = kind === 'webview' ? [webviewAssets()] : []
+      fs.writeFileSync(outFile, `${[header, ...fixed, ...sections.map((s) => s.text)].join(`\n\n${'='.repeat(78)}\n\n`)}\n`)
     },
   }
 }
@@ -133,7 +200,10 @@ export default defineConfig(({ mode }) => {
           }
         },
       },
-      ...(mode === 'office' ? [thirdPartyNotices(path.resolve(__dirname, '../media/office-preview.NOTICES.txt'))] : []),
+      // Sprint 186 (tasks.md L28): webview.js gets its notices too; it shipped with none before.
+      mode === 'office'
+        ? thirdPartyNotices(path.resolve(__dirname, '../media/office-preview.NOTICES.txt'), 'office')
+        : thirdPartyNotices(path.resolve(__dirname, '../media/webview.NOTICES.txt'), 'webview'),
       ...(mode === 'office' ? [] : [katexAssets(path.resolve(__dirname, '../media'))]),
     ],
     build: {

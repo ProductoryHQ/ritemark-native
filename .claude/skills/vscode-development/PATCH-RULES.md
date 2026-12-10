@@ -121,7 +121,7 @@ Ritemark 2.0 on VS Code 1.142 (Sprint 135's QA read the menus from the data the 
 
 | Item | Visible? | Notes |
 |------|----------|-------|
-| Home, Documents, Tasks, Browser, Agents, Transcribe | YES, in this order | The row on top of the left column (002) |
+| Home, Documents, Tasks, Browser, Toolbox, Transcribe | YES, in this order | The row on top of the left column (002) |
 | More | YES | Copilot Chat (while installed and not disabled, opens as a tab, 007), Search, File changes, Extensions, then other extensions' places (002) |
 | Run and Debug | NO | `hideIfEmpty: true` + welcome view condition `'never-show'` (003) |
 | VS Code's Agents window | NO | Its precondition is false (003) |
@@ -238,7 +238,7 @@ On the Mac the menus can be read from the profile's `storage.json` (`lastKnownMe
 
 ### Places Row Checklist (§5)
 
-- [ ] Home, Documents, Tasks, Browser, Agents, Transcribe, then More
+- [ ] Home, Documents, Tasks, Browser, Toolbox, Transcribe, then More
 - [ ] More: Copilot Chat (only while installed and not disabled), Search, File changes, Extensions
 - [ ] Run and Debug NOT visible
 - [ ] VS Code's Agents window cannot open

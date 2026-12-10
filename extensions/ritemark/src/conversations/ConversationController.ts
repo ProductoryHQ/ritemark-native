@@ -15,6 +15,10 @@ import {
   withSavedModel,
   lastChatToChange,
   MAX_TURN_CHANGED_FILES,
+  isConversationIdLike,
+  sentToOf,
+  sourceRefOf,
+  type ConversationSourceRefV1,
   type ConversationSummaryV1,
   type ConversationCheckpointV1,
   type ConversationRecordV1,
@@ -290,6 +294,20 @@ export class ConversationController {
       }));
   }
 
+  /**
+   * Sprint 186 R8: the role's latest chat in this project when it is free (not working, not waiting on the person),
+   * for a comment `@writer` sends there. Null when it has none, or its latest is busy (a new one is made).
+   */
+  async latestFreeRoleChat(roleId: string): Promise<Pick<ConversationSummaryV1, 'conversationId' | 'title' | 'bindingGeneration'> | null> {
+    if (this.disposed) throw new Error('Conversation controller is disposed');
+    const summaries = (await this.dependencies.store.list(this.dependencies.currentScope().scopeId))
+      .filter((summary) => summary.integrity === 'verified' && summary.roleId === roleId)
+      .sort((a, b) => Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt));
+    const latest = summaries[0];
+    if (!latest || latest.lifecycle.state === 'working' || latest.lifecycle.state === 'needs-user') return null;
+    return { conversationId: latest.conversationId, title: latest.title, bindingGeneration: latest.bindingGeneration };
+  }
+
   /** Sprint 155: which chat in this project last changed `file`, and when. */
   async lastChatToChange(file: string, samePath?: (stored: string, file: string) => boolean): Promise<{ conversationId: string; changedAt: string } | null> {
     return lastChatToChange(await this.changedFilesByChat(), file, samePath);
@@ -464,6 +482,8 @@ export class ConversationController {
     modelId?: string;
     /** Sprint 186 (R3): the role a new chat runs as; set only when this turn creates the chat. */
     roleId?: string;
+    /** Sprint 186 R8: @Writer sent this message here from another chat. */
+    from?: ConversationSourceRefV1;
   }): Promise<ConversationRecordV1> {
     const existing = input.conversationId && /^[0-9a-f]{8}-/i.test(input.conversationId)
       ? await this.dependencies.store.get(input.conversationId)
@@ -483,7 +503,15 @@ export class ConversationController {
         data: '',
       })),
     };
-    return this.persistAcceptedTurn(request, input.modelId, input.roleId);
+    return this.persistAcceptedTurn(request, input.modelId, input.roleId, sourceRefOf(input.from));
+  }
+
+  /** Sprint 186 R8: the source chat of an @Writer message notes where it went. */
+  async addSentTo(conversationId: string, entry: { roleId: string; conversationId: string }): Promise<void> {
+    const sent = sentToOf([{ at: this.now().toISOString(), ...entry }]);
+    if (!sent || !isConversationIdLike(conversationId)) return;
+    const record = await this.dependencies.store.addSentTo(conversationId, sent[0]);
+    if (record) this.emitChanged(record);
   }
 
   /**
@@ -811,6 +839,7 @@ export class ConversationController {
     request: Extract<ConversationRequest, { type: 'conversation/accept-turn' }>,
     modelId?: string,
     roleId?: string,
+    from?: ConversationSourceRefV1,
   ): Promise<ConversationRecordV1> {
     const scope = this.dependencies.currentScope();
     const now = this.now().toISOString();
@@ -826,6 +855,7 @@ export class ConversationController {
       mode: request.mode ?? null,
       attachments: (request.attachments ?? []).map(({ name, kind, mediaType, sizeBytes }) => ({ name, kind, mediaType, sizeBytes })),
       thinkingEffort: request.thinkingEffort ?? 'auto',
+      ...(from ? { from } : {}),
     };
     const receipt = {
       kind: 'dispatch-receipt' as const,

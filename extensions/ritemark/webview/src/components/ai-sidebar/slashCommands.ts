@@ -27,6 +27,8 @@ export interface SlashCommand {
   action: CommandAction;
   /** For custom commands, the source directory */
   source?: 'commands' | 'skills';
+  /** Sprint 186 R9: where it comes from: Ritemark, this project, or the chat's AI's own. */
+  origin?: 'ritemark' | 'project' | 'ai-own';
 }
 
 /**
@@ -108,6 +110,64 @@ export function mergeCommands(discoveredCommands: DiscoveredCommand[]): SlashCom
     }));
 
   return [...BUILTIN_COMMANDS, ...customCommands];
+}
+
+/** The part of a chat's reach the / list reads (runtime/reach.ts ReachItem). */
+export interface ReachCommandLike {
+  kind: string;
+  name: string;
+  description?: string;
+  hint?: string;
+  origin: 'ritemark' | 'project' | 'ai-own';
+}
+
+/**
+ * Sprint 186 R9: THIS chat's / list, in three groups: Ritemark's commands, this project's skills and commands, and
+ * the chat's AI's own. The project's `.agents/skills` reach every AI; `.claude/` (the project's and the person's)
+ * reach Claude only, so a Codex, OpenCode or Gemini chat no longer offers Claude's commands. What the AI reported
+ * itself (`reach`: Claude's init, ACP's commands) fills in the rest; a name is listed once.
+ */
+export function chatCommands(
+  discovered: DiscoveredCommand[],
+  reach: ReachCommandLike[] | undefined,
+  runtimeId: string,
+): SlashCommand[] {
+  const builtinIds = new Set(BUILTIN_COMMANDS.map((c) => c.id));
+  const seen = new Set(builtinIds);
+  const claude = runtimeId === 'claude-code';
+  const project: SlashCommand[] = [];
+  const own: SlashCommand[] = [];
+  for (const dc of discovered) {
+    if (seen.has(dc.id)) continue;
+    const fromAgents = dc.provenance === 'codex' || dc.provenance === 'shared';
+    if (!fromAgents && !claude) continue;
+    seen.add(dc.id);
+    const command: SlashCommand = {
+      id: dc.id,
+      name: dc.name,
+      description: dc.description,
+      icon: dc.source === 'skills' ? 'Sparkles' : 'Terminal',
+      action: 'custom',
+      source: dc.source,
+      origin: fromAgents || dc.scope !== 'user' ? 'project' : 'ai-own',
+    };
+    (command.origin === 'project' ? project : own).push(command);
+  }
+  for (const item of reach ?? []) {
+    if ((item.kind !== 'command' && item.kind !== 'skill') || seen.has(item.name) || item.origin === 'ritemark') continue;
+    seen.add(item.name);
+    const command: SlashCommand = {
+      id: item.name,
+      name: item.name,
+      description: item.description ?? (item.hint ? item.hint : ''),
+      icon: item.kind === 'skill' ? 'Sparkles' : 'Terminal',
+      action: 'custom',
+      source: item.kind === 'skill' ? 'skills' : 'commands',
+      origin: item.origin,
+    };
+    (item.origin === 'project' ? project : own).push(command);
+  }
+  return [...BUILTIN_COMMANDS.map((c) => ({ ...c, origin: 'ritemark' as const })), ...project, ...own];
 }
 
 /**

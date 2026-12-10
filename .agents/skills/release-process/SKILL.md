@@ -80,7 +80,7 @@ Use this for VS Code core changes, `patches/vscode`, branding, app bundle change
     - Verify every published asset against local `dist/`: GitHub's per-asset SHA-256 digest and the canonical per-version update feed must match the recomputed local hashes. These are the blocking checks. The build-time `.dmg.sha256` sidecars are a pre-staple cross-check only — create-dmg.sh writes them before notarize-dmg.sh staples, so they legitimately differ from the published DMGs and never block.
     - Archive the local-only evidence (sidecars, `update-feed.json`, Windows roundtrip `.result.json`, and the authoritative published-hash list) to `docs/releases/vX.Y.Z/evidence/`, committed and pushed from the main checkout.
     - Only after verification passes and the evidence is pushed, delete `dist/` and `VSCode-<target>/` inside the worktree, then rerun `node ./scripts/worktree-hygiene.mjs --check` and expect `REVIEW -- verified disposable release worktree`.
-    - `--clean` is human-authorized (Jarmo says go) and removes every `REVIEW` entry. Never run it mid-release, never override `BLOCKED`, never hand-delete a worktree.
+    - `--clean` is the Development manager's decision (Jarmo, 10 December 2026) and removes every `REVIEW` entry. Never run it mid-release, never override `BLOCKED`, never hand-delete a worktree.
 
 ## DMG Rules
 
@@ -94,7 +94,7 @@ Use this for VS Code core changes, `patches/vscode`, branding, app bundle change
 ## Worktree Hygiene
 
 - Run `node ./scripts/worktree-hygiene.mjs --check` after merge/close, at sprint close, before each RC, and weekly.
-- `--clean` is human-authorized: Jarmo reads the report and says go. Nothing scheduled ever deletes — the weekly report task and the `worktree-janitor` agent run `--report` only. Removable worktrees classify `REVIEW`; never bypass a `BLOCKED` classification with manual recursive deletion.
+- `--clean` is the Development manager's decision: it reads the report and decides (Jarmo, 10 December 2026). Nothing scheduled ever deletes — the `worktree-janitor` agent runs `--report` only, and the weekly report e-mail is off (10 December 2026). Removable worktrees classify `REVIEW`; never bypass a `BLOCKED` classification with manual recursive deletion.
 - A worktree with a non-empty `dist/` or `VSCode-<target>/` is `BLOCKED` for build output. That block lifts only through release closeout (Full Release Workflow step 15): verify published assets, archive evidence, then clear the output, after which it classifies `REVIEW`. A published release worktree left `BLOCKED` means its closeout never ran.
 - Release artifacts belong in the release system. Locally retain only the currently tested candidate; a shipped release worktree is reclaimed through closeout, never by hand-deleting it.
 

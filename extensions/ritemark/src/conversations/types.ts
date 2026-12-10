@@ -91,6 +91,52 @@ export interface UserMessageEventV1 extends ConversationEventBaseV1 {
    * to a model as context. Older clients ignore the field (Phase 0 D7).
    */
   origin?: 'background-task';
+  /**
+   * Sprint 186 R8: @Writer sent this message here from another chat; its chip "From: <title>" opens that chat.
+   * Display only; older builds drop it.
+   */
+  from?: ConversationSourceRefV1;
+}
+
+/** Sprint 186 R8: the chat a message came from. The title is display text, capped; never a path or markup. */
+export interface ConversationSourceRefV1 {
+  conversationId: string;
+  title: string;
+}
+
+/** Sprint 186 R8: a message this chat sent to a role's chat with @Writer ("Sent to Writer ↗"). */
+export interface ConversationSentToV1 {
+  at: string;
+  roleId: string;
+  conversationId: string;
+}
+
+export const SOURCE_TITLE_LIMIT = 200;
+export const SENT_TO_LIMIT = 50;
+
+/** A conversation id as the store mints them (a UUID); anything else is dropped from `from` and `sentTo`. */
+export function isConversationIdLike(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+/** Read leniently: a bad entry is dropped, never a reason to refuse the record. */
+export function sourceRefOf(value: unknown): ConversationSourceRefV1 | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const v = value as Record<string, unknown>;
+  if (!isConversationIdLike(v.conversationId) || typeof v.title !== 'string') return undefined;
+  return { conversationId: v.conversationId, title: v.title.slice(0, SOURCE_TITLE_LIMIT) };
+}
+
+export function sentToOf(value: unknown): ConversationSentToV1[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const entries = value.flatMap((item): ConversationSentToV1[] => {
+    if (!item || typeof item !== 'object') return [];
+    const v = item as Record<string, unknown>;
+    if (typeof v.at !== 'string' || Number.isNaN(Date.parse(v.at))) return [];
+    if (typeof v.roleId !== 'string' || !isRoleId(v.roleId) || !isConversationIdLike(v.conversationId)) return [];
+    return [{ at: v.at, roleId: v.roleId, conversationId: v.conversationId }];
+  });
+  return entries.length ? entries.slice(-SENT_TO_LIMIT) : undefined;
 }
 
 export interface LiveDeckStep {
@@ -230,6 +276,8 @@ export interface ConversationRecordV1 {
    * Sprint 186; older builds drop it.
    */
   roleId?: string;
+  /** Sprint 186 R8: messages this chat sent to a role's chat with @Writer, the last 50; older builds drop it. */
+  sentTo?: ConversationSentToV1[];
 }
 
 export interface TombstoneV1 {
@@ -517,6 +565,7 @@ export function decodeConversationEventV1(value: unknown, path = 'event'): Conve
       }),
       thinkingEffort,
       ...(input.origin === 'background-task' ? { origin: 'background-task' as const } : {}),
+      ...(sourceRefOf(input.from) ? { from: sourceRefOf(input.from)! } : {}),
     };
   }
   if (kind === 'assistant-message') {
@@ -913,6 +962,8 @@ export function decodeConversationRecordV1(value: unknown): ConversationRecordV1
   if (typeof input.readAt === 'string' && !Number.isNaN(Date.parse(input.readAt))) record.readAt = input.readAt;
   // Sprint 186 (R3): an id that isn't a role folder name is dropped, never a reason to quarantine the chat.
   if (typeof input.roleId === 'string' && isRoleId(input.roleId)) record.roleId = input.roleId;
+  const sentTo = sentToOf(input.sentTo);
+  if (sentTo) record.sentTo = sentTo;
 
   const repairedOAuthEvents = record.events.filter(
     (event): event is AssistantMessageEventV1 => event.kind === 'assistant-message'

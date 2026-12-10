@@ -39,7 +39,7 @@ export function CallsView({ snapshot }: { snapshot: BoardSnapshot }) {
           detail = (
             <>
               <div className="tb-sub">
-                {finishedLine(card)}.{card.result.files.length ? ` ${modifiedLine(card.result.files)}` : ''}
+                {finishedLine(card, (id) => snapshot.roles?.find((role) => role.id === id)?.name ?? null)}.{card.result.files.length ? ` ${modifiedLine(card.result.files)}` : ''}
               </div>
               <div className="tb-summary" style={{ fontSize: 13 }}>
                 {card.result.summary}

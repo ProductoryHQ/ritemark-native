@@ -227,7 +227,7 @@ arch -arm64 /bin/zsh -c 'source ~/.nvm/nvm.sh && nvm use "$(cat vscode/.nvmrc)" 
 - **NEVER** use `| tail` or `| head` with build commands — output buffering hangs background mode.
 - **NEVER** run `gulp vscode-darwin-arm64` directly — skips extension copy → broken app.
 - **ALWAYS** use the `arch -arm64 /bin/zsh` wrapper and the version in `vscode/.nvmrc`.
-- **ALWAYS** run as background task with `run_in_background: true` and `timeout: 600000` (10 min cap).
+- **ALWAYS** run as a background task with `run_in_background: true`. A production build takes about 25 minutes; a background task runs until it exits and the 10-minute `timeout` cap applies only to foreground commands, so do not set one. Wait for the completion notice; never poll.
 - **Extension-only changes** (no VS Code core edits) skip full rebuild:
 
   ```bash

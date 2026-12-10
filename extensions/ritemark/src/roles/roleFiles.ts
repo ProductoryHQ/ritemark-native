@@ -5,9 +5,11 @@
  *   <project>/.agents/roles/<id>/notes.md   dated lines, newest at the end
  *
  * vscode-free, so the tests run without the host. Every path goes through
- * `roleDir`, which takes only an id made by `roleIdFromName` and checks that
- * the resolved folder stays inside `<project>/.agents/roles/` (links included).
+ * `roleDir`, which takes only an `isRoleId` id and refuses the folder when
+ * `.agents`, `roles` or `<id>` is a link or a file. role.md and notes.md are
+ * never read or written through a link.
  */
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import matter from 'gray-matter';
@@ -77,50 +79,40 @@ export function rolesRoot(projectRoot: string): string {
 }
 
 /**
- * A role's folder, or null when the id is not a role id or the folder
- * (after following links) is not inside the project's roles folder.
+ * A role's folder, or null when the id is not an `isRoleId` id, or any of
+ * `.agents`, `roles` and `<id>` that exists is a link or not a folder (lstat,
+ * never followed), checked from the project's real path.
  */
 export function roleDir(projectRoot: string, id: string): string | null {
   if (!isRoleId(id)) return null;
-  const root = rolesRoot(projectRoot);
-  const dir = path.join(root, id);
-  if (path.dirname(dir) !== root) return null;
-  if (!insideRealRoot(projectRoot, dir)) return null;
-  return dir;
+  return safeUnderRealRoot(projectRoot, [...ROLES_DIR.split(path.sep), id]);
 }
 
-/** False when `target` exists and its real path leaves `<project>/.agents/roles`. */
-function insideRealRoot(projectRoot: string, target: string): boolean {
+/**
+ * `<project>/<parts…>`, or null when one of the parts that exists is
+ * a link or not a folder (lstat, never followed), or the result leaves the project.
+ * Parts that don't exist yet are fine: mkdir makes them as folders.
+ */
+function safeUnderRealRoot(projectRoot: string, parts: string[]): string | null {
   let realRoot: string;
   try {
     realRoot = fs.realpathSync(projectRoot);
   } catch {
-    return false;
+    return null;
   }
-  const expectedRoot = path.join(realRoot, ROLES_DIR);
-  // Walk from the target up to the first part that exists and check its real path.
-  let probe = target;
-  for (;;) {
-    let real: string | undefined;
-    try {
-      real = fs.realpathSync(probe);
-    } catch {
-      real = undefined;
-    }
-    if (real !== undefined) {
-      const rest = path.relative(probe, target);
-      const resolved = rest ? path.join(real, rest) : real;
-      return isWithin(realRoot, resolved) && (isWithin(expectedRoot, resolved) || isWithin(resolved, expectedRoot));
-    }
-    const parent = path.dirname(probe);
-    if (parent === probe) return false;
-    probe = parent;
+  let p = realRoot;
+  let missing = false;
+  for (const part of parts) {
+    p = path.join(p, part);
+    if (missing) continue;
+    const st = lstatOrNull(p);
+    if (!st) { missing = true; continue; }
+    if (st.isSymbolicLink() || !st.isDirectory()) return null;
   }
-}
-
-function isWithin(root: string, p: string): boolean {
-  const rel = path.relative(root, p);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  const rel = path.relative(realRoot, p);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  // The project's own path as the caller gave it: its parts below were checked on the real path.
+  return path.join(path.resolve(projectRoot), rel);
 }
 
 function str(fm: Fields, key: string): string {
@@ -192,9 +184,15 @@ export function readRole(projectRoot: string, id: string): RoleEntry {
   if (!dir) return { ok: false, id, reason: 'not inside the roles folder' };
   const file = path.join(dir, ROLE_FILE);
   try {
-    const st = fs.lstatSync(file);
-    if (!st.isFile()) return { ok: false, id, reason: "can't read this role file" };
-    return { ok: true, role: parseRole(id, fs.readFileSync(file, 'utf8')), modifiedMs: st.mtimeMs };
+    if (!lstatOrNull(file)?.isFile()) return { ok: false, id, reason: "can't read this role file" };
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+    try {
+      const st = fs.fstatSync(fd);
+      if (!st.isFile()) return { ok: false, id, reason: "can't read this role file" };
+      return { ok: true, role: parseRole(id, fs.readFileSync(fd, 'utf8')), modifiedMs: st.mtimeMs };
+    } finally {
+      fs.closeSync(fd);
+    }
   } catch {
     return { ok: false, id, reason: "can't read this role file" };
   }
@@ -204,8 +202,9 @@ export function readRole(projectRoot: string, id: string): RoleEntry {
 export function listRoles(projectRoot: string): RoleEntry[] {
   let names: fs.Dirent[];
   try {
-    if (!insideRealRoot(projectRoot, rolesRoot(projectRoot))) return [];
-    names = fs.readdirSync(rolesRoot(projectRoot), { withFileTypes: true });
+    const root = safeUnderRealRoot(projectRoot, ROLES_DIR.split(path.sep));
+    if (!root) return [];
+    names = fs.readdirSync(root, { withFileTypes: true });
   } catch {
     return [];
   }
@@ -217,46 +216,104 @@ export function listRoles(projectRoot: string): RoleEntry[] {
 
 export class RoleNameError extends Error {}
 
+/** The words `@` already gives an AI (the comment @'s spellings): no role takes one of them as its id. */
+const AI_MENTIONS: ReadonlySet<string> = new Set(['claude', 'codex', 'chatgpt', 'gemini', 'opencode']);
+
 /**
  * Write a role. A new role takes the id `roleIdFromName(role.name)`; that id
  * must be free. An existing role keeps its id (its folder is not renamed).
  * Returns the id written.
  */
-export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?: string }): string {
+/** Test seams for saveRole: the rename and the retry sleep. */
+export interface SaveRoleIo {
+  rename?: (from: string, to: string) => void;
+  sleep?: (ms: number) => void;
+  platform?: NodeJS.Platform;
+}
+
+const LINKED_ROLES_FOLDER = "This project's .agents folder, or a folder inside it, is a link or a file, so Ritemark won't write roles there.";
+
+export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?: string }, io: SaveRoleIo = {}): string {
   let id = role.id;
   const isNew = !id;
   if (isNew) {
     if (/^\s*\./.test(role.name) || /[\\/]/.test(role.name)) throw new RoleNameError('A name can’t start with a dot or have / or \\ in it.');
     const made = roleIdFromName(role.name);
     if (!made) throw new RoleNameError('Use letters or digits in the name.');
+    // Review of #1261: `@claude` names the AI, so a role can't be called that (in a comment or the composer's @).
+    if (AI_MENTIONS.has(made)) throw new RoleNameError(`${role.name.trim()} is already the name of an AI here. Give the role another name.`);
     id = made;
   }
+  if (!isRoleId(id!)) throw new RoleNameError('This name cannot be a folder.');
   const dir = roleDir(projectRoot, id!);
-  if (!dir) throw new RoleNameError('This name cannot be a folder.');
+  if (!dir) throw new RoleNameError(LINKED_ROLES_FOLDER);
   if (isNew && fs.existsSync(dir)) throw new RoleNameError('A role with this name is already on the team.');
   const taken = listRoles(projectRoot).some((e) => e.ok && e.role.id !== id && e.role.name.trim().toLowerCase() === role.name.trim().toLowerCase());
   if (taken) throw new RoleNameError('A role with this name is already on the team.');
   fs.mkdirSync(dir, { recursive: true });
   // Check again now the folder exists: a link made in between is refused.
-  if (!roleDir(projectRoot, id!)) throw new RoleNameError('This name cannot be a folder.');
+  if (!roleDir(projectRoot, id!)) throw new RoleNameError(LINKED_ROLES_FOLDER);
   const file = path.join(dir, ROLE_FILE);
   // lstat, never existsSync: a link (even one to nothing) is not followed. The text goes to a new file in the
   // role's folder and is renamed into place, so a link planted as role.md is replaced, not written through.
   const current = lstatOrNull(file);
   if (current && !current.isFile()) throw new RoleNameError("can't write this role file");
-  const temp = path.join(dir, `.role.md.${process.pid}.${Date.now()}.tmp`);
+  const temp = path.join(dir, `.role.md.${crypto.randomBytes(8).toString('hex')}.tmp`);
   try {
-    fs.writeFileSync(temp, serializeRole({ ...role, id: id! }), { encoding: 'utf8', flag: 'wx' });
-    fs.renameSync(temp, file);
+    writeNewFile(temp, serializeRole({ ...role, id: id! }));
+    renameWithRetry(temp, file, io.platform, io.rename, io.sleep);
   } catch (error) {
     fs.rmSync(temp, { force: true });
     throw error;
   }
-  // A new role gets an empty notes file, so the person sees where its memory lives ('wx': never through a link).
+  // A new role gets an empty notes file, so the person sees where its memory lives (never through a link).
   if (isNew && !lstatOrNull(path.join(dir, NOTES_FILE))) {
-    try { fs.writeFileSync(path.join(dir, NOTES_FILE), '', { flag: 'wx' }); } catch { /* an empty memory either way */ }
+    try { writeNewFile(path.join(dir, NOTES_FILE), ''); } catch { /* an empty memory either way */ }
   }
   return id!;
+}
+
+/** O_EXCL | O_NOFOLLOW where the platform has it: a new file, never one that exists, never through a link. */
+const NEW_FILE_FLAGS = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW ?? 0);
+
+function writeNewFile(file: string, text: string): void {
+  const fd = fs.openSync(file, NEW_FILE_FLAGS, 0o666);
+  try {
+    fs.writeFileSync(fd, text, 'utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * On Windows an antivirus or indexer can hold role.md for a moment: retry the rename a few times.
+ * The sleep is synchronous (saveRole is), so a role.md that stays held blocks the extension host
+ * for up to ~775 ms before the save fails. That happens only on Windows, only while the file is held.
+ */
+const RENAME_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const RENAME_BACKOFF_MS = [25, 50, 100, 200, 400];
+
+export function renameWithRetry(
+  from: string,
+  to: string,
+  platform: NodeJS.Platform = process.platform,
+  rename: (a: string, b: string) => void = fs.renameSync,
+  sleep: (ms: number) => void = sleepSync,
+): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rename(from, to);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (platform !== 'win32' || !code || !RENAME_RETRY_CODES.has(code) || attempt >= RENAME_BACKOFF_MS.length) throw error;
+      sleep(RENAME_BACKOFF_MS[attempt]);
+    }
+  }
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 function lstatOrNull(p: string): fs.Stats | null {
@@ -277,7 +334,7 @@ export function readNotes(projectRoot: string, id: string): RoleNotes {
   try {
     const st = fs.lstatSync(file);
     if (!st.isFile()) return empty;
-    fd = fs.openSync(file, 'r');
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
     const start = Math.max(0, st.size - NOTES_READ_LIMIT);
     const buf = Buffer.alloc(st.size - start);
     fs.readSync(fd, buf, 0, buf.length, start);

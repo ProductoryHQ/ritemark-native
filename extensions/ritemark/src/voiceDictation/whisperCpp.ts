@@ -20,6 +20,8 @@ export interface WhisperOptions {
   language?: string;
   threads?: number;
   binaryPath: string;
+  /** #1240: also report how sure whisper was of its text (`TranscriptionResult.confidence`), from its JSON output. */
+  confidence?: boolean;
 }
 
 export interface TranscriptionResult {
@@ -30,6 +32,30 @@ export interface TranscriptionResult {
   failure?: Exclude<WhisperReadiness, 'ready'>;
   /** Sprint 182 PR 2c: the language whisper-cli heard, when it was asked to hear it (`auto`). */
   language?: string;
+  /** #1240: the mean probability of the text's tokens (0–1), when asked for and readable. */
+  confidence?: number;
+}
+
+/**
+ * #1240: the mean probability of the spoken tokens in whisper-cli's full JSON output (`--output-json-full`), or
+ * undefined when the JSON is missing, broken or has no spoken tokens. Special tokens (`[_BEG_]`, `[_TT_…]`) are left out.
+ */
+export function meanTokenProbability(json: string | undefined): number | undefined {
+  if (!json) return undefined;
+  try {
+    const parsed = JSON.parse(json) as { transcription?: Array<{ tokens?: Array<{ text?: unknown; p?: unknown }> }> };
+    const probabilities: number[] = [];
+    for (const segment of Array.isArray(parsed?.transcription) ? parsed.transcription : []) {
+      for (const token of Array.isArray(segment?.tokens) ? segment.tokens : []) {
+        if (typeof token?.p !== 'number' || !Number.isFinite(token.p)) continue;
+        if (typeof token.text === 'string' && token.text.startsWith('[_')) continue;
+        probabilities.push(token.p);
+      }
+    }
+    return probabilities.length ? probabilities.reduce((sum, p) => sum + p, 0) / probabilities.length : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Sprint 182 PR 2c: the language value that asks whisper-cli to hear the language itself. */
@@ -220,17 +246,25 @@ export function parseDictationStdout(stdout: string): string {
  * How many CPU threads whisper-cli gets.
  *
  * Sprint 129 R9 (A2, Ryzen 7 5825U, 8 cores / 16 threads): without a GPU the
- * encoder is the whole cost, and all logical threads were fastest (46 s at 4
- * threads, 29 s at 8, 23 s at 16 per call). Apple silicon runs the model on
- * Metal, where the thread count barely matters; it keeps 4.
+ * encoder is the whole cost, and on an idle PC all logical threads were fastest
+ * (46 s at 4 threads, 29 s at 8, 23 s at 16 per call). Apple silicon runs the
+ * model on Metal, where the thread count barely matters; it keeps 4.
+ *
+ * #1240: every thread is fastest only while nothing else runs. With the agent,
+ * the UI or a second whisper call busy, a 16-thread call took 148 s instead of
+ * 40 s. Leave one thread free on a small computer and two on a larger one, and
+ * stop at WHISPER_MAX_THREADS.
  */
+export const WHISPER_MAX_THREADS = 12;
+
 export function whisperThreads(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch,
   logicalCpus: number = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length
 ): number {
   if (platform === 'darwin' && arch === 'arm64') return 4;
-  return Math.max(1, logicalCpus);
+  const headroom = logicalCpus > 4 ? 2 : 1;
+  return Math.max(1, Math.min(WHISPER_MAX_THREADS, logicalCpus - headroom));
 }
 
 /**
@@ -246,13 +280,18 @@ export function dictationArgs(options: {
   threads?: number;
   /** #1218: whisper's own voice-activity detection (Silero), so room noise and silence never reach the decoder. */
   vadModelPath?: string;
+  /** #1240: also write `<outputBase>.json` with each token's probability (`--output-json-full`). */
+  jsonOutputBase?: string;
 }): string[] {
   const args = [
     '--model', options.modelPath,
     '--threads', String(options.threads || whisperThreads()),
     '--no-timestamps',
     '--no-fallback',        // Prevent temperature fallback loops
-    '--beam-size', '8',     // Larger beam = more accurate
+    // Larger beam = more accurate. #1240 kept 8 for the prompt box too: on the CPU a smaller beam saved no time (Ryzen
+    // 27.0 s vs 26.8 s at beam 1; M6 CPU 7.7 s at 8, 4 and 1), and on 20 FLEURS Estonian sentences beam 4 changed 1
+    // and beam 1 changed 5
+    '--beam-size', '8',
     '--entropy-thold', '2.4', // Detect hallucination via entropy
     '--logprob-thold', '-1.0', // Log probability threshold
     '--max-len', '0',       // No max segment length limit
@@ -262,6 +301,9 @@ export function dictationArgs(options: {
     // #1218: with no voice detection, room noise came out as "Kõige? Kõige?" once a dictation's language was Estonian.
     // The padding keeps a sentence's first word: with 30 ms and with 200 ms, FLEURS "Nagu kõikides…" lost "Nagu"; with 500 ms it stays.
     args.push('--vad', '--vad-model', options.vadModelPath, '--vad-speech-pad-ms', String(VAD_SPEECH_PAD_MS));
+  }
+  if (options.jsonOutputBase) {
+    args.push('--output-json-full', '--output-file', options.jsonOutputBase);
   }
   args.push(options.audioPath);
 
@@ -319,6 +361,8 @@ export async function transcribeWav(
       threads: options.threads,
       // A missing file (a damaged install) leaves dictation working as before rather than failing every chunk
       vadModelPath: options.vadModelPath && fs.existsSync(options.vadModelPath) ? options.vadModelPath : undefined,
+      // #1240: the text files go where they always went (`<audio>.txt`), the JSON beside them
+      jsonOutputBase: options.confidence ? tempFile : undefined,
     });
 
     // Resolves only once the process is gone: Windows cannot delete the temp
@@ -372,7 +416,17 @@ export async function transcribeWav(
       whisperProc.on('close', (code: number | null, signal: NodeJS.Signals | null) => {
         clearTimeout(timer);
         if (code === 0) {
-          resolve({ text: parseDictationStdout(stdout), success: true, ...(heard ? { language: heard } : {}) });
+          // #1240: a missing or unreadable JSON only means no confidence; the text stands
+          let confidence: number | undefined;
+          if (options.confidence) {
+            try { confidence = meanTokenProbability(fs.readFileSync(tempFile + '.json', 'utf-8')); } catch { confidence = undefined; }
+          }
+          resolve({
+            text: parseDictationStdout(stdout),
+            success: true,
+            ...(heard ? { language: heard } : {}),
+            ...(confidence === undefined ? {} : { confidence }),
+          });
           return;
         }
         resolve({
@@ -390,10 +444,11 @@ export async function transcribeWav(
       if (fs.existsSync(tempFile)) {
         fs.unlinkSync(tempFile);
       }
-      // Also delete any .txt output file whisper might create
-      const txtFile = tempFile + '.txt';
-      if (fs.existsSync(txtFile)) {
-        fs.unlinkSync(txtFile);
+      // Also delete the .txt (and, #1240, .json) output files whisper might create
+      for (const outputFile of [tempFile + '.txt', tempFile + '.json']) {
+        if (fs.existsSync(outputFile)) {
+          fs.unlinkSync(outputFile);
+        }
       }
     } catch (err) {
       console.warn('[Whisper] Failed to delete temp file:', err);

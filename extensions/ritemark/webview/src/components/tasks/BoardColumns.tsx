@@ -22,6 +22,8 @@ import { CardGlyph, GivePromptPanel, HeaderIconButton, StateGlyph, TitleField, t
 import { Button } from '../ui/button'
 import { DONE_WINDOW_DAYS, STAGE_NAMES, aiPeopleName, emptyTasksWords, finishedRecently, type CardPresentation } from './taskCopy'
 import { UnreadableCards } from './UnreadableCards'
+import { cardRole } from './giveRoles'
+import { FaceAvatar } from '../ai-sidebar/team/FaceAvatar'
 
 const HINTS: Record<CardStage, string> = {
   idea: 'Ideas an agent can weigh up.',
@@ -267,6 +269,7 @@ function Tile({
   // Sprint 145 (#597; experience 41): a move still being saved after a second shows a quiet turning mark in the
   // ⋯ menu's place, even under the pointer that dropped it; the menu comes back when the move is saved.
   const saving = useSavingStage(card.id)
+  const role = cardRole(card, snapshot)
   const mark = p.call === 'needs-you' ? 'tb-blocked' : p.call ? 'tb-you' : ''
   return (
     <div
@@ -293,8 +296,10 @@ function Tile({
         <div className="min-w-0 flex-1">
           <div className="line-clamp-2 break-words text-[13px] font-medium text-ink-strong">{card.title}</div>
           {p.row ? (
-            <div className={cn('mt-0.5 truncate text-[11px]', toneClass(p.tone === 'faint' ? 'muted' : p.tone))}>
-              {p.row.replace(/ · \d+ to check$/, '')}
+            <div className={cn('mt-0.5 flex min-w-0 items-center gap-1 text-[11px]', toneClass(p.tone === 'faint' ? 'muted' : p.tone))}>
+              {/* Sprint 186 R8: a card given to a role shows its face beside the role's name. */}
+              {role ? <FaceAvatar faceId={role.face} size={14} className="shrink-0" /> : null}
+              <span className="truncate">{p.row.replace(/ · \d+ to check$/, '')}</span>
             </div>
           ) : card.nextUp ? (
             <div className="tone-accent mt-0.5 text-[11px] font-semibold">Next up</div>

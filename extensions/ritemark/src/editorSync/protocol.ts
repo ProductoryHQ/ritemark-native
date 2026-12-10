@@ -34,6 +34,8 @@ export type DocumentRenderPayload =
       systemLanguage?: string;
       /** Sprint 185: "Send to Claude now" is ticked; remembered on this computer. */
       commentSendAtOnce?: boolean;
+      /** Sprint 186 R8: the team, for `@writer` in a comment. */
+      commentRoles?: Array<{ id: string; name: string; face: string; runtimeId?: string }>;
     }
   | {
       fileType: 'csv';
@@ -389,7 +391,7 @@ function parseRenderPayload(value: unknown): DocumentRenderPayload {
     return { fileType, filename, content, sizeBytes: integer(input, 'sizeBytes') };
   }
   if (fileType !== 'markdown') throw new DocumentProtocolError('Unknown render file type');
-  exactKeys(input, ['fileType', 'filename', 'content', 'properties', 'hasProperties', 'imageMappings', 'features', 'isAgentMode', 'agentFrontmatter', 'agentFlows', 'agentSkills', 'cardMode', 'deckMode', 'themeMode', 'systemLanguage', 'commentSendAtOnce']);
+  exactKeys(input, ['fileType', 'filename', 'content', 'properties', 'hasProperties', 'imageMappings', 'features', 'isAgentMode', 'agentFrontmatter', 'agentFlows', 'agentSkills', 'cardMode', 'deckMode', 'themeMode', 'systemLanguage', 'commentSendAtOnce', 'commentRoles']);
   if (typeof input.hasProperties !== 'boolean') throw new DocumentProtocolError('hasProperties must be boolean');
   if (input.isAgentMode !== undefined && typeof input.isAgentMode !== 'boolean') throw new DocumentProtocolError('isAgentMode must be boolean');
   if (input.deckMode !== undefined && input.deckMode !== true) throw new DocumentProtocolError('deckMode must be true when present');
@@ -436,6 +438,8 @@ function parseRenderPayload(value: unknown): DocumentRenderPayload {
     ...(input.themeMode === true ? { themeMode: true as const } : {}),
     ...(input.systemLanguage === undefined ? {} : { systemLanguage: requiredString(input, 'systemLanguage', 64) }),
     ...(typeof input.commentSendAtOnce === 'boolean' ? { commentSendAtOnce: input.commentSendAtOnce } : {}),
+    // Sprint 186 R8: read leniently; an entry that isn't a role is left out, never a reason to refuse the document.
+    ...(Array.isArray(input.commentRoles) ? { commentRoles: commentRolesOf(input.commentRoles) } : {}),
   };
 }
 
@@ -507,4 +511,15 @@ function exactKeys(input: Record<string, unknown>, allowed: readonly string[]): 
   const allowlist = new Set(allowed);
   const extra = Object.keys(input).find(key => !allowlist.has(key));
   if (extra) throw new DocumentProtocolError(`Unknown document message field: ${extra}`);
+}
+
+function commentRolesOf(value: unknown[]): Array<{ id: string; name: string; face: string; runtimeId?: string }> {
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const r = item as Record<string, unknown>;
+    return typeof r.id === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(r.id) && typeof r.name === 'string'
+      && typeof r.face === 'string' && (r.runtimeId === undefined || typeof r.runtimeId === 'string')
+      ? [{ id: r.id, name: r.name.slice(0, 200), face: r.face, ...(typeof r.runtimeId === 'string' ? { runtimeId: r.runtimeId } : {}) }]
+      : [];
+  });
 }

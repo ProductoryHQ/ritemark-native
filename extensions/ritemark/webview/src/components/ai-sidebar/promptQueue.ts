@@ -40,6 +40,8 @@ export interface QueueItem {
   skipBrowserContext?: boolean;
   /** The deck slide the composer's chip showed when this was queued (17 November): the turn's "this slide". */
   slideAtSend?: SlideAtSend | null;
+  /** Sprint 186 R8: the role this item runs as (a card given to a role, or @Writer in the composer). */
+  roleId?: string;
   mentionedAgentPaths?: string[];
   /**
    * Sprint 117 (R1/R6): comment-originated identity, all HOST-MINTED.

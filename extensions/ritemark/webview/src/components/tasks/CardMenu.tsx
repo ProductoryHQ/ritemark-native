@@ -13,6 +13,8 @@ import { cn } from '../../lib/utils'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, MoreActionsTrigger } from '../ui/dropdown-menu'
 import { Icon, type PhosphorIconName } from '../ui/Icon'
 import { act, giveCard, markCardDone, moveCard, useBoardUi } from './boardUi'
+import { cardRole, giveRoleRows } from './giveRoles'
+import { GiveRoleItems } from './GiveRoleItems'
 import { STAGE_NAMES, agentName, type CardPresentation } from './taskCopy'
 
 type Sub = 'give' | 'retry' | 'review' | 'move'
@@ -113,8 +115,29 @@ export function CardMenu({
         </DropdownMenuItem>
       ))
     }
+    // Sprint 186 R8 (review of #1260): a card a role holds is retried by that role on the AI it names, so the menu
+    // offers just that, by name.
+    const held = sub === 'retry' ? cardRole(card, snapshot) : null
+    if (held?.runtimeId) {
+      const runtime = snapshot.runtimes.find((r) => r.id === held.runtimeId)
+      return [
+        <DropdownMenuItem
+          key="role-retry"
+          disabled={!runtime?.usable}
+          className="pl-[30px]"
+          onSelect={() => void act({ type: 'board/retry', cardId: card.id, runtimeId: held.runtimeId! })}
+        >
+          <span>{held.name} · on {AGENTS[held.runtimeId].label}</span>
+        </DropdownMenuItem>,
+      ]
+    }
     const selected = sub === 'give' ? snapshot.defaultRuntime : card.handoff?.runtimeId ?? snapshot.defaultRuntime
-    return snapshot.runtimes.map((runtime) => (
+    // Sprint 186 R8: Give to lists the team first, then "An AI, no role".
+    const roles = sub === 'give' ? giveRoleRows(snapshot) : []
+    const roleRows = roles.length
+      ? [<GiveRoleItems key="roles" indent roles={roles} onPick={(role) => void giveCard(card.id, role.runtimeId, { roleId: role.id })} />]
+      : []
+    return [...roleRows, ...snapshot.runtimes.map((runtime) => (
       <DropdownMenuItem
         key={runtime.id}
         role="menuitemradio"
@@ -129,7 +152,7 @@ export function CardMenu({
         </span>
         {runtime.id === selected ? <span className="ml-auto"><Icon name="check" size={14} tone="inherit" /></span> : null}
       </DropdownMenuItem>
-    ))
+    ))]
   }
 
   return (

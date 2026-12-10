@@ -59,6 +59,13 @@ function main(): void {
   rejects({ type: 'board/give', requestId: 'r', cardId: 'K3F9X2', runtimeId: 'codex' }, /cardId must be a card id/);
   rejects({ type: 'board/give', requestId: 'r', cardId: 'k3f9x2', runtimeId: 'gpt' }, /runtimeId must be one of/);
   rejects({ type: 'board/give', requestId: 'r', cardId: 'k3f9x2', runtimeId: 'codex', force: 'yes' }, /force must be true or false/);
+  // Sprint 186 R8: a role id, never a path.
+  assert.deepEqual(
+    decodeBoardRequest({ type: 'board/give', requestId: 'r', cardId: 'k3f9x2', runtimeId: 'codex', roleId: 'writer' }),
+    { type: 'board/give', requestId: 'r', cardId: 'k3f9x2', runtimeId: 'codex', roleId: 'writer' },
+  );
+  rejects({ type: 'board/give', requestId: 'r', cardId: 'k3f9x2', runtimeId: 'codex', roleId: '../x' }, /roleId must be a role id/);
+  rejects({ type: 'board/give', requestId: 'r', cardId: 'k3f9x2', runtimeId: 'codex', roleId: 'con' }, /roleId must be a role id/);
   rejects({ type: 'board/set-wip', requestId: 'r', limit: 7 }, /limit must be 1–6 or null/);
   rejects({ type: 'board/set-wip', requestId: 'r', limit: 0 }, /limit must be 1–6 or null/);
   rejects({ type: 'board/answer', requestId: 'r', cardId: 'k3f9x2', optionIndex: -1 }, /option number/);
