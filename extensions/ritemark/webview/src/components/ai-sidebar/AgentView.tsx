@@ -80,7 +80,7 @@ export function AgentTurnBlock({
           <span>{RUNTIME_TURN_HEADER}</span>
         </div>
       ) : (
-        <UserPromptBubble attachments={turn.attachments} activeFilePath={turn.activeFilePath} activeFileLabel={turn.activeFileLabel}>
+        <UserPromptBubble attachments={turn.attachments} activeFilePath={turn.activeFilePath} activeFileLabel={turn.activeFileLabel} from={turn.from}>
           {turn.userPrompt}
         </UserPromptBubble>
       )}

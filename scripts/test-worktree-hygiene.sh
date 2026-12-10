@@ -386,7 +386,7 @@ node "$SCRIPT_DIR/worktree-hygiene.mjs" --report --repo "$REPO" --no-sizes >"$RE
 for expected in \
   "# Ritemark worktree report" \
   "Nothing has been deleted — this is a report." \
-  "## Safe to remove — needs your go-ahead" \
+  "## Safe to remove — the Development manager decides" \
   "## Held back — not touched" \
   "wt-output"; do
   if ! grep -qF "$expected" "$REPORT_LOG"; then

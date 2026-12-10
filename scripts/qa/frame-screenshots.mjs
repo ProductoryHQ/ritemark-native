@@ -543,7 +543,8 @@ const SCENES = [
 			await key('Escape', 0, 'Escape');
 		};
 	}],
-	...['Tasks', 'Browser', 'Transcribe', 'Agents'].map(name => [name.toLowerCase(), async () => {
+	// [scene, the place's name]: the Agents place is called Toolbox from Sprint 186 (PR 6); its scene keeps its file name
+	...[['tasks', 'Tasks'], ['browser', 'Browser'], ['transcribe', 'Transcribe'], ['agents', 'Toolbox']].map(([scene, name]) => [scene, async () => {
 		await place(name);
 		return backToBase;
 	}]),

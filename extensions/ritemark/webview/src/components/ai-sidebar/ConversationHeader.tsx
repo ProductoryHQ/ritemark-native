@@ -80,7 +80,10 @@ export function ConversationHeader() {
             className="h-auto min-w-0 flex-1 justify-start gap-2 px-1 py-0.5 text-left"
           >
             <FaceAvatar faceId={role.face} size={28} />
-            <span className="flex min-w-0 flex-col">
+            {/* flex-1: the column takes the head's room, not its text's, so the head line measures against the room
+                there is. Sized to its text, it shrank when the model was once left out (a "Working" label) and never
+                measured as fitting again (the Experience lead, PR 1260). */}
+            <span className="flex min-w-0 flex-1 flex-col">
               <h2 className="m-0 truncate font-ui text-[13px] font-semibold leading-[1.3] text-[var(--r-ink-strong)]">{role.name}</h2>
               {roleParts && <RoleHeadLine ai={roleParts.ai} model={roleParts.model} serves={roleParts.serves} />}
             </span>

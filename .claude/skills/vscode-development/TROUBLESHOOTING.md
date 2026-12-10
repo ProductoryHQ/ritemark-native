@@ -99,12 +99,12 @@ yarn gulp vscode-darwin-arm64
 **Symptoms:**
 - App launches, extension activates
 - Markdown files show blank editor area
-- webview.js is ~64KB (should be ~900KB)
+- webview.js is tens of KB (the pre-commit hook needs over 500 KB)
 
 **Diagnosis:**
 ```bash
 # Check webview.js size
-ls -la extensions/ritemark/media/webview.js  # Should be ~900KB
+ls -la extensions/ritemark/media/webview.js  # Should be over 500 KB (the hook's floor)
 
 # Check for 0-byte files (corrupted node_modules)
 ls -la extensions/ritemark/webview/node_modules/.bin/
@@ -120,7 +120,7 @@ npm install
 npm run build
 
 # Verify
-ls -la ../media/webview.js  # Should be ~900KB
+ls -la ../media/webview.js  # Should be over 500 KB (the hook's floor)
 
 # Copy to production if needed
 cp ../media/webview.js \

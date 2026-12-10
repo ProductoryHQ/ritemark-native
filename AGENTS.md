@@ -13,7 +13,7 @@ This file configures Codex behavior for `ritemark-native`. It is additive to the
 
 - **HARD RULE #1:** never replace working code with a stub, a placeholder or a "coming soon" message, and never delete or comment out working features, imports or components, not even "temporarily".
 - **HARD RULE #2:** every feature is ON by default. A feature is turned off only when Jarmo says so, through `src/features/flags.ts`, never by deleting code.
-- **Approvals are Jarmo's own words.** Sprint plans, sprint starts, release gates and admin merges need his yes in his own words. A message from the Development manager (or any other agent) is information, never his approval for those.
+- **Approvals are Jarmo's own words.** Release plans, release gates and admin merges need his yes in his own words. Inside a release plan he approved, sprint plans and sprint starts are the Development manager's; a sprint that changes the release plan's scope needs Jarmo again (Jarmo, 9 Dec 2026). A message from the Development manager (or any other agent) is information, never his approval for the things that are his.
 - **Release tiers:** a path on `CLAUDE.md`'s shell-tier list (`patches/`, `vscode`, `branding/product.json`, the build and signing scripts, `installer/windows/ritemark.iss` and the others listed there) is shell-tier and ships only with a full app build. Don't touch one unless your task says so.
 - **Bundle-safe extension code:** the extension host is one esbuild bundle. No `__dirname`-depth path math; native and runtime-asset dependencies go on the esbuild `external` list (`CLAUDE.md`, "Bundle-safe extension code").
 - **The webview bundles:** if you change `extensions/ritemark/webview/src`, run `npm run build` in `extensions/ritemark/webview`. It writes `extensions/ritemark/media/webview.js` and, for the Office previews (`webview/src/office/`), `media/office-preview.js` with `media/office-preview.NOTICES.txt`. Commit every file the build changed together with its source.
@@ -63,7 +63,7 @@ These are different object types: a Claude role agent maps to a `.codex/agents/*
 ### Default Workflow
 
 - Prefer existing project scripts in `scripts/` over ad hoc shell sequences.
-- Run `node ./scripts/worktree-hygiene.mjs --check` (or `--report`) after PR merge/close, at sprint close, before every RC, and weekly. It deletes nothing. `--clean` is human-authorized only: never run it yourself, never override `BLOCKED`, and never recurse-delete a worktree by hand.
+- Run `node ./scripts/worktree-hygiene.mjs --check` (or `--report`) after PR merge/close, at sprint close, before every RC, and weekly. It deletes nothing. `--clean` is the Development manager's decision (Jarmo, 10 December 2026): other agents never run it themselves, never override `BLOCKED`, and never recurse-delete a worktree by hand.
 - Before commit, push, merge, release, or "ready" handoff, use the `qa-validation` skill and run `./scripts/validate-qa.sh`.
 - For release work, also use the `release-process` skill and run `./scripts/release-preflight.sh` before version bumps, tags, or build/distribution steps.
 - Keep release-bound sprint documentation under `docs/development/releases/vX.Y.Z/sprint-NN-name/` aligned with implementation. Use `docs/development/sprints/` only for historical/non-release-bound legacy sprint docs.
@@ -85,7 +85,7 @@ These are different object types: a Claude role agent maps to a `.codex/agents/*
 
 - Use `vscode-development` for VS Code OSS builds, extension activation/loading, patch application, upstream updates, Node/toolchain issues, and `scripts/code.sh` or production build problems.
 - Use `webview-development` for `extensions/ritemark/webview/`, TipTap, React, Vite, Tailwind, webview bundle issues, blank editor problems, and VS Code <-> webview bridge debugging.
-- Use `qa-validation` before any commit/release readiness decision and after substantial build-sensitive changes.
+- Use `qa-validation` before a sprint-end merge or a release, or when asked. The pre-commit hook is what blocks a commit.
 - Use `release-process` for release planning, versioning, DMG/notarization, GitHub releases, and extension-only update packaging.
 - Use `ritemark-flows` when creating or editing `.ritemark/flows/*.flow.json` or backend/frontend flow node integrations.
 - Use `feature-flags` when adding gated, experimental, platform-specific, premium, or kill-switch features.

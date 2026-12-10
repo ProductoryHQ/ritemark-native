@@ -32,3 +32,10 @@ The static spike (strings in the shipped binaries) already showed that Codex, Op
 ## Comment @gemini in main?
 
 To check at PR 4 (decides roles in the comment @, R8).
+
+## For the 2.6 RC
+
+- **Frame on a 2.5 profile.** A profile from 2.5 has the place cached as "Agents" with the robot icon. The first 2.6 frame draws that cached placeholder once, then switches to Toolbox and the tools icon when the extension's views register. Patch 002 seeds placeholders only for new profiles. Check that it switches, and that a new profile draws Toolbox from the first frame (review of #1267, finding 5).
+- **Frame baseline.** The places row now draws Toolbox and the tools icon in every frame, so the frame-baseline release images are retaken at the RC, with Jarmo's approval (`docs/development/frame-baseline/README.md`).
+- **Prod build and the other platforms.** qa-validator on the prod build, and the scenarios marked for x64 and Windows, run from the clean-room release worktree (tasks.md L60).
+- **Keys.** Checks that need OpenAI, Gemini or Anthropic keys stay "RC: live". The Anthropic test key ran out of credits on 9 December.

@@ -17,6 +17,7 @@ import { createHash, randomUUID } from 'crypto';
 import { nodeConversationStoreFileSystem, type ConversationStoreFileSystem } from '../conversations/ConversationStore';
 import type { AgentId } from '../agent/types';
 import { isAgentId } from '../runtime/registry';
+import { isRoleId } from '../roles/roleId';
 import type { CardTurnKind } from './boardPrompt';
 import type { CardHandoffView, HandoffState, NeedsKind, WaitReason } from './protocol';
 
@@ -26,6 +27,8 @@ export interface CardHandoffRecordV1 {
   /** The current attempt; the sidebar's queue and the turn events carry it. */
   taskId: string;
   runtimeId: AgentId;
+  /** Sprint 186 R8: the role the card was given to; kept across its turns until it is given again. */
+  roleId?: string;
   /** The card's conversation on this computer; kept across handoffs. */
   conversationId: string | null;
   conversationTitle: string | null;
@@ -70,6 +73,10 @@ export function decodeCardHandoffRecord(value: unknown): CardHandoffRecordV1 | n
   if (!isAgentId(record.runtimeId)) return null;
   if (typeof record.state !== 'string' || !STATES.has(record.state)) return null;
   if (typeof record.since !== 'string') return null;
+  if (record.roleId !== undefined && (typeof record.roleId !== 'string' || !isRoleId(record.roleId))) {
+    const { roleId: _dropped, ...rest } = record;
+    return rest as CardHandoffRecordV1;
+  }
   return record as CardHandoffRecordV1;
 }
 
@@ -78,6 +85,7 @@ export function handoffViewOf(record: CardHandoffRecordV1): CardHandoffView {
   return {
     state: record.state,
     runtimeId: record.runtimeId,
+    ...(record.roleId ? { roleId: record.roleId } : {}),
     since: record.since,
     ...(record.needs ? { needs: record.needs } : {}),
     ...(record.waitFor ? { waitFor: record.waitFor } : {}),

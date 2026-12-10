@@ -39,6 +39,7 @@ test('only changes an extension release rebuilds or ships count as delivered', (
     'media/webview.js': 'shipped',
     'media/office-preview.js': 'shipped',
     'media/office-preview.NOTICES.txt': 'shipped',
+    'media/webview.NOTICES.txt': 'shipped',
     'scripts/run-flow-test.ts': 'dev-only',
     '.gitignore': 'dev-only',
     'binaries/agents/manifest.json': 'shell-tier',

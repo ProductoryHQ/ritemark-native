@@ -64,7 +64,10 @@ jobs:
 
       - name: Run this shard of the test chain
         working-directory: extensions/ritemark
-        run: node scripts/run-test-shard.mjs $(( ${{ matrix.shard }} - 1 )) 4 > "$RUNNER_TEMP/npm-test.log" 2>&1
+        run: |
+          node scripts/run-test-shard.mjs $(( ${{ matrix.shard }} - 1 )) 4 > "$RUNNER_TEMP/npm-test.log" 2>&1
+          # A shard that ran nothing must not pass (#1268 review): the runner prints this line before it starts
+          grep -q "^shard ${{ matrix.shard }}/4: [1-9]" "$RUNNER_TEMP/npm-test.log" || { echo "This shard ran no tests"; exit 1; }
 
       - name: Show the failing lines
         if: failure()

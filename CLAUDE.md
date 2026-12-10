@@ -33,7 +33,7 @@ Runtime invariants (extension symlink, webview bundle freshness + size + `ai-sid
 
 **Clean-room release invariant (2026-09-02):** a shell RC is built only in a new worktree created by `./scripts/create-release-worktree.sh`: detached at the exact `origin/main` commit, physical pristine VS Code submodule at the recorded gitlink, physical dependency roots installed from lockfiles, and empty target output. `build-prod.sh`, signing, and DMG packaging hard-block unsafe source or missing/mismatched embedded provenance. Development worktrees and locally patched/shared VS Code trees are never promoted into RCs. **Product source vs harness (D1, 2026-09-05):** a release's product bytes are defined by its source commit; verification scripts and workflows are a harness that may advance afterwards without invalidating artifacts built from that commit. CI-built artifacts (macOS x64, Windows) are signed and packaged from a harness worktree with `RITEMARK_RELEASE_COMMIT=<approved commit>`, which anchors provenance verification to that commit's git objects. Full contract: `docs/development/release-process/BUILD-AND-WORKTREE-HYGIENE.md`.
 
-**Worktree hygiene invariant:** `node ./scripts/worktree-hygiene.mjs --report` is safe to run any time and deletes nothing; `--clean` removes the reviewed worktrees and is **human-authorized only**. Never override `BLOCKED`, and never manually recurse-delete a worktree. A worktree holding build output (a non-empty `dist/` or `VSCode-<target>/`) is always held back — that output is Git-ignored, so a release worktree full of signed, notarized artifacts looks pristine to `git status`. The `worktree-janitor` agent only reports; a local scheduled task mails the report to Jarmo, who decides.
+**Worktree hygiene invariant:** `node ./scripts/worktree-hygiene.mjs --report` is safe to run any time and deletes nothing; `--clean` removes the reviewed worktrees. The **Development manager decides it alone**, without Jarmo's go. That includes a worktree that holds unmerged work: push its branch to origin first, then remove it with `git worktree remove` on its path, never by deleting the folder (Jarmo, 10 December 2026: "vanade tööpuude kustutamine ei vaja minu nõusolekut - seda otsustab iseseisvalt development lead"; "jah - sulle on antud luba neid otsuseid teha"). This replaces "`--clean` … is human-authorized only". Other agents and sessions report and ask the Development manager; they don't run `--clean` themselves. Never override `BLOCKED`, and never manually recurse-delete a worktree. A worktree holding build output (a non-empty `dist/` or `VSCode-<target>/`) is always held back — that output is Git-ignored, so a release worktree full of signed, notarized artifacts looks pristine to `git status`. The `worktree-janitor` agent only reports. The Development manager runs `--report` at least weekly and decides; nothing is mailed (the weekly report e-mail to Jarmo was switched off on 10 December 2026: "pane see e-kiri üldse kinni").
 
 Build-environment prerequisites that the hook can't enforce at commit time (arm64 Node at the exact version in `vscode/.nvmrc`, plus the `arch -arm64` shell wrapper) live in `.claude/skills/vscode-development/SKILL.md`.
 
@@ -60,7 +60,8 @@ Layout invariants (Ritemark 2.0's frame: placement, the strips and sheets, the t
 
 | Gate | Condition | Release Phrase |
 | --- | --- | --- |
-| Sprint Phase 2→3 | Cannot write implementation code | "approved", "Jarmo approved", "proceed" |
+| Release plan | No sprint of the release starts before Jarmo approves its release plan (`docs/development/releases/vX.Y.Z/release-plan.md`) | "approved", "Jarmo approved", "proceed" |
+| Sprint Phase 2→3 | Cannot write implementation code until the sprint plan is approved. Within an approved release plan, the Development manager approves sprint plans; Jarmo's word is needed only when a sprint changes the release plan's scope | The Development manager's "approved" on the sprint plan (Jarmo's own, if the release plan's scope changes) |
 | Sprint Phase 3 entry | Cannot edit code on `main` — must be on `sprint-NN-short-name` branch | `git checkout -b sprint-NN-short-name` |
 | Any commit | pre-commit hook must pass; for sprint-end, also `qa-validator` review | All checks green |
 | Production release | release-manager Gate 1 (technical) + Gate 2 (Jarmo tested) | "tested locally", "approved for release" |
@@ -71,13 +72,13 @@ Every PR gets `REVIEW.md`'s review before it merges, run by the merging session 
 
 ### Sprint branch rule (HARD)
 
-After Jarmo approves a sprint plan, the IMMEDIATE next action — before any code edit — is creating the sprint branch:
+After Jarmo approves a sprint plan, the next action, before any code edit, is creating the sprint branch:
 
 ```bash
 git checkout -b sprint-NN-short-name
 ```
 
-Branch name matches the sprint directory under `docs/development/sprints/`. Verify with `git branch --show-current` before touching code. Applies to both lightweight and full-track sprints. **Sprint code never lands on `main` directly.**
+Branch name matches the sprint directory under `docs/development/releases/vX.Y.Z/` (for example `releases/v2.5.0/sprint-183-office-fixes/`). Verify with `git branch --show-current` before touching code. Applies to both lightweight and full-track sprints. **Sprint code never lands on `main` directly.**
 
 * * *
 
@@ -125,19 +126,21 @@ This list is the single source of truth — `scripts/release-extension-preflight
 
 * * *
 
-## Expert Agents (MANDATORY Routing)
+## When a subagent pays
 
-| Domain | Agent | Trigger keywords |
-| --- | --- | --- |
-| Builds, Extensions, Errors, Patches | `vscode-expert` | build, compile, error, fail, not working, extension, patch, update vscode, prod, production, gulp, run dev, start dev, launch, open, start, scripts/code.sh, npm run, yarn |
-| PR Reviews & Merging | `pr-reviewer` | review PR, merge PR, check PR, approve PR |
-| Sprint Workflow | `sprint-manager` | sprint, phase, plan, implement, feature |
-| Quality Gates | `qa-validator` | commit, push, done, merge, PR |
-| Releases & Distribution | `release-manager` | release, publish, ship, deploy, dmg, notarization, github release |
-| Worktree/Disk Hygiene | `worktree-janitor` | worktree cleanup, disk hygiene, stale worktrees |
-| Webview/Editor | `webview-expert` | webview, tiptap, react, vite, bundle, editor blank, editor not loading |
-| Marketing & Content | `product-marketer` | changelog, release notes, blog post, landing page, marketing |
-| UX/UI Design | `ux-expert` | dialog, modal, button, UI, UX, component, design, user experience |
+Subagents are optional helpers. Use one when the work splits into a separate piece that returns a short result (an independent investigation, a PR review, a release run), or when the agent's own context helps (`release-manager` for the release gates). Do the work directly when you already hold the context, which is most of the time. Production builds are run by the main session (see "Production Builds" below).
+
+| Agent | Good at |
+| --- | --- |
+| `release-manager` | Running a release and its two gates |
+| `pr-reviewer` | Reviewing or merging a PR, with `REVIEW.md` |
+| `sprint-manager` | Creating or revising sprint docs and holding the sprint gates |
+| `qa-validator` | A full `validate-qa.sh` run before a sprint-end merge or a release, or on request |
+| `vscode-expert` | Build, extension-loading and patch troubleshooting that needs a long read (not production builds) |
+| `webview-expert` | Deep TipTap, Vite or webview bundling problems |
+| `ux-expert` | New dialogs and interaction design |
+| `product-marketer` | Changelog, release notes, blog post, landing page |
+| `worktree-janitor` | The worktree report (it never deletes) |
 
 Skills (knowledge injection, not agents):
 
@@ -153,13 +156,13 @@ Skills (knowledge injection, not agents):
 | `ritemark-design` | Visual design decisions |
 | `architectural-design` | Deciding if a change is architectural, evaluating proposals against locked decisions, choosing between structural approaches |
 
-**Routing rule:** when user input contains a trigger keyword, invoke the agent BEFORE responding. Subagents cannot invoke other subagents — when one needs another's domain, it surfaces a routing recommendation to the user.
+Subagents cannot invoke other subagents. When one needs another's domain, it says so in its result, and the main session decides.
 
 * * *
 
 ## Production Builds
 
-DO IT YOURSELF, do NOT delegate to `vscode-expert` (the agent has output-buffering issues that hang background mode). For exact commands, gotchas, and the arm64 wrapper, see `.claude/skills/vscode-development/SKILL.md` ## Production Build.
+The main session runs production builds itself, not `vscode-expert` (the agent has output-buffering issues that hang background mode). For exact commands, gotchas, and the arm64 wrapper, see `.claude/skills/vscode-development/SKILL.md` ## Production Build.
 
 Hard rule: **NEVER** pipe build output through `| tail` / `| head` (causes background-mode hang). For release-step commands (sign, DMG, notarize), see the `release` skill.
 
@@ -212,7 +215,7 @@ ritemark-native/
 │   │   └── [editors]            # ritemarkEditor, pdfEditorProvider, excelEditorProvider, drawioEditorProvider
 │   ├── out/                     # Compiled JS
 │   ├── webview/                 # React webview (TipTap editor + AI sidebar)
-│   ├── media/                   # webview.js bundle (~7.6 MB IIFE — see GH #107)
+│   ├── media/                   # webview.js bundle (one IIFE; the hook checks its size — see GH #107)
 │   └── binaries/agents/         # Bundled agent binaries (gitignored) + manifest.json
 ├── patches/vscode/              # Numbered patch files (listed in docs/development/vscode-patches.md)
 ├── branding/                    # Icons, logos, product.json overrides
@@ -225,7 +228,8 @@ ritemark-native/
 │   └── development/
 │       ├── architecture.md      # Extension architecture — AS IS + TO BE (update each sprint)
 │       ├── analysis/            # Research docs (dated)
-│       └── sprints/             # Sprint docs (spec, tech-plan, tasks, sprint-plan)
+│       ├── releases/            # Release plans; sprint docs in releases/vX.Y.Z/sprint-NN-name/
+│       └── sprints/             # Historical sprint docs (before release folders)
 └── docs-internal/               # Gitignored: marketing, product strategy
 ```
 
@@ -252,7 +256,7 @@ The webview imports neither file; the extension sends it the lists. The AI sideb
 
 ## UI Components
 
-Webview uses **Tailwind CSS** + **shadcn/ui** (Radix primitives, copy-paste pattern). For new dialogs/modals, use `webview/src/components/ui/dialog.tsx` (`DialogContent`, `DialogHeader`, `DialogBody`, `DialogFooter`, `DialogButton`). Never roll custom HTML+CSS modals. Invoke `ux-expert` for new component design.
+Webview uses **Tailwind CSS** + **shadcn/ui** (Radix primitives, copy-paste pattern). For new dialogs/modals, use `webview/src/components/ui/dialog.tsx` (`DialogContent`, `DialogHeader`, `DialogBody`, `DialogFooter`, `DialogButton`). Never roll custom HTML+CSS modals. `ux-expert` can help with new component design.
 
 * * *
 
@@ -267,6 +271,6 @@ Project uses feature flags for platform-specific, experimental, and premium feat
 ## Team
 
 - **Jarmo** = Product Owner (decisions, testing, approval)
-- **Claude** = Engineering (via expert agents above)
+- **Claude** = Engineering. Subagents are optional helpers.
 
 When uncertain → ask Jarmo.

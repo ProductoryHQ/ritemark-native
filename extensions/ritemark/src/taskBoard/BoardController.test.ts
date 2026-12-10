@@ -13,7 +13,7 @@ import {
   type StartOutcome,
   type StartTurn,
 } from './BoardController';
-import type { BoardAnswer, CardHandoffView, HandoffState, WaitReason } from './protocol';
+import type { BoardAnswer, BoardRoleView, CardHandoffView, HandoffState, WaitReason } from './protocol';
 import type { IdeaReviewInput, ReviewFields } from './ideaReview';
 import { makeTempDir } from '../testing/tempDir';
 
@@ -74,7 +74,7 @@ class FakeLedger implements HandoffLedger {
 
 const READY = { state: 'ready', usable: true, detail: null } as const;
 
-function setup(options: { codex?: 'ready' | 'needs-auth'; reviewer?: { review(input: IdeaReviewInput): Promise<ReviewFields> } } = {}) {
+function setup(options: { codex?: 'ready' | 'needs-auth'; reviewer?: { review(input: IdeaReviewInput): Promise<ReviewFields> }; roles?: BoardRoleView[] } = {}) {
   const folder = makeTempDir('rm-board-controller-');
   const store = new BoardStore(folder, {
     fileSystem: { ...nodeBoardStoreFileSystem, async trash(file) { fs.rmSync(file); } },
@@ -104,6 +104,7 @@ function setup(options: { codex?: 'ready' | 'needs-auth'; reviewer?: { review(in
     enabled: () => true,
     fileExists: async (file) => !file.startsWith('missing/'),
     setBadge: (count) => badges.push(count),
+    ...(options.roles ? { roles: () => options.roles! } : {}),
     ...(options.reviewer ? { reviewer: options.reviewer } : {}),
     now,
   });
@@ -997,6 +998,66 @@ async function main(): Promise<void> {
     assert.equal(answer.ok, false);
     assert.equal(answer.ok ? '' : answer.code, 'not-found', 'a board that couldn’t list its folder lists no file to remove');
     assert.doesNotMatch(answer.ok ? '' : answer.message, /Trash|Recycle Bin/, 'and the answer doesn’t blame the trash');
+    controller.dispose();
+  }
+
+  // ── Sprint 186 R8: Give to a role ─────────────────────────────────────────
+  {
+    const roles: BoardRoleView[] = [
+      { id: 'writer', name: 'Writer', face: 'writer', runtimeId: 'opencode' },
+      { id: 'checker', name: 'Checker', face: 'checker' },
+      { id: 'researcher', name: 'Researcher', face: 'researcher', runtimeId: 'codex' },
+    ];
+    const { ledger, controller, settings } = setup({ roles });
+    assert.deepEqual((await controller.snapshot()).roles, roles, 'the team is in the snapshot');
+    const a = await card(controller, 'Write the intro');
+    const b = await card(controller, 'Check the numbers');
+    const c = await card(controller, 'Find three sources');
+    const d = await card(controller, 'Tidy the folder');
+
+    // A role that names its AI runs there, whatever AI the menu was on; the default AI is not changed.
+    assert.ok((await controller.give(a, 'claude-code', { roleId: 'writer' })).ok);
+    assert.equal(ledger.started.at(-1)!.runtimeId, 'opencode');
+    assert.equal(ledger.started.at(-1)!.roleId, 'writer');
+    assert.equal((await controller.snapshot()).cards.find((x) => x.id === a)!.history.at(-1)?.what, 'Gave it to Writer');
+    assert.equal(settings.get(DEFAULT_RUNTIME_KEY), undefined, 'a role’s own AI is not the board’s default');
+
+    // A role with no AI runs on the AI picked.
+    assert.ok((await controller.give(b, 'claude-code', { roleId: 'checker' })).ok);
+    assert.equal(ledger.started.at(-1)!.runtimeId, 'claude-code');
+    assert.equal(ledger.started.at(-1)!.roleId, 'checker');
+
+    // A role whose AI is not ready says so, and nothing runs on another AI.
+    const before = ledger.started.length;
+    const refused = await controller.give(c, 'claude-code', { roleId: 'researcher' });
+    assert.equal(!refused.ok && refused.code, 'runtime-unavailable');
+    assert.equal(ledger.started.length, before, 'no silent fallback');
+
+    // A role no longer on the team is refused; an AI with no role clears the card's role.
+    const gone = await controller.give(c, 'claude-code', { roleId: 'editor' });
+    assert.equal(!gone.ok && gone.code, 'not-found');
+    assert.ok((await controller.give(d, 'claude-code')).ok);
+    assert.equal(ledger.started.at(-1)!.roleId, null);
+
+    // Review of #1260: Retry and Ask for changes stay on the AI the card's role names, whatever AI was picked.
+    ledger.set(a, { state: 'completed', runtimeId: 'opencode', roleId: 'writer', since: now().toISOString(), canOpen: true });
+    assert.ok((await controller.retry(a, 'claude-code')).ok);
+    assert.equal(ledger.started.at(-1)!.runtimeId, 'opencode', 'retry runs on Writer’s AI');
+    assert.equal((await controller.snapshot()).cards.find((x) => x.id === a)!.history.at(-1)?.what, 'Retried with Writer');
+    ledger.set(a, { state: 'completed', runtimeId: 'opencode', roleId: 'writer', since: now().toISOString(), canOpen: true });
+    assert.ok((await controller.followUp(a, 'Shorter', 'claude-code')).ok);
+    assert.equal(ledger.started.at(-1)!.runtimeId, 'opencode', 'a follow-up runs on Writer’s AI');
+    // A role naming no AI still runs on the AI picked.
+    ledger.set(b, { state: 'completed', runtimeId: 'claude-code', roleId: 'checker', since: now().toISOString(), canOpen: true });
+    assert.ok((await controller.retry(b, 'opencode')).ok);
+    assert.equal(ledger.started.at(-1)!.runtimeId, 'opencode');
+
+    // Give and Queue it remember the board's AI the same way: only when the role names none.
+    settings.delete(DEFAULT_RUNTIME_KEY);
+    await controller.queue(c, 'claude-code', 'writer');
+    assert.equal(settings.get(DEFAULT_RUNTIME_KEY), undefined, 'a role’s own AI is not the board’s default');
+    await controller.queue(c, 'opencode', 'checker');
+    assert.equal(settings.get(DEFAULT_RUNTIME_KEY), 'opencode', 'a role with no AI: the AI picked is remembered');
     controller.dispose();
   }
 

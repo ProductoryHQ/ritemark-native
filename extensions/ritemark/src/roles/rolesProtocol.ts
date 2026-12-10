@@ -63,3 +63,37 @@ export function roleFieldsFrom(value: unknown, isAgentId: (v: unknown) => v is A
     body: typeof v.body === 'string' ? v.body.slice(0, MAX_BODY) : '',
   };
 }
+
+/** Sprint 186 R8: what a document's comment @ needs of a role: its name, face and the AI it runs on. */
+export interface CommentRoleV1 {
+  id: string;
+  name: string;
+  face: string;
+  /**
+   * Its own AI; absent when it names none (review of #1261: such a role runs on its chat's AI, which the host
+   * decides at send, so the list doesn't guess one).
+   */
+  runtimeId?: AgentId;
+}
+
+const commentRolesCache = new Map<string, CommentRoleV1[]>();
+
+/**
+ * The team for a document's comment @, read once and kept (review of #1261: a document's every edit builds its
+ * payload). `invalidateCommentRoles` drops it when a role changes.
+ */
+export function commentRoles(projectRoot: string | undefined): CommentRoleV1[] {
+  if (!projectRoot) return [];
+  const key = projectRoot;
+  const cached = commentRolesCache.get(key);
+  if (cached) return cached;
+  const roles = listRoles(projectRoot).flatMap((entry) => (entry.ok
+    ? [{ id: entry.role.id, name: entry.role.name, face: entry.role.face, ...(entry.role.runsOn ? { runtimeId: entry.role.runsOn.runtime } : {}) }]
+    : []));
+  commentRolesCache.set(key, roles);
+  return roles;
+}
+
+export function invalidateCommentRoles(): void {
+  commentRolesCache.clear();
+}

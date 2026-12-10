@@ -33,12 +33,18 @@ const buttonVariants = cva(
           "data-[state=active]:bg-surface-soft data-[state=active]:text-ink-strong data-[state=active]:font-medium " + // a toggle that is on: the ground's fill and ink (kit: .docbar .icon.on)
           "data-[state=open]:bg-surface-soft data-[state=open]:text-ink-strong", // #1107: Radix menu triggers keep their chip while open
         link: "text-primary underline-offset-4 hover:underline",
+        // Sprint 186 (tasks.md L47): a 40px circle on the AI rail (team faces, Add Writer, Add to team), its focus ring
+        // inside the slot so the rail's hidden overflow never cuts it, a hairline fill on hover. With `size="slot"`.
+        "rail-slot":
+          "rm-focus-inset relative shrink-0 gap-0 rounded-full p-0 hover:bg-[var(--r-hairline)]",
         // Sprint 158 (experience 47, frame 3): the action on a warning bar (`Alert variant="warning"`), in the bar's own tone
         warning:
           "border border-[var(--r-warning-action-line)] bg-[var(--r-warning-action)] text-[var(--r-warning-ink)] font-semibold hover:bg-[var(--r-warning-surface)] hover:text-[var(--r-warning-ink)]",
       },
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
+        // Sprint 186: the AI rail's 40px slot (`variant="rail-slot"`)
+        slot: "h-10 w-10 p-0",
         sm: "h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5",
         // Sprint 156 (#694): 28 px, the height of a split button's parts, for a card's small actions beside one (Home's
         // sign-in Cancel and "Open the page again", the open-source card's links), 13 px words

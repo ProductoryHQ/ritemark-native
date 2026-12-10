@@ -43,9 +43,13 @@ import { EFFORT_LABELS, MODE_WORDS, effortStops, modeLine, planFirstPlaceholder,
 import { isAgentId } from '../../../../src/runtime/registry';
 import { deriveRuntimeAvailabilities, RUNTIME_LABELS } from './runtimeAvailability';
 import { AgentMentionPopup, type AgentMentionPopupHandle } from './AgentMentionPopup';
+import { FaceAvatar } from './team/FaceAvatar';
+import { unavailableWords } from '../tasks/giveRoles';
+import { AGENTS } from '../../../../src/agent/types';
+import type { TeamRoleV1 } from '../../../../src/roles/teamTypes';
 import { SlashCommandPopup, type SlashCommandPopupHandle } from './SlashCommandPopup';
 import { type AgentDefinition, parseMentions, findAgent } from './agentRegistry';
-import { type SlashCommand, type CommandAction, parseCommand, mergeCommands } from './slashCommands';
+import { type SlashCommand, type CommandAction, parseCommand, chatCommands } from './slashCommands';
 import type { FileAttachment, PickChatFilesMessage, ThinkingEffortCapability } from './types';
 import { currentSlideChipLabel, currentSlideChipTooltip, type SlideAtSend } from '../../../../src/decks/currentSlide';
 
@@ -276,6 +280,12 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const pinnedAgentContent = useAISidebarStore((s) => s.pinnedAgentContent);
   const pinnedAgentDismissal = useAISidebarStore((s) => s.pinnedAgentDismissal);
   const setPinnedAgent = useAISidebarStore((s) => s.setPinnedAgent);
+  // Sprint 186 R8: @Writer runs this message as that role; the chip shows it until it is sent.
+  const mentionedRole = useAISidebarStore((s) => (s.mentionedRole && s.mentionedRole.conversationId === s.activeConversationId
+    ? s.teamRoles.find((r) => r.id === s.mentionedRole!.roleId) ?? null
+    : null));
+  const setMentionedRole = useAISidebarStore((s) => s.setMentionedRole);
+  const sendToRole = useAISidebarStore((s) => s.sendToRole);
   const clearPinnedAgentContent = useAISidebarStore((s) => s.clearPinnedAgentContent);
   const clearPinnedAgentDismissal = useAISidebarStore((s) => s.clearPinnedAgentDismissal);
   const activeFilePath = useAISidebarStore((s) => s.activeFilePath);
@@ -298,7 +308,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const selection = useAISidebarStore((s) => s.selection);
 
   // Merge built-in + discovered commands
-  const allCommands = useMemo(() => mergeCommands(discoveredCommands), [discoveredCommands]);
+  // Sprint 186 R9 (review of #1265): a typed command is read against THIS chat's list, the one the / popup shows
+  const chatReach = useAISidebarStore((s) => (s.activeConversationId ? s.reachByConversation[s.activeConversationId]?.[pendingRuntime.runtimeId] : undefined));
+  const allCommands = useMemo(() => chatCommands(discoveredCommands, chatReach, pendingRuntime.runtimeId), [discoveredCommands, chatReach, pendingRuntime.runtimeId]);
 
   const sendCodexMessage = useAISidebarStore((s) => s.sendCodexMessage);
   const sendOpenCodeMessage = useAISidebarStore((s) => s.sendOpenCodeMessage);
@@ -328,6 +340,15 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     byokProviderModels,
   });
   const operationalStatus = runtimeAvailabilities[pendingRuntime.runtimeId];
+  // Sprint 186 R8: a role runs on its own AI (or this chat's, when it names none); one not ready is greyed in @.
+  const roleSendRuntime = useAISidebarStore((s) => s.roleSendRuntime);
+  const roleReach = (role: TeamRoleV1): { usable: boolean; ai: string; note?: string } => {
+    // Review of #1260 (E): the AI of the chat the message would land in, not this one's.
+    const runtimeId = roleSendRuntime(role.id) ?? pendingRuntime.runtimeId;
+    const availability = runtimeAvailabilities[runtimeId];
+    const ai = AGENTS[runtimeId]?.label ?? runtimeId;
+    return availability?.usable ? { usable: true, ai } : { usable: false, ai, note: `${ai} · ${unavailableWords(availability ?? { state: 'unavailable' })}` };
+  };
   const isRuntimeChecking = operationalStatus.state === 'checking';
   const isRuntimeError = operationalStatus.state === 'error';
   const isRuntimeOperational = operationalStatus.usable;
@@ -470,6 +491,25 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     if (dictationHoldsSend(dictating, overridePrompt !== undefined)) return;
     const prompt = overridePrompt ?? buildFinalPrompt();
     if (!prompt) return;
+    // Sprint 186 R8 (the Experience lead): @Writer takes the message to Writer's own chat, on Writer's AI. This chat
+    // changes nothing; the host notes "Sent to Writer" in it.
+    if (mentionedRole && overridePrompt === undefined && mentionedRole.id !== activeConversation.roleId) {
+      if (!roleReach(mentionedRole).usable) return;
+      if (!sendToRole(mentionedRole.id, prompt, {
+        attachments: attachments.length > 0 ? attachments : undefined,
+        skipActiveFile: hideActiveFile,
+        skipBrowserContext,
+        slideAtSend,
+      })) return;
+      setValue('');
+      setAttachments([]);
+      setPathChips([]);
+      setHideActiveFile(false);
+      setHideBrowserContext(false);
+      setShowMentionPopup(false);
+      setShowCommandPopup(false);
+      return;
+    }
     // Block send when OpenCode has no keys (#76)
     if (isOpenCode && openCodeHasNoKeys) return;
 
@@ -555,7 +595,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     clearPinnedAgentDismissal();
     // The composer height follows `value` (layout effect below), so clearing
     // the text is what shrinks it back.
-  }, [dictating, buildFinalPrompt, attachments, isOnline, isLoading, isRuntimeOperational, isAgentMode, isClaudeCode, isCodex, isOpenCode, openCodeHasNoKeys, hideActiveFile, skipBrowserContext, slideAtSend, pendingRuntime.mode, sendAgentMessage, sendCodexMessage, sendOpenCodeMessage, clearPinnedAgentContent, clearPinnedAgentDismissal, pinnedAgent, pinnedAgentContent, pinnedAgentDismissal, discoveredAgents, value]);
+  }, [mentionedRole, sendToRole, roleReach, activeConversation.roleId, setHideActiveFile, setHideBrowserContext, dictating, buildFinalPrompt, attachments, isOnline, isLoading, isRuntimeOperational, isAgentMode, isClaudeCode, isCodex, isOpenCode, openCodeHasNoKeys, hideActiveFile, skipBrowserContext, slideAtSend, pendingRuntime.mode, sendAgentMessage, sendCodexMessage, sendOpenCodeMessage, clearPinnedAgentContent, clearPinnedAgentDismissal, pinnedAgent, pinnedAgentContent, pinnedAgentDismissal, discoveredAgents, value]);
 
   // #1217: when the microphone settles, ↑ Send sends (once), ■ Stop leaves the cursor at the end of the words
   useEffect(() => {
@@ -880,6 +920,23 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       }, 0);
     },
     [value, mentionStartIndex, discoveredAgents, requestPinAgent]
+  );
+
+  // Sprint 186 R8: a role picked from @ runs this message as that role (one message; the chat's own role stays).
+  const handleRoleSelect = useCallback(
+    (role: TeamRoleV1) => {
+      if (mentionStartIndex === null) return;
+      const cursorPos = textareaRef.current?.selectionStart ?? value.length;
+      setValue(value.slice(0, mentionStartIndex) + value.slice(cursorPos));
+      setShowMentionPopup(false);
+      setMentionStartIndex(null);
+      setMentionedRole(role.id);
+      setTimeout(() => {
+        textareaRef.current?.focus();
+        textareaRef.current?.setSelectionRange(mentionStartIndex, mentionStartIndex);
+      }, 0);
+    },
+    [value, mentionStartIndex, setMentionedRole]
   );
 
   // Handle mention popup close
@@ -1378,6 +1435,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           ref={mentionPopupRef}
           query={mentionQuery}
           onSelect={handleAgentSelect}
+          onSelectRole={handleRoleSelect}
+          roleReach={roleReach}
+          excludeRoleId={activeConversation.roleId}
           onClose={handleMentionClose}
           position={mentionPosition}
           maxHeight={popupRoomPx}
@@ -1411,7 +1471,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           }}
         />
         {/* Context chips: active file + browser + manually added paths + @mentions + pinned agent */}
-        {(showActiveFileChip || showBrowserContextChip || pathChips.length > 0 || mentions.length > 0 || pinnedAgent) && (
+        {(showActiveFileChip || showBrowserContextChip || pathChips.length > 0 || mentions.length > 0 || pinnedAgent || mentionedRole) && (
           <div className="flex gap-1.5 px-2.5 pt-2 flex-wrap">
             {showActiveFileChip && (
               <div className="inline-flex min-w-0 max-w-full items-center gap-1 px-2 py-1 rounded-md text-[10px] border border-[var(--r-hairline)] bg-[color:color-mix(in_srgb,var(--r-surface-muted)_70%,transparent)] text-[var(--r-ink-muted)]">
@@ -1516,6 +1576,25 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                 </Tooltip>
               </div>
             ))}
+            {mentionedRole && (
+              <div data-mentioned-role={mentionedRole.id} className="inline-flex min-w-0 max-w-full items-center gap-1.5 px-2 py-1 rounded-md text-[10px] border border-[color:color-mix(in_srgb,var(--r-accent)_35%,transparent)] bg-[var(--r-accent-soft)] text-[var(--r-accent)]">
+                {/* A 1px ring in the chip's border colour, so the face reads as a face on the lavender chip too */}
+                <FaceAvatar faceId={mentionedRole.face} size={16} className="shrink-0 rounded-full ring-1 ring-[color:color-mix(in_srgb,var(--r-accent)_35%,transparent)]" />
+                <span className="min-w-0 truncate">To {mentionedRole.name}</span>
+                <Tooltip label={`Don't send to ${mentionedRole.name}`}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-4 shrink-0 rounded p-0 text-[var(--r-ink-muted)] hover:bg-transparent hover:text-[var(--r-accent)]"
+                    aria-label={`Don't send to ${mentionedRole.name}`}
+                    onClick={() => setMentionedRole(null)}
+                  >
+                    <Icon name="x" size={12} tone="inherit" />
+                  </Button>
+                </Tooltip>
+              </div>
+            )}
             {pinnedAgent && (() => {
               const agent = findAgent(discoveredAgents, pinnedAgent);
               const displayName = agent?.name ?? pinnedAgent;

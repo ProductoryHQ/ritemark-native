@@ -302,4 +302,13 @@ assert.deepEqual(summarizeCommentTask(record()), {
   updatedAt: '2026-09-14T10:03:12.000Z',
 });
 
+// Sprint 186 R8: a task sent to a role keeps its role id; a bad one is dropped, never a reason to quarantine.
+{
+  const withRole = JSON.parse(JSON.stringify(record()));
+  withRole.assignment.roleId = 'writer';
+  assert.equal(decodeCommentTaskRecordV1(withRole).assignment.roleId, 'writer');
+  withRole.assignment.roleId = '../x';
+  assert.equal(decodeCommentTaskRecordV1(withRole).assignment.roleId, undefined);
+}
+
 console.log('commentTasks/types: all assertions passed');

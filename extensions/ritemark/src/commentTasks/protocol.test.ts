@@ -187,4 +187,9 @@ const failure = commentTaskFailure('req-1', 'comment-task/accept', queueFull);
 assert.equal(failure.ok, false);
 if (!failure.ok) assert.equal(failure.error.code, 'queue-full');
 
+// Sprint 186 R8: `@writer` carries a role id; anything else is dropped, never trusted.
+assert.equal((decodeCommentTaskRequest({ ...acceptRequest(), roleId: 'writer' }) as { roleId?: string }).roleId, 'writer');
+assert.equal((decodeCommentTaskRequest({ ...acceptRequest(), roleId: '../etc' }) as { roleId?: string }).roleId, undefined);
+assert.equal((decodeCommentTaskRequest({ ...acceptRequest(), roleId: 'con' }) as { roleId?: string }).roleId, undefined);
+
 console.log('commentTasks/protocol: all assertions passed');

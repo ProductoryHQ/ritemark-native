@@ -20,6 +20,7 @@
  */
 
 import type { AgentId } from '../agent/types';
+import { isRoleId } from '../roles/roleId';
 import type { ThinkingEffort } from '../runtime/thinkingEffort';
 import { unwrapProviderMessage, type RuntimeFailureKind } from '../runtime/runtimeErrorPresentation';
 import type { ProjectScopeDescriptorV1 } from '../conversations/types';
@@ -36,6 +37,14 @@ export type CommentTaskAlias = (typeof COMMENT_TASK_ALIASES)[number];
 
 export const ALIAS_TO_RUNTIME_ID: Record<CommentTaskAlias, AgentId> = {
   claude: 'claude-code',
+  codex: 'codex',
+  gemini: 'gemini',
+  opencode: 'opencode',
+};
+
+/** Sprint 186 R8: the alias a runtime is written as; a role's task records its AI's alias (alias and runtime agree). */
+export const RUNTIME_ID_TO_ALIAS: Record<AgentId, CommentTaskAlias> = {
+  'claude-code': 'claude',
   codex: 'codex',
   gemini: 'gemini',
   opencode: 'opencode',
@@ -99,6 +108,11 @@ export interface CommentTaskAssignmentV1 {
   alias: CommentTaskAlias;
   runtimeId: AgentId;
   surface: CommentTaskSurface;
+  /**
+   * Sprint 186 R8: `@writer` in the comment: the role it was sent to, which runs on its AI (`runtimeId`, with that
+   * AI's `alias`) in its own chat. Older builds drop it.
+   */
+  roleId?: string;
 }
 
 export interface CommentTaskRuntimeV1 {
@@ -217,6 +231,8 @@ export interface CommentTaskProjectionV1 {
   commentIds: string[];
   runtimeId: AgentId;
   alias: CommentTaskAlias;
+  /** Sprint 186 R8: the role the comment was sent to. */
+  roleId?: string;
   state: CommentTaskState;
   since: string;
   attentionKind?: CommentTaskAttentionKind;
@@ -265,6 +281,7 @@ export function projectCommentTask(record: CommentTaskRecordV1): CommentTaskProj
     commentIds: record.comments.map((comment) => comment.commentId),
     runtimeId: record.assignment.runtimeId,
     alias: record.assignment.alias,
+    ...(record.assignment.roleId ? { roleId: record.assignment.roleId } : {}),
     state: lifecycle.state,
     since: lifecycle.since,
     ...(lifecycle.state === 'needs-user' ? { attentionKind: lifecycle.attentionKind } : {}),
@@ -528,6 +545,8 @@ export function decodeCommentTaskRecordV1(value: unknown): CommentTaskRecordV1 {
       alias,
       runtimeId,
       surface: enumAt(assignmentInput.surface, 'record.assignment.surface', ['rail', 'menu'] as const),
+      // Sprint 186 R8: dropped when it isn't a role id, never a reason to quarantine the task.
+      ...(typeof assignmentInput.roleId === 'string' && isRoleId(assignmentInput.roleId) ? { roleId: assignmentInput.roleId } : {}),
     },
     runtime: {
       modelId: nullableStringAt(runtimeInput.modelId, 'record.runtime.modelId'),
