@@ -48,7 +48,7 @@ export const CustomLink = Link.extend<CustomLinkOptions>({
       key: new PluginKey('customLinkClickHandler'),
       props: {
         // #1248: Cmd/Ctrl+click on a link only opens it. Claiming the click here keeps ProseMirror from selecting the
-        // whole paragraph (its select-node modifier), so the selection stays where it was and no format bar shows.
+        // whole paragraph (its select-node modifier), so no paragraph is selected and no format bar shows.
         handleClick(_view, _pos, event) {
           return isModifierLinkClick(event)
         },
@@ -69,8 +69,9 @@ export const CustomLink = Link.extend<CustomLinkOptions>({
             //   internal → ask extension host to open the target file (R7)
             //   anchor   → fall through to the edit dialog for now
             //              (future: scroll to that heading within the doc)
-            //   empty / dangerous → fall through to edit dialog so the
-            //              user can see and fix the link.
+            //   dangerous → fall through to edit dialog so the
+            //              user can see and fix the link (an empty href
+            //              returned above, before this point).
             if (event.metaKey || event.ctrlKey) {
               if (canOpenExternally(href)) {
                 openExternalUrl(href)

@@ -14,6 +14,8 @@ export function isModifierLinkClick(event: {
   target: EventTarget | null
 }): boolean {
   if (!event.metaKey && !event.ctrlKey) return false
-  const target = event.target as { closest?: (selector: string) => unknown } | null
-  return typeof target?.closest === 'function' && !!target.closest('a[href]')
+  const target = event.target as { closest?: (selector: string) => Element | null } | null
+  if (typeof target?.closest !== 'function') return false
+  // the same test as the link's click handler: an <a> with a non-empty href
+  return !!target.closest('a')?.getAttribute('href')
 }
