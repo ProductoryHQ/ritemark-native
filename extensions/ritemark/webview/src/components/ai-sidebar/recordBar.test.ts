@@ -10,6 +10,7 @@ import { levelOf } from '../../hooks/dictationLevel';
 import { joinDictatedText } from './dictatedText';
 import {
   barHeight,
+  boxTakesFocus,
   cancelledValue,
   finishAction,
   formatElapsed,
@@ -187,5 +188,24 @@ assert.match(hook, /if \(discardingRef\.current && message\.type\.startsWith\('d
 // The editor's microphone keeps its own dictation and its language picker
 const button = readFileSync('webview/src/components/VoiceDictationButton.tsx', 'utf8');
 assert.match(button, /export function VoiceDictationButton\(props[^)]*\) \{\s*const dictation = useVoiceDictation\(getLanguageName, props\.onText\)/);
+
+// #1238: a click on the microphone leaves the focus on a button that hides with the bar, so the box takes it back and
+// Esc and Enter work; focus the person put elsewhere, or still on a drawn button in the bar, stays
+{
+  const body = { getClientRects: () => ({ length: 1 }) };
+  const hiddenMic = { getClientRects: () => ({ length: 0 }) };
+  const barCancel = { getClientRects: () => ({ length: 1 }) };
+  const elsewhere = { getClientRects: () => ({ length: 0 }) };
+  const composer = { contains: (node: unknown) => node === hiddenMic || node === barCancel };
+  assert.equal(boxTakesFocus(null, body, composer), true);
+  assert.equal(boxTakesFocus(body, body, composer), true);
+  assert.equal(boxTakesFocus(hiddenMic, body, composer), true);
+  assert.equal(boxTakesFocus(barCancel, body, composer), false);
+  assert.equal(boxTakesFocus(elsewhere, body, composer), false);
+  assert.equal(boxTakesFocus(hiddenMic, body, null), false);
+  // ChatInput hands the box the keys when the bar shows or turns to "Transcribing…"
+  const chatInput = readFileSync('webview/src/components/ai-sidebar/ChatInput.tsx', 'utf8');
+  assert.match(chatInput, /if \(!recordBar\) return;[\s\S]{0,200}document\.hasFocus\(\) && boxTakesFocus\(document\.activeElement, document\.body, containerRef\.current\)\) field\.focus\(\);[\s\S]{0,120}requestAnimationFrame\(takeBack\);\s*window\.addEventListener\('focus', takeBack, \{ once: true \}\);[\s\S]{0,160}window\.removeEventListener\('focus', takeBack\);[\s\S]{0,40}\}, \[recordBar\]\);/);
+}
 
 console.log('record bar passed');

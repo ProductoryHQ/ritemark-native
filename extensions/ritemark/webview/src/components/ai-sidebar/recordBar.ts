@@ -85,3 +85,18 @@ export function finishAction(previous: DictationState, next: DictationState, fin
   if (!wasRunning || next !== 'idle' || finish === 'cancel') return 'none';
   return finish === 'send' ? 'send' : 'cursor-end';
 }
+
+/**
+ * #1238: whether the box takes the keyboard when the record bar shows or turns to "Transcribing…". Started with a
+ * click, the focus was on the microphone, which hides with the bar (or on ■ Stop, which goes with "Transcribing…"), so
+ * it falls to the page and Esc and Enter do nothing. The box takes it then: when nothing has focus, or the focused
+ * element is in the prompt box but no longer drawn. Focus the person put anywhere else stays there.
+ */
+export function boxTakesFocus(
+  active: { getClientRects(): { length: number } } | null,
+  body: unknown,
+  composer: { contains(node: unknown): boolean } | null,
+): boolean {
+  if (!active || active === body) return true;
+  return !!composer?.contains(active) && active.getClientRects().length === 0;
+}
