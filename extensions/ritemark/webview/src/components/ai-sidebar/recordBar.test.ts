@@ -205,7 +205,7 @@ assert.match(button, /export function VoiceDictationButton\(props[^)]*\) \{\s*co
   assert.equal(boxTakesFocus(hiddenMic, body, null), false);
   // ChatInput hands the box the keys when the bar shows or turns to "Transcribing…"
   const chatInput = readFileSync('webview/src/components/ai-sidebar/ChatInput.tsx', 'utf8');
-  assert.match(chatInput, /if \(!recordBar\) return;[\s\S]{0,200}boxTakesFocus\(document\.activeElement, document\.body, containerRef\.current\)\) field\.focus\(\);[\s\S]{0,80}\}, \[recordBar\]\);/);
+  assert.match(chatInput, /if \(!recordBar\) return;[\s\S]{0,200}document\.hasFocus\(\) && boxTakesFocus\(document\.activeElement, document\.body, containerRef\.current\)\) field\.focus\(\);[\s\S]{0,80}\}, \[recordBar\]\);/);
 }
 
 console.log('record bar passed');

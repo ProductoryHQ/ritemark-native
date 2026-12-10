@@ -621,12 +621,13 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   }, [dictation.state, handleSend]);
 
   // #1238: a recording started with a click (or stopped with ■ Stop) leaves the focus on a button that just hid, so the
-  // box takes it back and Esc (Cancel) and Enter (Send) work however the recording started
+  // box takes it back and Esc (Cancel) and Enter (Send) work however the recording started; only while the side bar has
+  // the keyboard, so a click into the editor meanwhile keeps it there
   useEffect(() => {
     if (!recordBar) return;
     const frame = requestAnimationFrame(() => {
       const field = textareaRef.current;
-      if (field && boxTakesFocus(document.activeElement, document.body, containerRef.current)) field.focus();
+      if (field && document.hasFocus() && boxTakesFocus(document.activeElement, document.body, containerRef.current)) field.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [recordBar]);
