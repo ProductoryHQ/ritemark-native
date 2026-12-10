@@ -110,8 +110,9 @@ node ./scripts/worktree-hygiene.mjs --check    # same classification, terse
 node ./scripts/worktree-hygiene.mjs --clean    # the Development manager decides (Jarmo, 10 Dec 2026)
 ```
 
-A local scheduled task mails the `--report` output to Jarmo weekly, and the
-`worktree-janitor` agent produces the same report on demand. Neither deletes
+The Development manager runs `--report` at least weekly, and the
+`worktree-janitor` agent produces the same report on demand. The weekly report
+e-mail to Jarmo was switched off on 10 December 2026 ("pane see e-kiri üldse kinni"). Neither report deletes
 anything. `--clean` runs only when the Development manager has read a report and decided
 (Jarmo, 10 December 2026).
 
