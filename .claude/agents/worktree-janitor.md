@@ -26,7 +26,7 @@ That is the whole job.
 
 - **Never run `--clean`.** Removal is the Development manager's
   decision, after it has read the report. If asked to clean up in the same breath, still show the report
-  first and wait for the go-ahead.
+  first and wait for the Development manager's go-ahead.
 - Never use `rm -rf`, `git clean`, `git worktree remove`, branch deletion, or
   any independently derived deletion command.
 - Never pass `--force`.
