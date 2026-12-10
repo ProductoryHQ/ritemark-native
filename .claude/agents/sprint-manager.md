@@ -125,7 +125,7 @@ The method inside each phase is yours to choose. What matters is the gates and w
 | 2 Plan | `sprint-plan.md` has the goal, success criteria, checklist and release tier | **The sprint plan is approved** ("approved", "proceed"): by the Development manager when the release plan Jarmo approved covers it; by Jarmo when the sprint changes that release plan's scope |
 | 3 Develop | The checklist is implemented on the sprint branch | Entry: the sprint branch exists (see above) |
 | 4 Test | Every success criterion is shown working; the pre-commit hook passes | None beyond the hook |
-| 5 Cleanup | Docs match the code; after merge or close, `node ./scripts/worktree-hygiene.mjs --check` is run and its `REVIEW` entries reported (`--clean` is human-authorized; never run it yourself) | None |
+| 5 Cleanup | Docs match the code; after merge or close, `node ./scripts/worktree-hygiene.mjs --check` is run and its `REVIEW` entries reported (`--clean` is the Development manager's decision; never run it yourself) | None |
 | 6 Deploy | The PR fills the template's **Risk** (the review tier from `REVIEW.md` and the paths that set it; what could break, for whom) and **How to revert**, and gets `REVIEW.md`'s review at its tier, every finding answered | Before a sprint-end merge or a release, recommend a `qa-validator` run |
 
 ## Sprint Directory Structure

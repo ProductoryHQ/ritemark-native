@@ -170,7 +170,7 @@ retry needs a fresh worktree:
 
 Budget disk for this: each spent attempt holds ~8 GB (mostly the physical
 `vscode` submodule — clearing build output only recovers ~2.5 GB of it), and
-removal is Jarmo's call, not yours.
+removal is the Development manager's call.
 
 ⚠️ `.signing-config` is git-ignored, so a fresh worktree does not have it.
 Copy it from the main checkout before Step 3 or `codesign-app.sh` stops with
@@ -540,8 +540,8 @@ a non-empty `dist/` or `VSCode-<target>/` as `BLOCKED — build output present �
 publish or move it before removing`, and that verdict never lifts on its own.
 The closeout is the "publish or move" the classifier asks for: prove the
 published copies are the built bytes, keep the evidence that exists only on
-this disk, then delete the output. Removing the worktree itself stays Jarmo's
-call, and `--clean` is not part of this step.
+this disk, then delete the output. Removing the worktree itself is the Development
+manager's call, and `--clean` is not part of this step.
 
 Run it after Step 9 for every full release, on the Mac that built it (the
 commands use BSD `stat -f%z`). It needs `gh` authenticated as
@@ -689,19 +689,19 @@ directory, do not argue with the classifier: a wrong verdict is a bug in
 `scripts/worktree-hygiene.mjs`. Record the verdict line in `closeout.md` on
 the open PR and merge it.
 
-#### 10.4 Hand over — removal is Jarmo's
+#### 10.4 Hand over — removal is the Development manager's
 
-Report to Jarmo: the release worktree now classifies `REVIEW`, how much the
+Report to the Development manager: the release worktree now classifies `REVIEW`, how much the
 clear freed, and that `--clean` will also remove every other `REVIEW` entry in
 the same audit (list them). Then wait.
 
-- `node ./scripts/worktree-hygiene.mjs --clean` runs only after Jarmo says
-  go. It calls `git worktree remove` on the exact path (`--force` only because
+- `node ./scripts/worktree-hygiene.mjs --clean` runs only when the Development
+  manager decides it (Jarmo, 10 December 2026). It calls `git worktree remove` on the exact path (`--force` only because
   the physical `vscode/` submodule requires it) and reclaims the remaining
   ~6.6 GB.
 - Never run `--clean` yourself, never run it while another release is
-  mid-flight, never override `BLOCKED`, never `rm -rf` or `git worktree
-  remove` a worktree by hand.
+  mid-flight, never override `BLOCKED`, never `rm -rf` a worktree, and
+  never `git worktree remove` a release worktree outside `--clean`.
 
 ## Workflow — Extension-only release (Sprint 93)
 
@@ -854,7 +854,7 @@ classifies `REVIEW — verified disposable release worktree`.
 
 Nothing scheduled ever runs `--clean`. The weekly `ritemark-worktree-report`
 task and the `worktree-janitor` agent run `--report` and deliver it; removal
-happens only after Jarmo has read a report and said so
+is the Development manager's decision after reading a report
 (`docs/development/release-process/BUILD-AND-WORKTREE-HYGIENE.md`). **Never
 run `--clean` while a release is mid-flight** — it removes every `REVIEW`
 worktree in the audit, not only the one you meant — and never get past a
@@ -867,7 +867,7 @@ The authoritative contract is
 
 - Audit after merge/close, at sprint close, before RC creation, and weekly:
   `node ./scripts/worktree-hygiene.mjs --check`.
-- `--clean` is human-authorized: Jarmo reads the report and says go. Never
+- `--clean` is the Development manager's decision: it reads the report and decides (Jarmo, 10 December 2026). Never
   override `BLOCKED`, never recurse-delete a worktree by hand.
 - A published release worktree is reclaimed through Step 10 (closeout), never
   by deleting it directly.
