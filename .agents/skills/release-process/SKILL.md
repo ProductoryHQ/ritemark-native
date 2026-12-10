@@ -94,7 +94,7 @@ Use this for VS Code core changes, `patches/vscode`, branding, app bundle change
 ## Worktree Hygiene
 
 - Run `node ./scripts/worktree-hygiene.mjs --check` after merge/close, at sprint close, before each RC, and weekly.
-- `--clean` is the Development manager's decision: it reads the report and decides (Jarmo, 10 December 2026). Nothing scheduled ever deletes — the weekly report task and the `worktree-janitor` agent run `--report` only. Removable worktrees classify `REVIEW`; never bypass a `BLOCKED` classification with manual recursive deletion.
+- `--clean` is the Development manager's decision: it reads the report and decides (Jarmo, 10 December 2026). Nothing scheduled ever deletes — the `worktree-janitor` agent runs `--report` only, and the weekly report e-mail is off (10 December 2026). Removable worktrees classify `REVIEW`; never bypass a `BLOCKED` classification with manual recursive deletion.
 - A worktree with a non-empty `dist/` or `VSCode-<target>/` is `BLOCKED` for build output. That block lifts only through release closeout (Full Release Workflow step 15): verify published assets, archive evidence, then clear the output, after which it classifies `REVIEW`. A published release worktree left `BLOCKED` means its closeout never ran.
 - Release artifacts belong in the release system. Locally retain only the currently tested candidate; a shipped release worktree is reclaimed through closeout, never by hand-deleting it.
 

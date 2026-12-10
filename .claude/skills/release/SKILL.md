@@ -852,8 +852,9 @@ does not lift by itself — Step 10 is what verifies the published copies,
 archives the evidence, and clears the output, after which the same worktree
 classifies `REVIEW — verified disposable release worktree`.
 
-Nothing scheduled ever runs `--clean`. The weekly `ritemark-worktree-report`
-task and the `worktree-janitor` agent run `--report` and deliver it; removal
+Nothing scheduled ever runs `--clean`. The Development manager and the
+`worktree-janitor` agent run `--report` (the weekly e-mail task is off since
+10 December 2026); removal
 is the Development manager's decision after reading a report
 (`docs/development/release-process/BUILD-AND-WORKTREE-HYGIENE.md`). **Never
 run `--clean` while a release is mid-flight** — it removes every `REVIEW`
