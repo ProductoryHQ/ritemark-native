@@ -36,7 +36,10 @@ assert.equal(slideCountWithMinutes('No slides yet', undefined), 'No slides yet')
 const exercise = (time = '') => '\x60\x60\x60slide exercise\ntitle: Practice\ntag: 20 min\n' + time + '\x60\x60\x60\n';
 const section = '\x60\x60\x60slide section\ntitle: Practice\n\x60\x60\x60\n';
 const exerciseTiming = readTimetable(section + exercise());
-assert.equal(slideCountWithMinutes('Slide 1 of 2', exerciseTiming.slides[0]), 'Slide 1 of 2 · 20 min');
+assert.equal(exerciseTiming.slides[0].sectionMinutes, 20);
+// A section title slide shows no minutes of its own: its section total would read as counted twice (#1242).
+assert.equal(slideMinutesText(exerciseTiming.slides[0]), null);
+assert.equal(slideCountWithMinutes('Slide 1 of 2', exerciseTiming.slides[0]), 'Slide 1 of 2');
 assert.equal(slideCountWithMinutes('Slide 2 of 2', exerciseTiming.slides[1]), 'Slide 2 of 2 · 20 min');
 const overridden = readTimetable(exercise('time: 0\n')).slides[0];
 assert.equal(overridden.labelMinutes, 20);
