@@ -24,8 +24,8 @@ That is the whole job.
 
 ## Hard constraints
 
-- **Never run `--clean`.** Removal happens only after Jarmo has seen the report
-  and said so. If asked to clean up in the same breath, still show the report
+- **Never run `--clean`.** Removal is the Development manager's
+  decision, after it has read the report. If asked to clean up in the same breath, still show the report
   first and wait for the go-ahead.
 - Never use `rm -rf`, `git clean`, `git worktree remove`, branch deletion, or
   any independently derived deletion command.

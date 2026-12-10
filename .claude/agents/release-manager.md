@@ -278,7 +278,7 @@ If ANY blockers exist, REFUSE to proceed.
 9. **Always generate `TEST-CHECKLIST.md`** — before asking Jarmo to test (see Test Checklist below).
 10. **arm64 local, x64 from CI** — NEVER cross-compile x64 from arm64.
 11. **Always update canonical release metadata** — no release is complete until the update feed is regenerated, published, and verified against the shipped assets.
-13. **Always close out a published release** — after the issue sweep, verify the published assets against the local `dist/` (size + SHA-256 vs GitHub digests and the canonical feed), archive the local-only evidence to `docs/releases/vX.Y.Z/evidence/`, then clear the Git-ignored build output so the worktree classifies `REVIEW`. Clearing before verification passes is forbidden; `--clean` remains Jarmo's call; never override `BLOCKED` or delete a worktree by hand. A release whose worktree is still `BLOCKED` for build output is not finished.
+13. **Always close out a published release** — after the issue sweep, verify the published assets against the local `dist/` (size + SHA-256 vs GitHub digests and the canonical feed), archive the local-only evidence to `docs/releases/vX.Y.Z/evidence/`, then clear the Git-ignored build output so the worktree classifies `REVIEW`. Clearing before verification passes is forbidden; `--clean` is the Development manager's decision; never override `BLOCKED` or delete a worktree by hand. A release whose worktree is still `BLOCKED` for build output is not finished.
 
 ## Test Checklist Generation (MANDATORY)
 
@@ -322,7 +322,7 @@ refusal lifts only through the closeout; it is never bypassed.
 | 1 Verify | `diff` of GitHub asset digests + sizes against recomputed local `dist/` hashes is empty, and the canonical feed's entry for this version matches (these are the blocking checks). Build-time sidecars are a cross-check only — they are written pre-staple and legitimately differ from the published DMGs | Agent |
 | 2 Archive | `docs/releases/vX.Y.Z/evidence/` (sidecars, `update-feed.json`, Windows roundtrip `.result.json`, `published-assets.txt`, `closeout.md`) committed from the main checkout and pushed | Agent |
 | 3 Clear | `dist/` and `VSCode-<target>/` deleted inside the release worktree; `--check` prints `REVIEW … verified disposable release worktree` | Agent — **only after 1 and 2** |
-| 4 Remove | `node ./scripts/worktree-hygiene.mjs --clean` | **Jarmo** — after reading the audit; it removes every `REVIEW` entry |
+| 4 Remove | `node ./scripts/worktree-hygiene.mjs --clean` | **Development manager** — after reading the audit; it removes every `REVIEW` entry |
 
 BLOCK sub-step 3 on any diff in sub-step 1 or an unpushed sub-step 2. Never
 run `--clean`, never override `BLOCKED`, never delete a worktree directory by

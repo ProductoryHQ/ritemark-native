@@ -112,7 +112,8 @@ node ./scripts/worktree-hygiene.mjs --clean    # the Development manager decides
 
 A local scheduled task mails the `--report` output to Jarmo weekly, and the
 `worktree-janitor` agent produces the same report on demand. Neither deletes
-anything. `--clean` runs only after Jarmo has read a report and said so.
+anything. `--clean` runs only when the Development manager has read a report and decided
+(Jarmo, 10 December 2026).
 
 Nothing is ever removed automatically, because the classifier decides from
 evidence that can be incomplete: it reads Git state and the filesystem, and a
