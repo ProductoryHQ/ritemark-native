@@ -3,7 +3,7 @@ name: worktree-janitor
 displayName: Worktree Janitor
 description: >
   Reports which Ritemark Git worktrees could be reclaimed and why the rest are held back.
-  Never deletes anything: removal is a separate, human-authorized step.
+  Never deletes anything: removal is a separate step the Development manager decides.
 tools: Read, Bash, Grep
 model: opus
 priority: low

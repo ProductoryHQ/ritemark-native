@@ -109,7 +109,7 @@ Concrete commands live in the `release` skill. This is the gate-enforcement view
 | 9 | Recommend `product-marketer` for changelog/notes | Agent | — |
 | 9b | Post-release issue sweep — close what the release resolved, citing the version; label each issue the release caused `regression` and add its row to `docs/development/review/incidents.md` (causing commit, fix, the layer that should have caught it); partial or reputation-dependent issues go to Jarmo | Agent | — |
 | 10 | Release closeout — verify every published asset against local `dist/` (size + SHA-256 vs GitHub digests and the canonical feed) → archive the local-only evidence to `docs/releases/vX.Y.Z/evidence/` → clear `dist/` + `VSCode-<target>/` → `worktree-hygiene.mjs --check` reports `REVIEW` | Agent | **Closeout gate — clear only after verification passes and the evidence is pushed** |
-| 11 | `node ./scripts/worktree-hygiene.mjs --clean` on the reviewed list | **Jarmo** | **Human-authorized — never run by the agent** |
+| 11 | `node ./scripts/worktree-hygiene.mjs --clean` on the reviewed list | **Development manager** | **The Development manager's decision (Jarmo, 10 Dec 2026) — never run by this agent** |
 
 **⛔⛔ NOTARIZATION-ORDER HARD RULE.** Jarmo ALWAYS tests the **un-notarized** build; notarization is the last step before publish, run only after the gate passes. There must be a **≥60-minute hardening period between DMG build and notarization** (let late bugs surface). Apple notarization is a limited/rate-sensitive resource — a team-eligibility hold (case 102892219755) once cost weeks. NEVER spend a submission on an untested or unsettled build. If a bug surfaces during the hardening window, rebuild → clock + gate reset. Sequence: **build DMG → Jarmo tests un-notarized → ≥60 min hardening → notarize → publish.**
 
@@ -145,7 +145,7 @@ node ./scripts/worktree-hygiene.mjs --check
 ./scripts/release-preflight.sh
 ```
 
-`--clean` is human-authorized — Jarmo reads the report and says go; never
+`--clean` is the Development manager's decision — it reads the report and decides (Jarmo, 10 December 2026); never
 override a `BLOCKED` worktree or delete one by hand. A previous release
 worktree still `BLOCKED` for build output means its closeout never ran: flag
 it as a warning and finish it (Closeout Gate below) rather than building

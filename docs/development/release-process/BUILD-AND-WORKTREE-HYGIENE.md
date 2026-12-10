@@ -107,7 +107,7 @@ retained history.
 ```bash
 node ./scripts/worktree-hygiene.mjs --report   # deletes nothing, safe any time
 node ./scripts/worktree-hygiene.mjs --check    # same classification, terse
-node ./scripts/worktree-hygiene.mjs --clean    # human-authorized only
+node ./scripts/worktree-hygiene.mjs --clean    # the Development manager decides (Jarmo, 10 Dec 2026)
 ```
 
 A local scheduled task mails the `--report` output to Jarmo weekly, and the
@@ -135,8 +135,8 @@ gate in the `release-manager` agent): verify the published assets against
 update feed), archive the local-only evidence to
 `docs/releases/vX.Y.Z/evidence/`, and only then delete `dist/` and
 `VSCode-<target>/` inside the worktree. The same worktree then classifies
-`REVIEW — verified disposable release worktree`, and `--clean` — still
-human-authorized — removes it together with its physical `vscode/` submodule.
+`REVIEW — verified disposable release worktree`, and `--clean` — decided by the Development manager —
+removes it together with its physical `vscode/` submodule.
 Deleting the worktree directory by hand to get past the block is never the
 answer; a worktree that stays `BLOCKED` after a closeout is a classifier bug
 to report.

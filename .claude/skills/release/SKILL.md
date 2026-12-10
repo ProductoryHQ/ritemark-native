@@ -867,7 +867,7 @@ The authoritative contract is
 
 - Audit after merge/close, at sprint close, before RC creation, and weekly:
   `node ./scripts/worktree-hygiene.mjs --check`.
-- `--clean` is human-authorized: Jarmo reads the report and says go. Never
+- `--clean` is the Development manager's decision: it reads the report and decides (Jarmo, 10 December 2026). Never
   override `BLOCKED`, never recurse-delete a worktree by hand.
 - A published release worktree is reclaimed through Step 10 (closeout), never
   by deleting it directly.

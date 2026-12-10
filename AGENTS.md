@@ -63,7 +63,7 @@ These are different object types: a Claude role agent maps to a `.codex/agents/*
 ### Default Workflow
 
 - Prefer existing project scripts in `scripts/` over ad hoc shell sequences.
-- Run `node ./scripts/worktree-hygiene.mjs --check` (or `--report`) after PR merge/close, at sprint close, before every RC, and weekly. It deletes nothing. `--clean` is human-authorized only: never run it yourself, never override `BLOCKED`, and never recurse-delete a worktree by hand.
+- Run `node ./scripts/worktree-hygiene.mjs --check` (or `--report`) after PR merge/close, at sprint close, before every RC, and weekly. It deletes nothing. `--clean` is the Development manager's decision (Jarmo, 10 December 2026): other agents never run it themselves, never override `BLOCKED`, and never recurse-delete a worktree by hand.
 - Before commit, push, merge, release, or "ready" handoff, use the `qa-validation` skill and run `./scripts/validate-qa.sh`.
 - For release work, also use the `release-process` skill and run `./scripts/release-preflight.sh` before version bumps, tags, or build/distribution steps.
 - Keep release-bound sprint documentation under `docs/development/releases/vX.Y.Z/sprint-NN-name/` aligned with implementation. Use `docs/development/sprints/` only for historical/non-release-bound legacy sprint docs.
