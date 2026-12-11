@@ -1,6 +1,6 @@
 # Sprint 191 · Project home, centered with an order
 
-**Planned 11 December 2026 by the Development manager (Team A), in pencil.** It starts on Jarmo's yes: #1231 is on neither roadmap, and the Experience lead put it to him on the Experience Board. Until then nothing is built.<br>
+**Planned 11 December 2026 by the Development manager (Team A). Approved by Jarmo the same day** ("jah vòib", to "Kas projekti avalehe uus kujundus (#1231) võib tulla 2.6 väljalaskesse?"). #1231 is on neither roadmap, so his yes adds it to 2.6's scope.<br>
 **Release:** v2.6.0 (issue #1231 is in the v2.6.0 milestone). The release plan sends #1231 to the Experience lead to decide its first step; this is that step.<br>
 **Branch:** `sprint-191-project-home`, one PR. Lightweight track.<br>
 **Builder:** Codex Sol, after Sprint 187's PR in progress (one builder at a time).
@@ -17,7 +17,7 @@ ritemark-dev `product/design/experience/experiences/projecthome/README.md` and `
 
 | PR | Issue | What the person notices | Tier | Before it starts |
 |---|---|---|---|---|
-| 1 | #1231 | Project home is one centered column (760 px at most). Waiting for you leads with raised cards and one button each (Decide or Review); Start something is one row of small buttons; Last changed is a plain list. With nothing waiting, Start something comes first with "Nothing waits for you here." | Extension, Standard (`webview/src/components/home/`) | Jarmo's yes |
+| 1 | #1231 | Project home is one centered column (760 px at most). Waiting for you leads with raised cards and one button each (Decide or Review); Start something is one row of small buttons; Last changed is a plain list. With nothing waiting, Start something comes first with "Nothing waits for you here." | Extension, Standard (`webview/src/components/home/`) | Sprint 187 PR 0 handed back (one builder at a time) |
 
 Where the code is: `webview/src/components/home/HomePage.tsx` and `GuidanceCards.tsx`. The folder row reads as OneDrive › … › name, not the system path; a click still opens Documents. Buttons are shadcn `Button`, single-line, each with a tooltip; `cursor: pointer` comes from the global rule.
 

@@ -36,7 +36,7 @@ In pencil, from the two roadmaps' 2.6 lines, until Jarmo keeps or changes them.
 | 189 · Decks | A | #1236, #1235, #1242, #1223, #1108 | An edited slide title no longer reads as a removed slide on the published page (Jarmo confirmed the title changed; it happened before 2.5 too). The start time takes and sits on top; a section slide shows 0 min; slide thumbnails; a deck's folder folds under it. |
 | 190 · Small things you trip on | A | #1234, #1230, #1179, #1076, #768, #541, #703 | Dialog buttons on one row (shell-tier, patch 018); after Reject, the row stops blaming the folder; the notice's empty row; Windows "Open with" (shell-tier, installer); the conflict dialog's real choice; Claude's two sign-in readings. |
 
-#1231 (Project home redesign) is on neither roadmap. It goes to the Experience lead, who decides its first step (Jarmo, 4 Dec: UX questions are the Experience lead's).
+#1231 (Project home redesign) is on neither roadmap. It goes to the Experience lead, who decides its first step (Jarmo, 4 Dec: UX questions are the Experience lead's). Its first step, the Experience lead's design (ritemark-dev 034c369), is in 2.6 as Sprint 191 (Team A, one extension-tier PR) on Jarmo's yes of 11 December ("jah vòib"). [plan](sprint-191-project-home/sprint-plan.md)
 
 Also held for 2.6, merged once each has a review record at its current head: #1208, #1209, #1211, #1216 and #1239 (#1237's fix).
 
