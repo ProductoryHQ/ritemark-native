@@ -210,7 +210,13 @@ export class GuidanceHost implements vscode.Disposable {
     });
     this.disposables.push(
       deps.onTurnAccepted((turn) => void this.turnAccepted(turn)),
-      deps.onChatOrigin((origin) => this.origins.set(origin.conversationId, origin)),
+      deps.onChatOrigin((origin) => {
+        // Review nit (PR #1274): the chat's own point for the same request keeps a Home origin Home's, so its chat id is
+        // still saved and Home's re-press still finds it.
+        const before = this.origins.get(origin.conversationId);
+        const keepHome = before?.fromHome && before.readyRequest === origin.readyRequest;
+        this.origins.set(origin.conversationId, keepHome ? { ...origin, fromHome: true } : origin);
+      }),
       vscode.window.tabGroups.onDidChangeTabs(() => this.schedulePlace()),
       vscode.window.tabGroups.onDidChangeTabGroups(() => this.schedulePlace()),
       vscode.workspace.onDidChangeTextDocument((event) => {

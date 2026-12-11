@@ -740,10 +740,17 @@ async function main(): Promise<void> {
     assert.equal(noteReady.mock.callCount(), 3);
     assert.equal(store.project(key).chatId, 'saved-home-files');
 
+    // Review nit (PR #1274): the chat's own point refilling Home's chat keeps it Home's
+    origins.fire({ conversationId: 'home-empty', readyRequest: 'what_for', fromHome: true });
+    origins.fire({ conversationId: 'home-empty', readyRequest: 'what_for' });
+    await accept('home-empty');
+    assert.deepEqual(takeCounts(), [used('what_for')], 'Home’s chat refilled from the chat counts once');
+    assert.equal(store.project(key).chatId, 'saved-home-empty', 'and is still saved as Home’s chat');
+
     origins.fire({ conversationId: 'place', startingPoint: { place: 'long_text', text: 'My request' } });
     await accept('place');
     assert.deepEqual(takeCounts(), [{ event: 'starting_point_used', place: 'long_text', edited: false, provider: 'claude', held: false }]);
-    assert.equal(noteReady.mock.callCount(), 3);
+    assert.equal(noteReady.mock.callCount(), 4);
     noteReady.mock.restore();
     readyHost.dispose();
   }
