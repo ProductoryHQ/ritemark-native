@@ -408,7 +408,7 @@ interface AISidebarState {
   closeRoleSheet: () => void;
   setRoleCardOpen: (open: boolean) => void;
   /** Put words in the open chat's box, focused, the cursor at `cursor`; `origin` tells the host where they came from. */
-  fillComposer: (text: string, cursor: number, origin?: { readyRequest?: 'what_is_here' | 'what_for'; startingPoint?: StartingPlace }) => void;
+  fillComposer: (text: string, cursor: number, origin?: { readyRequest?: 'what_is_here' | 'what_for'; startingPoint?: StartingPlace; fromHome?: true }) => void;
   /**
    * Sprint 143 (#544, R3a): Continue with <AI> on the waiting line and the busy card: stop this chat's turn if it
    * still runs, continue the chat with that AI, and put the message back in the box.
@@ -2617,6 +2617,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           conversationId,
           ...(origin.readyRequest ? { readyRequest: origin.readyRequest } : {}),
           ...(origin.startingPoint ? { startingPoint: { place: origin.startingPoint, text } } : {}),
+          ...(origin.fromHome ? { fromHome: true } : {}),
         });
       }
     },
@@ -2779,10 +2780,10 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         const start = pending.start;
         set({ pendingLanding: null, landingPlaceholder: null });
         if (!start.send) {
-          get().fillComposer(start.text, start.cursor ?? start.text.length, start.origin ? { readyRequest: start.origin } : undefined);
+          get().fillComposer(start.text, start.cursor ?? start.text.length, start.origin ? { readyRequest: start.origin, fromHome: true } : undefined);
           return;
         }
-        if (start.origin) vscode.postMessage({ type: 'guidance/origin', conversationId: conversation.id, readyRequest: start.origin });
+        if (start.origin) vscode.postMessage({ type: 'guidance/origin', conversationId: conversation.id, readyRequest: start.origin, fromHome: true });
         if (start.runtimeId === 'codex') get().sendCodexMessage(start.text);
         else if (start.runtimeId === 'opencode') get().sendOpenCodeMessage(start.text);
         // Sprint 180 PR 6 (review of #1201): Home's Ask Gemini goes as a Gemini turn, never Claude's
