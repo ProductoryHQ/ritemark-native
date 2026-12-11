@@ -260,7 +260,7 @@ export interface ChatStartRequest {
   send: boolean;
   /** For a fill (`send: false`): where the cursor waits; the end of `text` when absent. */
   cursor?: number;
-  /** Which ready request it is, so its chat is known and counted (R6, R15). */
+  /** Which ready request from Home it is, so its chat is known and counted (R6, R15). */
   origin?: 'what_is_here' | 'what_for';
   /**
    * Sprint 142 (R5b): the sheet's own id of a chat this request opened before. The sheet opens that chat and focuses
@@ -274,6 +274,7 @@ export interface ChatStartRequest {
 export interface ChatOrigin {
   conversationId: string;
   readyRequest?: 'what_is_here' | 'what_for';
+  fromHome?: true;
   startingPoint?: { place: StartingPlace; text: string };
 }
 
@@ -890,7 +891,12 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             ? { place, text: point.text }
             : undefined;
           if (!readyRequest && !startingPoint) break;
-          for (const listener of this._originListeners) listener({ conversationId, ...(readyRequest ? { readyRequest } : {}), ...(startingPoint ? { startingPoint } : {}) });
+          for (const listener of this._originListeners) listener({
+            conversationId,
+            ...(readyRequest ? { readyRequest } : {}),
+            ...(readyRequest && message.fromHome === true ? { fromHome: true } : {}),
+            ...(startingPoint ? { startingPoint } : {}),
+          });
           break;
         }
 

@@ -443,10 +443,10 @@ export class GuidanceHost implements vscode.Disposable {
     });
   }
 
-  /** Sprint 142 (R5b): the sheet's own id of the newest chat this ready request filled and that hasn't been sent. */
+  /** Sprint 142 (R5b): the sheet's own id of the newest chat Home opened for this request, before send. */
   private newestOrigin(readyRequest: 'what_is_here' | 'what_for'): string | null {
     let newest: string | null = null;
-    for (const origin of this.origins.values()) if (origin.readyRequest === readyRequest) newest = origin.conversationId;
+    for (const origin of this.origins.values()) if (origin.fromHome && origin.readyRequest === readyRequest) newest = origin.conversationId;
     return newest;
   }
 
@@ -705,10 +705,15 @@ export class GuidanceHost implements vscode.Disposable {
     this.origins.delete(turn.clientConversationId);
     const provider = providerOf(turn.runtimeId);
     if (origin.readyRequest && this.deps.folder) {
-      await this.store.updateProject(normalizeProjectUri(this.deps.folder.uri.toString()), (record) => ({ ...record, chatId: turn.conversationId }));
-      if (origin.readyRequest === 'what_for') {
+      // Only Home uses the saved chat id to reopen a request.
+      if (origin.fromHome) {
+        await this.store.updateProject(normalizeProjectUri(this.deps.folder.uri.toString()), (record) => ({ ...record, chatId: turn.conversationId }));
+      }
+      // Home's file request already counts at the press. The chat counts on send, as does Home's empty-project fill
+      // (fix: ready request from the chat counts, 11 Dec 2026).
+      if (!origin.fromHome || origin.readyRequest === 'what_for') {
         madeSomething.noteReadyRequestUsed();
-        if (provider) void trackEvent('ready_request_used', { kind: 'what_for', provider });
+        if (provider) void trackEvent('ready_request_used', { kind: origin.readyRequest, provider });
       }
     }
     if (origin.startingPoint && provider) {

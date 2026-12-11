@@ -14,7 +14,7 @@ export interface StartingPoint {
   /** Where the cursor waits: where the "…" was, else the end. */
   cursor: number
   /** Sprint 183 PR 8: the ready request's point; not a starting point in the per-place counts. */
-  ready?: true
+  ready?: StartingReadyRequest['kind']
 }
 
 const WRITE_ABOUT = 'Write “About this project”'
@@ -53,15 +53,23 @@ export const READY_POINT_LABEL: Record<StartingReadyRequest['kind'], string> = {
 export function readyPointOf(request: StartingReadyRequest): StartingPoint {
   const label = READY_POINT_LABEL[request.kind]
   const fill = fillOf(label)
-  return request.text === undefined ? { label, ...fill, ready: true } : { label, text: request.text, cursor: request.cursor ?? request.text.length, ready: true }
+  return request.text === undefined
+    ? { label, ...fill, ready: request.kind }
+    : { label, text: request.text, cursor: request.cursor ?? request.text.length, ready: request.kind }
 }
 
 /**
  * What a click tells the host the words came from: a place's own point is a starting point (`starting_point_used`);
- * the ready request's point is none, so the per-place counts keep their meaning (Sprint 183 PR 8, no new data).
+ * the ready request's point keeps its own count, so the per-place counts keep their meaning (Sprint 183 PR 8).
  */
-export function pickOrigin(point: StartingPoint, place: StartingPlace): { startingPoint: StartingPlace } | undefined {
-  return point.ready ? undefined : { startingPoint: place }
+export function pickOrigin(point: StartingPoint, place: StartingPlace): { startingPoint: StartingPlace } | { readyRequest: 'what_is_here' | 'what_for' } | undefined {
+  switch (point.ready) {
+    case 'files': return { readyRequest: 'what_is_here' }
+    case 'empty': return { readyRequest: 'what_for' }
+    // The sample's module_4 count belongs to Home's task hand-off.
+    case 'sample': return undefined
+    default: return { startingPoint: place }
+  }
 }
 
 /**

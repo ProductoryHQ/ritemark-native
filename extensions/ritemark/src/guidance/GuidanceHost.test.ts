@@ -34,6 +34,7 @@ import Module from 'node:module';
 import { mock } from 'node:test';
 import * as path from 'path';
 import { makeTempDir } from '../testing/tempDir';
+import type { AcceptedTurn, ChatOrigin, ChatStartRequest } from '../views/UnifiedViewProvider';
 
 // ── VS Code, stubbed: what the host calls is recorded ──
 
@@ -685,6 +686,67 @@ async function main(): Promise<void> {
   assert.deepEqual(counts, [], 'the open-source card, its presentation and its actions send no usage events');
   assert.equal(feedbackSends, 0, 'the card never sends feedback');
   host.dispose();
+
+  // ── Accepted ready points in the chat and Home's press-and-send ──
+  {
+    const { normalizeProjectUri } = await import('../conversations/projectScope');
+    const { madeSomething } = await import('./madeSomething');
+    const noteReady = mock.method(madeSomething, 'noteReadyRequestUsed');
+    const origins = new EventEmitter<ChatOrigin>();
+    const turns = new EventEmitter<AcceptedTurn>();
+    const requests: ChatStartRequest[] = [];
+    const readyHost = new GuidanceHost({
+      ...deps,
+      folder: { uri: vscodeStub.Uri.file(folder), name: path.basename(folder), index: 0 } as never,
+      startChat: async (request) => { requests.push(request); },
+      onChatOrigin: origins.event,
+      onTurnAccepted: turns.event,
+    });
+    const key = normalizeProjectUri(input.folderUri);
+    await store.updateProject(key, () => ({ ai: 'claude-code' }));
+    usable['claude-code'] = true;
+    const accept = async (id: string, text = 'My request') => {
+      turns.fire({ clientConversationId: id, conversationId: `saved-${id}`, runtimeId: 'claude-code', text, fromTask: false });
+      await flush();
+    };
+    const used = (kind: ChatOrigin['readyRequest']) => ({ event: 'ready_request_used', kind, provider: 'claude', held: false });
+    const takeCounts = () => counts.splice(0);
+
+    origins.fire({ conversationId: 'chat-files', readyRequest: 'what_is_here' });
+    assert.deepEqual(takeCounts(), [], 'filling a ready point does not count');
+    await accept('chat-files');
+    await accept('chat-files');
+    assert.deepEqual(takeCounts(), [used('what_is_here')], 'the chat files request counts once on send');
+    assert.equal(noteReady.mock.callCount(), 1);
+    assert.equal(store.project(key).chatId, undefined, 'a chat starting point does not set Home’s saved chat id');
+
+    await readyHost.pressReadyRequest(input);
+    assert.equal(requests[0]?.origin, 'what_is_here');
+    assert.equal(requests[0]?.send, true);
+    assert.deepEqual(takeCounts(), [used('what_is_here')], 'Home counts at the press');
+    origins.fire({ conversationId: 'home-files', readyRequest: requests[0].origin, fromHome: true });
+    origins.fire({ conversationId: 'other-chat-files', readyRequest: 'what_is_here' });
+    await readyHost.pressReadyRequest(input);
+    assert.equal(requests[1]?.conversationId, 'home-files', 'a repeat press reveals the chat opened by Home');
+    assert.equal(requests[1]?.send, false);
+    await accept('home-files');
+    assert.deepEqual(takeCounts(), [], 'the accepted Home request adds no second count');
+    assert.equal(noteReady.mock.callCount(), 2);
+    assert.equal(store.project(key).chatId, 'saved-home-files');
+
+    origins.fire({ conversationId: 'chat-empty', readyRequest: 'what_for' });
+    await accept('chat-empty');
+    assert.deepEqual(takeCounts(), [used('what_for')]);
+    assert.equal(noteReady.mock.callCount(), 3);
+    assert.equal(store.project(key).chatId, 'saved-home-files');
+
+    origins.fire({ conversationId: 'place', startingPoint: { place: 'long_text', text: 'My request' } });
+    await accept('place');
+    assert.deepEqual(takeCounts(), [{ event: 'starting_point_used', place: 'long_text', edited: false, provider: 'claude', held: false }]);
+    assert.equal(noteReady.mock.callCount(), 3);
+    noteReady.mock.restore();
+    readyHost.dispose();
+  }
 
   // ── Sprint 183 PR 8 (experience 35, "After 2.4", point 2): while the ready request is due, the empty sheet gets it ──
   {
