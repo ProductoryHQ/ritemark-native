@@ -199,8 +199,8 @@
   overflow-wrap: anywhere;
 }
 .rh-wait-status { font-weight: 600; color: var(--rh-state-ink); }
-/* Extend the single action to the rest of the card. Keeping the button untransformed
-   makes the card the containing block for its hit area, even during a press. */
+/* The button stays its own size and place; the card opens on its own click (HomePage.tsx).
+   On a press only the label shrinks, not the whole button. */
 .rh-wait-action { font-size: 13px; }
 .rh-wait-card .rh-wait-action:active { transform: none; scale: none; }
 .rh-wait-action:active > span { transform: scale(0.98); }
