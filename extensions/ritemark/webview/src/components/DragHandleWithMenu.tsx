@@ -2,7 +2,7 @@
  * DragHandleWithMenu Component
  *
  * Provides a drag handle with an adjacent + button that opens a block insertion menu.
- * Uses tiptap-extension-global-drag-handle for the drag functionality.
+ * Uses Ritemark's GlobalDragHandle extension (extensions/GlobalDragHandle.ts) for the drag functionality.
  *
  * @see Sprint 14: Block Interactions
  */

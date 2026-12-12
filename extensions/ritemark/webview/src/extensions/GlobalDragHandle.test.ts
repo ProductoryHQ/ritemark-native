@@ -89,3 +89,51 @@ test('the gutter finds the same block through inline DOM, then ProseMirror moves
     Reflect.deleteProperty(globalThis, 'document')
   }
 })
+
+test('the handle tells the + button each time it shows, moves, hides or goes away', () => {
+  const dom = createDocument('<div><div class="tiptap ProseMirror"><p>One</p><p>Two</p></div></div>')
+  Object.defineProperty(globalThis, 'document', { value: dom, configurable: true })
+  Object.defineProperty(globalThis, 'window', {
+    value: { getComputedStyle: () => ({ lineHeight: '24px', fontSize: '16px', paddingTop: '0px', transform: 'none' }) },
+    configurable: true,
+  })
+  const editorDOM = dom.querySelector<HTMLElement>('.ProseMirror')!
+  const [one, two] = Array.from(editorDOM.children) as HTMLElement[]
+  let hit: Element = one
+  Object.defineProperty(dom, 'elementsFromPoint', { value: () => [hit, editorDOM] })
+  Object.defineProperty(one, 'getBoundingClientRect', { value: () => ({ left: 100, top: 20 }) })
+  Object.defineProperty(two, 'getBoundingClientRect', { value: () => ({ left: 100, top: 60 }) })
+
+  let changes = 0
+  editorDOM.addEventListener('ritemark:drag-handle-change', () => { changes++ })
+  const plugin = dragHandlePlugin({ dragHandleWidth: 20, scrollTreshold: 100, excludedTags: [], customNodes: [] })
+  const view = { dom: editorDOM, editable: true } as unknown as EditorView
+  const pluginView = plugin.spec.view!(view)
+  const mousemove = plugin.props.handleDOMEvents!.mousemove! as (view: EditorView, event: MouseEvent) => boolean
+  const keydown = plugin.props.handleDOMEvents!.keydown! as (view: EditorView, event: KeyboardEvent) => boolean
+  const move = () => mousemove.call(plugin, view, makeEvent(dom, 'mousemove', { clientX: 110, clientY: 30 }) as MouseEvent)
+
+  try {
+    const handle = editorDOM.parentElement!.querySelector<HTMLElement>('.drag-handle')!
+    move()
+    assert.equal(changes, 1, 'shown')
+    assert.equal(handle.classList.contains('hide'), false)
+    assert.equal(handle.style.left, '80px')
+    move()
+    assert.equal(changes, 1, 'the same place sends nothing')
+    hit = two
+    move()
+    assert.equal(changes, 2, 'moved')
+    assert.equal(handle.style.top, '60px')
+    keydown.call(plugin, view, makeEvent(dom, 'keydown', {}) as KeyboardEvent)
+    assert.equal(changes, 3, 'hidden')
+    keydown.call(plugin, view, makeEvent(dom, 'keydown', {}) as KeyboardEvent)
+    assert.equal(changes, 3, 'hiding twice sends nothing')
+  } finally {
+    pluginView.destroy?.()
+    assert.equal(changes, 4, 'destroy tells the + button')
+    assert.ok(!editorDOM.parentElement!.querySelector('.drag-handle'), 'the handle is removed')
+    Reflect.deleteProperty(globalThis, 'window')
+    Reflect.deleteProperty(globalThis, 'document')
+  }
+})

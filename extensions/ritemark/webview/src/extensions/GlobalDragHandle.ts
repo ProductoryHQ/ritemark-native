@@ -38,6 +38,13 @@ export const dragHandleChangeEvent = 'ritemark:drag-handle-change'
 const contentProbe = 50
 const blockSelector = 'li, p:not(:first-child), pre, blockquote, h1, h2, h3, h4, h5, h6'
 
+// Made from the editor's own document so the event belongs to it.
+function announceChange(view: EditorView) {
+  const event = view.dom.ownerDocument.createEvent('Event')
+  event.initEvent(dragHandleChangeEvent, false, false)
+  view.dom.dispatchEvent(event)
+}
+
 function blockPosition(doc: PMNode, pos: number) {
   const $pos = doc.resolve(pos)
   return $pos.depth > 1 ? $pos.before($pos.depth) : pos
@@ -80,13 +87,13 @@ export function dragHandlePlugin(options: DragHandleOptions) {
     handle.style.left = x
     handle.style.top = y
     handle.classList.remove('hide')
-    view.dom.dispatchEvent(new Event(dragHandleChangeEvent))
+    announceChange(view)
   }
 
   function hideHandle(view: EditorView) {
     if (!handle || handle.classList.contains('hide')) return
     handle.classList.add('hide')
-    view.dom.dispatchEvent(new Event(dragHandleChangeEvent))
+    announceChange(view)
   }
 
   function startDrag(view: EditorView, event: DragEvent) {
@@ -186,6 +193,8 @@ export function dragHandlePlugin(options: DragHandleOptions) {
           element.removeEventListener('dragend', onDragEnd)
           if (!existing) element.remove()
           handle = null
+          // The + button follows this event; tell it the handle is gone.
+          announceChange(view)
         },
       }
     },

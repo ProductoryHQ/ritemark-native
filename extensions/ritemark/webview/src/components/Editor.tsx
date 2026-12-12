@@ -776,7 +776,8 @@ export function Editor({
         const style = window.getComputedStyle(dragHandle)
         const opacity = parseFloat(style.opacity)
 
-        if (opacity > 0) {
+        // A handle hidden by CSS visibility (the deck handout) hides the + too.
+        if (opacity > 0 && style.visibility !== 'hidden') {
           const rect = dragHandle.getBoundingClientRect()
           plusButton.style.top = `${rect.top}px`
           plusButton.style.left = `${rect.left - 28}px` // 24px width + 4px gap
@@ -792,14 +793,11 @@ export function Editor({
 
     editorView.dom.addEventListener(dragHandleChangeEvent, syncPlusButton)
     window.addEventListener('resize', syncPlusButton)
-    // A scroll container can move the handle's containing block relative to the body.
-    window.addEventListener('scroll', syncPlusButton, { capture: true, passive: true })
     syncPlusButton()
 
     return () => {
       editorView.dom.removeEventListener(dragHandleChangeEvent, syncPlusButton)
       window.removeEventListener('resize', syncPlusButton)
-      window.removeEventListener('scroll', syncPlusButton, true)
       plusButton.removeEventListener('click', handlePlusClick)
       plusButton.remove()
     }
