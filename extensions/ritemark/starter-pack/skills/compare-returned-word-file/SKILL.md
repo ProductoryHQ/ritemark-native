@@ -18,7 +18,9 @@ description: Shows what the client changed in the Word file you sent, paragraph 
 
 ## Output format
 
-Name the files you compared. Group the results under **Added**, **Removed** and **Changed**. Say plainly that this comparison cannot see tracked changes, comments or formatting changes.
+Say plainly, before the results, that this comparison can't see tracked changes, comments or formatting. Then name the files you compared and group the results under **Added**, **Removed** and **Changed**.
+
+Write the report in the person's language.
 
 Show the report in chat. If the person asks for a Markdown file, save it in the project under a fresh name, such as `word-comparison.md` or `word-comparison-2.md`. Create the file only if the name is free. Keep both source files intact.
 
@@ -26,4 +28,4 @@ Show the report in chat. If the person asks for a Markdown file, save it in the 
 
 # Provenance
 
-Ships with Ritemark Native in new projects at `.agents/skills/compare-returned-word-file/SKILL.md`. Edit freely.
+Comes with Ritemark in new projects. Edit it freely.
