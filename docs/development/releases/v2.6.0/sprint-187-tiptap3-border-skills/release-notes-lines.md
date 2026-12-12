@@ -1,1 +1,7 @@
-PR 0 and PR 1 (#243) change nothing a person sees or does, so they give the release notes no line (the `release-notes` skill: every line says what a person can now do). For the team: the editor runs on TipTap 3.35.2, its drag handle and list joiner are Ritemark's own code, and documents open and save exactly as before (the fidelity corpus passed with no change).
+## Fixes
+
+- **A file name you type stays text.** Before, typing a name like report.md turned it into a link to a website that doesn't exist. Web addresses still become links.
+
+## For the team (no release-notes line)
+
+PR 0 and PR 1 (#243) otherwise change nothing a person sees or does. The editor runs on TipTap 3.35.2, its drag handle and list joiner are Ritemark's own code, and documents open and save exactly as before (the fidelity corpus passed with no change). The fix above comes from TipTap 3's `shouldAutoLink`: on 2.27.2, typing `See README.md and https://example.com today.` saved as `See [README.md](http://README.md) and [https://example.com](https://example.com) today.`; on 3.35.2 it saves as `See README.md and [https://example.com](https://example.com) today.` (both checked in a dev window, 13 December 2026).
