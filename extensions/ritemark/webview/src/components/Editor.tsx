@@ -24,10 +24,10 @@ import { DictationPlaceholder } from '../extensions/DictationPlaceholder'
 import { MathBlockWithView, MathEditing, MathInlineWithView } from '../extensions/math/mathEditing'
 import { countEquations } from '../extensions/math/mathCount'
 import { isEquationNodeSelection } from '../extensions/math/mathNodes'
-import GlobalDragHandle from 'tiptap-extension-global-drag-handle'
+import { GlobalDragHandle, dragHandleChangeEvent } from '../extensions/GlobalDragHandle'
 import { tabsWithViews } from '../extensions/tabs/TabsView'
 import { canHoldTabs, pastedWithoutTabs, tabPanePlaceholderOf } from '../extensions/tabs/tabsCommands'
-import AutoJoiner from 'tiptap-extension-auto-joiner'
+import { AutoJoiner } from '../extensions/AutoJoiner'
 import { FormattingBubbleMenu } from './FormattingBubbleMenu'
 import { MarginCommentRail } from './MarginCommentRail'
 import { TableHandlesLayer } from './tables/TableHandlesLayer'
@@ -710,6 +710,8 @@ export function Editor({
   // Create and manage the + button alongside the drag handle
   useEffect(() => {
     if (!editor) return
+    const editorView = editor.view
+    const getDragHandle = () => editorView.dom.parentElement?.querySelector<HTMLElement>('.drag-handle')
 
     // Create the + button element
     const plusButton = document.createElement('button')
@@ -724,15 +726,14 @@ export function Editor({
       event.stopPropagation()
 
       // Find the block at the drag handle's position
-      const dragHandle = document.querySelector('.drag-handle') as HTMLElement
-      if (dragHandle && editor) {
+      const dragHandle = getDragHandle()
+      if (dragHandle) {
         const handleRect = dragHandle.getBoundingClientRect()
         // Get the center Y of the drag handle
         const centerY = handleRect.top + handleRect.height / 2
 
         // Find the ProseMirror position at this Y coordinate
         // We need to look for a block element at this vertical position
-        const editorView = editor.view
         const editorRect = editorView.dom.getBoundingClientRect()
 
         // Use posAtCoords to find the document position
@@ -770,7 +771,7 @@ export function Editor({
 
     // Sync + button visibility and position with drag handle
     const syncPlusButton = () => {
-      const dragHandle = document.querySelector('.drag-handle') as HTMLElement
+      const dragHandle = getDragHandle()
       if (dragHandle) {
         const style = window.getComputedStyle(dragHandle)
         const opacity = parseFloat(style.opacity)
@@ -789,16 +790,13 @@ export function Editor({
       }
     }
 
-    // Use animation frame for smooth syncing
-    let animationId: number
-    const animate = () => {
-      syncPlusButton()
-      animationId = requestAnimationFrame(animate)
-    }
-    animationId = requestAnimationFrame(animate)
+    editorView.dom.addEventListener(dragHandleChangeEvent, syncPlusButton)
+    window.addEventListener('resize', syncPlusButton)
+    syncPlusButton()
 
     return () => {
-      cancelAnimationFrame(animationId)
+      editorView.dom.removeEventListener(dragHandleChangeEvent, syncPlusButton)
+      window.removeEventListener('resize', syncPlusButton)
       plusButton.removeEventListener('click', handlePlusClick)
       plusButton.remove()
     }
