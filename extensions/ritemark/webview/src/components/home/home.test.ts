@@ -308,7 +308,7 @@ for (let n = 10; n < long.length; n++) {
   assert.ok(text.endsWith('Leadership programme'), `the folder whole at ${n}`)
 }
 assert.equal(parse(render(home())).querySelector('.rh-place')?.getAttribute('aria-label'),
-  'Documents › Leadership programme. Show its files in Documents', 'the button names the breadcrumb and its action')
+  '~/Documents/Leadership programme. Show its files in Documents', 'the button still names the whole path, as on main; the breadcrumb is only what is drawn')
 const missingPath = parse(render(home({ missing: { id: 'old-work', name: 'Old work', mark: 'OW', place: '~/Projects/Clients/Old work', here: false } }))).querySelector('.rh-path .rh-place-text')
 assert.equal(missingPath?.text, '~/Projects/Clients/Old work', 'a missing project’s path is drawn the same way, and reads whole')
 

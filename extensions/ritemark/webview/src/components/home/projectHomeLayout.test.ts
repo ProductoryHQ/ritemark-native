@@ -51,12 +51,34 @@ assert.deepEqual(sections(withWaiting), ['Waiting for you', 'Start something', '
 assert.equal(withWaiting.querySelector('.rh-heading-lead')?.text, 'Waiting for you2')
 assert.deepEqual(withWaiting.querySelectorAll('.rh-wait-card').map((card) => card.querySelectorAll('button').map((button) => button.text)), [['Decide'], ['Review']])
 assert.equal(withWaiting.querySelector('.rh-place-text')?.text, 'OneDrive › … › Sales proposal Q4')
+assert.match(withWaiting.querySelector('.rh-place')?.getAttribute('aria-label') ?? '', /^~\/Library\/CloudStorage\/OneDrive-Productory\/Clients\/Proposals\/Sales proposal Q4\. /, 'a screen reader still hears the whole path')
 
 const withoutWaiting = render({ count: 0, items: [] })
 assert.deepEqual(sections(withoutWaiting), ['Start something', 'Last changed'])
 assert.equal(withoutWaiting.querySelector('.rh-heading-lead')?.text, 'Start something')
 assert.equal(withoutWaiting.querySelector('.rh-tiles + .rh-calm')?.text, 'Nothing waits for you here.')
 assert.equal(withoutWaiting.querySelector('.rh-all-documents')?.text, 'All documents')
+
+// The guidance card always sits directly before Start something; with nothing waiting it comes first
+// and "Nothing waits for you here." is not said, because the card is something waiting
+// (the Experience lead, 13 December 2026). "Can't tell" is still said.
+{
+  const guidance = { card: 'what-moved' } as HomeState['guidance']
+  const page = (waiting: HomeState['waiting']) =>
+    parse(renderToStaticMarkup(React.createElement(HomeView, { state: { ...state, waiting, guidance }, coverDefault: 'cover.webp', now })))
+  const order = (root: ReturnType<typeof page>) =>
+    root.querySelectorAll('.rh-sections > *').map((el) => {
+      const label = el.getAttribute('aria-label')
+      return label === 'Waiting for you' || label === 'Start something' || label === 'Last changed' ? label : 'guidance'
+    })
+  const none = page({ count: 0, items: [] })
+  assert.deepEqual(order(none).slice(0, 2), ['guidance', 'Start something'], 'nothing waits: the guidance card first')
+  assert.equal(none.querySelector('.rh-heading-lead')?.text, 'Start something', 'Start something keeps the large heading')
+  assert.equal(none.querySelector('.rh-calm'), null, 'no "Nothing waits" while a guidance card shows')
+  const some = page(state.waiting)
+  assert.deepEqual(order(some).slice(0, 3), ['Waiting for you', 'guidance', 'Start something'], 'something waits: the card right before Start something')
+  assert.equal(page({ count: null, items: [] }).querySelector('.rh-calm')?.text, 'Ritemark can’t tell what waits right now.', 'can’t tell is still said')
+}
 
 assert.equal(folderBreadcrumb(place, name, 'darwin'), 'OneDrive › … › Sales proposal Q4')
 assert.equal(folderBreadcrumb(String.raw`C:\Users\Pat\OneDrive - Productory\Clients\Sales proposal Q4`, name, 'win32'), 'OneDrive › … › Sales proposal Q4')

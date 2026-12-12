@@ -120,7 +120,7 @@ function Head({ state }: { state: HomeState }) {
       <h1 className="rh-name">{project.name}</h1>
       <div className="rh-meta">
         <Tooltip label={<><span className="block break-all">{project.place}</span><span className="block">{words.openDocuments}</span></>} asChild>
-          <Button variant="ghost" className="rh-place" onClick={() => send({ type: 'home/open-documents' })} aria-label={documentsLabel(breadcrumb)}>
+          <Button variant="ghost" className="rh-place" onClick={() => send({ type: 'home/open-documents' })} aria-label={documentsLabel(project.place)}>
             <Icon name="folder-simple" size={14} tone="inherit" />
             <span className="rh-place-text">{breadcrumb}</span>
           </Button>
@@ -216,7 +216,12 @@ function Waiting({ state, now }: { state: HomeState; now: number }) {
   )
 }
 
-function StartSomething({ state, lead }: { state: HomeState; lead: boolean }) {
+/**
+ * `lead`: nothing waits, so Start something takes the large heading. `calm`: no guidance card
+ * shows either, so "Nothing waits for you here." may be said; a guidance card is something
+ * waiting (the Experience lead, 13 December 2026). "Can't tell" is said either way.
+ */
+function StartSomething({ state, lead, calm }: { state: HomeState; lead: boolean; calm: boolean }) {
   const cards = startCards(state.decksEnabled)
   return (
     <section className="rh-start" aria-label={words.start}>
@@ -233,10 +238,12 @@ function StartSomething({ state, lead }: { state: HomeState; lead: boolean }) {
       </div>
       {lead && (
         <>
-          <p className="rh-sub rh-calm">
-            <Icon name={state.waiting.count === null ? 'info' : 'check-circle'} size={16} tone="inherit" />
-            {state.waiting.count === null ? words.waitingUnknown : words.nothingWaits}
-          </p>
+          {(state.waiting.count === null || calm) && (
+            <p className="rh-sub rh-calm">
+              <Icon name={state.waiting.count === null ? 'info' : 'check-circle'} size={16} tone="inherit" />
+              {state.waiting.count === null ? words.waitingUnknown : words.nothingWaits}
+            </p>
+          )}
           <OtherProjects state={state} />
         </>
       )}
@@ -347,7 +354,8 @@ export function HomeView({ state, coverDefault, now }: { state: HomeState; cover
   const cover = state.project.coverUrl ?? coverDefault
   const hasWaiting = state.waiting.items.length > 0 || (state.waiting.count ?? 0) > 0
   const waiting = <Waiting key="waiting" state={state} now={now} />
-  const start = <StartSomething key="start" state={state} lead={!hasWaiting} />
+  const hasGuidance = state.guidance != null
+  const start = <StartSomething key="start" state={state} lead={!hasWaiting} calm={!hasGuidance} />
   const guidance = <GuidanceCard key="guidance" guidance={state.guidance} whatMoved={<WhatMoved state={state} />} />
   return (
     <div className="rh-desk">
@@ -372,7 +380,8 @@ export function HomeView({ state, coverDefault, now }: { state: HomeState; cover
           </div>
         )}
         <div className="rh-sections">
-          {hasWaiting ? [waiting, guidance, start] : [start, guidance]}
+          {/* The guidance card always sits directly before Start something. */}
+          {hasWaiting ? [waiting, guidance, start] : [guidance, start]}
           {state.empty ? <DropFiles /> : <LastChanged state={state} now={now} />}
         </div>
       </main>
