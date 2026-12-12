@@ -776,8 +776,7 @@ export function Editor({
         const style = window.getComputedStyle(dragHandle)
         const opacity = parseFloat(style.opacity)
 
-        // A handle hidden by CSS visibility (the deck handout) hides the + too.
-        if (opacity > 0 && style.visibility !== 'hidden') {
+        if (opacity > 0) {
           const rect = dragHandle.getBoundingClientRect()
           plusButton.style.top = `${rect.top}px`
           plusButton.style.left = `${rect.left - 28}px` // 24px width + 4px gap
