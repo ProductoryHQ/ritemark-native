@@ -13,7 +13,7 @@
  * sends what the person does. Every name is drawn as text, never as markup.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import type { HomeMessage, HomeState } from '../../../../src/projects/protocol'
 import { Button, wholeWordsTip } from '../ui/button'
 import { Icon } from '../ui/Icon'
@@ -169,7 +169,7 @@ function Waiting({ state, now }: { state: HomeState; now: number }) {
           const status = action.state ?? content.tag
           const time = whenWords(item.since, now, 'minutes')
           return (
-            <Tooltip key={item.id} label={action.tip} asChild>
+            <Fragment key={item.id}>
               {/* A click anywhere on the card opens it, as the whole row did before (#1231's README); the button is the keyboard's way in. */}
               <div
                 className={`rh-wait-card${action.isDecision ? ' rh-wait-decision' : ''}`}
@@ -193,6 +193,8 @@ function Waiting({ state, now }: { state: HomeState; now: number }) {
                     <span>{time}</span>
                   </div>
                 </div>
+                {/* To its left, so the tip never covers the next card (the Experience lead, 13 December 2026). */}
+                <Tooltip label={action.tip} side="left" asChild>
                 <Button
                   variant={action.isDecision ? 'default' : 'outline'}
                   size="sm"
@@ -206,8 +208,9 @@ function Waiting({ state, now }: { state: HomeState; now: number }) {
                 >
                   <span id={`rh-wait-action-${item.id}`}>{action.label}</span>
                 </Button>
+                </Tooltip>
               </div>
-            </Tooltip>
+            </Fragment>
           )
         })}
       </div>

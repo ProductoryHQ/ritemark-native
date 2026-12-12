@@ -174,8 +174,7 @@
   --rh-state-fill: var(--r-warning-soft);
 }
 .rh-wait-card:hover { border-color: var(--r-accent); background: var(--r-surface-soft); }
-:where(:root:not([data-input-mode="pointer"])) .rh-wait-card:has(.rh-wait-action:focus-visible) { border-color: var(--r-focus-ring); }
-.rh-wait-card:active { background: var(--r-accent-soft); }
+.rh-wait-card:active:not(:has(.rh-wait-action:active)) { background: var(--r-accent-soft); }
 .rh-wait-icon {
   display: grid;
   place-items: center;
@@ -204,9 +203,7 @@
    makes the card the containing block for its hit area, even during a press. */
 .rh-wait-action { font-size: 13px; }
 .rh-wait-card .rh-wait-action:active { transform: none; scale: none; }
-.rh-wait-action::after { content: ''; position: absolute; inset: 0; border-radius: 10px; }
 .rh-wait-action:active > span { transform: scale(0.98); }
-.rh-wait-card:has(.rh-wait-action:active) { box-shadow: none; }
 
 .rh-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .rh-tile { height: 36px; border-radius: 8px; color: var(--r-ink-strong); }
@@ -456,9 +453,10 @@ body.vscode-dark .rp-row:not(.missing) .rp-mini, body[data-vscode-theme-kind='vs
   position: relative;
   margin: 16px 0 0;
   padding: 14px 16px;
+  border: 1px solid var(--r-hairline-strong);
   border-radius: 10px;
   background: var(--r-surface);
-  box-shadow: 0 0 0 1px var(--r-hairline-strong), 0 1px 3px rgba(30, 27, 75, 0.06);
+  box-shadow: 0 1px 3px rgba(30, 27, 75, 0.06);
 }
 .rh-guide .rh-guide-hd {
   display: flex;
