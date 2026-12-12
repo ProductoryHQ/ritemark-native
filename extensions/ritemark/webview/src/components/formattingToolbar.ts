@@ -40,7 +40,7 @@ export function formattingToolbarShows(input: {
 
 /**
  * #687: the toolbar's focus rule, checked again right after a click on one of
- * its buttons. TipTap 2.27's BubbleMenu ignores the editor's next blur after a
+ * its buttons. TipTap's BubbleMenu ignores the editor's next blur after a
  * press on the toolbar (`preventHide`, which keeps it up for its own buttons
  * and the link dialog) and checks `shouldShow` again only when the selection
  * or the document changes. So a button that moved the focus away without an
@@ -57,6 +57,6 @@ export function toolbarHidesAfterClick(input: { editorHasFocus: boolean; focusIn
  * but their `onMouseDown` and `onClick` never ran: no B, I, heading, list or link changed the slide's words, and the
  * press blurred the slide. The root is outside the stage's scaled frame, so the bubble is still drawn at full size.
  */
-export function bubbleHost(doc: { getElementById(id: string): Element | null; body: Element }): Element {
+export function bubbleHost(doc: { getElementById(id: string): HTMLElement | null; body: HTMLElement }): HTMLElement {
   return doc.getElementById('root') ?? doc.body
 }

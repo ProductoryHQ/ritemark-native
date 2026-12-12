@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getSchema } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
-import TaskItem from '@tiptap/extension-task-item'
-import TaskList from '@tiptap/extension-task-list'
+import { TaskItem } from '@tiptap/extension-task-item'
+import { TaskList } from '@tiptap/extension-task-list'
 import { EditorState } from '@tiptap/pm/state'
 import { AutoJoiner, autoJoinerPlugin } from './AutoJoiner'
 
-const schema = getSchema([StarterKit, TaskList, TaskItem])
+const schema = getSchema([StarterKit.configure({ trailingNode: false, underline: false, listKeymap: false, link: false }), TaskList, TaskItem])
 const paragraph = (text: string) => schema.node('paragraph', null, schema.text(text))
 const list = (kind: string, text: string) => schema.node(kind, null,
   schema.node(kind === 'taskList' ? 'taskItem' : 'listItem', null, paragraph(text)))

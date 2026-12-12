@@ -7,7 +7,7 @@ import { EditorState, NodeSelection, type Transaction } from '@tiptap/pm/state'
 import { EditorView, type EditorProps } from '@tiptap/pm/view'
 import { dragHandlePlugin } from './GlobalDragHandle'
 
-const schema = getSchema([StarterKit])
+const schema = getSchema([StarterKit.configure({ trailingNode: false, underline: false, listKeymap: false, link: false })])
 const makeEvent = (dom: Document, type: string, props: object): Event => {
   const event = dom.createEvent('Event')
   event.initEvent(type, true, true)

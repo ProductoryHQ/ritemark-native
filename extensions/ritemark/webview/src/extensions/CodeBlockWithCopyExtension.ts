@@ -6,7 +6,7 @@
  * @see Sprint 14: Block Interactions
  */
 
-import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
+import CodeBlockLowlight, { type CodeBlockLowlightOptions } from '@tiptap/extension-code-block-lowlight'
 import type { RawCommands } from '@tiptap/core'
 import { ReactNodeViewRenderer } from '@tiptap/react'
 import { CodeBlockWithCopy } from '../components/CodeBlockWithCopy'
@@ -14,7 +14,7 @@ import { codeOutOfQuote } from './blockPlacement'
 
 export const CodeBlockWithCopyExtension = CodeBlockLowlight.extend({
   addNodeView() {
-    return ReactNodeViewRenderer(CodeBlockWithCopy)
+    return ReactNodeViewRenderer(CodeBlockWithCopy, { contentDOMElementTag: 'span' })
   },
 })
 
@@ -26,9 +26,9 @@ export const CodeBlockWithCopyExtension = CodeBlockLowlight.extend({
  * quote takes them out of the quote as one code block (`codeOutOfQuote`); anywhere else it does what it does in a Text
  * document. The Text editor's code block keeps its own commands.
  */
-export const SlideCodeBlock = CodeBlockWithCopyExtension.extend({
+export const SlideCodeBlock = CodeBlockWithCopyExtension.extend<CodeBlockLowlightOptions & { surface?: 'slide' }>({
   addOptions() {
-    return { ...this.parent?.(), surface: 'slide' }
+    return { ...this.parent!(), surface: 'slide' }
   },
   addCommands() {
     const parent: Partial<RawCommands> = this.parent?.() ?? {}

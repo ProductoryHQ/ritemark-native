@@ -279,7 +279,7 @@ function slideBoxLooks(): Plugin {
 export function slideDivWithView(handlers: SlideDivHandlers | null) {
   return SlideDiv.extend({
     addNodeView() {
-      return ({ node, getPos, decorations }) => new SlideDivView(node, getPos as () => number | undefined, decorations, handlers)
+      return ({ node, getPos, decorations }) => new SlideDivView(node, getPos, decorations, handlers)
     },
     addProseMirrorPlugins() {
       return handlers ? [slideBoxLooks(), slideCaretBox()] : [slideBoxLooks()]

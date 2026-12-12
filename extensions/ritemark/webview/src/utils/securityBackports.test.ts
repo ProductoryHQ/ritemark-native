@@ -9,10 +9,10 @@ assert.equal(
   Object.prototype,
   'mergeAttributes must retain the ordinary Object prototype',
 )
-assert.equal(
-  Object.prototype.hasOwnProperty.call(merged, '__proto__'),
-  false,
-  'the hostile __proto__ key must be rejected',
+const proto = Object.getOwnPropertyDescriptor(merged, '__proto__')
+assert.ok(
+  !proto || ('value' in proto && proto.value === hostile.__proto__),
+  'the upstream fix may preserve __proto__ only as an inert own data property',
 )
 assert.equal('src' in merged, false, 'inherited attacker attributes must not escape')
 assert.equal('onerror' in merged, false, 'inherited event handlers must not escape')
@@ -26,6 +26,6 @@ assert.deepEqual(ordinary, {
   class: 'alpha beta',
   style: 'color: red; font-weight: 700',
   'data-safe': 'yes',
-}, 'the backport must preserve ordinary attribute merging')
+}, 'upstream mergeAttributes must preserve ordinary attribute merging')
 
-console.log('securityBackports.test.ts — TipTap __proto__ backport passed')
+console.log('securityBackports.test.ts — TipTap upstream __proto__ regression check passed')

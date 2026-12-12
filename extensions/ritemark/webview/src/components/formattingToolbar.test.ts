@@ -42,8 +42,8 @@ for (const editorHasFocus of [true, false]) {
 // #822: the slide's bubble leaves the scaled frame into the app's React root, never `document.body`, where React
 // hears none of its buttons (none of B, I, H1–H3, the lists, quote, code or link changed the slide's words).
 {
-  const root = { id: 'root' } as unknown as Element
-  const body = { id: 'body' } as unknown as Element
+  const root = { id: 'root' } as unknown as HTMLElement
+  const body = { id: 'body' } as unknown as HTMLElement
   const doc = { getElementById: (id: string) => (id === 'root' ? root : null), body }
   assert.equal(bubbleHost(doc), root, 'the bubble goes into the React root')
   assert.notEqual(bubbleHost(doc), body)
