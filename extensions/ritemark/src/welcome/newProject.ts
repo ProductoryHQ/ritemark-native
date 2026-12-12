@@ -1,11 +1,12 @@
 /**
- * Start a new project (Sprint 133, R5): a name, an empty folder in
+ * Start a new project (Sprint 133, R5): a name, a fresh folder in
  * `<Documents>/Ritemark/`, or in a place the person picks. No `vscode`
  * import; the file system and the Windows registry reader are injected.
  * Reused by Sprint 134's Add a project….
  */
 
 import * as path from 'path';
+import { seedProjectSkills } from './starterPack';
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; message: string };
 
@@ -78,10 +79,11 @@ function errorCode(error: unknown): string | undefined {
 }
 
 /**
- * Create the project's folder, empty (R5: About this project is not written
- * at creation). Never into an existing folder.
+ * Create the project's folder and seed its skills. Never into an existing folder.
  */
-export async function createProjectFolder(fs: ProjectFs, parent: string, rawName: string, platform: NodeJS.Platform): Promise<Checked<string>> {
+export async function createProjectFolder(
+  fs: ProjectFs, parent: string, rawName: string, platform: NodeJS.Platform, extensionPath: string,
+): Promise<Checked<string>> {
   const name = checkProjectName(rawName, platform);
   if (!name.ok) return name;
   const target = path.join(parent, name.value);
@@ -95,6 +97,7 @@ export async function createProjectFolder(fs: ProjectFs, parent: string, rawName
     await fs.mkdir(parent, { recursive: true });
     // Not recursive: if the folder appeared meanwhile, this fails instead of using it.
     await fs.mkdir(target);
+    await seedProjectSkills(extensionPath, target);
     return { ok: true, value: target };
   } catch (error) {
     if (errorCode(error) === 'EEXIST') return { ok: false, message: `A folder called “${name.value}” is already there. Choose another name.` };

@@ -8,6 +8,7 @@
 
 import * as path from 'path';
 import { parseCardFile, serializeCard } from '../taskBoard/cardFile';
+import { seedProjectSkills } from './starterPack';
 
 export const SAMPLE_PROJECT_NAME = 'Leadership programme';
 /** Inside the extension. */
@@ -42,6 +43,7 @@ const FAILED = 'Ritemark couldn’t copy the sample project. Try again, or open 
 export async function copySampleProject(input: {
   fs: SampleFs;
   source: string;
+  extensionPath: string;
   parent: string;
   now: Date;
   maxAttempts?: number;
@@ -66,6 +68,7 @@ export async function copySampleProject(input: {
     if (!target) return { ok: false, message: FAILED };
     await copyTree(fs, source, target);
     await stampCards(fs, path.join(target, '.ritemark', 'tasks'), input.now.toISOString());
+    await seedProjectSkills(input.extensionPath, target);
     return { ok: true, folder: target };
   } catch {
     return { ok: false, message: FAILED };

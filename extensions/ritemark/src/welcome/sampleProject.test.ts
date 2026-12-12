@@ -22,7 +22,8 @@ const nodeFs: SampleFs = {
   exists: async (target) => fs.existsSync(target),
 };
 
-const shipped = path.join(__dirname, '..', '..', SAMPLE_PROJECT_SOURCE);
+const extensionPath = path.join(__dirname, '..', '..');
+const shipped = path.join(extensionPath, SAMPLE_PROJECT_SOURCE);
 
 function listFiles(root: string): string[] {
   const out: string[] = [];
@@ -66,9 +67,20 @@ async function main(): Promise<void> {
     const now = new Date('2026-10-18T12:34:56.000Z');
 
     // ── The first copy (S50) ──
-    const first = await copySampleProject({ fs: nodeFs, source: shipped, parent, now });
+    const first = await copySampleProject({ fs: nodeFs, source: shipped, extensionPath, parent, now });
     assert.deepEqual(first, { ok: true, folder: path.join(parent, 'Leadership programme') });
-    assert.deepEqual(listFiles(path.join(parent, 'Leadership programme')), listFiles(shipped), 'every file, .ritemark and CLAUDE.md included');
+    const skillFiles = ['compare-returned-word-file', 'transcript-to-memo']
+      .map((name) => path.join('skills', name, 'SKILL.md'));
+    assert.deepEqual(listFiles(path.join(parent, 'Leadership programme')), [
+      ...listFiles(shipped),
+      ...skillFiles.map((file) => path.join('.agents', file)),
+    ].sort(), 'every sample file and both project skills');
+    for (const file of skillFiles) {
+      assert.deepEqual(
+        await fsp.readFile(path.join(parent, 'Leadership programme', '.agents', file)),
+        await fsp.readFile(path.join(extensionPath, 'starter-pack', file)),
+      );
+    }
     for (const name of cards) {
       const parsed = parseCardFile(fs.readFileSync(path.join(parent, 'Leadership programme', '.ritemark', 'tasks', name), 'utf8'));
       assert.ok(parsed.kind === 'card');
@@ -88,9 +100,16 @@ async function main(): Promise<void> {
     // ── A folder already there is never written into (S51) ──
     const mine = path.join(parent, 'Leadership programme', 'Brief.md');
     fs.writeFileSync(mine, 'My own edits');
-    const second = await copySampleProject({ fs: nodeFs, source: shipped, parent, now });
+    const second = await copySampleProject({ fs: nodeFs, source: shipped, extensionPath, parent, now });
     assert.deepEqual(second, { ok: true, folder: path.join(parent, 'Leadership programme 2') });
     assert.equal(fs.readFileSync(mine, 'utf8'), 'My own edits', 'nothing in the existing folder changes');
+
+    const legacyParent = path.join(work, 'Legacy');
+    const legacySample = path.join(legacyParent, SAMPLE_PROJECT_NAME);
+    await fsp.mkdir(legacySample, { recursive: true });
+    const next = await copySampleProject({ fs: nodeFs, source: shipped, extensionPath, parent: legacyParent, now });
+    assert.deepEqual(next, { ok: true, folder: path.join(legacyParent, 'Leadership programme 2') });
+    assert.deepEqual(await fsp.readdir(legacySample), [], 'an older sample copy receives no skills');
 
     // ── A copy that fails says so in one sentence, and a second try takes the next free name ──
     let failOnce = true;
@@ -101,10 +120,10 @@ async function main(): Promise<void> {
         return nodeFs.copyFile(from, to, mode);
       },
     };
-    const failed = await copySampleProject({ fs: flaky, source: shipped, parent, now });
+    const failed = await copySampleProject({ fs: flaky, source: shipped, extensionPath, parent, now });
     assert.equal(failed.ok, false);
     assert.ok(!failed.ok && !/disk full|error/i.test(failed.message), 'one sentence, no error text');
-    const retry = await copySampleProject({ fs: flaky, source: shipped, parent, now });
+    const retry = await copySampleProject({ fs: flaky, source: shipped, extensionPath, parent, now });
     assert.deepEqual(retry, { ok: true, folder: path.join(parent, 'Leadership programme 4') });
   } finally {
     await fsp.rm(work, { recursive: true, force: true });

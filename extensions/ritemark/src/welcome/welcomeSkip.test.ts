@@ -20,7 +20,6 @@ import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import Module from 'node:module';
 import { mock } from 'node:test';
-import * as os from 'os';
 import * as path from 'path';
 import { makeTempDir } from '../testing/tempDir';
 
@@ -61,6 +60,7 @@ const createWebviewPanel = () => {
 };
 const registered = new Map<string, () => unknown>();
 let workspaceFolders: Array<{ uri: Uri }> | undefined;
+let existingFolder: string;
 const vscodeStub = {
   EventEmitter,
   Uri: { parse: uri, file: (fsPath: string) => uri(`file://${fsPath}`), joinPath: (base: Uri, ...parts: string[]) => uri(`${base.toString()}/${parts.join('/')}`) },
@@ -78,7 +78,7 @@ const vscodeStub = {
     tabGroups: { all: [], activeTabGroup: { activeTab: undefined }, onDidChangeTabs: none, onDidChangeTabGroups: none },
     showInformationMessage: async () => undefined,
     showWarningMessage: async () => undefined,
-    showOpenDialog: async () => [uri(`file://${os.tmpdir()}`)],
+    showOpenDialog: async () => [uri(`file://${existingFolder}`)],
   },
   commands: { executeCommand: async () => undefined, registerCommand: (id: string, run: () => unknown) => { registered.set(id, run); return { dispose() {} }; } },
   env: { openExternal: async () => true },
@@ -114,6 +114,7 @@ async function main(): Promise<void> {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 });
   const { registerWelcome } = await import('./welcomeHost');
   const storage = makeTempDir('rm-welcome-skip-');
+  existingFolder = makeTempDir('rm-welcome-existing-project-');
   // A ChatGPT home of the run's own, with no sign-in ever made, so this computer's own plays no part
   process.env.CODEX_HOME = storage;
 
@@ -144,7 +145,7 @@ async function main(): Promise<void> {
       globalState: { get: <T>(key: string, fallback?: T) => (state.has(key) ? state.get(key) as T : fallback), update: async (key: string, value: unknown) => { state.set(key, value); }, keys: () => [...state.keys()] },
       secrets: { get: async () => undefined, store: async () => undefined, onDidChange: none },
       extensionUri: uri('file:///ext'),
-      extensionPath: '/ext',
+      extensionPath: path.join(__dirname, '..', '..'),
       globalStorageUri: uri(`file://${storage}`),
       extension: { packageJSON: { version: '2.2.0' } },
     };
@@ -229,6 +230,7 @@ async function main(): Promise<void> {
     await w.answer('codex');
     await w.send({ type: 'welcome/open-folder' });
     assert.deepEqual(skips(), [skipped('button', true), { event: 'usage-data:yes' }], 'the recheck said ready, so the skip, sent at the yes, says so');
+    assert.deepEqual(fs.readdirSync(existingFolder), [], 'opening an existing folder does not seed skills');
     w.dispose();
   }
 

@@ -1,0 +1,58 @@
+/** Run: npx tsx src/welcome/starterPack.test.ts */
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import * as yaml from 'js-yaml';
+import { makeTempDir } from '../testing/tempDir';
+import { seedProjectSkills, seedStarterPackOnFirstRun } from './starterPack';
+
+const extensionPath = path.join(__dirname, '..', '..');
+const starterPack = path.join(extensionPath, 'starter-pack');
+
+async function main(): Promise<void> {
+  const descriptions = {
+    'transcript-to-memo': 'Turns a meeting transcript in this folder into a short memo with decisions and next steps.',
+    'compare-returned-word-file': 'Shows what the client changed in the Word file you sent, paragraph by paragraph.',
+  };
+  for (const [name, description] of Object.entries(descriptions)) {
+    const skill = fs.readFileSync(path.join(starterPack, 'skills', name, 'SKILL.md'), 'utf8');
+    const frontmatter = /^---\r?\n([\s\S]+?)\r?\n---\r?\n/.exec(skill);
+    assert.ok(frontmatter, `${name} has YAML front matter`);
+    assert.deepEqual(yaml.load(frontmatter[1]), { name, description });
+  }
+
+  const project = makeTempDir('rm-project-skills-');
+  const skills = path.join(project, '.agents', 'skills');
+  const mine = path.join(skills, 'transcript-to-memo');
+  fs.mkdirSync(mine, { recursive: true });
+  const ownFiles = { 'SKILL.md': Buffer.from('My skill\r\n'), 'notes.bin': Buffer.from([255, 0, 10]) };
+  for (const [name, bytes] of Object.entries(ownFiles)) fs.writeFileSync(path.join(mine, name), bytes);
+  await seedProjectSkills(extensionPath, project);
+  assert.deepEqual(fs.readdirSync(mine).sort(), Object.keys(ownFiles).sort());
+  for (const [name, bytes] of Object.entries(ownFiles)) assert.deepEqual(fs.readFileSync(path.join(mine, name)), bytes);
+  assert.ok(fs.existsSync(path.join(skills, 'compare-returned-word-file', 'SKILL.md')));
+
+  const home = makeTempDir('rm-home-starter-pack-');
+  seedStarterPackOnFirstRun(extensionPath, home);
+  const claude = path.join(home, '.claude');
+  assert.deepEqual(fs.readdirSync(path.join(claude, 'skills')).sort(), [
+    'frontmatter-cleanup', 'outline-from-notes', 'skill-creator',
+  ]);
+  for (const file of [
+    'skills/frontmatter-cleanup/SKILL.md',
+    'skills/outline-from-notes/SKILL.md',
+    'skills/skill-creator/SKILL.md',
+    'skills/skill-creator/scripts/run_eval.py',
+    'agents/document-reviewer.md',
+  ]) {
+    assert.deepEqual(fs.readFileSync(path.join(claude, file)), fs.readFileSync(path.join(starterPack, file)));
+  }
+  assert.ok(fs.existsSync(path.join(home, '.ritemark', 'starter-pack-seeded')));
+
+  console.log('✓ starterPack tests passed');
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
