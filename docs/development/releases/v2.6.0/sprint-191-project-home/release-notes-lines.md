@@ -1,0 +1,1 @@
+- **Project home shows what waits for you first.** Decisions and work to review sit at the top, each with one button. When nothing waits, the buttons to start something come first.

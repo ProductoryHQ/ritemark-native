@@ -5,20 +5,25 @@
  * - Waiting for you, with what waits in the other projects;
  * - at most one guidance card under it, chosen by the host: the ready request,
  *   Quick Look, What moved, or the open-source card;
- * - Start something in <project>: Text, Table, Deck (flag `decks`), Web page;
- * - Last changed in <project>; an empty project's drop target (experience 29, frame 1);
+ * - Start something: Text, Table, Deck (flag `decks`), Web page;
+ * - Last changed; an empty project's drop target (experience 29, frame 1);
  * - a project of the list whose folder is not found (experience 33, frame 2).
  *
  * The host owns the state (`src/views/HomePanel.ts`); this page draws it and
  * sends what the person does. Every name is drawn as text, never as markup.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import type { HomeMessage, HomeState } from '../../../../src/projects/protocol'
 import { Button, wholeWordsTip } from '../ui/button'
 import { Icon } from '../ui/Icon'
 import { Tooltip } from '../ui/tooltip'
-import { middleCut, noteEndsOn, othersWords, placeParts, recentIcon, startCards, SWITCH_NOTE_MS, waitingIcon, waitingWords, whenWords } from './homeWords'
+import {
+  HOME_WORDS as words, backHomeWords, documentsLabel, emptyProjectWords, folderBreadcrumb, middleCut,
+  movedSettingsWords, noteEndsOn, othersWords, projectLineLabel, recentIcon, removedElsewhereWords,
+  startCards, switchBackWords, switchedWords, SWITCH_NOTE_MS, waitingAction, waitingCountLabel,
+  waitingIcon, waitingWords, whenWords,
+} from './homeWords'
 import { ConversationBubbleIcon } from '../ai-sidebar/ConversationBubbleIcon'
 import { send } from './homeClient'
 import { usePageDrawn } from '../../lib/pageDrawn'
@@ -62,7 +67,7 @@ function ProjectLine({ line }: { line: string }) {
         className="rh-line-input"
         value={draft}
         maxLength={200}
-        aria-label="A line about this project"
+        aria-label={words.projectLine}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={save}
         onKeyDown={onKey}
@@ -70,9 +75,9 @@ function ProjectLine({ line }: { line: string }) {
     )
   }
   return (
-    <Tooltip label={line ? 'Edit the line about this project' : 'Write a line about this project'} side="bottom" className="block">
-      <Button variant="ghost" className={`rh-line${line ? '' : ' empty'}`} onClick={() => setEditing(true)} aria-label={line ? `${line.replace(/[.!?…]+$/, '')}. Edit the line about this project` : 'Add a line about this project'}>
-        {line || 'Add a line about this project'}
+    <Tooltip label={line ? words.editLine : words.writeLine} asChild>
+      <Button variant="ghost" className={`rh-line${line ? '' : ' empty'}`} onClick={() => setEditing(true)} aria-label={projectLineLabel(line)}>
+        <span>{line || words.addLine}</span>
       </Button>
     </Tooltip>
   )
@@ -81,15 +86,10 @@ function ProjectLine({ line }: { line: string }) {
 // A layout effect in the page, a plain effect when the page is rendered to markup (the tests)
 const useLayoutEffectInPage = typeof document === 'undefined' ? useEffect : useLayoutEffect
 
-/**
- * The folder's path, cut in the middle when the desk is narrow (#525; Sprint 142 R4, #557). One text node, measured,
- * so the ellipsis touches the next character: CSS's text-overflow left the rest of the start's box empty after it.
- * The line's room is the container's width less what the line holds besides the path (its icons, gaps, padding).
- * With `caret`, the › is drawn here, so a folder name that has to wrap keeps it after its last word.
- */
-function PlaceText({ place, caret = false, title }: { place: string; caret?: boolean; title?: string }) {
+/** Keep the missing folder's path readable when a person needs to find it again. */
+function PlaceText({ place }: { place: string }) {
   const ref = useRef<HTMLSpanElement>(null)
-  const [cut, setCut] = useState<{ text: string; wrap: boolean; glue: boolean }>({ text: place, wrap: false, glue: false })
+  const [cut, setCut] = useState({ text: place, wrap: false })
   useLayoutEffectInPage(() => {
     const span = ref.current
     const owner = span?.parentElement
@@ -98,127 +98,158 @@ function PlaceText({ place, caret = false, title }: { place: string; caret?: boo
     const canvas = document.createElement('canvas').getContext('2d')
     const measure = () => {
       if (!canvas) return
-      const style = getComputedStyle(span)
-      canvas.font = style.font
-      const caretWidth = caret ? 18 : 0
-      const room = container.clientWidth - (owner.offsetWidth - span.offsetWidth) - caretWidth
-      const fits = (text: string) => canvas.measureText(text).width <= room
-      const cutNow = room <= 0 ? { text: place, wrap: true } : middleCut(place, fits)
-      // The last word keeps the › on its line only when the two fit a line; a longer word breaks anywhere
-      const glue = cutNow.wrap && caret && cutNow.text.includes(' ') && fits(cutNow.text.slice(cutNow.text.lastIndexOf(' ') + 1))
-      // When the line could show only the folder's name and that is the project's title just above, it shows only its
-      // icon and ›; the whole path stays in the tooltip (experience 3, ritemark-dev b7fef7b)
-      const folder = placeParts(place).folder
-      const sameAsTitle = Boolean(title) && cutNow.text === folder && cutNow.text !== place && folder === title
-      const next = sameAsTitle ? { text: '', wrap: false, glue: false } : { ...cutNow, glue }
-      setCut((current) => (current.text === next.text && current.wrap === next.wrap && current.glue === next.glue ? current : next))
+      canvas.font = getComputedStyle(span).font
+      const room = container.clientWidth - (owner.offsetWidth - span.offsetWidth)
+      setCut(room <= 0 ? { text: place, wrap: true } : middleCut(place, (text) => canvas.measureText(text).width <= room))
     }
     measure()
-    const observer = new ResizeObserver(() => measure())
+    const observer = new ResizeObserver(measure)
     observer.observe(container)
     void document.fonts?.ready.then(measure)
     return () => observer.disconnect()
-  }, [place, caret, title])
-  const caretIcon = caret ? <Icon name="caret-right" size={12} tone="muted" className="rh-place-caret" /> : null
-  if (cut.text === '') return <span ref={ref} className="rh-place-text rh-place-iconly">{caretIcon}</span>
-  // A name that wraps keeps the › after its last word (experience 3, ritemark-dev 76b3a50): the last word and the ›
-  // go to a line together. A name with no spaces breaks anywhere instead.
-  const lastSpace = cut.glue ? cut.text.lastIndexOf(' ') : -1
-  return (
-    <span ref={ref} className={`rh-place-text${cut.wrap ? ' rh-place-wrap' : ''}`}>
-      {lastSpace > 0 && caretIcon
-        ? <>{cut.text.slice(0, lastSpace + 1)}<span className="rh-place-last">{cut.text.slice(lastSpace + 1)}{caretIcon}</span></>
-        : <>{cut.text}{caretIcon}</>}
-    </span>
-  )
+  }, [place])
+  return <span ref={ref} className={`rh-place-text${cut.wrap ? ' rh-place-wrap' : ''}`}>{cut.text}</span>
 }
 
 function Head({ state }: { state: HomeState }) {
   const { project } = state
+  const breadcrumb = folderBreadcrumb(project.place, project.name, state.platform)
   return (
     <>
       <span className="rh-mark" aria-hidden="true">{project.mark}</span>
       <h1 className="rh-name">{project.name}</h1>
-      {/* A block, not the tooltip's inline-flex: as a flex item the button came out a few pixels short of its text. */}
-      {/* The whole path on the first line, as the line itself may be cut (#525) */}
-      <Tooltip label={<><span className="block break-all">{project.place}</span><span className="block">Show its files in Documents</span></>} side="bottom" className="block max-w-full">
-        <Button variant="ghost" className="rh-place max-w-full justify-start" onClick={() => send({ type: 'home/open-documents' })} aria-label={`${project.place}. Show its files in Documents`}>
-          <Icon name="folder-simple" size={14} tone="inherit" />
-          <PlaceText place={project.place} caret title={project.name} />
-        </Button>
-      </Tooltip>
-      <ProjectLine line={project.line} />
+      <div className="rh-meta">
+        <Tooltip label={<><span className="block break-all">{project.place}</span><span className="block">{words.openDocuments}</span></>} asChild>
+          <Button variant="ghost" className="rh-place" onClick={() => send({ type: 'home/open-documents' })} aria-label={documentsLabel(project.place)}>
+            <Icon name="folder-simple" size={14} tone="inherit" />
+            <span className="rh-place-text">{breadcrumb}</span>
+          </Button>
+        </Tooltip>
+        <ProjectLine line={project.line} />
+      </div>
     </>
   )
 }
 
-function WhatMoved({ copilotChat }: { copilotChat: boolean }) {
+function WhatMoved({ state }: { state: HomeState }) {
   return (
-    <section className="rh-card" aria-label="What moved in Ritemark 2.0">
+    <section className="rh-card" aria-label={words.movedLabel}>
       <div className="rh-card-head">
-        <span className="rh-version">2.0</span>
-        What moved
-        <Tooltip label="Close this, for good" className="rh-card-action">
-          <Button variant="outline" size="sm" onClick={() => send({ type: 'home/what-moved-seen' })}>Got it</Button>
+        <span className="rh-version">{words.movedVersion}</span>
+        {words.movedHeading}
+        <Tooltip label={words.movedTip} className="rh-card-action">
+          <Button variant="outline" size="sm" onClick={() => send({ type: 'home/what-moved-seen' })}>{words.gotIt}</Button>
         </Tooltip>
       </div>
-      <div className="rh-moved"><span className="rh-ic"><Icon name="terminal" size={12} tone="inherit" /></span><span><b>The terminal is a tab.</b> Yours sits beside your documents; a new one comes from the&nbsp;+.</span></div>
-      {/* Only where there is one: Ritemark 1 never had Copilot Chat, and More shows it only while it is installed (Windows round 5) */}
-      {copilotChat && <div className="rh-moved"><span className="rh-ic"><Icon name="dots-three" size={12} tone="inherit" /></span><span><b>Copilot Chat is in More,</b> at the end of the places on the left, and opens as a tab.</span></div>}
-      <div className="rh-moved"><span className="rh-ic"><Icon name="user" size={12} tone="inherit" /></span><span><b>Settings and Help are under you,</b> at the top right; {navigator.platform.startsWith('Win') ? 'Ctrl+,' : '⌘,'} opens Settings.</span></div>
+      <div className="rh-moved"><span className="rh-ic"><Icon name="terminal" size={12} tone="inherit" /></span><span><b>{words.movedTerminal}</b> {words.movedTerminalNote}</span></div>
+      {state.copilotChat && <div className="rh-moved"><span className="rh-ic"><Icon name="dots-three" size={12} tone="inherit" /></span><span><b>{words.movedCopilot}</b> {words.movedCopilotNote}</span></div>}
+      <div className="rh-moved"><span className="rh-ic"><Icon name="user" size={12} tone="inherit" /></span><span><b>{words.movedSettings}</b> {movedSettingsWords(state.platform)}</span></div>
     </section>
   )
+}
+
+function OtherProjects({ state }: { state: HomeState }) {
+  const others = othersWords(state.others, state.waiting.items.length)
+  return others && <p className="rh-sub rh-other-projects">{others} {words.othersNote}</p>
 }
 
 function Waiting({ state, now }: { state: HomeState; now: number }) {
   const { waiting } = state
-  const others = othersWords(state.others, waiting.items.length)
   return (
-    <section aria-label="Waiting for you">
-      <h2 className="rh-h3">
-        Waiting for you
-        {waiting.count !== null && waiting.count > 0 && <span className="rh-badge" aria-label={`${waiting.count} ${waiting.count === 1 ? 'thing waits' : 'things wait'}`}>{waiting.count > 99 ? '99+' : waiting.count}</span>}
+    <section className="rh-waiting" aria-label={words.waiting}>
+      <h2 className="rh-h3 rh-heading-lead">
+        {words.waiting}
+        {waiting.count !== null && waiting.count > 0 && <span className="rh-count" aria-label={waitingCountLabel(waiting.count)}>{waiting.count > 99 ? '99+' : waiting.count}</span>}
       </h2>
-      {waiting.items.map((item) => {
-        const words = waitingWords(item)
-        return (
-          <Tooltip key={item.id} label={item.source === 'card' ? 'Open this task’s page' : 'Open this chat on the AI’s sheet'} className="block">
-          <Button variant="ghost" className="rh-row" onClick={() => send({ type: 'home/open-waiting', id: item.id })}>
-            {/* An unread reply wears its chat's own bubble, as on the rail (the Experience lead, 19 October) */}
-            {item.source === 'chat' && item.kind === 'reply' && item.colorSlot !== null
-              ? <span className="rh-ic rh-ic-bubble"><ConversationBubbleIcon identityColorSlot={item.colorSlot} size={14} /></span>
-              : <span className="rh-ic"><Icon name={waitingIcon(item)} size={14} tone="inherit" /></span>}
-            {words.quote === undefined
-              ? <span className="rh-text">{words.text}</span>
-              : <span className="rh-text rh-quoted"><span className="rh-lead">{`${words.text} “`}</span><span className="rh-quote">{words.quote}</span><span className="rh-lead">”</span></span>}
-            {words.tag && <span className="rh-tag">{words.tag}</span>}
-            <span className="rh-when">{whenWords(item.since, now, 'minutes')}</span>
-          </Button>
-          </Tooltip>
-        )
-      })}
-      {waiting.items.length === 0 && !others && <p className="rh-sub">{waiting.count === null ? 'Ritemark can’t tell what waits right now.' : 'Nothing waits for you.'}</p>}
-      {others && <p className="rh-sub" style={{ marginTop: waiting.items.length > 0 ? 10 : 0 }}>{others} They are counted on the left.</p>}
+      <div className="rh-waiting-list">
+        {waiting.items.map((item) => {
+          const content = waitingWords(item)
+          const action = waitingAction(item)
+          const questionDetail = item.kind === 'question' && item.detail && content.tag
+          const status = action.state ?? content.tag
+          const time = whenWords(item.since, now, 'minutes')
+          return (
+            <Fragment key={item.id}>
+              {/* A click anywhere on the card opens it, as the whole row did before (#1231's README); the button is the keyboard's way in. */}
+              <div
+                className={`rh-wait-card${action.isDecision ? ' rh-wait-decision' : ''}`}
+                onClick={() => send({ type: 'home/open-waiting', id: item.id })}
+              >
+                <span className="rh-wait-icon">
+                  {item.source === 'chat' && item.kind === 'reply' && item.colorSlot !== null
+                    ? <ConversationBubbleIcon identityColorSlot={item.colorSlot} size={16} />
+                    : <Icon name={waitingIcon(item)} size={16} tone="inherit" />}
+                </span>
+                <div className="rh-wait-copy">
+                  <div className="rh-wait-title" id={`rh-wait-title-${item.id}`}>
+                    {content.quote === undefined
+                      ? questionDetail || content.text
+                      : <><span>{`${content.text} “`}</span><span className="rh-quote">{content.quote}</span><span>”</span></>}
+                  </div>
+                  <div className="rh-wait-meta" id={`rh-wait-meta-${item.id}`}>
+                    {status && <span className="rh-wait-status">{status}</span>}
+                    {questionDetail && <> · <span>{content.text}</span></>}
+                    {status && time && ' · '}
+                    <span>{time}</span>
+                  </div>
+                </div>
+                {/* To its left, so the tip never covers the next card (the Experience lead, 13 December 2026). */}
+                <Tooltip label={action.tip} side="left" asChild>
+                <Button
+                  variant={action.isDecision ? 'default' : 'outline'}
+                  size="sm"
+                  className="rh-wait-action"
+                  aria-labelledby={`rh-wait-action-${item.id} rh-wait-title-${item.id}`}
+                  aria-describedby={`rh-wait-meta-${item.id}`}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    send({ type: 'home/open-waiting', id: item.id })
+                  }}
+                >
+                  <span id={`rh-wait-action-${item.id}`}>{action.label}</span>
+                </Button>
+                </Tooltip>
+              </div>
+            </Fragment>
+          )
+        })}
+      </div>
+      <OtherProjects state={state} />
     </section>
   )
 }
 
-function StartSomething({ name, decksEnabled }: { name: string; decksEnabled: boolean }) {
-  const cards = startCards(decksEnabled)
+/**
+ * `lead`: nothing waits, so Start something takes the large heading. `calm`: no guidance card
+ * shows either, so "Nothing waits for you here." may be said; a guidance card is something
+ * waiting (the Experience lead, 13 December 2026). "Can't tell" is said either way.
+ */
+function StartSomething({ state, lead, calm }: { state: HomeState; lead: boolean; calm: boolean }) {
+  const cards = startCards(state.decksEnabled)
   return (
-    <section className="rh-start" aria-label={`Start something in ${name}`}>
-      <h2 className="rh-h3">Start something in {name}</h2>
-      {/* Four cards are four across or two by two, never three and one (home.css) */}
-      <div className={cards.length === 4 ? 'rh-tiles rh-tiles-4' : 'rh-tiles'}>
+    <section className="rh-start" aria-label={words.start}>
+      <h2 className={lead ? 'rh-h3 rh-heading-lead' : 'rh-h3'}>{words.start}</h2>
+      <div className="rh-tiles">
         {cards.map((start) => (
-          <Tooltip key={start.kind} label={start.tip} className="block">
-            <Button variant="ghost" className="rh-tile grid w-full h-auto items-start justify-items-start justify-start text-left whitespace-normal" onClick={() => send({ type: 'home/start', kind: start.kind })}>
+          <Tooltip key={start.kind} label={start.tip} asChild>
+            <Button variant="outline" className="rh-tile" onClick={() => send({ type: 'home/start', kind: start.kind })}>
               <span className="rh-ic"><Icon name={start.icon} size={16} tone="inherit" /></span>
-              <span><b>{start.name}</b><small>{start.line}</small></span>
+              {start.name}
             </Button>
           </Tooltip>
         ))}
       </div>
+      {lead && (
+        <>
+          {(state.waiting.count === null || calm) && (
+            <p className="rh-sub rh-calm">
+              <Icon name={state.waiting.count === null ? 'info' : 'check-circle'} size={16} tone="inherit" />
+              {state.waiting.count === null ? words.waitingUnknown : words.nothingWaits}
+            </p>
+          )}
+          <OtherProjects state={state} />
+        </>
+      )}
     </section>
   )
 }
@@ -226,20 +257,25 @@ function StartSomething({ name, decksEnabled }: { name: string; decksEnabled: bo
 function LastChanged({ state, now }: { state: HomeState; now: number }) {
   if (!state.recent || state.recent.length === 0) return null
   return (
-    <section aria-label={`Last changed in ${state.project.name}`}>
-      <h2 className="rh-h3">Last changed in {state.project.name}</h2>
-      <div>
+    <section className="rh-recent" aria-label={words.recent}>
+      <h2 className="rh-h3">{words.recent}</h2>
+      <ul className="rh-files">
         {state.recent.map((file) => (
-          <Tooltip key={file.id} label="Open it in a tab" className="block">
-          <Button variant="ghost" className="rh-file" onClick={() => send({ type: 'home/open-recent', id: file.id })}>
-            <Icon name={recentIcon(file)} size={14} tone="muted" />
-            <span className="rh-file-name">{file.name}{file.extension && <span className="rh-ext">{file.extension}</span>}</span>
-            {file.folder && <span className="rh-where">in {file.folder}</span>}
-            <span className="rh-when">{whenWords(file.changedAt, now, 'days')}</span>
-          </Button>
-          </Tooltip>
+          <li key={file.id}>
+            <Tooltip label={words.openRecent} asChild>
+              <Button variant="ghost" className="rh-file" onClick={() => send({ type: 'home/open-recent', id: file.id })}>
+                <Icon name={recentIcon(file)} size={14} tone="muted" />
+                <span className="rh-file-name">{file.name}{file.extension && <span className="rh-ext">{file.extension}</span>}</span>
+                {file.folder && <span className="rh-where">{file.folder}</span>}
+                <span className="rh-when">{whenWords(file.changedAt, now, 'days')}</span>
+              </Button>
+            </Tooltip>
+          </li>
         ))}
-      </div>
+      </ul>
+      <Tooltip label={words.openDocuments} asChild>
+        <Button variant="link" className="rh-all-documents" onClick={() => send({ type: 'home/open-documents' })}>{words.allDocuments}</Button>
+      </Tooltip>
     </section>
   )
 }
@@ -248,8 +284,8 @@ function DropFiles() {
   const [over, setOver] = useState(false)
   const accepts = (event: DragEvent) => Array.from(event.dataTransfer.types).some((type) => type === 'text/uri-list' || type === 'Files')
   return (
-    <section aria-label="Bring work in">
-      <h2 className="rh-h3">Or bring work in</h2>
+    <section className="rh-bring-work" aria-label={words.bringWork}>
+      <h2 className="rh-h3">{words.orBringWork}</h2>
       <div
         className={`rh-drop${over ? ' over' : ''}`}
         onDragOver={(event) => {
@@ -267,9 +303,9 @@ function DropFiles() {
         }}
       >
         <span className="rh-ic"><Icon name="tray-arrow-down" size={16} tone="inherit" /></span>
-        <span className="rh-drop-text"><b>Drop files here</b>Word, PDF, spreadsheets, notes. They are copied into this project; the originals stay where they are.</span>
-        <Tooltip label="Choose files to copy into this project" className="rh-drop-action">
-          <Button variant="outline" size="sm" onClick={() => send({ type: 'home/add-files' })}>Choose files…</Button>
+        <span className="rh-drop-text"><b>{words.dropFiles}</b>{words.dropDescription}</span>
+        <Tooltip label={words.chooseFilesTip} className="rh-drop-action">
+          <Button variant="outline" size="sm" onClick={() => send({ type: 'home/add-files' })}>{words.chooseFiles}</Button>
         </Tooltip>
       </div>
     </section>
@@ -284,28 +320,28 @@ function Missing({ state }: { state: HomeState }) {
       <div className="rh-page no-cover">
         <span className="rh-mark muted" aria-hidden="true">{missing.mark}</span>
         <h1 className="rh-name">{missing.name}</h1>
-        <section className="rh-missing" aria-label="This project's folder is not where it was">
+        <section className="rh-missing" aria-label={words.missingLabel}>
           {/* What Find it… or Remove said, here in the box where the person is (S43) */}
           {state.notice && <p className="rh-missing-notice" role="status"><Icon name="info" size={14} tone="inherit" />{state.notice}</p>}
-          <h3>This project’s folder is not where it was</h3>
-          <p>It may have been moved or renamed, or it is on a drive that is not connected now.</p>
+          <h3>{words.missingHeading}</h3>
+          <p>{words.missingDescription}</p>
           <span className="rh-path"><Icon name="folder-simple" size={14} tone="inherit" /><PlaceText place={missing.place} /></span>
           <div className="rh-actions">
-            <Tooltip label="Choose the folder where this project is now">
-              <Button size="sm" onClick={() => send({ type: 'home/find-missing', id: missing.id })}><Icon name="magnifying-glass" size={14} tone="inherit" />Find it…</Button>
+            <Tooltip label={words.findFolderTip}>
+              <Button size="sm" onClick={() => send({ type: 'home/find-missing', id: missing.id })}><Icon name="magnifying-glass" size={14} tone="inherit" />{words.findFolder}</Button>
             </Tooltip>
-            <Tooltip label="Take it off the list; the folder stays as it is">
-              <Button variant="outline" size="sm" onClick={() => send({ type: 'home/remove-missing', id: missing.id })}>Remove from the list</Button>
+            <Tooltip label={words.removeFolderTip}>
+              <Button variant="outline" size="sm" onClick={() => send({ type: 'home/remove-missing', id: missing.id })}>{words.removeFolder}</Button>
             </Tooltip>
           </div>
           {missing.here
-            ? <p className="rh-foot">Removing it from the list closes it in this window and leaves the folder alone, wherever it is.</p>
-            : <p className="rh-foot">Removing it from the list leaves the folder alone, wherever it is. You stay in {state.project.name} meanwhile.</p>}
+            ? <p className="rh-foot">{words.removedHere}</p>
+            : <p className="rh-foot">{removedElsewhereWords(state.project.name)}</p>}
         </section>
         {/* The open project's own folder gone (S53): there is no Home of its own to go back to */}
         {!missing.here && (
           <div style={{ marginTop: 16 }}>
-            <Tooltip label={`Back to ${state.project.name}’s Home`} className="rh-back">
+            <Tooltip label={backHomeWords(state.project.name)} className="rh-back">
               <Button variant="ghost" size="sm" onClick={() => send({ type: 'home/dismiss-missing' })}><Icon name="caret-left" size={12} tone="inherit" /><span className="rh-back-name">{state.project.name}</span></Button>
             </Tooltip>
           </div>
@@ -319,33 +355,38 @@ function Missing({ state }: { state: HomeState }) {
 export function HomeView({ state, coverDefault, now }: { state: HomeState; coverDefault: string; now: number }) {
   if (state.missing) return <Missing state={state} />
   const cover = state.project.coverUrl ?? coverDefault
+  const hasWaiting = state.waiting.items.length > 0 || (state.waiting.count ?? 0) > 0
+  const waiting = <Waiting key="waiting" state={state} now={now} />
+  const hasGuidance = state.guidance != null
+  const start = <StartSomething key="start" state={state} lead={!hasWaiting} calm={!hasGuidance} />
+  const guidance = <GuidanceCard key="guidance" guidance={state.guidance} whatMoved={<WhatMoved state={state} />} />
   return (
     <div className="rh-desk">
       <div className="rh-fit">
-      <div className="rh-cover" style={{ backgroundImage: `url("${cover.replace(/"/g, '%22')}")` }} role="img" aria-label="The project's cover picture">
+      <div className="rh-cover" style={{ backgroundImage: `url("${cover.replace(/"/g, '%22')}")` }} role="img" aria-label={words.cover}>
         {/* #566: on the shared rule, its icon alone when its first word doesn't fit; the words first in its tooltip */}
-        <Tooltip label={wholeWordsTip('Change image', "Choose a picture for this project's cover")} className="rh-change">
-          <Button className="rh-chip-button" iconWhenNarrow onClick={() => send({ type: 'home/change-cover' })}><Icon name="image" size={14} tone="inherit" />Change image</Button>
+        <Tooltip label={wholeWordsTip(words.changeImage, words.changeImageTip)} className="rh-change">
+          <Button className="rh-chip-button" iconWhenNarrow onClick={() => send({ type: 'home/change-cover' })}><Icon name="image" size={14} tone="inherit" />{words.changeImage}</Button>
         </Tooltip>
       </div>
       <main className="rh-page">
         <Head state={state} />
         {/* An empty project says so (R4; experience 29, frame 1). */}
-        {state.empty && <p className="rh-sub rh-empty-line">{state.project.name} is empty for now. The AI works only inside this folder.</p>}
+        {state.empty && <p className="rh-sub rh-empty-line">{emptyProjectWords(state.project.name)}</p>}
         {state.notice && (
           <div className="rh-notice" role="status">
             <Icon name="info" size={14} tone="inherit" />
             <span>{state.notice}</span>
-            <Tooltip label="Hide this note" className="rh-notice-action">
-              <Button variant="ghost" size="sm" onClick={() => send({ type: 'home/dismiss-notice' })}>OK</Button>
+            <Tooltip label={words.hideNote} className="rh-notice-action">
+              <Button variant="ghost" size="sm" onClick={() => send({ type: 'home/dismiss-notice' })}>{words.ok}</Button>
             </Tooltip>
           </div>
         )}
-        {/* Waiting for you first, whatever it holds; then at most one guidance card (Sprint 140, R2) */}
-        <Waiting state={state} now={now} />
-        <GuidanceCard guidance={state.guidance} whatMoved={<WhatMoved copilotChat={state.copilotChat} />} />
-        <StartSomething name={state.project.name} decksEnabled={state.decksEnabled} />
-        {state.empty ? <DropFiles /> : <LastChanged state={state} now={now} />}
+        <div className="rh-sections">
+          {/* The guidance card always sits directly before Start something. */}
+          {hasWaiting ? [waiting, guidance, start] : [guidance, start]}
+          {state.empty ? <DropFiles /> : <LastChanged state={state} now={now} />}
+        </div>
       </main>
       </div>
       {state.switchedFrom && <SwitchNote here={state.project.name} from={state.switchedFrom.name} />}
@@ -423,12 +464,12 @@ function SwitchNote({ here, from }: { here: string; from: string }) {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false)
       }}
     >
-      <span>Switched to {here}. {from} is kept as you left it.</span>
-      <Tooltip label={`Switch back to ${from}`}>
-        <Button variant="ghost" size="sm" className="rh-toast-action" onClick={() => send({ type: 'home/go-back' })}>Go back</Button>
+      <span>{switchedWords(here, from)}</span>
+      <Tooltip label={switchBackWords(from)}>
+        <Button variant="ghost" size="sm" className="rh-toast-action" onClick={() => send({ type: 'home/go-back' })}>{words.goBack}</Button>
       </Tooltip>
-      <Tooltip label="Hide this note">
-        <Button variant="ghost" size="icon-sm" className="rh-toast-action" aria-label="Hide this note" onClick={() => send({ type: 'home/dismiss-switched' })}><Icon name="x" size={12} tone="inherit" /></Button>
+      <Tooltip label={words.hideNote}>
+        <Button variant="ghost" size="icon-sm" className="rh-toast-action" aria-label={words.hideNote} onClick={() => send({ type: 'home/dismiss-switched' })}><Icon name="x" size={12} tone="inherit" /></Button>
       </Tooltip>
     </div>
   )
