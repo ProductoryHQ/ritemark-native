@@ -16,15 +16,12 @@
   padding: 16px 16px 48px;
 }
 
-/* Home fits its desk at any width (#525; framework.md, window sizes): nothing is cut and nothing scrolls
-   sideways. The sizes below key to the desk's width through this container, never to the viewport. The
-   wrapper is the container, not .rh-desk: a container contains layout, which would pin the fixed toast to
-   the page instead of the window. It is the desk less the desk's 16 each side, so a desk of 760 is 728 here. */
+/* Keep the toast outside this container so it stays fixed to the window. */
 .rh-fit { container: rh-desk / inline-size; }
 
 .rh-cover {
   position: relative;
-  height: 136px;
+  height: 150px;
   border-radius: 8px;
   background-color: var(--r-surface-soft);
   background-position: 62% 42%;
@@ -47,227 +44,205 @@
   height: 26px;
   padding: 0 10px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.9);
-  color: #1e1b4b;
+  background: var(--r-surface);
+  color: var(--r-ink-strong);
   font: 500 12px/26px var(--ritemark-ui-font-family);
   gap: 6px;
 }
-.rh-chip-button:hover { background: #ffffff; }
+.rh-chip-button:hover { background: var(--r-surface-soft); }
 
-/* The page is the smaller of 640 and the desk less its inset. The inset is 56 from a desk of 760 up and
-   comes down to 16 at 600 and below (100cqw + 32px is the desk). */
+/* The desk already adds 16px on each side. The page adds 16px more when it fills the available width. */
 .rh-page {
-  --rh-inset: clamp(16px, calc(16px + (100cqw + 32px - 600px) / 4), 56px);
   position: relative;
-  width: min(640px, calc(100cqw - var(--rh-inset)));
-  max-width: 100%;
-  margin-left: var(--rh-inset);
-  margin-top: -28px;
+  width: min(760px, calc(100% - 32px));
+  margin: -36px auto 0;
 }
 .rh-page.no-cover { margin-top: 40px; }
 
 .rh-mark {
   display: block;
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
   background: var(--r-ink-strong);
   color: var(--r-surface);
-  font: 700 17px/56px var(--ritemark-ui-font-family);
+  font: 700 24px/72px var(--ritemark-ui-font-family);
   letter-spacing: 0.3px;
   text-align: center;
   box-shadow: 0 0 0 4px var(--r-surface);
 }
 .rh-mark.muted { background: var(--r-hairline-strong); color: var(--r-ink-body); }
-/* In Dark the marks are lavender with dark ink, as the kit draws them (kit: .dark .homehead .bigmark, .dark .mini) */
-body.vscode-dark .rh-mark:not(.muted), body[data-vscode-theme-kind='vscode-dark'] .rh-mark:not(.muted) { background: #C7D2FE; color: #16132F; }
-
 .rh-name {
-  margin: 14px 0 4px;
-  font: 600 30px/36px var(--ritemark-ui-font-family);
+  margin: 14px 0 8px;
+  font: 700 32px/38px var(--ritemark-ui-font-family);
   letter-spacing: -0.2px;
   color: var(--r-ink-strong);
   overflow-wrap: anywhere;
 }
 
-.rh-place {
+.rh-meta { display: flex; align-items: center; gap: 14px; }
+.rh-meta .rh-place,
+.rh-meta .rh-line {
+  min-width: 0;
   height: 24px;
-  margin: 0 0 6px -6px;
-  padding: 0 8px 0 6px;
-  border-radius: 6px;
-  font: 500 13px/24px var(--ritemark-ui-font-family);
-  color: var(--r-ink-body);
-  gap: 6px;
-  max-width: 100%;
-}
-/* The path is cut in the middle (#525; Sprint 142 R4, #557): HomePage's PlaceText measures it and draws one string,
-   so the ellipsis touches the next character; the start gives way first, then the parent folder, never the
-   project's own folder. Nothing here cuts it, and nothing hides what the measure kept. */
-.rh-place .rh-place-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; }
-/* The › sits in the middle of its 24 line, on whole pixels, centred on the lowercase letters as 2.0's flex item did:
-   4 under the line's top, (24 − the 16 box the button gives its icons) / 2 (2.1.0's join pass, the Experience lead's
-   ruling at 0d0c1b8). Sprint 142 put it inside the text, so a wrapping name keeps it after its last word, and on the
-   baseline (vertical-align: -1px), which lifted it 3 to 4 and split it over two rows */
-.rh-place-caret { display: inline-block; margin-left: 6px; margin-top: 4px; vertical-align: top; }
-/* The folder's name would only repeat the project's title above it: the line keeps its icon and › (Sprint 142) */
-.rh-place-iconly .rh-place-caret { margin-left: 0; }
-/* A folder name wider than the line on its own wraps at its spaces, or anywhere if it has none, with the › after
-   its last word (experience 3, Sprint 142; ritemark-dev 76b3a50) */
-.rh-place:has(.rh-place-wrap) { height: auto; min-height: 24px; align-items: flex-start; white-space: normal; text-align: left; }
-.rh-place:has(.rh-place-wrap) > svg { margin-top: 5px; }
-.rh-place-text.rh-place-wrap { white-space: normal; overflow-wrap: anywhere; }
-.rh-place-wrap .rh-place-last { white-space: nowrap; }
-
-.rh-line {
-  display: block;
-  width: 100%;
-  margin: 0 0 8px;
   padding: 0;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  font: 400 14px/20px var(--ritemark-ui-font-family);
+  gap: 6px;
+  font: 400 13px/18px var(--ritemark-ui-font-family);
   color: var(--r-ink-muted);
-  height: auto;
-  border-radius: 6px; /* a field's radius: the keyboard ring follows it (#635 follow-up) */
 }
-.rh-line.empty { font-style: italic; }
-.rh-line:hover { color: var(--r-ink-body); }
+.rh-meta .rh-place { flex: 0 1 auto; }
+.rh-meta .rh-line { flex: 0 1 auto; text-align: left; }
+.rh-meta .rh-line.empty { font-style: italic; }
+.rh-meta .rh-line:hover,
+.rh-meta .rh-place:hover { color: var(--r-ink-strong); }
+.rh-place-text,
+.rh-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rh-place-text.rh-place-wrap { white-space: normal; overflow-wrap: anywhere; }
 .rh-line-input {
   width: 100%;
-  margin: 0 0 8px;
+  min-width: 0;
   padding: 2px 6px;
   border-radius: 6px;
   border: 1px solid var(--r-hairline-strong);
   background: var(--r-surface);
-  font: 400 14px/20px var(--ritemark-ui-font-family);
+  font: 400 13px/18px var(--ritemark-ui-font-family);
   color: var(--r-ink-strong);
   outline: none;
 }
 .rh-line-input:focus { border-color: var(--r-accent); box-shadow: 0 0 0 3px var(--r-ring-color); }
 
+.rh-sections { margin-top: 40px; }
+.rh-sections > .rh-start:not(:first-child) { margin-top: 36px; }
+.rh-sections > .rh-recent,
+.rh-sections > .rh-bring-work { margin-top: 32px; }
+
 .rh-h3 {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 24px 0 6px;
-  font: 600 11px/14px var(--ritemark-ui-font-family);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--r-ink-strong);
-  overflow-wrap: anywhere; /* a long project name in "Start something in …" */
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font: 600 14px/20px var(--ritemark-ui-font-family);
+  color: var(--r-ink-body);
 }
-
-.rh-badge {
-  height: 16px;
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--r-accent);
-  color: var(--r-on-accent);
-  font: 700 10px/16px var(--ritemark-ui-font-family);
-  text-align: center;
-  letter-spacing: 0;
+.rh-heading-lead {
+  font-size: 20px;
+  line-height: 26px;
+  color: var(--r-ink-strong);
+}
+.rh-count {
+  color: var(--r-ink-muted);
+  font: 500 14px/20px var(--ritemark-ui-font-family);
 }
 
 .rh-sub {
-  margin: 0 0 8px;
+  margin: 0;
   font: 400 14px/20px var(--ritemark-ui-font-family);
   color: var(--r-ink-muted);
   overflow-wrap: anywhere;
 }
-.rh-empty-line { margin-top: 4px; }
-
-
-.rh-row {
+.rh-empty-line,
+.rh-other-projects { margin-top: 10px; }
+.rh-calm {
   display: flex;
-  width: 100%;
-  align-items: center;
   gap: 12px;
-  height: 48px;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--r-hairline);
-  background: transparent;
-  text-align: left;
-  font: 400 14px/20px var(--ritemark-ui-font-family);
-  color: var(--r-ink-strong);
-  border-radius: 0;
-}
-.rh-row:hover { background: var(--r-surface-soft); }
-.rh-row .rh-ic {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  background: var(--vscode-ritemark-ground, var(--r-surface-soft));
-  display: grid;
-  place-items: center;
-  flex: none;
+  align-items: center;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--r-surface-muted);
   color: var(--r-ink-body);
 }
-.rh-row .rh-text { flex: 0 1000000 auto; min-width: min(5em, 30%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A quoted first message is cut inside its marks: Claude replied to “In one sentence…” */
-.rh-row .rh-quoted { display: flex; }
-.rh-quoted .rh-lead { flex: none; white-space: pre; }
-.rh-quoted .rh-quote { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rh-row .rh-tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--r-ink-muted); font-size: 13px; }
-.rh-row .rh-when { margin-left: auto; flex: none; font: 400 12px/16px var(--ritemark-ui-font-family); color: var(--r-ink-muted); white-space: nowrap; }
+.rh-calm > svg { flex: none; }
 
-.rh-file {
+.rh-waiting-list { display: grid; gap: 8px; margin-top: 14px; }
+.rh-waiting-list:empty { display: none; }
+.rh-wait-card {
+  position: relative;
   display: flex;
-  width: 100%;
   align-items: center;
+  gap: 14px;
+  padding: 14px 14px 14px 16px;
+  border: 1px solid var(--r-hairline-strong);
+  border-radius: 10px;
+  background: var(--r-surface);
+  box-shadow: 0 2px 6px -2px var(--r-hairline-strong);
+  --rh-state-ink: var(--r-accent);
+  --rh-state-fill: var(--r-accent-soft);
+}
+.rh-wait-decision {
+  --rh-state-ink: var(--r-warning-ink);
+  --rh-state-fill: var(--r-warning-soft);
+}
+.rh-wait-card:hover { border-color: var(--r-accent); background: var(--r-surface-soft); }
+:where(:root:not([data-input-mode="pointer"])) .rh-wait-card:has(.rh-wait-action:focus-visible) { border-color: var(--r-focus-ring); }
+.rh-wait-card:active { background: var(--r-accent-soft); }
+.rh-wait-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--rh-state-fill);
+  color: var(--rh-state-ink);
+}
+.rh-wait-copy { flex: 1; min-width: 0; }
+.rh-wait-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 15px/20px var(--ritemark-ui-font-family);
+}
+.rh-wait-meta {
+  margin-top: 2px;
+  font: 400 13px/18px var(--ritemark-ui-font-family);
+  color: var(--r-ink-muted);
+  overflow-wrap: anywhere;
+}
+.rh-wait-status { font-weight: 600; color: var(--rh-state-ink); }
+/* Extend the single action to the rest of the card. Keeping the button untransformed
+   makes the card the containing block for its hit area, even during a press. */
+.rh-wait-action { font-size: 13px; }
+.rh-wait-card .rh-wait-action:active { transform: none; scale: none; }
+.rh-wait-action::after { content: ''; position: absolute; inset: 0; border-radius: 10px; }
+.rh-wait-action:active > span { transform: scale(0.98); }
+.rh-wait-card:has(.rh-wait-action:active) { box-shadow: none; }
+
+.rh-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.rh-tile { height: 36px; border-radius: 8px; color: var(--r-ink-strong); }
+.rh-tile .rh-ic { display: inline-flex; color: var(--r-accent); }
+.rh-tile:active { background: var(--r-accent-soft); }
+
+.rh-files { list-style: none; margin: 6px 0 0; padding: 0; }
+.rh-files > li + li { box-shadow: inset 0 1px var(--r-hairline); }
+.rh-desk .rh-file {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
   gap: 10px;
-  height: 40px;
+  height: 38px;
   padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--r-hairline);
-  background: transparent;
   text-align: left;
   font: 400 14px/20px var(--ritemark-ui-font-family);
   color: var(--r-ink-strong);
   border-radius: 0;
 }
-.rh-file:hover { background: var(--r-surface-soft); }
-
-/* The line and the rows are the shadcn Button (Jarmo: never a hand-rolled button), drawn as text and rows: the
-   button's centring, nowrap, transition, press scale, padding beside an icon and 16 icon size give way to theirs */
-.rh-desk .rh-line, .rh-desk .rh-row, .rh-desk .rh-file { justify-content: flex-start; white-space: normal; transition: none; }
-.rh-desk .rh-line:active, .rh-desk .rh-row:active, .rh-desk .rh-file:active { transform: none; }
-.rh-desk .rh-file { padding: 0; }
-.rh-desk .rh-row .rh-ic svg, .rh-desk .rh-file > svg { width: 14px; height: 14px; }
-.rh-desk .rh-file > svg { color: var(--r-ink-muted); }
-:where(:root:not([data-input-mode="pointer"])) .rh-desk .rh-row:focus-visible, :where(:root:not([data-input-mode="pointer"])) .rh-desk .rh-file:focus-visible { border-color: var(--r-hairline); }
-/* A row keeps its time whole (#525): the name takes the ellipsis first, down to a few letters; then
-   "in …" gives way. A tag on a Waiting row does the same. The shrinks as for the path above. */
-.rh-file .rh-file-name { flex: 0 1000000 auto; min-width: 5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rh-file .rh-ext { color: var(--r-ink-muted); }
-.rh-file .rh-where { flex: 0 1 auto; min-width: 0; color: var(--r-ink-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Under a desk of 440 a row drops its tag and its "in …" place, so the title keeps the room and the time stays
-   (the Experience lead, #525) */
-@container rh-desk (max-width: 407px) {
-  .rh-row .rh-tag, .rh-file .rh-where { display: none; }
-}
+.rh-desk .rh-file > svg { color: var(--r-ink-muted); width: 14px; height: 14px; }
+.rh-file .rh-file-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.rh-file .rh-ext { color: var(--r-ink-muted); font-weight: 400; }
+.rh-file .rh-where { min-width: 0; color: var(--r-ink-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 .rh-file .rh-when { margin-left: auto; flex: none; font-size: 12px; color: var(--r-ink-muted); }
+.rh-all-documents { height: 24px; padding: 0; margin-top: 8px; font-size: 13px; color: var(--r-accent); }
 
-.rh-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 12px; } /* three across, then two, then one (#525) */
-.rh-tile {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-  padding: 14px;
-  border: 0;
-  border-radius: 10px;
-  box-shadow: 0 0 0 1px var(--r-hairline-strong);
-  background: var(--r-surface);
-  text-align: left;
-  height: auto;
-  white-space: normal;
+@container rh-desk (max-width: 407px) {
+  .rh-file .rh-where { display: none; }
 }
-.rh-tile:hover { background: var(--r-surface-soft); }
-.rh-tile .rh-ic { width: 32px; height: 32px; border-radius: 8px; background: var(--vscode-ritemark-ground, var(--r-surface-soft)); display: grid; place-items: center; color: var(--r-ink-body); }
-.rh-tile b { display: block; font: 600 14px/18px var(--ritemark-ui-font-family); color: var(--r-ink-strong); }
-.rh-tile small { display: block; font: 400 12px/16px var(--ritemark-ui-font-family); color: var(--r-ink-muted); }
+@container rh-desk (max-width: 280px) {
+  .rh-meta { flex-wrap: wrap; gap: 4px; }
+  .rh-wait-card { flex-wrap: wrap; gap: 8px; padding: 8px; }
+  .rh-wait-copy { flex-basis: calc(100% - 44px); }
+  .rh-tiles .rh-tile { padding-inline: 8px; gap: 4px; }
+}
 
 .rh-drop {
   margin-top: 12px;
@@ -307,15 +282,16 @@ body.vscode-dark .rh-mark:not(.muted), body[data-vscode-theme-kind='vscode-dark'
 @container rh-desk (max-width: 388px) {
   .rh-card-head .rh-card-action { flex-basis: 100%; margin-left: 0; }
 }
-/* Sprint 142 R11 (#535): the AI's sheet forced open in a very narrow window leaves the desk about 150 wide (this
-   container about 120). Home still fits it, as framework §4 asks of every page on the desk: the name steps down so a
-   word fits its line (it breaks inside a word only when one alone is wider), Change image shows its icon alone when
-   its first word doesn't fit (the shared rule, ui/button.tsx; Sprint 146, #566), the rows' times go under their
-   names, and the tiles are one across at any width. */
+/* The AI sheet can leave a desk about 150px wide. Keep actions reachable there. */
 @container rh-desk (max-width: 200px) {
   .rh-name { font-size: 20px; line-height: 26px; letter-spacing: 0; }
   .rh-cover .rh-change { right: 8px; bottom: 8px; max-width: calc(100% - 16px); }
-  .rh-desk .rh-row, .rh-desk .rh-file { flex-wrap: wrap; height: auto; min-height: 40px; padding: 6px 0; row-gap: 2px; }
+  .rh-wait-icon { width: 24px; height: 24px; }
+  .rh-wait-copy { flex-basis: 100%; }
+  .rh-drop { padding: 8px; }
+  .rh-drop .rh-drop-text { flex-basis: 100%; overflow-wrap: anywhere; }
+  .rh-drop .rh-drop-action { flex-basis: 100%; margin-left: 0; }
+  .rh-desk .rh-file { flex-wrap: wrap; height: auto; min-height: 40px; padding: 6px 0; row-gap: 2px; }
   /* The card's heading keeps clear of its × (QA N1): the icon keeps the ×'s line, the words go under it at the card's
      whole width, and the body and the button take that width too. A wider padding alone can't: the heading's longest
      word is wider than what the line leaves it, so it ran on under the ×. `.rh-desk` first, so these win over the
@@ -325,21 +301,7 @@ body.vscode-dark .rh-mark:not(.muted), body[data-vscode-theme-kind='vscode-dark'
   .rh-desk .rh-guide .rh-guide-x { right: 8px; top: 10px; }
   .rh-desk .rh-guide .rh-guide-body, .rh-desk .rh-guide .rh-guide-go { margin-left: 0; }
   .rh-desk .rh-guide .rh-guide-lead > svg { position: static; display: inline-block; vertical-align: -3px; margin-right: 8px; }
-  .rh-row .rh-when { flex-basis: calc(100% - 40px); margin-left: 40px; }
   .rh-file .rh-when { flex-basis: calc(100% - 24px); margin-left: 24px; }
-}
-.rh-tiles { grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr)); }
-/* Four cards (Deck, while the `decks` flag is on; Sprint 159): equal, and never one alone on a row. Four across while
-   each card can be 150 wide, so they sit in one row on Home's 640 column; two by two when Home is narrower; one across
-   once two can't each be 150 (the Experience lead, 17 November). The row is its own container, so the rule keys to the
-   row's width: 636 = 4 cards of 150 + 3 gaps of 12, and 312 = 2 cards of 150 + 1 gap. */
-.rh-start { container: rh-start / inline-size; }
-.rh-tiles.rh-tiles-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container rh-start (min-width: 636px) {
-  .rh-tiles.rh-tiles-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@container rh-start (max-width: 311.98px) {
-  .rh-tiles.rh-tiles-4 { grid-template-columns: minmax(0, 1fr); }
 }
 .rh-moved { display: flex; align-items: center; gap: 10px; min-height: 32px; font: 400 13px/18px var(--ritemark-ui-font-family); color: var(--r-ink-body); }
 .rh-moved .rh-ic { width: 22px; height: 22px; border-radius: 6px; background: var(--vscode-ritemark-ground, var(--r-surface-soft)); display: grid; place-items: center; flex: none; }
@@ -531,7 +493,7 @@ body.vscode-dark .rp-row:not(.missing) .rp-mini, body[data-vscode-theme-kind='vs
 /* Ask with: the menus' sheet (kit .menu), rows 32, the AI's state at the right */
 .rh-askwith { min-width: 220px; padding: 6px; border-radius: 10px; }
 .rh-askwith .rh-askwith-hd { padding: 8px 10px 4px; font: 600 11px/14px var(--ritemark-ui-font-family); letter-spacing: 0.5px; text-transform: uppercase; color: var(--r-ink-muted); }
-.rh-askwith .rh-askwith-it { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 6px; font: 400 13px/20px var(--ritemark-ui-font-family); color: var(--r-ink-strong); cursor: pointer; }
+.rh-askwith .rh-askwith-it { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 6px; font: 400 13px/20px var(--ritemark-ui-font-family); color: var(--r-ink-strong); }
 .rh-askwith .rh-askwith-ic { display: inline-grid; place-items: center; width: 18px; color: var(--r-ink-muted); }
 .rh-askwith .rh-askwith-sub { margin-left: auto; padding-left: 16px; font-size: 12px; color: var(--r-ink-muted); }
 .rh-askwith .rh-askwith-chk { margin-left: auto; color: var(--r-accent); }

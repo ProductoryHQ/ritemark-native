@@ -23,6 +23,7 @@ import { Tooltip } from '../ui/tooltip'
 import { KeySheet } from '../welcome/WelcomeParts'
 import { COPY, OPENCODE_SET_UP_TIP, browserOpened, reopenTip, stopWaitingTip } from '../welcome/welcomeCopy'
 import { send } from './homeClient'
+import { HOME_WORDS as words, guidanceMainWords } from './homeWords'
 
 type ReadyRequest = Extract<HomeGuidance, { card: 'ready-request' }>
 /** Sprint 156 (PR B): where OpenCode's key sheet was opened, the card's main part or Ask with; its save says so. */
@@ -42,21 +43,18 @@ const SIGNING_IN = COPY.signingIn
 
 function stateWords(ai: HomeAi): string | null {
   switch (ai.state) {
-    case 'sign-in': return 'Sign in'
-    case 'set-up': return 'Set up'
+    case 'sign-in': return words.signIn
+    case 'set-up': return words.setUp
     case 'signing-in': return SIGNING_IN
-    case 'checking': return 'Checking…'
+    case 'checking': return words.checking
     default: return null
   }
 }
 
 /** The main part's tooltip. Sprint 156: with no AI ready, what its sign-in opens (the Experience lead, answer 3). */
 export function mainTip(card: ReadyRequest): string {
-  const name = card.aiName
-  if (!card.aiReady) return card.ai === 'opencode' ? OPENCODE_SET_UP_TIP : `Opens ${name}’s sign-in in your browser`
-  if (card.kind === 'files') return `Sends this request in a new chat with ${name}`
-  if (card.kind === 'empty') return `Opens a new chat with ${name}, ready for your sentence`
-  return `Gives the task on the board to ${name}`
+  if (!card.aiReady && card.ai === 'opencode') return OPENCODE_SET_UP_TIP
+  return guidanceMainWords(card.aiName, card.aiReady ? card.kind : 'sign-in')
 }
 
 /**
@@ -135,8 +133,8 @@ export function ReadyRequestCard({ card, keysResult, onKeysClosed }: { card: Rea
             onClick: () => pressMain(card, { openKeySheet: () => setKeySheet('home_card'), startPressing: () => setPressing(true) }),
           }}
           menu={{
-            label: 'Ask with',
-            tooltip: 'Choose which AI asks',
+            label: words.askWith,
+            tooltip: words.askWithTip,
             open: menuOpen,
             onOpenChange: openMenu,
             align: 'start',
@@ -144,7 +142,7 @@ export function ReadyRequestCard({ card, keysResult, onKeysClosed }: { card: Rea
             contentClassName: 'rh-askwith',
             content: (
               <>
-                <div className="rh-askwith-hd" role="presentation">Ask with</div>
+                <div className="rh-askwith-hd" role="presentation">{words.askWith}</div>
                 {card.ais.map((ai) => {
                   const words = stateWords(ai)
                   const waits = ai.state === 'signing-in' || ai.state === 'checking'
@@ -201,25 +199,25 @@ export function ReadyRequestCard({ card, keysResult, onKeysClosed }: { card: Rea
 function OpenSourceCard() {
   return (
     <section className="rh-guide" aria-labelledby="rh-open-source-head">
-      <h3 className="rh-guide-hd" id="rh-open-source-head"><Icon name="github-logo" size={16} tone="inherit" />Ritemark is open source</h3>
-      <Tooltip label="Not now" className="rh-guide-x">
-        <Button variant="ghost" size="icon-sm" aria-label="Not now" onClick={() => send({ type: 'home/open-source-action', action: 'dismiss' })}>
+      <h3 className="rh-guide-hd" id="rh-open-source-head"><Icon name="github-logo" size={16} tone="inherit" />{words.sourceHeading}</h3>
+      <Tooltip label={words.notNow} className="rh-guide-x">
+        <Button variant="ghost" size="icon-sm" aria-label={words.notNow} onClick={() => send({ type: 'home/open-source-action', action: 'dismiss' })}>
           <Icon name="x" size={12} tone="inherit" />
         </Button>
       </Tooltip>
-      <p className="rh-guide-body">Ritemark is free and open source. A star on GitHub helps other people find it, and in Discussions you can ask us and others anything.</p>
+      <p className="rh-guide-body">{words.sourceBody}</p>
       <div className="rh-guide-go">
-        <Tooltip label="Opens Ritemark on GitHub" asChild>
+        <Tooltip label={words.sourceStarTip} asChild>
           <Button size="compact" onClick={() => send({ type: 'home/open-source-action', action: 'star' })}>
-            <Icon name="star" size={14} tone="inherit" />Star on GitHub
+            <Icon name="star" size={14} tone="inherit" />{words.sourceStar}
           </Button>
         </Tooltip>
-        <Tooltip label="Opens Ritemark's Discussions on GitHub" asChild>
+        <Tooltip label={words.sourceDiscussionsTip} asChild>
           <Button variant="outline" size="compact" onClick={() => send({ type: 'home/open-source-action', action: 'discussions' })}>
-            <Icon name="chats-circle" size={14} tone="inherit" />Discussions
+            <Icon name="chats-circle" size={14} tone="inherit" />{words.sourceDiscussions}
           </Button>
         </Tooltip>
-        <span className="rh-guide-note">Both open in your browser.</span>
+        <span className="rh-guide-note">{words.sourceNote}</span>
       </div>
     </section>
   )
@@ -243,11 +241,11 @@ export function GuidanceCard({ guidance, whatMoved }: { guidance: HomeGuidance |
       <section className="rh-guide" aria-labelledby="rh-quick-look-note">
         <p className="rh-guide-body rh-guide-lead" id="rh-quick-look-note"><Icon name="presentation" size={16} tone="inherit" />{guidance.body}</p>
         <div className="rh-guide-go">
-          <Tooltip label="Opens Login Items & Extensions">
+          <Tooltip label={words.quickLookTip}>
             <Button size="compact" onClick={() => send({ type: 'home/quick-look-open' })}>{guidance.button}</Button>
           </Tooltip>
-          <Tooltip label="Hides this note">
-            <Button variant="ghost" size="compact" className="rh-quiet" onClick={() => send({ type: 'home/quick-look-dismiss' })}>Not now</Button>
+          <Tooltip label={words.quickLookDismissTip}>
+            <Button variant="ghost" size="compact" className="rh-quiet" onClick={() => send({ type: 'home/quick-look-dismiss' })}>{words.notNow}</Button>
           </Tooltip>
         </div>
       </section>

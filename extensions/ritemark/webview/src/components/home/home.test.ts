@@ -30,7 +30,7 @@ const { renderToStaticMarkup } = await import('react-dom/server')
 const { parse } = await import('node-html-parser')
 const { HomeView } = await import('./HomePage')
 const { ProjectsListView, filterProjects } = await import('./ProjectsList')
-const { middleCut, noteEndsOn, placeParts, quoteWords, QUOTE_LIMIT, SWITCH_NOTE_MS } = await import('./homeWords')
+const { HOME_WORDS, middleCut, noteEndsOn, placeParts, quoteWords, QUOTE_LIMIT, SWITCH_NOTE_MS } = await import('./homeWords')
 const { mainTip, pressMain } = await import('./GuidanceCards')
 const { Icon } = await import('../ui/Icon')
 
@@ -74,8 +74,10 @@ function outline(markup: string) {
   return {
     headings: root.querySelectorAll('h1, h2, h3').map(words),
     sections: root.querySelectorAll('section').map((section) => section.getAttribute('aria-label')),
-    badge: root.querySelector('.rh-badge')?.text ?? null,
-    waiting: root.querySelectorAll('.rh-row').map((row) => row.childNodes.map(words).filter(Boolean)),
+    badge: root.querySelector('.rh-count')?.text ?? null,
+    waiting: root.querySelectorAll('.rh-wait-card').map((card) =>
+      ['.rh-wait-title', '.rh-wait-status', '.rh-wait-meta > span:last-child', '.rh-wait-action']
+        .map((selector) => card.querySelector(selector)?.text.trim()).filter(Boolean)),
     notes: root.querySelectorAll('.rh-sub').map(words),
     tiles: root.querySelectorAll('.rh-tile').map(words),
     files: root.querySelectorAll('.rh-file').map((row) => row.childNodes.map(words).filter(Boolean)),
@@ -86,21 +88,21 @@ function outline(markup: string) {
 
 const full = outline(render(home()))
 assert.deepEqual(full, {
-  headings: ['Leadership programme', 'Waiting for you2', 'Start something in Leadership programme', 'Last changed in Leadership programme'],
-  sections: ['Waiting for you', 'Start something in Leadership programme', 'Last changed in Leadership programme'],
+  headings: ['Leadership programme', 'Waiting for you2', 'Start something', 'Last changed'],
+  sections: ['Waiting for you', 'Start something', 'Last changed'],
   badge: '2',
   waiting: [
-    ['Draft the agenda', 'Waits for you', '40 minutes ago'],
-    ['ChatGPT waits for your OK in Budget check', '5 minutes ago'],
+    ['Draft the agenda', 'Waits for you', '40 minutes ago', 'Review'],
+    ['ChatGPT waits for your OK in Budget check', 'Your decision', '5 minutes ago', 'Decide'],
   ],
   notes: ['In your other projects: 2 in Sales proposal Q4. They are counted on the left.'],
-  tiles: ['TextA new document', 'TableCSV data', 'Web pageOpen a site'],
-  files: [['About this project', 'today'], ['Session notes.md', 'in Modules/Week 1', 'yesterday']],
+  tiles: ['Text', 'Table', 'Web page'],
+  files: [['About this project', 'today'], ['Session notes.md', 'Modules/Week 1', 'yesterday']],
 })
 const fullMarkup = render(home())
 assert.match(fullMarkup, /url\(&quot;cover\.webp&quot;\)/, 'Ritemark’s cover when the project has none')
 assert.match(fullMarkup, />Six weeks for new team leads</, 'the line')
-assert.equal(parse(fullMarkup).querySelector('.rh-place-text')?.text, '~/Documents/Leadership programme', 'the folder line, read whole (one measured string since Sprint 142)')
+assert.equal(parse(fullMarkup).querySelector('.rh-place-text')?.text, 'Documents › Leadership programme', 'the folder line reads as a breadcrumb')
 assert.ok(!/Codex/.test(fullMarkup), 'ChatGPT, never Codex')
 assert.deepEqual(posted, [], 'drawing Home sends nothing')
 
@@ -108,13 +110,11 @@ assert.deepEqual(posted, [], 'drawing Home sends nothing')
 
 {
   const tilesOf = (state: HomeState) => parse(render(state)).querySelectorAll('.rh-tile').map(words)
-  assert.deepEqual(tilesOf(home({ decksEnabled: true })), ['TextA new document', 'TableCSV data', 'DeckSlides and a handout', 'Web pageOpen a site'], 'the flag on: Deck third, after Table and before Web page')
-  assert.deepEqual(tilesOf(home({ decksEnabled: false })), ['TextA new document', 'TableCSV data', 'Web pageOpen a site'], 'the flag off: the three cards, as before')
+  assert.deepEqual(tilesOf(home({ decksEnabled: true })), ['Text', 'Table', 'Deck', 'Web page'], 'the flag on: Deck third, after Table and before Web page')
+  assert.deepEqual(tilesOf(home({ decksEnabled: false })), ['Text', 'Table', 'Web page'], 'the flag off: the three cards, as before')
   assert.equal(tilesOf(home({ decksEnabled: true, empty: true, recent: [] })).length, 4, 'an empty project has the Deck card too')
   const deckMarkup = render(home({ decksEnabled: true }))
-  assert.equal(parse(deckMarkup).querySelector('.rh-tiles')?.getAttribute('class'), 'rh-tiles rh-tiles-4', 'four cards take the four-card grid')
-  assert.equal(parse(render(home())).querySelector('.rh-tiles')?.getAttribute('class'), 'rh-tiles', 'three cards keep the row as it was')
-  assert.equal(parse(deckMarkup).querySelector('section.rh-start')?.getAttribute('aria-label'), 'Start something in Leadership programme', 'the row is its own width container')
+  assert.equal(parse(deckMarkup).querySelector('section.rh-start')?.getAttribute('aria-label'), 'Start something', 'the row has a short section label')
   // Its icon is the deck's own easel, as in Documents and the tab (#753)
   const deckIcon = renderToStaticMarkup(createElement(Icon, { name: 'presentation', size: 16, tone: 'inherit' }))
   assert.equal(parse(deckMarkup).querySelectorAll('.rh-tile .rh-ic')[2].innerHTML, deckIcon, 'the Deck card wears the presentation icon')
@@ -124,32 +124,11 @@ assert.deepEqual(posted, [], 'drawing Home sends nothing')
   assert.equal(startCards(true)[2].tip, 'Make a new deck in this project')
 }
 
-// ── The four-card grid (the Experience lead, 17 November): four across while each card can be 150 wide, two by two, one across ──
-
+// The four starts share a compact row, with room to wrap on the narrowest desks.
 {
   const css = readFileSync(new URL('./home.css', import.meta.url), 'utf8')
-  const gap = Number(/\.rh-tiles \{[^}]*gap: (\d+)px/.exec(css)?.[1])
-  assert.equal(gap, 12, 'the tiles’ gap')
-  assert.match(css, /\.rh-start \{ container: rh-start \/ inline-size; \}/, 'the row is a container named rh-start')
-  assert.match(css, /\.rh-tiles\.rh-tiles-4 \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/, 'two by two by default')
-  const query = /@container rh-start \(min-width: (\d+)px\) \{\s*\.rh-tiles\.rh-tiles-4 \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); \}/.exec(css)
-  assert.ok(query, 'four across from a width up')
-  const step = Number(query[1])
-  assert.equal(step, 4 * 150 + 3 * gap, 'four across exactly while each of four cards can be 150 wide')
-  assert.ok(step <= 640, 'so Home’s 640 column holds the four in one row')
-  const narrow = /@container rh-start \(max-width: ([\d.]+)px\) \{\s*\.rh-tiles\.rh-tiles-4 \{ grid-template-columns: minmax\(0, 1fr\); \}/.exec(css)
-  assert.ok(narrow, 'one across on a very narrow desk (#535)')
-  const oneUnder = Math.ceil(Number(narrow[1]))
-  assert.equal(oneUnder, 2 * 150 + gap, 'one across once two cards can no longer each be 150 wide')
-  // The rule as a function of the row's width: four, two or one, never three and one
-  const columns = (width: number) => (width >= step ? 4 : width >= oneUnder ? 2 : 1)
-  const cardWidth = (width: number) => (width - (columns(width) - 1) * gap) / columns(width)
-  for (const width of [120, 300, 311]) assert.equal(columns(width), 1, `${width}: one across`)
-  for (const width of [312, 500, 635]) assert.equal(columns(width), 2, `${width}: two by two`)
-  for (const width of [636, 640, 900]) assert.equal(columns(width), 4, `${width}: four across`)
-  assert.equal(cardWidth(636), 150, 'at the step, each of the four is 150')
-  for (const width of [636, 640, 900]) assert.ok(cardWidth(width) >= 150)
-  for (const width of [312, 500, 635]) assert.ok(cardWidth(width) >= 150, `${width}: two by two, each at least 150`)
+  assert.match(css, /\.rh-tiles \{[^}]*display: flex;[^}]*flex-wrap: wrap;[^}]*gap: 8px/)
+  assert.match(css, /\.rh-tile \{[^}]*height: 36px/)
 }
 
 // ── What moved (Sprint 136, Windows round 5): Copilot Chat's line only while it is installed ──
@@ -162,16 +141,16 @@ assert.deepEqual(movedLines(home({ guidance: { card: 'what-moved' }, copilotChat
 // ── Empty (R4, S39): the starts and a drop target, no Last changed ──
 
 const empty = outline(render(home({ empty: true, recent: [], waiting: { count: 0, items: [] }, others: [{ name: 'Sales proposal Q4', count: 2 }, { name: 'Board report 2026', count: 1 }] })))
-assert.deepEqual(empty.sections, ['Waiting for you', 'Start something in Leadership programme', 'Bring work in'])
-assert.deepEqual(empty.headings.slice(1), ['Waiting for you', 'Start something in Leadership programme', 'Or bring work in'], 'no badge with nothing here')
+assert.deepEqual(empty.sections, ['Start something', 'Bring work in'])
+assert.deepEqual(empty.headings.slice(1), ['Start something', 'Or bring work in'], 'no badge with nothing here')
 // R4: an empty project says so, above what waits elsewhere.
-assert.deepEqual(empty.notes, ['Leadership programme is empty for now. The AI works only inside this folder.', 'Three things, in your other projects. They are counted on the left.'])
-assert.deepEqual(empty.tiles, ['TextA new document', 'TableCSV data', 'Web pageOpen a site'])
+assert.deepEqual(empty.notes, ['Leadership programme is empty for now. The AI works only inside this folder.', 'Nothing waits for you here.', 'Three things, in your other projects. They are counted on the left.'])
+assert.deepEqual(empty.tiles, ['Text', 'Table', 'Web page'])
 assert.deepEqual(empty.files, [])
 assert.match(render(home({ empty: true, recent: [] })), /Drop files here[\s\S]*the originals stay where they are\.[\s\S]*Choose files…/)
 // Not yet looked at (recent: null) and a project with files but none Ritemark opens: no Last changed, no drop target.
-assert.deepEqual(outline(render(home({ recent: null }))).sections.slice(2), [])
-assert.deepEqual(outline(render(home({ recent: [] }))).sections.slice(2), [])
+assert.deepEqual(outline(render(home({ recent: null }))).sections, ['Waiting for you', 'Start something'])
+assert.deepEqual(outline(render(home({ recent: [] }))).sections, ['Waiting for you', 'Start something'])
 
 // ── Not found (R13, S38): the head, muted, and one box ──
 
@@ -206,13 +185,13 @@ const chatOnly = home({
   waiting: { count: 1, items: [{ id: 'chat:c-2', source: 'chat', kind: 'question', title: 'Venue ideas', detail: null, ai: 'Claude', since: ago(90), colorSlot: null }] },
   others: null,
 })
-assert.deepEqual(outline(render(chatOnly)).waiting, [['Claude asks you something in Venue ideas', '2 hours ago']])
+assert.deepEqual(outline(render(chatOnly)).waiting, [['Claude asks you something in Venue ideas', 'Your decision', '2 hours ago', 'Decide']])
 assert.equal(outline(render(chatOnly)).badge, '1')
-assert.doesNotMatch(render(chatOnly), /Waits for you|Your decision|Ready to review|Didn’t finish/)
+assert.doesNotMatch(render(chatOnly), /Waits for you|Ready to review|Didn’t finish/)
 // No board file and nothing in chats: no count; a count that can't be read is not a zero.
 const nothing = outline(render(home({ boardEnabled: false, waiting: { count: 0, items: [] }, others: [] })))
 assert.equal(nothing.badge, null)
-assert.deepEqual(nothing.notes, ['Nothing waits for you.'])
+assert.deepEqual(nothing.notes, ['Nothing waits for you here.'])
 assert.deepEqual(outline(render(home({ waiting: { count: null, items: [] }, others: null }))).notes, ['Ritemark can’t tell what waits right now.'])
 assert.equal(outline(render(home({ waiting: { count: 120, items: [] }, others: [] }))).badge, '99+')
 
@@ -287,12 +266,12 @@ assert.notEqual(filterProjects(rows, ''), rows, 'a copy, never the list itself')
 
 // An unread reply (the Experience lead, 19 October): one sentence, the chat's own coloured bubble as its icon.
 const replied = render(home({ waiting: { count: 1, items: [{ id: 'chat:c-9', source: 'chat', kind: 'reply', title: 'Plan Module 5', detail: null, ai: 'Claude', since: ago(3), colorSlot: 4 }] }, others: [] }))
-assert.match(replied, /class="rh-ic rh-ic-bubble"><span class="inline-flex shrink-0 [^"]*" style="color:[^"]+">/)
+assert.match(replied, /class="rh-wait-icon"><span class="inline-flex shrink-0 [^"]*" style="color:[^"]+">/)
 assert.match(replied, />Claude replied in Plan Module 5</)
 
 // A chat titled by its first message is quoted, "to" not "in", the quote cut inside its marks (the Experience lead, 19 October)
 const quoted = render(home({ waiting: { count: 1, items: [{ id: 'chat:c-10', source: 'chat', kind: 'reply', title: 'In one sentence, what is a module plan?', detail: null, ai: 'Claude', since: ago(2), colorSlot: 1, quoted: true }] }, others: [] }))
-assert.match(quoted, /<span class="rh-text rh-quoted"><span class="rh-lead">Claude replied to “<\/span><span class="rh-quote">In one sentence, what is a module plan\?<\/span><span class="rh-lead">”<\/span><\/span>/)
+assert.match(quoted, /<div class="rh-wait-title"[^>]*><span>Claude replied to “<\/span><span class="rh-quote">In one sentence, what is a module plan\?<\/span><span>”<\/span><\/div>/)
 assert.doesNotMatch(quoted, /replied in/)
 // A long first message is cut at a word, the ellipsis inside the marks; a short one is whole
 assert.equal(quoteWords('Read the three briefs in Research and tell me which parts of the module plan we should rewrite'), 'Read the three briefs in Research and tell me which…')
@@ -328,11 +307,8 @@ for (let n = 10; n < long.length; n++) {
   assert.ok(!/ …|… /.test(text), `no space beside the ellipsis at ${n}`)
   assert.ok(text.endsWith('Leadership programme'), `the folder whole at ${n}`)
 }
-// Rendered to markup (no measure), the line holds the whole path as one string, the › after it
-const placeLine = parse(render(home())).querySelector('.rh-place .rh-place-text')
-assert.equal(placeLine?.text.replace('\u2060', ''), '~/Documents/Leadership programme', 'the location line draws its path as one string')
-assert.ok(placeLine?.querySelector('svg'), 'the › is inside the line, after the path')
-assert.match(render(home()), /aria-label="~\/Documents\/Leadership programme\. Show its files in Documents"/, 'the button still names the whole path')
+assert.equal(parse(render(home())).querySelector('.rh-place')?.getAttribute('aria-label'),
+  'Documents › Leadership programme. Show its files in Documents', 'the button names the breadcrumb and its action')
 const missingPath = parse(render(home({ missing: { id: 'old-work', name: 'Old work', mark: 'OW', place: '~/Projects/Clients/Old work', here: false } }))).querySelector('.rh-path .rh-place-text')
 assert.equal(missingPath?.text, '~/Projects/Clients/Old work', 'a missing project’s path is drawn the same way, and reads whole')
 
@@ -381,7 +357,7 @@ const ready = (overrides: Record<string, unknown> = {}): HomeState['guidance'] =
 } as HomeState['guidance'])
 const withCard = parse(render(home({ guidance: ready() })))
 assert.deepEqual(withCard.querySelectorAll('section').map((section) => section.getAttribute('aria-label') ?? section.getAttribute('aria-labelledby')),
-  ['Waiting for you', 'rh-guide-head', 'Start something in Leadership programme', 'Last changed in Leadership programme'], 'S6, S9: Waiting for you first, then the one card, then Start something')
+  ['Waiting for you', 'rh-guide-head', 'Start something', 'Last changed'], 'S6, S9: Waiting for you first, then the one card, then Start something')
 const guide = withCard.querySelector('.rh-guide')!
 assert.equal(words(guide.querySelector('.rh-guide-hd')!), 'Nothing in this folder was moved or changed', 'S10: the heading')
 assert.equal(words(guide.querySelector('.rh-guide-body')!), 'Claude works only inside it. 37 files: 20 Word documents, 10 PDFs, 4 spreadsheets and 3 text documents.')
@@ -478,8 +454,10 @@ assert.deepEqual(openSource.querySelectorAll('button').map((button) => button.ge
 assert.equal(openSource.querySelectorAll('.rh-guide-go button.h-7').length, 2)
 assert.equal(openSource.querySelector('input'), null)
 const guidanceSource = readFileSync(new URL('./GuidanceCards.tsx', import.meta.url), 'utf8')
-assert.match(guidanceSource, /<Tooltip label="Opens Ritemark on GitHub" asChild>\s*<Button[^\n]*action: 'star'/)
-assert.match(guidanceSource, /<Tooltip label="Opens Ritemark's Discussions on GitHub" asChild>\s*<Button[^\n]*action: 'discussions'/)
+assert.equal(HOME_WORDS.sourceStarTip, 'Opens Ritemark on GitHub')
+assert.equal(HOME_WORDS.sourceDiscussionsTip, "Opens Ritemark's Discussions on GitHub")
+assert.match(guidanceSource, /<Tooltip label=\{words\.sourceStarTip\} asChild>\s*<Button[^\n]*action: 'star'/)
+assert.match(guidanceSource, /<Tooltip label=\{words\.sourceDiscussionsTip\} asChild>\s*<Button[^\n]*action: 'discussions'/)
 assert.deepEqual(openSource.querySelectorAll('.rh-guide-go button[data-state="closed"]').map(words), ['Star on GitHub', 'Discussions'])
 
 assert.deepEqual(posted, [], 'drawing sends nothing to the host')
