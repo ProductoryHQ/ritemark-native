@@ -574,6 +574,10 @@ export function remapMarkerKey(key: string, mapping: Transaction['mapping']): st
 }
 
 declare module '@tiptap/core' {
+  interface Storage {
+    commentNode?: CommentNodeStorage
+  }
+
   interface Commands<ReturnType> {
     commentNode: {
       /**

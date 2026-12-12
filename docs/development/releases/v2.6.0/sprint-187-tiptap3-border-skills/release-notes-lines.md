@@ -1,0 +1,1 @@
+PR 0 and PR 1 (#243) change nothing a person sees or does, so they give the release notes no line (the `release-notes` skill: every line says what a person can now do). For the team: the editor runs on TipTap 3.35.2, its drag handle and list joiner are Ritemark's own code, and documents open and save exactly as before (the fidelity corpus passed with no change).

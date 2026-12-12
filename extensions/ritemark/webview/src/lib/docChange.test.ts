@@ -7,7 +7,7 @@ import { getSchema } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { countWords, onDocChanged } from './docChange'
 
-const schema = getSchema([StarterKit])
+const schema = getSchema([StarterKit.configure({ trailingNode: false, underline: false, listKeymap: false, link: false })])
 const p = (text: string) => schema.nodes.paragraph.create(null, text ? schema.text(text) : undefined)
 
 // Heading + paragraph: words on either side of a block boundary stay separate.

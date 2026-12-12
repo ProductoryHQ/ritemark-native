@@ -19,7 +19,7 @@ import { CommentNode } from './CommentNode'
 import { assignMissingCommentIds } from './commentIds'
 import { collectDocumentComments, type MinimalNode } from './commentIndex'
 
-const schema = getSchema([StarterKit, Link, CommentMark, CommentNode])
+const schema = getSchema([StarterKit.configure({ trailingNode: false, underline: false, listKeymap: false, link: false }), Link, CommentMark, CommentNode])
 const commentMark = schema.marks.commentMark
 const link = schema.marks.link
 

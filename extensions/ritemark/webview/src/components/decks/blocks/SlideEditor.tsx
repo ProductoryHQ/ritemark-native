@@ -32,7 +32,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { EditorContent, useEditor, type Editor as TipTapEditor } from '@tiptap/react'
 import { Extension, createNodeFromContent, getHTMLFromFragment, type Editor as CoreEditor } from '@tiptap/core'
 import type { Schema } from '@tiptap/pm/model'
-import Placeholder from '@tiptap/extension-placeholder'
+import { Placeholder } from '@tiptap/extensions'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { closeHistory, undoDepth } from '@tiptap/pm/history'
@@ -221,6 +221,110 @@ function titleRange(doc: PMNode): { from: number; to: number } | null {
 
 const NO_MISSING: ReadonlySet<string> = new Set()
 
+/** The stage's full extension list. Its callbacks read the current deck and stage when invoked. */
+export function createSlideEditorExtensions({
+  undoOuter,
+  redoOuter,
+  getTools,
+  divHandlers,
+  agendaSource,
+  missingPictures,
+  tableHandles,
+  commentCallouts,
+}: {
+  undoOuter: () => void
+  redoOuter: () => void
+  getTools: () => Pick<SlideTools, 'enter' | 'splitLine' | 'tab' | 'runItem'> | null
+  divHandlers: SlideDivHandlers
+  agendaSource: AgendaSource
+  missingPictures: () => ReadonlySet<string>
+  tableHandles: boolean
+  commentCallouts?: boolean
+}) {
+  // Undo and redo are the deck's, as on the rest of the stage: this editor keeps no history of its own. ⌘/ comments on
+  // the selected words, or on the caret's block (Sprint 161).
+  const OuterHistory = Extension.create({
+    name: 'slideOuterHistory',
+    // Before the editor's own Backspace and Delete, which would otherwise take a comment hidden next to the caret.
+    priority: 1000,
+    addKeyboardShortcuts() {
+      const undo = () => { undoOuter(); return true }
+      const redo = () => { redoOuter(); return true }
+      const comment = () => (commentCallouts ? startSlideComment(this.editor as TipTapEditor, caretTarget(this.editor as TipTapEditor)) : false)
+      // A comment on a block is a hidden note before it: Backspace and Delete join the blocks around it and keep it.
+      // The notes move only when the ordinary key then joins (`keyPastNotes` tries it first); it runs next, as always.
+      // A block it can't join is selected instead, and the notes stay.
+      const pastNotes = (direction: 'backward' | 'forward') => () => {
+        const step = keyPastNotes(this.editor.state, direction)
+        if (step === 'stop') return true
+        if (!step) return false
+        this.editor.view.dispatch(step.tr)
+        return step.done
+      }
+      return { 'Mod-z': undo, 'Mod-Shift-z': redo, 'Mod-y': redo, 'Shift-Mod-z': redo, 'Mod-/': comment, Backspace: pastNotes('backward'), Delete: pastNotes('forward') }
+    },
+  })
+
+  const SlideKeys = Extension.create({
+    name: 'slideKeys',
+    priority: 900,
+    addKeyboardShortcuts() {
+      return {
+        // In a table, Enter goes on to the cell below (a new row under the last), as Tab goes on to the next cell.
+        Enter: () => getTools()?.enter() ?? false,
+        // `***` alone on a line, then Space or Enter: Split slide here's shortcut.
+        Space: () => getTools()?.splitLine() ?? false,
+        // 17 November: Tab and Shift+Tab move across a Columns or Boxes block's items (a list's, a code box's and a
+        // table's own Tab first: `tabAcross` leaves those alone).
+        Tab: () => getTools()?.tab(1) ?? false,
+        'Shift-Tab': () => getTools()?.tab(-1) ?? false,
+      }
+    },
+  })
+  const SlideSlash = SlashCommands.configure({
+    // Sprint 163: in a tab's pane, never Tabs or the slide's own items; never Tabs in a box, Steps or a table cell.
+    itemsFor: current => slideItemsAt(current.state),
+    run: (_editor, range, item) => getTools()?.runItem(range, item),
+    pluginKey: slideSlashKey,
+  })
+  // Experience 48: the table's handles and keys. A right-click in a cell opens the slide's own menu, with the cell's
+  // table items first (below), so Comment and Slide settings stay where they are.
+  const SlideTableHandles = tableHandles ? TableHandles.configure({ contextMenu: false }) : null
+
+  // The handout's comment node, with the slide's own storage and ⌘/ (`SlideCommentNode`).
+  return createEditorSchemaExtensions({
+    beforeLink: [Placeholder.configure({
+      // The title's, and an empty column's "Heading" over "Text" (PR 3), nested ones included; an empty Label's while
+      // the caret is in it (Sprint 164 PR 3).
+      placeholder: ({ editor: current, node, pos, hasAnchor }) => slidePlaceholderOf(node, pos > 0 ? current.state.doc.resolve(pos).parent : null, isTitlePlace(current.state.doc, node, pos), hasAnchor),
+      showOnlyCurrent: false,
+      includeChildren: true,
+    })],
+    // 17 November: a picture whose file is gone is drawn as missing, with its name.
+    image: SlidePicture,
+    // Sprint 163 PR 1: the Text document's code block, with Copy always shown and its ↗ Open in… beside it.
+    codeBlock: SlideCodeBlock,
+    // Experience 48: the table's own handles and keys; its right-click items join the slide's own menu below.
+    // Sprint 168 PR 1 (#863): a quote's attribution marked as the renderer marks it.
+    afterImage: [OuterHistory, SlideEmptyLines, SlideKeys, SlideSlash, CodeFillPlaces, SlideQuoteBy, slideMissingPictures(missingPictures), ...(SlideTableHandles ? [SlideTableHandles] : [])],
+    commentCallouts,
+    deck: [slideDivWithView(divHandlers), slideAgendaWithView(agendaSource), SlideLabel],
+    // Sprint 163: the Tabs block with its band, drawn as the renderer draws it.
+    tabs: tabsWithViews('slide'),
+  }).map(extension => {
+    if (extension.name === 'starterKit') return extension.configure({ undoRedo: false })
+    if (extension.name === 'commentNode') return SlideCommentNode.extend()
+    return extension
+  })
+}
+
+/** Load stage content before TipTap creates the document. */
+export function initialSlideContent(markdown: string, assets: Record<string, string>) {
+  return ({ editor }: { editor: CoreEditor }) => {
+    editor.setOptions({ content: loadSlideDoc(editor.schema, markdown, assets).toJSON() })
+  }
+}
+
 export function SlideEditor({ outer, slide, width, theme, borderless, assets, missing = NO_MISSING, commentCallouts, onWriting, focusTitle, onFocusTaken, onPicture, commentOpen, onCommentOpened, onNewSlideBelow, onSplit, onFull, onNeedCaret, onSlideSettings, settingsOpen, splitRequest, picture }: SlideEditorProps) {
   // The latest of the stage's callbacks, for the editor's extensions (made once per editor).
   const actionsRef = useRef({ onNewSlideBelow, onSplit, onFull, onNeedCaret })
@@ -304,30 +408,6 @@ export function SlideEditor({ outer, slide, width, theme, borderless, assets, mi
     onWritingRef.current()
   }, [])
 
-  // Undo and redo are the deck's, as on the rest of the stage: this editor keeps no history of its own. ⌘/ comments on
-  // the selected words, or on the caret's block (Sprint 161).
-  const OuterHistory = useMemo(() => Extension.create({
-    name: 'slideOuterHistory',
-    // Before the editor's own Backspace and Delete, which would otherwise take a comment hidden next to the caret.
-    priority: 1000,
-    addKeyboardShortcuts() {
-      const undo = () => { outerRef.current.commands.undo(); return true }
-      const redo = () => { outerRef.current.commands.redo(); return true }
-      const comment = () => (commentCallouts ? startSlideComment(this.editor as TipTapEditor, caretTarget(this.editor as TipTapEditor)) : false)
-      // A comment on a block is a hidden note before it: Backspace and Delete join the blocks around it and keep it.
-      // The notes move only when the ordinary key then joins (`keyPastNotes` tries it first); it runs next, as always.
-      // A block it can't join is selected instead, and the notes stay.
-      const pastNotes = (direction: 'backward' | 'forward') => () => {
-        const step = keyPastNotes(this.editor.state, direction)
-        if (step === 'stop') return true
-        if (!step) return false
-        this.editor.view.dispatch(step.tr)
-        return step.done
-      }
-      return { 'Mod-z': undo, 'Mod-Shift-z': redo, 'Mod-y': redo, 'Shift-Mod-z': redo, 'Mod-/': comment, Backspace: pastNotes('backward'), Delete: pastNotes('forward') }
-    },
-  }), [commentCallouts])
-
   // PR 3: what the slide's blocks, its / menu and its keys do, read at the moment they are used (`tools` is set below,
   // on every render), so the editor's extensions are made once.
   const toolsRef = useRef<SlideTools | null>(null)
@@ -346,63 +426,23 @@ export function SlideEditor({ outer, slide, width, theme, borderless, assets, mi
     subscribe: listener => onDocChanged(outer, listener),
     // A new deck editor makes a new source (and a new slide editor), so the Agenda never listens to a gone one.
   }), [outer])
-  const SlideKeys = useMemo(() => Extension.create({
-    name: 'slideKeys',
-    priority: 900,
-    addKeyboardShortcuts() {
-      return {
-        // In a table, Enter goes on to the cell below (a new row under the last), as Tab goes on to the next cell.
-        Enter: () => toolsRef.current?.enter() ?? false,
-        // `***` alone on a line, then Space or Enter: Split slide here's shortcut.
-        Space: () => toolsRef.current?.splitLine() ?? false,
-        // 17 November: Tab and Shift+Tab move across a Columns or Boxes block's items (a list's, a code box's and a
-        // table's own Tab first: `tabAcross` leaves those alone).
-        Tab: () => toolsRef.current?.tab(1) ?? false,
-        'Shift-Tab': () => toolsRef.current?.tab(-1) ?? false,
-      }
-    },
-  }), [])
-  const SlideSlash = useMemo(() => SlashCommands.configure({
-    // Sprint 163: in a tab's pane, never Tabs or the slide's own items; never Tabs in a box, Steps or a table cell.
-    itemsFor: current => slideItemsAt(current.state),
-    run: (_editor, range, item) => toolsRef.current?.runItem(range, item),
-    pluginKey: slideSlashKey,
-  }), [])
-  // Experience 48: the table's handles and keys. A right-click in a cell opens the slide's own menu, with the cell's
-  // table items first (below), so Comment and Slide settings stay where they are.
-  const SlideTableHandles = useMemo(() => (tableHandlesEnabled() ? TableHandles.configure({ contextMenu: false }) : null), [])
-
-  // The handout's comment node, with the slide's own storage and ⌘/ (`SlideCommentNode`).
-  const extensions = useMemo(() => createEditorSchemaExtensions({
-    beforeLink: [Placeholder.configure({
-      // The title's, and an empty column's "Heading" over "Text" (PR 3), nested ones included; an empty Label's while
-      // the caret is in it (Sprint 164 PR 3).
-      placeholder: ({ editor: current, node, pos, hasAnchor }) => slidePlaceholderOf(node, pos > 0 ? current.state.doc.resolve(pos).parent : null, isTitlePlace(current.state.doc, node, pos), hasAnchor),
-      showOnlyCurrent: false,
-      includeChildren: true,
-    })],
-    // 17 November: a picture whose file is gone is drawn as missing, with its name.
-    image: SlidePicture,
-    // Sprint 163 PR 1: the Text document's code block, with Copy always shown and its ↗ Open in… beside it.
-    codeBlock: SlideCodeBlock,
-    // Experience 48: the table's own handles and keys; its right-click items join the slide's own menu below.
-    // Sprint 168 PR 1 (#863): a quote's attribution marked as the renderer marks it.
-    afterImage: [OuterHistory, SlideEmptyLines, SlideKeys, SlideSlash, CodeFillPlaces, SlideQuoteBy, slideMissingPictures(() => missingRef.current), ...(SlideTableHandles ? [SlideTableHandles] : [])],
+  const tableHandles = useMemo(() => tableHandlesEnabled(), [])
+  const extensions = useMemo(() => createSlideEditorExtensions({
+    undoOuter: () => { outerRef.current.commands.undo() },
+    redoOuter: () => { outerRef.current.commands.redo() },
+    getTools: () => toolsRef.current,
+    divHandlers,
+    agendaSource,
+    missingPictures: () => missingRef.current,
+    tableHandles,
     commentCallouts,
-    deck: [slideDivWithView(divHandlers), slideAgendaWithView(agendaSource), SlideLabel],
-    // Sprint 163: the Tabs block with its band, drawn as the renderer draws it.
-    tabs: tabsWithViews('slide'),
-  }).map(extension => {
-    if (extension.name === 'starterKit') return extension.configure({ history: false })
-    if (extension.name === 'commentNode') return SlideCommentNode.extend()
-    return extension
-  }), [OuterHistory, SlideKeys, SlideSlash, SlideTableHandles, divHandlers, agendaSource, commentCallouts])
+  }), [divHandlers, agendaSource, tableHandles, commentCallouts])
 
   const editor = useEditor({
+    immediatelyRender: true,
+    shouldRerenderOnTransaction: true,
     extensions,
-    onBeforeCreate: ({ editor }) => {
-      editor.setOptions({ content: loadSlideDoc(editor.schema, nodeMarkdown, assets).toJSON() })
-    },
+    onBeforeCreate: initialSlideContent(nodeMarkdown, assets),
     editorProps: {
       attributes: { class: 'blk-flow', spellcheck: 'true', 'aria-label': 'The slide' },
       handlePaste: (_view, event) => takePicture(event.clipboardData, true),
@@ -1208,7 +1248,7 @@ export function SlideEditor({ outer, slide, width, theme, borderless, assets, mi
             pendingSettings.current = false
             menuTarget.current = clickTarget(editor, event)
             setHasSelection(!editor.state.selection.empty)
-            setTableTarget(SlideTableHandles ? tableMenuTargetAt(editor.view, event.target) : null)
+            setTableTarget(tableHandles ? tableMenuTargetAt(editor.view, event.target) : null)
           }}
         >
           {/* Sprint 167 PR 4: the picture Behind's corner chip. First in the frame, so React always inserts it before
@@ -1349,7 +1389,7 @@ export function SlideEditor({ outer, slide, width, theme, borderless, assets, mi
       </ContextMenuContent>
     </ContextMenu>
     {/* Experience 48: the table's grips, + bars and menus, drawn in the table's own element. */}
-    {SlideTableHandles ? <TableHandlesLayer editor={editor} /> : null}
+    {tableHandles ? <TableHandlesLayer editor={editor} /> : null}
     {/* Experience 49: a chosen picture's ring, handles, crop frame and bar, drawn in the slide's canvas. */}
     <PictureTools
       editor={editor}

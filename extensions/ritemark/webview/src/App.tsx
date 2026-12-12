@@ -501,7 +501,7 @@ function App() {
           // Get HTML, replace, set back
           const html = editor.getHTML()
           const newHtml = html.replace(regex, replacement)
-          editor.commands.setContent(newHtml)
+          editor.commands.setContent(newHtml, { emitUpdate: false })
         }
         break
 

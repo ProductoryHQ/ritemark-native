@@ -11,7 +11,8 @@
  * The file is never changed: the old "Resize Image" dialog, which rewrote the picture's file (Sprint 26), is replaced by
  * the size kept beside the image line.
  */
-import Image, { type ImageOptions } from '@tiptap/extension-image'
+import type { ImageOptions } from '@tiptap/extension-image'
+import { EditorImage } from '../../utils/editorMarkdown'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { NodeSelection, Plugin, type EditorState } from '@tiptap/pm/state'
 import type { Decoration, DecorationSource, EditorView, NodeView } from '@tiptap/pm/view'
@@ -188,9 +189,9 @@ function cropPlugin() {
   })
 }
 
-export const PictureImage = Image.extend<PictureNodeOptions & ImageOptions>({
+export const PictureImage = EditorImage.extend<PictureNodeOptions & ImageOptions>({
   addOptions() {
-    return { ...this.parent?.(), context: 'document' as PictureContext, openDiagram: undefined }
+    return { ...this.parent!(), context: 'document', openDiagram: undefined }
   },
 
   addNodeView() {

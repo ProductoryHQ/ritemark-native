@@ -2,14 +2,12 @@
  * Sprint 167 PR 4 (an adjacent fix, a defect on main): a picture going missing while its slide is on the stage blanked
  * the whole deck view, and so did Behind chosen in Slide settings once the corner chip came.
  *
- * TipTap's bubble menu plugin takes the menu's element out of the page as it starts (`this.element.remove()`), while
- * React still counts it as the frame's child; React's `insertBefore` of a new node before it (a missing picture's
- * Replace picture…) threw, and the deck view's root was left empty. The slide editor now keeps the menu in a box of its
- * own (`BubbleMenuBox`) that stays in the frame.
+ * TipTap 2 moved a React-owned menu element out of the frame. React then tried
+ * to insert a button before that element and blanked the deck. BubbleMenuBox
+ * gives React a stable sibling. TipTap 3 also gives the menu its own portal.
  *
- * The frame is drawn here in the order the slide editor draws it (the canvas, the missing pictures' buttons, the
- * tools, the bubble menu), with a stand-in for the menu that leaves the page as TipTap's does. Without the box, the
- * missing picture's button blanks the view (main today); with it, the view stays drawn.
+ * The stand-in keeps reproducing the original detached-sibling failure and
+ * checks that the slide's box protects the canvas and the replacement button.
  *
  * Run: npx tsx webview/src/components/decks/blocks/bubbleMenuBox.test.ts
  */
@@ -32,7 +30,7 @@ const { BubbleMenuBox } = await import('./BubbleMenuBox')
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
-/** As TipTap's BubbleMenuPlugin does with the menu's element as it starts: out of the page. */
+/** Simulate the detached React sibling that used to blank the slide. */
 function LeavingMenu() {
   const ref = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => { ref.current?.remove() }, [])
@@ -71,15 +69,16 @@ function draw(boxed: boolean): { before: string; after: string; error: unknown }
   }
 }
 
-// ---- 1. The menu's element really leaves the page as TipTap's plugin starts (so the stand-in is fair).
+// ---- 1. TipTap 3 portals the menu children into a detached container that the plugin can move.
 {
   const require = createRequire(import.meta.url)
-  const pluginFile = require.resolve('@tiptap/extension-bubble-menu')
-  const plugin = fs.readFileSync(pluginFile, 'utf8')
-  assert.ok(plugin.includes('this.element.remove()'), 'TipTap takes the bubble menu out of the page')
+  const reactMenu = fs.readFileSync(require.resolve('@tiptap/react/menus'), 'utf8')
+  assert.match(reactMenu, /createPortal.*\(children, menuEl\.current\)/)
+  const plugin = fs.readFileSync(require.resolve('@tiptap/extension-bubble-menu'), 'utf8')
+  assert.ok(plugin.includes('this.element.remove()'), 'TipTap detaches the menu container when it hides')
 }
 
-// ---- 2. Without the box (main today): a missing picture's button blanks the deck view.
+// ---- 2. Without the box in the original failure case: a missing picture's button blanks the deck view.
 {
   const { before, after, error } = draw(false)
   assert.ok(before.includes('Three berths'), 'drawn at first')

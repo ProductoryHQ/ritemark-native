@@ -1,7 +1,5 @@
-import Table from '@tiptap/extension-table'
-import TableRow from '@tiptap/extension-table-row'
-import TableCell from '@tiptap/extension-table-cell'
-import TableHeader from '@tiptap/extension-table-header'
+import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table'
+import { mergeAttributes, type Attributes } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 
 /**
@@ -68,8 +66,31 @@ const TableWithHeader = Table.extend({
   }
 })
 
+// TipTap 3 adds alignment and omits the default spans. Keep the existing
+// cell schema and HTML, with widths stored on cells by Ritemark's table tools.
+const RitemarkTableCell = TableCell.extend({
+  addAttributes() {
+    const { align: _align, ...attributes }: Attributes = this.parent?.() ?? {}
+    return attributes
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['td', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0]
+  },
+})
+
+const RitemarkTableHeader = TableHeader.extend({
+  addAttributes() {
+    const { align: _align, ...attributes }: Attributes = this.parent?.() ?? {}
+    return attributes
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['th', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0]
+  },
+})
+
 export const tableExtensions = [
   TableWithHeader.configure({
+    View: null, // Ritemark's TableHandles supplies the node view when enabled.
     resizable: false, // CRITICAL: resizable: true breaks HTMLAttributes (TipTap bug #1766, #6176)
     HTMLAttributes: {
       class: 'tiptap-table-node',
@@ -80,12 +101,12 @@ export const tableExtensions = [
       class: 'tiptap-table-row',
     },
   }),
-  TableCell.configure({
+  RitemarkTableCell.configure({
     HTMLAttributes: {
       class: 'tiptap-table-cell',
     },
   }),
-  TableHeader.configure({
+  RitemarkTableHeader.configure({
     HTMLAttributes: {
       class: 'tiptap-table-header',
     },

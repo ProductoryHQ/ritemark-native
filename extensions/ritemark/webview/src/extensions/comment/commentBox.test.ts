@@ -36,7 +36,7 @@ import {
   type OpenCommentBox,
 } from './CommentNode'
 
-const schema = getSchema([StarterKit, Link, CommentMark, CommentNode])
+const schema = getSchema([StarterKit.configure({ trailingNode: false, underline: false, listKeymap: false, link: false }), Link, CommentMark, CommentNode])
 const commentMark = schema.marks.commentMark
 const link = schema.marks.link
 

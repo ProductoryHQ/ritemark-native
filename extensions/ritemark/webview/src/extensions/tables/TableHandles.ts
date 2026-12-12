@@ -315,7 +315,7 @@ export const TableHandles = Extension.create<TableHandlesOptions, TableHandlesSt
         key: tableHandlesKey,
         props: {
           nodeViews: {
-            table: (node, _view, getPos) => new TableHandlesView(node, getPos as () => number | undefined, registry, options.tableClass),
+            table: (node, _view, getPos) => new TableHandlesView(node, getPos, registry, options.tableClass),
           },
           handleDOMEvents: {
             contextmenu: (view, event) => {

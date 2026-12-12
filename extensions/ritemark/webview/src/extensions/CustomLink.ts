@@ -1,3 +1,4 @@
+import type { Attributes } from '@tiptap/core'
 /**
  * CustomLink Extension
  *
@@ -38,6 +39,12 @@ export const CustomLink = Link.extend<CustomLinkOptions>({
       onLinkClick: undefined,
       onInternalLinkActivate: undefined,
     }
+  },
+
+  addAttributes() {
+    // Preserve Ritemark's link schema. TipTap 3 adds a title attribute.
+    const { title: _title, ...attributes }: Attributes = this.parent?.() ?? {}
+    return attributes
   },
 
   addProseMirrorPlugins() {

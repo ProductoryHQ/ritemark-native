@@ -20,15 +20,15 @@
  */
 import { Marked, type Token } from 'marked'
 import type TurndownService from 'turndown'
-import { Extension, Node, type AnyExtension, type Node as TipTapNode } from '@tiptap/core'
+import { Extension, Node, type AnyExtension, type Node as TipTapNode, type Attributes } from '@tiptap/core'
 import { DOMSerializer, type Schema } from '@tiptap/pm/model'
 import { Plugin } from '@tiptap/pm/state'
 import type { EditorProps } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
-import BulletList from '@tiptap/extension-bullet-list'
-import ListItem from '@tiptap/extension-list-item'
-import TaskList from '@tiptap/extension-task-list'
-import TaskItem from '@tiptap/extension-task-item'
+import { BulletList } from '@tiptap/extension-bullet-list'
+import { ListItem } from '@tiptap/extension-list-item'
+import { TaskList } from '@tiptap/extension-task-list'
+import { TaskItem } from '@tiptap/extension-task-item'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import Image from '@tiptap/extension-image'
 import Code from '@tiptap/extension-code'
@@ -373,10 +373,19 @@ const lowlight = createLowlight(common)
 export const editorCodeBlockOptions = {
   lowlight,
   defaultLanguage: 'plaintext',
+  exitOnArrowUp: false, // Keep TipTap 2's code-block navigation.
   HTMLAttributes: {
     class: 'tiptap-code-block',
   },
 }
+
+// TipTap 3's resize attributes are separate from Ritemark's picture metadata.
+export const EditorImage = Image.extend({
+  addAttributes() {
+    const { width: _width, height: _height, ...attributes }: Attributes = this.parent?.() ?? {}
+    return attributes
+  },
+})
 
 /** The image node's options; the editor's resizable variant takes the same. */
 export const editorImageOptions = {
@@ -387,22 +396,6 @@ export const editorImageOptions = {
     loading: 'lazy',
     decoding: 'async',
   },
-}
-
-/**
- * Which links the link mark keeps. Allow external URLs, in-workspace relative
- * paths, and same-document anchor links (`#section`). Anchor links are valid
- * Markdown and shouldn't be stripped by the TipTap Link extension — Sprint 72
- * separated them out from `internal` so Cmd-click doesn't try to resolve them
- * as files, but they're still legitimate link targets.
- */
-function validateLinkTarget(url: string): boolean {
-  const target = classifyLinkTarget(url)
-  return (
-    target.kind === 'external' ||
-    target.kind === 'internal' ||
-    target.kind === 'anchor'
-  )
 }
 
 /**
@@ -456,6 +449,10 @@ export interface EditorExtensionSlots {
 export function createEditorSchemaExtensions(slots: EditorExtensionSlots = {}): AnyExtension[] {
   return [
     StarterKit.configure({
+      trailingNode: false,
+      underline: false,
+      listKeymap: false,
+      link: false,
       bulletList: false,
       orderedList: false,
       listItem: false,
@@ -511,14 +508,16 @@ export function createEditorSchemaExtensions(slots: EditorExtensionSlots = {}): 
       HTMLAttributes: {
         class: 'tiptap-link',
       },
-      validate: validateLinkTarget,
+      // Linkify prefixes detected URLs with http://. Only use that path for
+      // external links; explicit file and anchor links keep their original href.
+      shouldAutoLink: url => classifyLinkTarget(url).kind === 'external',
       isAllowedUri: (url, ctx) => isAllowedLinkUri(url, ctx.defaultValidate),
       onLinkClick: slots.onLinkClick,
     }),
     ...tableExtensions,
     // Sprint 163 PR 3: the Button block, the same in a Text document and on a slide.
     ...buttonBlockExtensions,
-    slots.image ?? Image.configure(editorImageOptions),
+    slots.image ?? EditorImage.configure(editorImageOptions),
     PictureDefinitionNode,
     ...(slots.afterImage ?? []),
     // Sprint 94 (#81): comment callouts, gated on the kill-switch flag.

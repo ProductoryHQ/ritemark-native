@@ -12,7 +12,8 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { dictatedEditorText } from './dictatedEditorText'
 import { mathSchemaExtensions } from './math/mathNodes'
 
-const schema = getSchema([StarterKit])
+const starterKit = StarterKit.configure({ trailingNode: false, underline: false, listKeymap: false, link: false })
+const schema = getSchema([starterKit])
 const paragraph = (content: ProseMirrorNode[]) => schema.node('paragraph', null, content)
 const docOf = (text: string) => schema.node('doc', null, [paragraph(text ? [schema.text(text)] : [])])
 /** The insert point at the end of the only paragraph's text. */
@@ -53,7 +54,7 @@ assert.equal(dictatedEditorText(withBreak, 1 + 'Line'.length + 1, 'Start'), 'Sta
 assert.equal(dictatedEditorText(withBreak, 1 + 'Line'.length, 'end'), ' end', 'before a line break: none after')
 
 // Review of #1239: an inline node that is not a line break (here an equation) is a word: a space in front.
-const mathSchema = getSchema([StarterKit, ...mathSchemaExtensions])
+const mathSchema = getSchema([starterKit, ...mathSchemaExtensions])
 const withMath = mathSchema.node('doc', null, [mathSchema.node('paragraph', null, [
   mathSchema.text('Area '),
   mathSchema.node('mathInline', { latex: 'x^2' }),

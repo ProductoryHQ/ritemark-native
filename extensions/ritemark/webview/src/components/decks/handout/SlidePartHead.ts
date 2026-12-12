@@ -139,6 +139,6 @@ class SlidePartHeadView implements NodeView {
 /** The slide node with its part head, as the deck view's handout uses it. */
 export const DeckSlideWithPartHead = DeckSlide.extend({
   addNodeView() {
-    return ({ node, editor, getPos }) => new SlidePartHeadView(node, editor, getPos as () => number | undefined)
+    return ({ node, editor, getPos }) => new SlidePartHeadView(node, editor, getPos)
   },
 })

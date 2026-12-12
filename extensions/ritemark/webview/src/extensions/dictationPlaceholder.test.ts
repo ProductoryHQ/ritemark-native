@@ -13,7 +13,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { dictationPlaceholderKey, dictationPlaceholderPlugin, dictationPlaceholderPos } from './DictationPlaceholder'
 
-const schema = getSchema([StarterKit])
+const schema = getSchema([StarterKit.configure({ trailingNode: false, underline: false, listKeymap: false, link: false })])
 const doc = schema.node('doc', null, [schema.node('paragraph', null, [schema.text('Text goes here: ')])])
 let state = EditorState.create({ schema, doc, plugins: [dictationPlaceholderPlugin()] })
 const end = doc.content.size - 1 // the end of the paragraph's text

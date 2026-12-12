@@ -17,7 +17,7 @@
  * predicate, and the keepMarks/keepAttributes variant.
  */
 
-import OrderedList from '@tiptap/extension-ordered-list'
+import { OrderedList } from '@tiptap/extension-ordered-list'
 import { wrappingInputRule } from '@tiptap/core'
 
 /** `1. ` … `99. ` at the start of a paragraph. No leading zero, no 3+ digits. */
