@@ -987,6 +987,8 @@ export class AcpRuntime implements AgentRuntime {
     if (approved && isFileEdit && file) {
       session.recentlyPermissionedWrites.add(file);
     }
+    // #1230: the person said no, so the step reads as declined, not as a missing folder or file.
+    if (!approved) this.getManager()?.markDeclined(params.sessionId as string, params.toolCall?.toolCallId);
 
     return this._selectOutcome(params, approved);
   }
