@@ -1,8 +1,8 @@
 import { Extension } from '@tiptap/core'
 import { ReactRenderer } from '@tiptap/react'
 import { PluginKey } from '@tiptap/pm/state'
-import Suggestion from '@tiptap/suggestion'
-import tippy from 'tippy.js'
+import Suggestion, { type SuggestionProps } from '@tiptap/suggestion'
+import { suggestionPopup } from './suggestionPopup'
 import { FileLinkSuggestionList, type FileLinkSuggestionItem, type FileLinkSuggestionListHandle } from './FileLinkSuggestionList'
 import { requestWorkspaceFileSearch } from '../lib/workspaceFileSearch'
 
@@ -66,55 +66,34 @@ export const FileLinkSuggestions = Extension.create({
         },
         render: () => {
           let component: ReactRenderer | undefined
-          let popup: any[] = []
+          let popup: ReturnType<typeof suggestionPopup> | undefined
+
+          const showResults = (props: SuggestionProps) => {
+            // Keep the previous results while the next query is loading.
+            if (props.loading) return
+            if (component) {
+              component.updateProps(props)
+              popup?.update(props.clientRect)
+            } else {
+              component = new ReactRenderer(FileLinkSuggestionList, { props, editor: props.editor })
+              popup = suggestionPopup(component.element, props.editor.view.dom, props.clientRect)
+            }
+          }
 
           return {
-            onStart: (props: any) => {
-              component = new ReactRenderer(FileLinkSuggestionList, {
-                props,
-                editor: props.editor,
-              })
-
-              popup = tippy('body', {
-                getReferenceClientRect: props.clientRect,
-                appendTo: () => document.body,
-                content: component.element,
-                showOnCreate: true,
-                interactive: true,
-                trigger: 'manual',
-                placement: 'bottom-start',
-                theme: 'none',
-                arrow: false,
-                offset: [0, 8],
-              })
-            },
-            onUpdate(props: any) {
-              component?.updateProps(props)
-
-              if (popup[0]) {
-                popup[0].setProps({
-                  getReferenceClientRect: props.clientRect,
-                })
-              }
-            },
+            onStart: showResults,
+            onUpdate: showResults,
             onKeyDown(props: any) {
-              if (props.event.key === 'Escape') {
-                if (popup[0]) {
-                  popup[0].hide()
-                }
-                return true
-              }
-
               // ReactRenderer's ref generic defaults to `unknown`; the actual handle contract
               // is FileLinkSuggestionListHandle (typed forwardRef in FileLinkSuggestionList).
               const handle = component?.ref as FileLinkSuggestionListHandle | null | undefined
               return handle?.onKeyDown?.(props) || false
             },
             onExit() {
-              if (popup[0]) {
-                popup[0].destroy()
-              }
+              popup?.destroy()
+              popup = undefined
               component?.destroy()
+              component = undefined
             },
           }
         },

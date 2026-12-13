@@ -9,7 +9,7 @@ import { closeHistory } from '@tiptap/pm/history'
 import { createNodeFromContent, type AnyExtension } from '@tiptap/core'
 import { sendToExtension, onMessage } from '../bridge'
 import { getClipboardImageFile, getUniqueImageFilename, readFileAsBase64, shouldPreferTextPaste } from '../lib/pastedImage'
-import Placeholder from '@tiptap/extension-placeholder'
+import { Placeholder } from '@tiptap/extensions'
 import { CodeBlockWithCopyExtension } from '../extensions/CodeBlockWithCopyExtension'
 import { CodeFillPlaces } from '../extensions/codeFillPlaces'
 import { isRelativeImagePath, sameRelativeImagePath } from '../../../src/utils/imagePaths'
@@ -87,6 +87,74 @@ interface EditorProps {
 /** A Text document's column: the editor's box is at most this wide, centred (a deck's handout alone takes it too). */
 export const TEXT_COLUMN_WIDTH = 900
 
+/** The Text editor's full extension list, including its views and keys. */
+export function createDocumentEditorExtensions({
+  placeholder,
+  commentCallouts,
+  extensions,
+  onLinkClick,
+}: {
+  placeholder: string
+  commentCallouts: boolean
+  extensions?: AnyExtension[]
+  onLinkClick?: (href: string) => void
+}): AnyExtension[] {
+  return createEditorSchemaExtensions({
+    afterStarterKit: [
+      // Sprint 72 R4/R5: makes Mod-Alt-1..6 work from any cursor position
+      // including the TOC click landing boundary. Must come after StarterKit
+      // so this binding gets the first dispatch chance.
+      HeadingLevelShortcuts,
+      // Sprint 126 (#332): binds Shift-Home/Shift-End, which neither TipTap nor
+      // ProseMirror binds. Without them Chrome's native contenteditable default
+      // extended Shift+End to the end of the document, and the next Delete wiped
+      // every block below the caret. Same placement reason as above.
+      SelectionBoundaryKeys,
+    ],
+    codeBlock: CodeBlockWithCopyExtension,
+    beforeLink: [
+      Placeholder.configure({
+        // Sprint 163: an empty tab's pane says what goes in it, as on the slide.
+        // Anything else nested keeps none, as before (its children were never given one).
+        placeholder: ({ editor: current, node, pos }) => {
+          const parent = pos > 0 ? current.state.doc.resolve(pos).parent : null
+          return tabPanePlaceholderOf(node, parent) ?? (!parent || parent.type.name === 'doc' ? placeholder : '')
+        },
+        includeChildren: true,
+      }),
+    ],
+    onLinkClick,
+    image: ImageExtension,
+    afterImage: [
+      SlashCommands,
+      // Sprint 163 PR 1: a prompt's places to fill in, [like this], marked as on a slide (decorations only).
+      CodeFillPlaces,
+      FileLinkSuggestions,
+      SearchExtension,
+      DictationPlaceholder,
+      GlobalDragHandle.configure({
+        dragHandleWidth: 24,
+        scrollTreshold: 100,
+      }),
+      AutoJoiner.configure({
+        elementsToJoin: ['bulletList', 'orderedList', 'taskList'],
+      }),
+      // Sprint 138 (#481): writing and editing equations.
+      MathEditing,
+      // Tables you can change (experience 48): the grips, menus, + bars and keys of a table, unless its kill switch is off.
+      ...(tableHandlesEnabled() ? [TableHandles] : []),
+    ],
+    commentCallouts,
+    // Sprint 138 (#481): the equation nodes with their typesetting views.
+    mathInline: MathInlineWithView,
+    mathBlock: MathBlockWithView,
+    // Sprint 157: a deck's slide node and its guard, only in a deck.
+    deck: extensions,
+    // Sprint 163: the Tabs block with its band (a Text document's, a handout's).
+    tabs: tabsWithViews('text'),
+  })
+}
+
 export function Editor({
   value,
   onChange,
@@ -147,63 +215,11 @@ export function Editor({
   })
 
   const editor: TipTapEditor | null = useEditor({
-    // The editor's extensions in their order: the schema and its configuration
-    // from utils/editorMarkdown.ts, with the editor's UI pieces in their slots.
-    extensions: createEditorSchemaExtensions({
-      afterStarterKit: [
-        // Sprint 72 R4/R5: makes Mod-Alt-1..6 work from any cursor position
-        // including the TOC click landing boundary. Must come after StarterKit
-        // so this binding gets the first dispatch chance.
-        HeadingLevelShortcuts,
-        // Sprint 126 (#332): binds Shift-Home/Shift-End, which neither TipTap nor
-        // ProseMirror binds. Without them Chrome's native contenteditable default
-        // extended Shift+End to the end of the document, and the next Delete wiped
-        // every block below the caret. Same placement reason as above.
-        SelectionBoundaryKeys,
-      ],
-      codeBlock: CodeBlockWithCopyExtension,
-      beforeLink: [
-        Placeholder.configure({
-          // Sprint 163: an empty tab's pane says what goes in it, as on the slide.
-          // Anything else nested keeps none, as before (its children were never given one).
-          placeholder: ({ editor: current, node, pos }) => {
-            const parent = pos > 0 ? current.state.doc.resolve(pos).parent : null
-            return tabPanePlaceholderOf(node, parent) ?? (!parent || parent.type.name === 'doc' ? placeholder : '')
-          },
-          includeChildren: true,
-        }),
-      ],
-      onLinkClick: (href) => {
-        setExternalLinkEdit({ url: href })
-      },
-      image: ImageExtension,
-      afterImage: [
-        SlashCommands,
-        // Sprint 163 PR 1: a prompt's places to fill in, [like this], marked as on a slide (decorations only).
-        CodeFillPlaces,
-        FileLinkSuggestions,
-        SearchExtension,
-        DictationPlaceholder,
-        GlobalDragHandle.configure({
-          dragHandleWidth: 24,
-          scrollTreshold: 100,
-        }),
-        AutoJoiner.configure({
-          elementsToJoin: ['bulletList', 'orderedList', 'taskList'],
-        }),
-        // Sprint 138 (#481): writing and editing equations.
-        MathEditing,
-        // Tables you can change (experience 48): the grips, menus, + bars and keys of a table, unless its kill switch is off.
-        ...(tableHandlesEnabled() ? [TableHandles] : []),
-      ],
-      commentCallouts,
-      // Sprint 138 (#481): the equation nodes with their typesetting views.
-      mathInline: MathInlineWithView,
-      mathBlock: MathBlockWithView,
-      // Sprint 157: a deck's slide node and its guard, only in a deck.
-      deck: extensions,
-      // Sprint 163: the Tabs block with its band (a Text document's, a handout's).
-      tabs: tabsWithViews('text'),
+    immediatelyRender: true,
+    shouldRerenderOnTransaction: true,
+    extensions: createDocumentEditorExtensions({
+      placeholder, commentCallouts, extensions,
+      onLinkClick: href => setExternalLinkEdit({ url: href }),
     }),
     content: initialContent,
     onCreate: ({ editor }) => {
@@ -634,7 +650,7 @@ export function Editor({
         console.warn('[EditorSync] structural apply fell back to full replacement')
         editor.chain()
           .command(({ tr }) => { if (undoable) closeHistory(tr); return true })
-          .setContent(processedContent, false)
+          .setContent(processedContent, { emitUpdate: false })
           .setMeta('addToHistory', undoable)
           .setMeta('ritemarkDocumentRevision', syncTarget?.revision)
           .run()
@@ -843,6 +859,7 @@ export function Editor({
         <>
           <FormattingBubbleMenu
             editor={editor}
+            scrollTarget={scrollContainer}
             externalLinkEdit={externalLinkEdit}
             onExternalLinkEditDone={() => setExternalLinkEdit(null)}
             commentCallouts={commentCallouts}

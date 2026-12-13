@@ -70,6 +70,11 @@ function isDisplayMathElement(element: HTMLElement): boolean {
 }
 
 declare module '@tiptap/core' {
+  interface Storage {
+    mathInline?: MathEditingStorage
+    mathBlock?: MathEditingStorage
+  }
+
   interface Commands<ReturnType> {
     math: {
       /** Insert an empty equation block at the selection, open for editing. */

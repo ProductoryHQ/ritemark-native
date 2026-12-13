@@ -20,7 +20,6 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { Icon } from '../../components/ui/Icon'
 import { Tooltip } from '../../components/ui/tooltip'
 import { mathErrorSentence, sentenceText, type SentencePart } from './mathErrors'
-import type { MathEditingStorage } from './mathNodes'
 import {
   mathAssetsStatus,
   onMathAssetsChange,
@@ -85,14 +84,17 @@ function useOpenRequests(props: NodeViewProps, storageKey: 'mathInline' | 'mathB
   const openRef = useRef(open)
   openRef.current = open
   useEffect(() => {
-    const storage = editor.storage[storageKey] as MathEditingStorage | undefined
-    if (storage && storage.openAt !== null && storage.openAt === getPos()) {
+    const storage = editor.storage[storageKey]
+    const pos = getPos()
+    if (pos !== undefined && storage?.openAt === pos) {
       storage.openAt = null
       openRef.current()
     }
     const onTransaction = ({ transaction }: { transaction: { getMeta(key: string): unknown } }) => {
       const at = transaction.getMeta(OPEN_MATH_META)
-      if (typeof at === 'number' && at === getPos()) openRef.current()
+      if (typeof at !== 'number') return
+      const pos = getPos()
+      if (pos !== undefined && at === pos) openRef.current()
     }
     editor.on('transaction', onTransaction)
     return () => {
@@ -143,7 +145,7 @@ export function MathInlineView(props: NodeViewProps) {
     const next = normalizeInlineLatex(draft, delimiter)
     const { state, view } = editor
     const current = typeof pos === 'number' ? state.doc.nodeAt(pos) : null
-    if (current && current.type === node.type) {
+    if (pos !== undefined && current?.type === node.type) {
       let tr = state.tr
       if (!next.trim()) {
         tr = tr.delete(pos, pos + current.nodeSize)
@@ -291,7 +293,7 @@ export function MathBlockView(props: NodeViewProps) {
     const pos = getPos()
     const { state, view } = editor
     const current = typeof pos === 'number' ? state.doc.nodeAt(pos) : null
-    if (current && current.type === node.type) {
+    if (pos !== undefined && current?.type === node.type) {
       let tr = state.tr
       if (!draft.trim()) {
         // Leaving it empty removes it.

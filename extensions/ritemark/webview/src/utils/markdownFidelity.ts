@@ -50,6 +50,12 @@ export function installTestDocument(): void {
       },
     })
   }
+  // domino's documents have no `styleSheets`; prosemirror-view 1.44 reads it when it parses pasted
+  // HTML (TipTap 3). A page without style sheets has an empty list, which is what this gives.
+  const documentPrototype = Object.getPrototypeOf(document)
+  if (!('styleSheets' in document)) {
+    Object.defineProperty(documentPrototype, 'styleSheets', { get: () => [], configurable: true })
+  }
   const tokenPrototype = Object.getPrototypeOf(probe.classList)
   if (typeof tokenPrototype[Symbol.iterator] !== 'function') {
     Object.defineProperty(tokenPrototype, Symbol.iterator, {

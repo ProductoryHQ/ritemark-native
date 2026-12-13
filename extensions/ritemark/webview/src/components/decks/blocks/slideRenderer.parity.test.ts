@@ -266,7 +266,16 @@ console.log(`slideRenderer.parity: ${same}/${slides.length} slides draw the same
   }
   // Drive the Mark command through ProseMirror's real view update, keeping the same boxes and their caret.
   const doc = loadSlide(':::: boxes\n::: {.box icon="truck"}\nKnown\n:::\n::: {.box icon="xyz-unknown"}\nUnknown\n:::\n::: box\nEmpty\n:::\n::::')
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: (domino as unknown as { createWindow(): Window }).createWindow() })
+  const viewWindow = (domino as unknown as { createWindow(): Window }).createWindow()
+  Object.assign(viewWindow, {
+    // Domino has no browser mutation observer. The fixture drives view updates by dispatch.
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+      takeRecords() { return [] }
+    },
+  })
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: viewWindow })
 
   const liveView = new EditorView(document.createElement('div'), {
     state: EditorState.create({ doc, plugins: plugins() }),

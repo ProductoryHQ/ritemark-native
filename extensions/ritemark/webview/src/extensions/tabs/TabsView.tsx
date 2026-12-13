@@ -550,7 +550,7 @@ export function tabsWithViews(variant: TabsVariant) {
   return [
     TabsBlock.extend({
       addNodeView() {
-        return ({ node, getPos, editor }) => new TabsNodeView(node, editor.view, getPos as () => number | undefined, editor, variant)
+        return ({ node, getPos, editor }) => new TabsNodeView(node, editor.view, getPos, editor, variant)
       },
     }),
     TabPane.extend({

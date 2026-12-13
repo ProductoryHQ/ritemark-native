@@ -250,7 +250,7 @@ Apache-2.0 license.
 
 ==============================================================================
 
-@floating-ui/core 1.7.5 (MIT)
+@floating-ui/core 1.8.0 (MIT)
 
 MIT License
 
@@ -275,7 +275,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 
-@floating-ui/dom 1.7.6 (MIT)
+@floating-ui/dom 1.8.0 (MIT)
 
 MIT License
 
@@ -325,7 +325,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 
-@floating-ui/utils 0.2.11 (MIT)
+@floating-ui/utils 0.2.12 (MIT)
 
 MIT License
 

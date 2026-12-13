@@ -17,9 +17,9 @@
 import assert from 'node:assert/strict'
 import { getSchema } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
-import BulletList from '@tiptap/extension-bullet-list'
-import OrderedList from '@tiptap/extension-ordered-list'
-import ListItem from '@tiptap/extension-list-item'
+import { BulletList } from '@tiptap/extension-bullet-list'
+import { OrderedList } from '@tiptap/extension-ordered-list'
+import { ListItem } from '@tiptap/extension-list-item'
 import { TextSelection } from '@tiptap/pm/state'
 import { keydownHandler } from '@tiptap/pm/keymap'
 import type { Node as PMNode } from '@tiptap/pm/model'
@@ -30,7 +30,7 @@ import {
 } from './SelectionBoundaryKeys'
 
 const schema = getSchema([
-  StarterKit.configure({ bulletList: false, orderedList: false, listItem: false }),
+  StarterKit.configure({ trailingNode: false, underline: false, listKeymap: false, link: false, bulletList: false, orderedList: false, listItem: false }),
   BulletList,
   ListItem,
   OrderedList,

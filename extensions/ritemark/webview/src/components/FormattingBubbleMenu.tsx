@@ -1,6 +1,7 @@
 import { isPictureSelection } from '../extensions/pictures/pictureCommands'
-import { BubbleMenu, type Editor as TipTapEditor } from '@tiptap/react'
-import { useState, useEffect, useRef } from 'react'
+import type { Editor as TipTapEditor } from '@tiptap/react'
+import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { Icon } from './ui/Icon'
 import * as Dialog from '@radix-ui/react-dialog'
 import { DialogDescription } from './ui/dialog'
@@ -16,10 +17,10 @@ import {
 import { commentBoxStorage, startComment } from '../extensions/comment/CommentNode'
 import type { Selection } from '@tiptap/pm/state'
 import { isEquationNodeSelection } from '../extensions/math/mathNodes'
-import type { Instance as TippyInstance } from 'tippy.js'
 import { bubbleHost, formattingToolbarShows, toolbarHidesAfterClick } from './formattingToolbar'
 import { Tooltip } from './ui/tooltip'
-import { slideBubblePopperOptions, slideBubbleReference } from './decks/blocks/slideBubblePlacement'
+import { formattingBubbleOptions } from './formattingBubblePlacement'
+import { slideBubbleReference } from './decks/blocks/slideBubblePlacement'
 
 /**
  * FormattingBubbleMenu Component
@@ -33,6 +34,7 @@ import { slideBubblePopperOptions, slideBubbleReference } from './decks/blocks/s
 interface FormattingBubbleMenuProps {
   /** The TipTap editor instance (required). Must have Bold, Italic, Heading, and Link extensions. */
   editor: TipTapEditor | null
+  scrollTarget?: HTMLElement | null
   /** External link edit trigger - when set, opens dialog with this URL */
   externalLinkEdit?: { url: string } | null
   /** Callback when external link edit is handled (to clear the trigger) */
@@ -42,14 +44,17 @@ interface FormattingBubbleMenuProps {
   /**
    * Sprint 161 (PR 2): put the menu outside the editor's frame, in the app's React root (`bubbleHost`, #822; in
    * `document.body` React never heard its buttons). The deck's stage draws its slide scaled (`transform: scale`),
-   * and tippy's default puts an interactive menu beside its reference, inside the scaled frame, drawn small and
+   * and a menu beside its reference inside the scaled frame is drawn small and
    * offset by the scale (spike §1).
    */
   appendToBody?: boolean
 }
 
+const formattingBubbleKey = 'ritemarkFormattingBubble'
+
 export function FormattingBubbleMenu({
   editor,
+  scrollTarget,
   externalLinkEdit,
   onExternalLinkEditDone,
   commentCallouts = false,
@@ -66,10 +71,73 @@ export function FormattingBubbleMenu({
   const [fileSearchLoading, setFileSearchLoading] = useState(false)
   const [selectedFileIndex, setSelectedFileIndex] = useState(0)
   const linkInputRef = useRef<HTMLInputElement>(null)
-  // The toolbar's tippy instance, for the re-check after a click (#687).
-  const toolbarTippy = useRef<TippyInstance | null>(null)
-  const stageResize = useRef<ResizeObserver | null>(null)
-  const stageScroll = useRef<(() => void) | null>(null)
+  const toolbar = useRef<HTMLDivElement>(null)
+  const [stage, setStage] = useState<HTMLElement>()
+  const hideToolbar = useCallback(() => {
+    if (editor && !editor.isDestroyed && toolbar.current?.isConnected) {
+      editor.view.dispatch(editor.state.tr.setMeta(formattingBubbleKey, 'hide'))
+    }
+  }, [editor])
+
+  useEffect(() => {
+    setStage(appendToBody && editor && !editor.isDestroyed
+      ? editor.view.dom.closest<HTMLElement>('.deck-stage') ?? undefined
+      : undefined)
+  }, [editor, appendToBody])
+
+  useEffect(() => {
+    if (!stage || !editor) return
+    let frame = 0
+    const reposition = () => {
+      if (frame || !toolbar.current?.isConnected) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (!editor.isDestroyed && toolbar.current?.isConnected) {
+          editor.view.dispatch(editor.state.tr.setMeta(formattingBubbleKey, 'updatePosition'))
+        }
+      })
+    }
+    const resize = () => {
+      toolbar.current?.style.setProperty('--slide-bubble-width', `${Math.max(0, stage.clientWidth - 10)}px`)
+      reposition()
+    }
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(stage)
+    // Scrolling a column or tab pane moves the selection even when the stage stays still.
+    stage.addEventListener('scroll', reposition, { capture: true, passive: true })
+    return () => {
+      observer.disconnect()
+      stage.removeEventListener('scroll', reposition, true)
+      cancelAnimationFrame(frame)
+      toolbar.current?.style.removeProperty('--slide-bubble-width')
+    }
+  }, [stage, editor])
+
+  const appendTo = useCallback(() => bubbleHost(document), [])
+  const reference = useMemo(() => editor && appendToBody ? () => slideBubbleReference(editor) : undefined, [editor, appendToBody])
+  const focusChanged = useCallback((event: FocusEvent) => {
+    const menu = toolbar.current
+    if (menu && event.target instanceof Node && !menu.contains(event.target) && !editor?.view.hasFocus()) {
+      hideToolbar()
+    }
+  }, [editor, hideToolbar])
+  const startWatchingFocus = useCallback(() => document.addEventListener('focusin', focusChanged), [focusChanged])
+  const stopWatchingFocus = useCallback(() => document.removeEventListener('focusin', focusChanged), [focusChanged])
+  useEffect(() => stopWatchingFocus, [stopWatchingFocus])
+
+  const options = useMemo(() => {
+    return {
+      ...formattingBubbleOptions(appendToBody, stage),
+      scrollTarget: scrollTarget ?? undefined,
+      // The slide menu's host is #root, so focus elsewhere in the app can still
+      // be inside the menu's parent. Track focus against the menu itself (#513).
+      onShow: startWatchingFocus,
+      onHide: stopWatchingFocus,
+      onDestroy: stopWatchingFocus,
+    }
+  }, [appendToBody, stage, scrollTarget, startWatchingFocus, stopWatchingFocus])
+
   // The selection the toolbar was hidden for when the comment door opened a
   // saved comment latched (#687). It stays hidden until the selection changes
   // or the editor gets the focus again.
@@ -86,8 +154,8 @@ export function FormattingBubbleMenu({
   }
   useEffect(() => {
     linkDialogOpenRef.current = showLinkDialog
-    if (showLinkDialog) toolbarTippy.current?.hide()
-  }, [showLinkDialog])
+    if (showLinkDialog) hideToolbar()
+  }, [showLinkDialog, hideToolbar])
 
   useEffect(() => {
     if (!editor) return
@@ -95,7 +163,7 @@ export function FormattingBubbleMenu({
     if (!storage) return
     const hide = () => {
       hiddenFor.current = editor.state.selection
-      toolbarTippy.current?.hide()
+      hideToolbar()
     }
     const release = () => {
       hiddenFor.current = null
@@ -106,7 +174,7 @@ export function FormattingBubbleMenu({
       if (storage.hideToolbar === hide) storage.hideToolbar = null
       editor.off('focus', release)
     }
-  }, [editor])
+  }, [editor, hideToolbar])
   // The address of the link the person clicked (#502): the edit applies to that
   // link's whole range, even from a click at its edge.
   const clickedHrefRef = useRef<string | undefined>(undefined)
@@ -204,6 +272,29 @@ export function FormattingBubbleMenu({
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [editor])
+
+  const shouldShow = useCallback<NonNullable<BubbleMenuProps['shouldShow']>>(({ editor, state, view, element }) => {
+    // #687: hidden for a comment the door opened latched, until the
+    // selection changes (or the editor's focus comes back, see above).
+    if (hiddenFor.current) {
+      if (state.selection.eq(hiddenFor.current)) return false
+      hiddenFor.current = null
+    }
+    return formattingToolbarShows({
+      empty: state.selection.empty,
+      inCodeBlock: editor.isActive('codeBlock'),
+      // Sprint 138 (experience 38): a selected equation shows its focus ring
+      // or opens in place; text formatting does not apply to it.
+      equationSelected: isEquationNodeSelection(state.selection),
+      // Experience 49: a picture has its own bar (PictureBar), never the text's.
+      pictureSelected: isPictureSelection(state.selection),
+      // Sprint 143 (#513): only while the editor (or the toolbar) has the focus, never over a comment's box.
+      editorHasFocus: view.hasFocus(),
+      focusInToolbar: element.contains(element.ownerDocument.activeElement),
+      // #846: never over (or behind) its own Link dialog.
+      linkDialogOpen: linkDialogOpenRef.current,
+    })
+  }, [])
 
   // No click-outside handler needed - Radix Dialog handles this automatically
 
@@ -320,82 +411,35 @@ export function FormattingBubbleMenu({
       {/* Main formatting toolbar - appears on text selection */}
       <BubbleMenu
         editor={editor}
-        tippyOptions={{
-          maxWidth: 'none', // Remove default max-width constraint
-          ...(appendToBody ? {
-            appendTo: () => bubbleHost(editor.view.dom.ownerDocument),
-            getReferenceClientRect: slideBubbleReference(editor),
-            placement: 'top-start',
-          } : {}),
-          onCreate: (instance) => {
-            toolbarTippy.current = instance
-            const stage = appendToBody ? editor.view.dom.closest<HTMLElement>('.deck-stage') : null
-            if (!stage) return
-            instance.popper.classList.add('slide-formatting-bubble')
-            instance.setProps({ popperOptions: slideBubblePopperOptions(stage) })
-            const resize = () => {
-              instance.popper.style.setProperty('--slide-bubble-width', `${Math.max(0, stage.clientWidth - 10)}px`)
-              void instance.popperInstance?.update()
-            }
-            resize()
-            stageResize.current = new ResizeObserver(resize)
-            stageResize.current.observe(stage)
-            // A column or tab pane scrolling inside the slide moves the chosen words without moving the stage:
-            // update the bubble (and its hidden state) on any scroll under the stage.
-            const scrolled = () => { void instance.popperInstance?.update() }
-            stage.addEventListener('scroll', scrolled, { capture: true, passive: true })
-            stageScroll.current = () => stage.removeEventListener('scroll', scrolled, { capture: true })
-          },
-          onDestroy: () => {
-            stageResize.current?.disconnect()
-            stageScroll.current?.()
-            stageScroll.current = null
-          },
-        }}
-        shouldShow={({ editor, state, view, element }) => {
-          // #687: hidden for a comment the door opened latched, until the
-          // selection changes (or the editor's focus comes back, see above).
-          if (hiddenFor.current) {
-            if (state.selection.eq(hiddenFor.current)) return false
-            hiddenFor.current = null
-          }
-          return formattingToolbarShows({
-            empty: state.selection.empty,
-            inCodeBlock: editor.isActive('codeBlock'),
-            // Sprint 138 (experience 38): a selected equation shows its focus ring
-            // or opens in place; text formatting does not apply to it.
-            equationSelected: isEquationNodeSelection(state.selection),
-            // Experience 49: a picture has its own bar (PictureBar), never the text's.
-            pictureSelected: isPictureSelection(state.selection),
-            // Sprint 143 (#513): only while the editor (or the toolbar) has the focus, never over a comment's box.
-            editorHasFocus: view.hasFocus(),
-            focusInToolbar: element.contains(element.ownerDocument.activeElement),
-            // #846: never over (or behind) its own Link dialog.
-            linkDialogOpen: linkDialogOpenRef.current,
-          })
-        }}
+        ref={toolbar}
+        pluginKey={formattingBubbleKey}
+        appendTo={appendToBody ? appendTo : undefined}
+        getReferencedVirtualElement={reference}
+        options={options}
+        className={appendToBody ? 'w-max slide-formatting-bubble' : 'w-max'}
+        style={{ zIndex: 9999 }}
+        shouldShow={shouldShow}
       >
         {/* The toolbar is an always-white floating pill, so its interactive
             surface token must stay light too — otherwise the theme-aware
             `--r-surface-soft` turns dark in dark mode and hover/active states
             render dark-on-white text (invisible), e.g. the Comment label (#151). */}
         <div
-          className={`flex items-center gap-1 bg-surface border border-hairline-strong rounded shadow-lg p-2${appendToBody ? ' flex-wrap' : ''}`}
+          className={`formatting-bubble-content flex items-center gap-1 bg-surface border border-hairline-strong rounded shadow-lg p-2${appendToBody ? ' flex-wrap' : ''}`}
           style={{
             '--r-surface-soft': 'var(--ritemark-surface-soft)',
-            maxWidth: appendToBody ? 'var(--slide-bubble-width, none)' : undefined,
           } as React.CSSProperties}
           // After any button's own click (#687): if the focus left both the editor
           // and the toolbar with no edit, as when Comment brings an open box
           // forward, hide now. TipTap ignored that blur and won't check again.
           onClick={() => {
-            const tip = toolbarTippy.current
-            if (!tip) return
+            const menu = toolbar.current
+            if (!menu) return
             const leftFocus = toolbarHidesAfterClick({
               editorHasFocus: editor.view.hasFocus(),
-              focusInToolbar: tip.popper.contains(document.activeElement),
+              focusInToolbar: menu.contains(menu.ownerDocument.activeElement),
             })
-            if (leftFocus) tip.hide()
+            if (leftFocus) hideToolbar()
           }}
         >
           {/* Bold Button - Keyboard: Ctrl+B / Cmd+B */}

@@ -415,7 +415,7 @@ export function CodeBlockWithCopy({ node, extension }: CodeBlockWithCopyProps) {
             pointerEvents: 'none',
           } : undefined}
         >
-          <NodeViewContent as="code" />
+          <NodeViewContent<'code'> as="code" />
         </div>
 
         {/* Expanded view overlay (Sprint 56) — rendered via Portal to document.body
@@ -590,7 +590,7 @@ export function CodeBlockWithCopy({ node, extension }: CodeBlockWithCopyProps) {
           </DropdownMenu>
         ) : null}
       </span>
-      <NodeViewContent as="code" />
+      <NodeViewContent<'code'> as="code" />
     </NodeViewWrapper>
   )
 }
