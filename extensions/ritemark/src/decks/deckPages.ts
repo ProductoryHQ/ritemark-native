@@ -10,6 +10,7 @@
  * With the flag off nothing here applies: a `.rtms` or `.deck.md` opens as an ordinary document, its slide blocks as code.
  */
 
+import { fileCloudStateSync, requireLocalFile } from '../utils/cloudFiles';
 import { FEEDBACK_OPEN_COMMAND } from '../feedback/feedbackSheet';
 import { DECK_FAILURE_FEEDBACK_MESSAGE, decodeFailureFeedbackOpen, PUBLISH_FAILURE_TITLE } from '../feedback/feedbackQuoteSafety';
 import { openInBrowser } from './openInLink';
@@ -925,14 +926,14 @@ export function missingPictures(paths: string[], assets: Record<string, string>)
  * The slides' pictures as webview URIs: only relative paths beside the deck that name a file (the same test the
  * editor's Markdown images use), each with its modified time so a changed picture is drawn again.
  */
-export function resolveAssetsIn(folder: string, webview: vscode.Webview, paths: string[]): Record<string, string> {
+export function resolveAssetsIn(folder: string, webview: vscode.Webview, paths: string[], background = false): Record<string, string> {
   const assets: Record<string, string> = {};
   for (const relative of paths) {
     if (!isRelativeImagePath(relative) || assets[relative]) continue;
     const absolute = path.resolve(folder, relative);
     try {
       const stat = fs.statSync(absolute);
-      if (!stat.isFile()) continue;
+      if (!stat.isFile() || (background && fileCloudStateSync(absolute, stat))) continue;
       assets[relative] = `${webview.asWebviewUri(vscode.Uri.file(absolute)).toString()}?v=${Math.round(stat.mtimeMs)}`;
     } catch {
       // No such picture: the slide draws its empty picture place.
@@ -962,6 +963,7 @@ interface ThemeLookup extends ThemeStatus {
 export async function lookupTheme(
   root: string, named: string | null | undefined, store: Pick<YourThemes, 'read'> = yourThemes,
   projectById?: ReadonlyMap<string, { path: string; text: string }>,
+  background = false,
 ): Promise<ThemeLookup> {
   const key = themePathOf(named);
   const readYours = (id: string) => store.read(id).catch(() => null);
@@ -975,7 +977,7 @@ export async function lookupTheme(
   };
 
   if (isThemePath(key)) {
-    const bytes = await readProjectThemeBytes(root, key);
+    const bytes = await readProjectThemeBytes(root, key, background);
     if (bytes) return projectFile({ root, path: key, bytes, text: bytes.toString('utf8'), source: 'project' });
   } else {
     // The menu already read the project files for its rows and counts.
@@ -985,7 +987,7 @@ export async function lookupTheme(
     } else {
       // By its id; else the copy that came from it under another id (`from-id:`), as picking from your themes finds it.
       let copy: ResolvedThemeFile | null = null;
-      for await (const file of projectThemeFileReads(root)) {
+      for await (const file of projectThemeFileReads(root, Infinity, background)) {
         const theme = parseTheme(file.text);
         if (theme.id === key) return projectFile(file);
         if (!copy && theme.fromId === key) copy = file;
@@ -998,7 +1000,7 @@ export async function lookupTheme(
     }
   }
 
-  const evening = await readProjectThemeBytes(root, BUILT_IN_THEME_PATH);
+  const evening = await readProjectThemeBytes(root, BUILT_IN_THEME_PATH, background);
   return {
     file: evening && { root, path: BUILT_IN_THEME_PATH, bytes: evening, text: evening.toString('utf8'), source: 'project' },
     // Named as people read it (#1177): an id as words, a path (every deck before 2.4) by its file's name (R5, #1152).
@@ -1025,14 +1027,14 @@ export async function projectThemeReferences(
   for (const { file, theme } of read) if (theme.id && !filesById.has(theme.id)) filesById.set(theme.id, file);
   for (const { file, theme } of read) if (theme.fromId && !filesById.has(theme.fromId)) filesById.set(theme.fromId, file);
   await Promise.all([...ids].map(async id => {
-    const { file, missing } = await lookupTheme(root, id, store, filesById);
+    const { file, missing } = await lookupTheme(root, id, store, filesById, true);
     paths.set(id, file?.source === 'yours' || (missing && options.missing === 'nowhere') ? null : file?.path ?? BUILT_IN_THEME_PATH);
   }));
   return paths;
 }
 
-export async function readThemeOrEvening(root: string, named: string | null | undefined): Promise<string | null> {
-  return (await lookupTheme(root, named)).file?.text ?? null;
+export async function readThemeOrEvening(root: string, named: string | null | undefined, background = false): Promise<string | null> {
+  return (await lookupTheme(root, named, yourThemes, undefined, background)).file?.text ?? null;
 }
 
 export async function readThemeFileOrEvening(root: string, named: string | null | undefined) {
@@ -1054,7 +1056,7 @@ export type ThemeLogoFile =
 /** The logo files read lately, by their real path and name, with the time and size they were read at. */
 const logoFileCache = new Map<string, { modified: number; size: number; answer: ThemeLogoFile }>();
 
-export async function themeLogoFile(root: string, themePath: string, theme: Pick<DeckTheme, 'logo'>, second = false, fresh = false): Promise<ThemeLogoFile> {
+export async function themeLogoFile(root: string, themePath: string, theme: Pick<DeckTheme, 'logo'>, second = false, fresh = false, background = false): Promise<ThemeLogoFile> {
   // `second`: the logo's second version (18 November), found, checked and refused by the same rules.
   const file = second ? theme.logo?.second?.file : theme.logo?.file;
   if (!file) return { state: 'none' };
@@ -1079,6 +1081,7 @@ export async function themeLogoFile(root: string, themePath: string, theme: Pick
     const key = `${realFile}\u0000${file}`;
     const seen = logoFileCache.get(key);
     if (!fresh && seen && seen.modified === stat.mtimeMs && seen.size === stat.size) return seen.answer;
+    if (background) await requireLocalFile(realFile, stat);
     const bytes = await fs.promises.readFile(realFile);
     const problem = logoProblem(file, bytes);
     const answer: ThemeLogoFile = problem ? refused(problem) : { state: 'found', absolute, file, kind, bytes, modified: Math.round(stat.mtimeMs), aspect: logoAspectOf(bytes, kind) };
@@ -1132,10 +1135,10 @@ export interface DeckThemeAddresses extends ThemeStatus {
 }
 
 /** The theme a deck at `deckPath` draws, and its logo file and its second version's (Sprint 162 PR 4: the page carries one). */
-export async function deckThemeAndLogo(deckPath: string, themePath: string | null, fresh = false, store: Pick<YourThemes, 'read'> = yourThemes) {
+export async function deckThemeAndLogo(deckPath: string, themePath: string | null, fresh = false, store: Pick<YourThemes, 'read'> = yourThemes, background = false) {
   const root = themeRootOf(deckPath, themePath);
   const files = new Set([themePath, BUILT_IN_THEME_PATH].filter(isThemePath).map(file => path.resolve(root, file.trim())));
-  const { file, ...status } = await lookupTheme(root, themePath, store);
+  const { file, ...status } = await lookupTheme(root, themePath, store, undefined, background);
   if (!file) {
     return { ...status, text: null, bytes: null, files: [...files], logo: { state: 'none' } as const, secondLogo: { state: 'none' } as const };
   }
@@ -1146,7 +1149,7 @@ export async function deckThemeAndLogo(deckPath: string, themePath: string | nul
     const absolute = path.resolve(file.root, path.dirname(file.path), ...logo.split(/[\\/]/));
     if (projectRelative(file.root, absolute)) files.add(absolute);
   }
-  const [logo, secondLogo] = await Promise.all([themeLogoFile(file.root, file.path, theme, false, fresh), themeLogoFile(file.root, file.path, theme, true, fresh)]);
+  const [logo, secondLogo] = await Promise.all([themeLogoFile(file.root, file.path, theme, false, fresh, background), themeLogoFile(file.root, file.path, theme, true, fresh, background)]);
   return { ...status, text: file.text, bytes: file.bytes, files: [...files], logo, secondLogo };
 }
 
@@ -1160,12 +1163,12 @@ export function deckThemeName(document: Pick<vscode.TextDocument, 'getText'>): s
  */
 export async function projectThemeFiles(root: string, limit = MAX_THEMES): Promise<Array<{ path: string; text: string }>> {
   const files: Array<{ path: string; text: string }> = [];
-  for await (const file of projectThemeFileReads(root, limit)) files.push({ path: file.path, text: file.text });
+  for await (const file of projectThemeFileReads(root, limit, true)) files.push({ path: file.path, text: file.text });
   return files;
 }
 
 /** A bare id can belong to any file, including one beyond the menu size limit. Bound concurrent reads. */
-async function* projectThemeFileReads(root: string, limit = Infinity): AsyncGenerator<ResolvedThemeFile> {
+async function* projectThemeFileReads(root: string, limit: number, background: boolean): AsyncGenerator<ResolvedThemeFile> {
   let names: string[];
   try {
     const [realRoot, folder] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(path.join(root, THEMES_FOLDER))]);
@@ -1177,7 +1180,7 @@ async function* projectThemeFileReads(root: string, limit = Infinity): AsyncGene
   for (let start = 0; start < names.length; start += 32) {
     const files = await Promise.all(names.slice(start, start + 32).map(async name => {
       const relative = `${THEMES_FOLDER}/${name}`;
-      const bytes = await readProjectThemeBytes(root, relative);
+      const bytes = await readProjectThemeBytes(root, relative, background);
       return bytes && { root, path: relative, text: bytes.toString('utf8'), bytes, source: 'project' as const };
     }));
     for (const file of files) if (file) yield file;
@@ -1189,7 +1192,7 @@ export async function readProjectTheme(root: string, themePath: string): Promise
   return (await readProjectThemeBytes(root, themePath))?.toString('utf8') ?? null;
 }
 
-async function readProjectThemeBytes(root: string, themePath: string): Promise<Buffer | null> {
+async function readProjectThemeBytes(root: string, themePath: string, background = false): Promise<Buffer | null> {
   if (!isThemePath(themePath)) return null;
   const absolute = path.resolve(root, themePath);
   const relative = path.relative(root, absolute);
@@ -1201,6 +1204,7 @@ async function readProjectThemeBytes(root: string, themePath: string): Promise<B
     if (!realRelative || realRelative.startsWith('..') || path.isAbsolute(realRelative)) return null;
     const stat = await fs.promises.stat(realFile);
     if (!stat.isFile() || stat.size > MAX_THEME_BYTES) return null;
+    if (background) await requireLocalFile(realFile, stat);
     return await fs.promises.readFile(realFile);
   } catch {
     return null;

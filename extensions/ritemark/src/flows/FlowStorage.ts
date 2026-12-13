@@ -11,6 +11,7 @@
  * project's folder is there (`ensureProjectSubfolder`).
  */
 
+import { CloudFileError, readLocalText } from '../utils/cloudFiles';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { ensureProjectSubfolder } from '../projects/projectFolderGuard';
@@ -60,7 +61,8 @@ export class FlowStorage {
     try {
       let files: string[];
       try {
-        files = await fs.readdir(this.flowsDir);
+        files = (await fs.readdir(this.flowsDir, { withFileTypes: true }))
+          .filter(entry => !entry.isDirectory()).map(entry => entry.name);
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code;
         if (code === 'ENOENT' || code === 'ENOTDIR') return [];
@@ -70,10 +72,22 @@ export class FlowStorage {
 
       const flows: Flow[] = [];
       for (const file of flowFiles) {
+        const id = path.basename(file, '.flow.json');
         try {
-          const flow = await this.loadFlow(path.basename(file, '.flow.json'));
+          const flow = await this.readFlow(id, true);
           flows.push(flow);
         } catch (err) {
+          if (err instanceof CloudFileError) {
+            // The listing can open the real flow by ID. There is no schedule to run without reading it.
+            const stat = await fs.stat(this.getFlowPath(id)).catch(() => undefined);
+            if (!stat?.isFile()) continue;
+            flows.push({
+              id, name: id, description: '', version: 1,
+              created: stat.birthtime.toISOString(), modified: stat.mtime.toISOString(),
+              inputs: [], nodes: [], edges: [],
+            });
+            continue;
+          }
           console.error(`[FlowStorage] Failed to load ${file}:`, err);
           // Skip invalid flows
         }
@@ -90,10 +104,14 @@ export class FlowStorage {
    * Load a single flow by ID
    */
   async loadFlow(id: string): Promise<Flow> {
+    return this.readFlow(id, false);
+  }
+
+  private async readFlow(id: string, background: boolean): Promise<Flow> {
     const flowPath = path.join(this.flowsDir, `${id}.flow.json`);
 
     try {
-      const content = await fs.readFile(flowPath, 'utf-8');
+      const content = background ? await readLocalText(flowPath) : await fs.readFile(flowPath, 'utf-8');
       const flow = JSON.parse(content) as Flow;
 
       // Validate basic structure
@@ -103,6 +121,7 @@ export class FlowStorage {
 
       return flow;
     } catch (err) {
+      if (err instanceof CloudFileError) throw err;
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new Error(`Flow not found: ${id}`);
       }

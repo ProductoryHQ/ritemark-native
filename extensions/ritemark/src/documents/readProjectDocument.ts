@@ -3,7 +3,7 @@ import { lstat, open, realpath } from 'node:fs/promises';
 import * as path from 'node:path';
 import { OFFICE_PREVIEW_LIMITS } from '../officePreview/officePackageCheck';
 import { DEFAULT_SEARCH_LIMITS } from '../search/protocol';
-import { cloudState, oneDriveRootsFromEnv } from '../search/worker/cloudFiles';
+import { cloudState, oneDriveRootsFromEnv } from '../utils/cloudFiles';
 import { samePath } from '../utils/pathIdentity';
 import type { DocumentReadRequest, DocumentReadResult } from './documentRead';
 import { locateSourcePassage } from './locateSourcePassage';

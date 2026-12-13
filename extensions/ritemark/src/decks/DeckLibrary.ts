@@ -26,9 +26,9 @@ export const LIBRARY_FOLDER = 'Slide library';
 export interface DeckFiles {
   pictures?: DeckPictureFiles;
   /** Every deck in the project (`.rtms`, and older `.deck.md`). */
-  list(options?: { complete?: boolean }): Promise<Array<{ path: string; modified: number }>>;
+  list(options?: { complete?: boolean }): Promise<Array<{ path: string; modified: number; cloudOnly?: boolean }>>;
   /** A file's text (an open document's, unsaved changes included), or null. */
-  read(path: string): Promise<string | null>;
+  read(path: string, background?: boolean): Promise<string | null>;
   /** Write a file's text; `create` only when it doesn't exist yet. */
   write(path: string, text: string, options?: { create?: boolean }): Promise<void>;
   /**
@@ -243,11 +243,14 @@ export class DeckLibrary {
       const topic = isTopicPath(file.path);
       if (where === 'library' && !topic) continue;
       if (where === 'other' && topic) continue;
-      const text = await this.files.read(file.path);
-      if (text === null) continue;
-      const slides = slidesOfText(text);
       // Each word typed, as the place's search (Sprint 165 PR 3); the AI's listing also finds a deck by its name.
       const named = query !== '' && deckName(file.path).toLowerCase().includes(query);
+      const text = await this.files.read(file.path, true);
+      if (text === null) {
+        if (file.cloudOnly && (!query || named)) found.push(deckSummaryOf(file, '', [], { agenda: options.agenda }));
+        continue;
+      }
+      const slides = slidesOfText(text);
       const hits = query && !named ? slides.filter(slide => { const text = slideSearchText(slide); return terms.every(term => text.includes(term)); }) : slides;
       if (query && hits.length === 0) continue;
       found.push(deckSummaryOf(file, text, slides, { shown: hits, agenda: options.agenda }));
@@ -270,7 +273,7 @@ export class DeckLibrary {
   async deckThemeList(): Promise<Array<{ path: string; theme: string | null; text: string; modified: number }>> {
     // Read side by side: the menu waits on them each time it opens.
     const files = await this.files.list();
-    const texts = await Promise.all(files.map(file => this.files.read(file.path)));
+    const texts = await Promise.all(files.map(file => this.files.read(file.path, true)));
     return files.flatMap((file, index) => {
       const text = texts[index];
       return text === null ? [] : [{ path: file.path, theme: frontMatterField(text.replace(/^\uFEFF/, ''), 'theme'), text, modified: file.modified }];
@@ -284,7 +287,7 @@ export class DeckLibrary {
     let count = 0;
     for (const file of files) {
       if (file.path === except) continue;
-      const text = await this.files.read(file.path);
+      const text = await this.files.read(file.path, true);
       if (text === null) throw new Error('The decks using this theme could not all be checked.');
       const named = frontMatterField(text.replace(/^\uFEFF/, ''), 'theme');
       if (named === id || (named && pathKey(named) === key)) count++;

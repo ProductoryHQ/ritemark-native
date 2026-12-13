@@ -1,4 +1,8 @@
+import { makeTempDir } from '../testing/tempDir';
+import { test } from 'node:test';
 /** Sprint 186 R1, R3, R4: role files in `.agents/roles/`, their notes and the role context. */
+import { commentRoles } from './rolesProtocol';
+import { mockCloudFiles } from '../testing/cloudFile';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -302,3 +306,15 @@ try {
 }
 
 console.log('roleFiles: ok');
+
+test('roles list an online-only definition under its folder name', t => {
+  const root = fs.realpathSync(makeTempDir('cloud-role-'));
+  const id = saveRole(root, { ...STARTERS.writer, extra: {} });
+  const file = path.join(root, '.agents', 'roles', id, 'role.md');
+  const notes = path.join(path.dirname(file), 'notes.md');
+  fs.writeFileSync(notes, 'private notes');
+  mockCloudFiles(t, 'darwin', [file, notes]);
+  assert.equal(readNotes(root, id, true).text, '');
+  assert.deepEqual(listRoles(root).map(entry => entry.ok ? entry.role.name : entry.id), [id]);
+  assert.deepEqual(commentRoles(root), [{ id, name: id, face: '' }]);
+});

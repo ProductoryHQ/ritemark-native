@@ -1,9 +1,11 @@
+import { test } from 'node:test';
 /**
  * Sprint 134 (R13, W10): Flows' storage creates nothing when it lists, and a
  * save never brings back a project folder that has gone.
  * Run: npx tsx src/flows/FlowStorage.test.ts
  */
 
+import { mockCloudFiles } from '../testing/cloudFile';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -97,4 +99,25 @@ async function main(): Promise<void> {
 main().catch((error) => {
   console.error(error);
   process.exit(1);
+});
+
+test('the flow list keeps the filename and provides no schedule for an online-only flow', async t => {
+  const { root } = tempProject();
+  const storage = new FlowStorage(root);
+  const local = storage.createNewFlow('Local');
+  const online = storage.createNewFlow('Online');
+  await storage.saveFlow(local);
+  await storage.saveFlow(online);
+  const file = storage.getFlowPath(online.id);
+  const reads = mockCloudFiles(t, 'darwin', [file], { allowReads: true });
+  assert.ok(fs.readdirSync(flowsDir(root)).includes(path.basename(file)));
+  const flows = await storage.listFlows();
+  assert.equal(flows.find(flow => flow.id === local.id)?.name, 'Local');
+  const listed = flows.find(flow => flow.id === online.id);
+  assert.equal(listed?.name, online.id);
+  assert.deepEqual(listed?.nodes, []);
+  assert.equal(listed?.schedule, undefined);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(await storage.loadFlow(online.id), online);
+  assert.deepEqual(reads, [file]);
 });

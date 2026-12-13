@@ -1,3 +1,5 @@
+import { test } from 'node:test';
+import { mockCloudFiles } from '../testing/cloudFile';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -738,4 +740,23 @@ async function main(): Promise<void> {
 main().catch((error) => {
   console.error(error);
   process.exit(1);
+});
+
+test('a cloud-only task remains listed as unreadable and reserves its filename', async t => {
+  const root = tempFolder();
+  writeCard(root, 'online.md', { id: 'm4d7r2', title: 'Online' });
+  mockCloudFiles(t, 'darwin', [path.join(tasksDir(root), 'online.md')]);
+  const board = newStore(root);
+  assert.deepEqual((await board.list()).map(entry => [entry.fileName, entry.kind]), [['online.md', 'unreadable']]);
+  await board.create({ title: 'Online', stage: 'todo', by: 'you' });
+  assert.deepEqual(filesIn(root), ['online-2.md', 'online.md']);
+});
+
+test('OneDrive task listings include files and exclude directories with card-like names', async t => {
+  const root = path.join(tempFolder(), 'OneDrive');
+  writeCard(root, 'online.md', { id: 'm4d7r2', title: 'Online' });
+  fs.mkdirSync(path.join(tasksDir(root), 'archive.md'));
+  mockCloudFiles(t, 'win32', [path.join(tasksDir(root), 'online.md')]);
+  const board = newStore(root);
+  assert.deepEqual((await board.list()).map(entry => [entry.fileName, entry.kind]), [['online.md', 'unreadable']]);
 });

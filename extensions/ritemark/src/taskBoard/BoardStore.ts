@@ -24,6 +24,8 @@
  *   technical-plan.md (W1) and research/storage-decision.md
  */
 
+import { readdir } from 'node:fs/promises';
+import { requireLocalFile } from '../utils/cloudFiles';
 import * as path from 'path';
 import { createHash, randomInt, randomUUID } from 'crypto';
 import {
@@ -51,6 +53,7 @@ import {
 import type { UnreadableReason } from './protocol';
 
 export interface BoardStoreFileSystem extends ConversationStoreFileSystem {
+  checkLocal?(file: string): Promise<void>;
   /** Move a file to the system trash. */
   trash(file: string): Promise<void>;
   /** Rename a card's file; an editor showing it follows (the host moves it
@@ -64,6 +67,11 @@ export const nodeBoardStoreFileSystem: BoardStoreFileSystem = {
     throw new Error('No system trash outside VS Code; compose BoardStore with workspace.fs.');
   },
   move: nodeConversationStoreFileSystem.rename,
+  async readDir(dir) {
+    const entries = await readdir(dir, { withFileTypes: true });
+    return entries.filter(entry => !entry.isDirectory()).map(entry => entry.name);
+  },
+  checkLocal: requireLocalFile,
 };
 
 /**
@@ -391,6 +399,7 @@ export class BoardStore {
     cardId: string,
     history: { by: string; what: string } | null,
     apply: (card: Card) => Card,
+    background = false,
   ): Promise<Card> {
     return this.serialized(async () => {
       await this.ensureLoaded();
@@ -572,6 +581,7 @@ export class BoardStore {
     // it too. A saved document is read from disk, which is never older.
     const unsaved = this.documents?.isDirty(file) ? this.documents.openText(file) : undefined;
     try {
+      if (unsaved === undefined) await this.fs.checkLocal?.(file);
       return { kind: 'text', text: unsaved ?? (await this.fs.readFile(file)) };
     } catch (error) {
       // A folder whose name ends in .md is no card file: not listed, so Remove never sends a folder to the trash.
@@ -702,6 +712,7 @@ export class BoardStore {
     cardId: string,
     history: { by: string; what: string } | null,
     apply: (card: Card) => Card,
+    background = false,
   ): Promise<Card> {
     const fileName = this.byId.get(cardId);
     if (!fileName) throw new BoardStoreError('not-found', 'That card is no longer on the board.');
@@ -711,6 +722,7 @@ export class BoardStore {
     const open = this.documents?.openText(file);
     let text: string;
     try {
+      if (open === undefined && background) await this.fs.checkLocal?.(file);
       text = open ?? (await this.fs.readFile(file));
     } catch (error) {
       if (!isMissing(error)) {
@@ -855,7 +867,7 @@ export class BoardStore {
       const rank = ranks[index + offset];
       if (card.rank === rank) continue;
       try {
-        await this.rewrite(card.id, null, (current) => ({ ...current, rank }));
+        await this.rewrite(card.id, null, (current) => ({ ...current, rank }), true);
       } catch (error) {
         // An unreadable or vanished card keeps its place; the rest still spread.
         if (!(error instanceof BoardStoreError) || error.code === 'write-failed') throw error;
@@ -866,7 +878,9 @@ export class BoardStore {
 
   private async exists(fileName: string): Promise<boolean> {
     try {
-      await this.fs.readFile(path.join(this.tasksDir, fileName));
+      const file = path.join(this.tasksDir, fileName);
+      await this.fs.checkLocal?.(file);
+      await this.fs.readFile(file);
       return true;
     } catch (error) {
       return !isMissing(error);

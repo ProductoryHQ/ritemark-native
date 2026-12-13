@@ -857,7 +857,7 @@ export class ThemePages implements vscode.Disposable {
       borderless: slides.borderless,
       slides: slides.slides,
       agenda: slides.agenda,
-      assets: source?.folder && slides.pictures.length ? resolveAssetsIn(source.folder, view.panel.webview, slides.pictures) : {},
+      assets: source?.folder && slides.pictures.length ? resolveAssetsIn(source.folder, view.panel.webview, slides.pictures, true) : {},
     };
     const useIn = originPath && this.decks.hasView(originPath) && root ? deckName(projectRelative(root, originPath) ?? originPath) : null;
     await this.post(view.panel.webview, {

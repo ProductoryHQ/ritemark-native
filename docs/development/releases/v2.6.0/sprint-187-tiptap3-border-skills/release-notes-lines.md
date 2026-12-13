@@ -4,6 +4,8 @@
 - The drag handle and **+** line up beside every document block and fade together. Opening the **+** menu keeps its button visible and closes the formatting toolbar.
 - Active formatting buttons are readable in Light and Dark in documents and slides. Both link dialogs say **Add link**.
 
+- Online-only files still appear by name while Ritemark scans your project. Your system can fetch them when you open, copy, or publish them.
+
 ## For the team (no release-notes line)
 
 PR 0 and PR 1 (#243) otherwise change nothing a person sees or does. The editor runs on TipTap 3.35.2, its drag handle and list joiner are Ritemark's own code, and documents open and save exactly as before (the fidelity corpus passed with no change). The fix above comes from TipTap 3's `shouldAutoLink`: on 2.27.2, typing `See README.md and https://example.com today.` saved as `See [README.md](http://README.md) and [https://example.com](https://example.com) today.`; on 3.35.2 it saves as `See README.md and [https://example.com](https://example.com) today.` (both checked in a dev window, 13 December 2026).

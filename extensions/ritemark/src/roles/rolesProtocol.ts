@@ -19,7 +19,7 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
       continue;
     }
     const { role } = entry;
-    const notes = readNotes(projectRoot, role.id);
+    const notes = readNotes(projectRoot, role.id, true);
     const date = notes.last?.match(/^(\d{4}-\d{2}-\d{2})\b/)?.[1];
     roles.push({
       id: role.id,
@@ -89,7 +89,7 @@ export function commentRoles(projectRoot: string | undefined): CommentRoleV1[] {
   if (cached) return cached;
   const roles = listRoles(projectRoot).flatMap((entry) => (entry.ok
     ? [{ id: entry.role.id, name: entry.role.name, face: entry.role.face, ...(entry.role.runsOn ? { runtimeId: entry.role.runsOn.runtime } : {}) }]
-    : []));
+    : entry.cloudOnly ? [{ id: entry.id, name: entry.id, face: '' }] : []));
   commentRolesCache.set(key, roles);
   return roles;
 }
