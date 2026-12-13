@@ -231,6 +231,15 @@ export class GeminiAuth {
   }
 
   /** Stop the check under way, if any: its agy is stopped and it changes nothing. */
+  /**
+   * #1286: ask again now, never joining a check already under way: that one may have read an old path to agy. A
+   * sign-in under way keeps its own answer, as in `check`.
+   */
+  recheck(): Promise<GeminiSignInState> {
+    if (!this._signIn) this.stopCheck();
+    return this.check();
+  }
+
   private stopCheck(): void {
     const run = this._check;
     if (!run) return;

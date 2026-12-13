@@ -51,6 +51,7 @@ export function reduceDocumentViewSync(
         conflictRevision: message.conflictRevision,
         diskHash: message.diskHash,
         filename: message.filename,
+        ...(message.comparison ? { comparison: message.comparison } : {}),
         ...(message.reason ? { reason: message.reason } : {}),
       },
       ...(current.paragraphs ? { paragraphs: current.paragraphs } : {}),

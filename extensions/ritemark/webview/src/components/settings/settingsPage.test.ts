@@ -183,6 +183,22 @@ const chatgptIn = details('chatgpt')
 for (const words of ['As test@example.com', 'ChatGPT Plus', '$8.00 of $10.00 API credits left', 'ChatGPT 0.50.0', 'Chats, flows and the task board', '>Learn more<', '>Sign out<', '>Repair ChatGPT<']) {
   assert.ok(chatgptIn.includes(words), `ChatGPT's sheet: ${words}`)
 }
+
+// #1300: at 280 px the Version text takes the row, reads whole ("This computer's copy"), and Check again's words start where the words above them do, beside or under them (the ghost padding pulled back).
+{
+  const settings = payload()
+  const codex = settings.componentStatus.codex
+  const narrowRows = details('chatgpt', payload({
+    componentStatus: {
+      ...settings.componentStatus,
+      codex: { ...codex, runtimeStatus: { ...runtime, source: 'system' }, diagnostics: ['Found it'] },
+    },
+  }))
+  assert.match(narrowRows, /class="[^"]*max-\[360px\]:items-start[^"]*"><div[^>]*>Version<\/div>/)
+  assert.match(narrowRows, /class="[^"]*grid-cols-1[^"]*max-\[360px\]:basis-full[^"]*">ChatGPT 0\.50\.0<span class="[^"]*\[overflow-wrap:anywhere\][^"]*">This computer&#x27;s copy, ready<\/span>/)
+  assert.match(narrowRows, /<button[^>]*class="[^"]*-ml-3[^"]*"[^>]*>Check again<\/button>/)
+  assert.match(narrowRows, /<summary[^>]*max-\[360px\]:grid-cols-\[1fr_auto\][^>]*><svg[^>]*max-\[360px\]:col-start-2[^>]*>[\s\S]*?<span class="font-medium">Technical details<\/span>/)
+}
 const chatgptBroken = details('chatgpt', payload(), { enabled: true, binaryBroken: true, repairCommand: 'npm i -g @openai/codex', error: 'It failed' })
 for (const words of ['npm i -g @openai/codex', 'It failed', '>Reload window<', '>Repair ChatGPT<']) assert.ok(chatgptBroken.includes(words), `broken: ${words}`)
 assert.ok(details('chatgpt', payload(), { enabled: true }, { codexSigningIn: true }).includes('>Cancel sign-in<'))

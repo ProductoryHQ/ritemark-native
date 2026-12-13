@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { mockCloudFiles } from '../testing/cloudFile';
 import { makeTempDir } from '../testing/tempDir';
 import { MAX_CACHE_BYTES, MAX_PDF_BYTES, QuickLookCache, quickLookRoot, sha256, sourceIdentity } from './quickLookCache';
 
@@ -192,4 +193,18 @@ test('folder removal clears missing descendants and retains replacements and sib
   assert.equal(fs.existsSync(goneEntry), false);
   assert.ok(await cache.read(replaced));
   assert.ok(await cache.read(sibling));
+});
+
+test('an evicted source at its listed path is neither hashed nor published', async t => {
+  const { cache, deck, publish } = fixture();
+  const file = deck('online');
+  const sourceSha256 = sha256(fs.readFileSync(file));
+  assert.equal(await publish(file), true);
+  const target = sourceIdentity(file).realPath;
+  mockCloudFiles(t, 'darwin', [file, target]);
+  assert.ok(await cache.metadata(file), 'the cache still knows the source name');
+  assert.equal(await cache.read(file), undefined);
+  assert.equal(await cache.publish(file, Buffer.from('%PDF'), {
+    sourceSha256, slides: 1, inputs: sha256('inputs'), appVersion: '2.4.0',
+  }, async () => true), false);
 });

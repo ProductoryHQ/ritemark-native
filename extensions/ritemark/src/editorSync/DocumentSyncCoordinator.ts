@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import {
   isDocumentViewMessage,
+  MAX_COMPARISON_ITEMS,
   parseDocumentViewMessage,
   type DocumentEditPayload,
   type DocumentConflictReason,
@@ -20,7 +21,7 @@ import { DocumentDeliverySchedule } from './delivery';
 import { readRitemarkSavedLogicalHash } from './saveReceipt';
 import { isEnabled } from '../features';
 import { DECK_EXTENSION } from '../decks/deckFileName';
-import { alignBlocks, findBase, mergeBlocks, replaceBlocks, sameBlocks, splitBlocks, trackRange, type BlockConflict, type BlockKind } from './merge';
+import { alignBlocks, compareBlocks, findBase, mergeBlocks, replaceBlocks, sameBlocks, splitBlocks, trackRange, type BlockConflict, type BlockKind } from './merge';
 import {
   canCompleteViewResolution,
   canonicalJson,
@@ -635,9 +636,18 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
       return;
     }
     const conflict = record.conflict;
-    if (!conflict || conflict.revision !== message.conflictRevision || conflict.diskValidator !== message.diskHash) return;
-    if (message.action === 'compare') {
+    if (!conflict || conflict.revision !== message.conflictRevision || conflict.diskValidator !== message.diskHash) {
+      // #768: the person's choices were for a question that has moved on: show them the question as it is now.
+      if (conflict && message.action === 'apply-comparison') this.sendConflict(record, view);
+      return;
+    }
+    if (message.action === 'side-by-side') {
+      // #768: the two versions as text, side by side, as Compare changes opened them before.
       await this.openDiff(record, conflict);
+      return;
+    }
+    if (record.resolutionRevision !== undefined) {
+      if (message.action === 'apply-comparison') this.sendConflict(record, view);
       return;
     }
 
@@ -649,12 +659,40 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
       currentDisk.validator === conflict.diskValidator
       || (held && (currentDisk.logicalHash === logicalHash(record.document.getText()) || this.isOwnSave(record, currentDisk.logicalHash)))
     );
+    // #768: choices made for copies that have changed since are not applied; the person sees the question as it is now.
+    const askAgain = () => {
+      if (message.action === 'apply-comparison' && record.conflict && record.conflict.revision === conflict.revision) this.sendConflict(record, view);
+    };
     if (!currentDisk || !diskKnown) {
       await this.reconcile(record, 'stale-resolution');
+      askAgain();
       return;
     }
-    if (logicalHash(record.document.getText()) !== logicalHash(conflict.localContent)) {
-      await this.reconcile(record, 'stale-resolution');
+    const modelHash = logicalHash(record.document.getText());
+    if (modelHash !== logicalHash(conflict.localContent)) {
+      if (held) {
+        // The disk still matches the held conflict. Refresh the person's side and keep the held copy available.
+        record.conflict = { ...conflict, revision: ++record.conflictSequence, localContent: record.document.getText() };
+        for (const target of record.views.values()) this.sendConflict(record, target);
+        this.sendAllStates(record);
+      } else {
+        await this.reconcile(record, 'stale-resolution');
+        askAgain();
+      }
+      return;
+    }
+    if (message.action === 'compare' || message.action === 'apply-comparison') {
+      const comparison = compareBlocks(conflict.localContent, conflict.diskContent, this.blockKind(record.document));
+      if (message.action === 'compare') {
+        // Past the cap the view offers only the whole-document choices: it needs no more than one item over it.
+        this.sendConflict(record, view, false, comparison.items.slice(0, MAX_COMPARISON_ITEMS + 1));
+      } else if (message.action === 'apply-comparison' && comparison.items.length && comparison.items.length <= MAX_COMPARISON_ITEMS
+        && message.choices.length === comparison.items.length) {
+        await this.applyComparison(record, view, currentDisk, comparison.resolve(message.choices), modelHash, conflict.diskContent);
+      } else {
+        // Choices that don't fit this comparison: nothing is applied, and the person sees the question again.
+        this.sendConflict(record, view);
+      }
       return;
     }
     if (message.action === 'use-disk') {
@@ -1156,7 +1194,7 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
     } satisfies DocumentHostMessage);
   }
 
-  private sendConflict(record: DocumentRecord, view: ViewLease, openReview = false): void {
+  private sendConflict(record: DocumentRecord, view: ViewLease, openReview = false, comparison?: DocumentParagraphConflict[]): void {
     const conflict = record.conflict;
     if (!conflict || view.disposed) return;
     void view.webview.postMessage({
@@ -1169,6 +1207,7 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
       diskHash: conflict.diskValidator,
       filename: path.basename(record.document.uri.fsPath),
       ...(conflict.reason ? { reason: conflict.reason } : {}),
+      ...(comparison ? { comparison } : {}),
       ...(openReview ? { openReview: true } : {}),
     } satisfies DocumentHostMessage);
   }
@@ -1740,6 +1779,27 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
       `${path.basename(record.document.uri.fsPath)} — My version ↔ Disk version`,
       { preview: true },
     );
+  }
+  private async applyComparison(record: DocumentRecord, view: ViewLease, disk: DiskSnapshot, text: string, modelHash: string, copy: string): Promise<void> {
+    const resolvedHash = logicalHash(text);
+    if (resolvedHash !== modelHash) {
+      const eol = this.eolOf(record.document);
+      const applied = await this.applyText(record.document, eol === '\n' ? text : text.replace(/\n/g, '\r\n'), {
+        version: record.document.version,
+        logicalHash: modelHash,
+      });
+      if (applied === 'stale') {
+        await this.reconcile(record, 'stale-resolution');
+        return;
+      }
+      if (applied === 'rejected') {
+        this.fail(record, view, 'Could not apply your choices.');
+        this.sendConflict(record, view);
+        return;
+      }
+    }
+    this.clearParagraphs(record);
+    await this.settleMerge(record, disk, resolvedHash, 'compare', copy);
   }
 
   private startResources(record: DocumentRecord): void {

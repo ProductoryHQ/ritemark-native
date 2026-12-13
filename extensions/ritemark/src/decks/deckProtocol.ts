@@ -47,6 +47,7 @@ export interface DeckThemeMenu {
 }
 
 export type DeckRequest =
+  | { type: 'deck/library-drop'; path: string; id: string }
   | YourThemeRequest
   | { type: 'deck/session-time'; field: SessionTimeField; value: string }
   /** Sprint 163 PR 1: a slide's ↗ Open in Claude or ChatGPT, in the person's own browser (only `openInAddresses`' own). */
@@ -200,6 +201,7 @@ export type DeckHostMessage =
   | { type: 'deck/set-from'; id: string; from: string; requestId: string }
   /** Sprint 159 (PR 7): a deck New just made: its title slide's title, selected to be typed over. */
   | { type: 'deck/select-title' }
+  | ({ type: 'deck/show-slide' } & LibrarySlideTarget)
   /** The bar's Publish control's state (Sprint 159 PR 4). */
   | { type: 'deck/page-state'; state: DeckPageState }
   /** A line for the deck's bar from Publish: why a page wasn't written, or that the link is copied. */
@@ -293,9 +295,15 @@ export function decodeDeckRequest(value: unknown): DeckRequest {
       if (input.field === 'length') {
         if (input.value !== '' && lengthMinutesOf(input.value) === null) throw new DeckProtocolError('value must be whole session minutes');
       } else if (!(input.field === 'start' && input.value === '') && clockMinutes(input.value) === null) {
-        throw new DeckProtocolError('value must be an HH:MM clock time');
+        throw new DeckProtocolError('value must be a valid clock time');
       }
       return { type: input.type, field: input.field, value: input.value };
+    }
+    case 'deck/library-drop': {
+      exactKeys(input, ['type', 'path', 'id']);
+      const request = decodeLibraryRequest({ ...input, type: 'library/insert' });
+      if (request?.type !== 'library/insert') throw new DeckProtocolError('Expected a deck path and slide id');
+      return { type: input.type, path: request.path, id: request.id };
     }
     case 'deck/current': {
       exactKeys(input, ['type', 'index', 'count']);
@@ -482,6 +490,10 @@ function slideIdOf(value: unknown): string {
   return id;
 }
 
+export interface LibrarySlideTarget { index: number; id?: string }
+
+export const LIBRARY_SLIDE_MIME = 'application/x-ritemark-library-slide';
+
 /** The Slide library place's requests (`SlideLibraryViewProvider`): search, insert a slide, open a deck, the offer. */
 export type LibraryRequest =
   | { type: 'library/ready' }
@@ -492,6 +504,7 @@ export type LibraryRequest =
   /** Sprint 165 PR 2: Take section, the section's slides in their order, inserted as one step. */
   | { type: 'library/insert-section'; path: string; ids: string[] }
   | { type: 'library/open'; path: string }
+  | ({ type: 'library/open-slide'; path: string } & LibrarySlideTarget)
   /**
    * Sprint 165 PR 4: the offer's Add all and Choose… (the slides to copy into Every training), and Not now (the slides
    * not to offer again); each slide is a deck's by id, as the offer showed it.
@@ -537,6 +550,12 @@ export function decodeLibraryRequest(value: unknown): LibraryRequest | null {
     }
     case 'library/open':
       return only('type', 'path') && deckPath(input.path) ? { type: 'library/open', path: input.path as string } : null;
+    case 'library/open-slide': {
+      const { path, index, id } = input;
+      if (!only('type', 'path', 'index', ...(id === undefined ? [] : ['id'])) || !deckPath(path)
+        || !isCount(index) || (id !== undefined && !isCurrentSlideId(id))) return null;
+      return { type: input.type, path: path as string, index, ...(typeof id === 'string' ? { id } : {}) };
+    }
     case 'library/offer-add':
     case 'library/offer-not-now': {
       const slides = offerSlidesOf(input.slides, deckPath);

@@ -4,7 +4,7 @@
  * Run: npx tsx webview/src/components/holdToTalk.test.ts
  */
 import assert from 'node:assert/strict'
-import { speakPromptTooltip, startsHoldToTalk } from './holdToTalk'
+import { dictateCommentTooltip, speakPromptTooltip, startsHoldToTalk } from './holdToTalk'
 
 const altGr = (key: string) => ({ key, ctrlKey: true, altKey: true, getModifierState: (k: string) => k === 'AltGraph' })
 const plain = (key: string, extra = {}) => ({ key, ctrlKey: true, altKey: true, getModifierState: () => false, ...extra })
@@ -23,5 +23,8 @@ assert.equal(startsHoldToTalk({ key: 'Alt', ctrlKey: false, altKey: true }), fal
 // PR 2's point 4: the Windows tooltip names Alt, the Mac's Option
 assert.equal(speakPromptTooltip('win32'), 'Speak your prompt (hold Ctrl+Alt)')
 assert.equal(speakPromptTooltip('darwin'), 'Speak your prompt (hold Ctrl+Option)')
+// #1232: the comment box names the composer's shortcut the same way
+assert.equal(dictateCommentTooltip('darwin'), 'Dictate comment (hold Ctrl+Option)')
+assert.equal(dictateCommentTooltip('win32'), 'Dictate comment (hold Ctrl+Alt)')
 
 console.log('holdToTalk: all assertions passed')

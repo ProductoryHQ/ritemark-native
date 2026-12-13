@@ -17,6 +17,7 @@
  *   research/about-file-audit.md
  */
 
+import { requireLocalFile } from '../utils/cloudFiles';
 import { promises as fsp } from 'fs';
 import * as path from 'path';
 
@@ -28,6 +29,7 @@ export const ABOUT_TOOLTIP = 'AGENTS.md, read by Claude and ChatGPT';
 export const ABOUT_FILE_TEMPLATE = `# ${ABOUT_TITLE}\n\n`;
 
 export interface AboutFileFs {
+  checkLocal?(target: string): Promise<void>;
   readFile(target: string): Promise<Uint8Array>;
   readdir(target: string): Promise<string[]>;
   /** Fails with EEXIST when the file is there. */
@@ -101,6 +103,7 @@ export async function readAboutState(fs: AboutFileFs, folder: string): Promise<A
   let claude: ClaudeFileState = 'none';
   if (claudePath) {
     try {
+      await fs.checkLocal?.(claudePath);
       const text = decode(await fs.readFile(claudePath));
       claude = isPointerOnly(text) ? 'pointer' : hasPointerLine(text) ? 'with-line' : 'own';
     } catch {
@@ -188,6 +191,7 @@ export function isRootClaudeFile(folder: string, filePath: string): boolean {
 /** Node's file system, for the extension host. */
 export function nodeAboutFileFs(): AboutFileFs {
   return {
+    checkLocal: requireLocalFile,
     readFile: async (target) => new Uint8Array(await fsp.readFile(target)),
     readdir: (target) => fsp.readdir(target),
     writeNew: async (target, data) => {

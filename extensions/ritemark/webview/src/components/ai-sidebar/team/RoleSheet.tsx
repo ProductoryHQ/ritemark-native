@@ -17,6 +17,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DIALOG_TEXT_CANCEL,
 } from '../../ui/dialog';
 import { RUNTIME_LABELS } from '../runtimeAvailability';
 import { Button } from '../../ui/button';
@@ -140,8 +141,8 @@ export function RoleSheet() {
             {save?.error && <p role="alert" className="text-[12px] text-[var(--r-error)]">{save.error}</p>}
           </DialogBody>
           <DialogFooter className="justify-between">
-            <Tooltip label="Close without saving" side="top"><Button type="button" variant="ghost" size="sm" onClick={close}>Cancel</Button></Tooltip>
-            <Tooltip label={editing ? 'Save the role file' : 'Write the role file to this folder'} side="top"><DialogButton type="submit" disabled={!fields.name.trim() || Boolean(save && !save.error)}>{action}</DialogButton></Tooltip>
+            <Tooltip label="Close without saving" side="top"><Button type="button" variant="ghost" size="sm" className={DIALOG_TEXT_CANCEL} onClick={close}>Cancel</Button></Tooltip>
+            <DialogButton tip={editing ? 'Save the role file' : 'Write the role file to this folder'} type="submit" disabled={!fields.name.trim() || Boolean(save && !save.error)}>{action}</DialogButton>
           </DialogFooter>
         </form>
       </DialogContent>

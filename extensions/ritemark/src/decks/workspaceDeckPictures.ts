@@ -1,3 +1,4 @@
+import { requireLocalFileSync } from '../utils/cloudFiles';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isPictureFile } from '../publish/fileKinds';
@@ -25,7 +26,10 @@ function samePicture(dir: string, bytes: Buffer): string | undefined {
     const file = path.join(dir, entry.name);
     if (!entry.isFile() || !isPictureFile(file)) continue;
     try {
-      if (fs.lstatSync(file).size === bytes.length && readPicture(file).equals(bytes)) return file;
+      const stat = fs.lstatSync(file);
+      if (stat.size !== bytes.length) continue;
+      requireLocalFileSync(file, stat);
+      if (readPicture(file).equals(bytes)) return file;
     } catch {
       // A picture which cannot be read still reserves its name.
     }

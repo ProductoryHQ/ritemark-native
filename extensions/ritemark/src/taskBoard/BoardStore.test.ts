@@ -1,3 +1,5 @@
+import { test } from 'node:test';
+import { mockCloudFiles } from '../testing/cloudFile';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -738,4 +740,32 @@ async function main(): Promise<void> {
 main().catch((error) => {
   console.error(error);
   process.exit(1);
+});
+
+test('a cloud-only card is listed by filename without a warning or a trash action', async t => {
+  const root = tempFolder();
+  writeCard(root, 'online-only.md', { id: 'm4d7r2', title: 'Title in the file' });
+  mockCloudFiles(t, 'darwin', [path.join(tasksDir(root), 'online-only.md')]);
+  const warn = t.mock.method(console, 'warn', (..._args: Parameters<typeof console.warn>) => {});
+  const board = newStore(root);
+  assert.deepEqual(await board.list(), [{ kind: 'online', fileName: 'online-only.md', title: 'Online only' }]);
+  assert.equal(warn.mock.calls.some(call => call.arguments.some(arg => String(arg).includes('online-only.md'))), false);
+  assert.equal(board.isUnreadable('online-only.md'), false);
+  await assert.rejects(() => board.removeFile('online-only.md'), { code: 'not-found' });
+  await board.create({ title: 'Online only', stage: 'todo', by: 'you' });
+  assert.deepEqual(filesIn(root), ['online-only-2.md', 'online-only.md']);
+});
+
+test('OneDrive task listings include files and exclude directories with card-like names', async t => {
+  const root = path.join(tempFolder(), 'OneDrive');
+  writeCard(root, 'online.md', { id: 'm4d7r2', title: 'Online' });
+  fs.mkdirSync(path.join(tasksDir(root), 'archive.md'));
+  const file = path.join(tasksDir(root), 'online.md');
+  const reads = mockCloudFiles(t, 'win32', [file], { allowReads: true });
+  const board = newStore(root);
+  assert.deepEqual((await board.list()).map(entry => [entry.fileName, entry.kind]), [['online.md', 'online']]);
+  assert.deepEqual(reads, []);
+  assert.equal(await board.invalidate('online.md', { fresh: true }), true);
+  assert.equal(board.cardIdOfFile('online.md'), 'm4d7r2');
+  assert.deepEqual(reads, [file]);
 });

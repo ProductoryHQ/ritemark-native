@@ -34,6 +34,12 @@ import type {
   SessionNotification,
 } from '@agentclientprotocol/sdk';
 
+/** A picture for an ACP prompt: base64 data and its MIME type (Sprint 192, #1233). */
+export interface AcpPromptImage {
+  data: string;
+  mimeType: string;
+}
+
 // The SDK is pure ESM ("type": "module"); the extension compiles to CommonJS.
 // Mirror AgentRunner.ts: load it through a Function-wrapped dynamic import so
 // TypeScript does not rewrite import() → require() (which would fail on ESM).
@@ -123,6 +129,8 @@ export class AcpClient {
   private connection: import('@agentclientprotocol/sdk').ClientSideConnection | null = null;
   private sessionResumeAdvertised = false;
   private logoutAdvertised = false;
+  /** Sprint 192 (#1233): `promptCapabilities.image` from `initialize`; undefined until it has answered. */
+  private imagePromptsAdvertised: boolean | undefined;
   private authMethods: AuthMethod[] = [];
   private isDisposing = false;
   private readonly config: AcpClientConfig;
@@ -182,6 +190,7 @@ export class AcpClient {
     });
     this.sessionResumeAdvertised = result.agentCapabilities?.sessionCapabilities?.resume != null;
     this.logoutAdvertised = result.agentCapabilities?.auth?.logout != null;
+    this.imagePromptsAdvertised = result.agentCapabilities?.promptCapabilities?.image === true;
     this.authMethods = result.authMethods ?? [];
     this.trace?.('client', 'initialized', result);
     return result;
@@ -195,6 +204,11 @@ export class AcpClient {
   /** Sign-in methods the agent advertised at `initialize` (empty for OpenCode, which takes API keys in its env). */
   getAuthMethods(): AuthMethod[] {
     return [...this.authMethods];
+  }
+
+  /** Sprint 192 (#1233): whether the agent takes pictures in a prompt; undefined before `initialize` has answered. */
+  supportsImages(): boolean | undefined {
+    return this.imagePromptsAdvertised;
   }
 
   /** True when the agent advertised the ACP `logout` method at `initialize`. */
@@ -256,13 +270,19 @@ export class AcpClient {
     return result;
   }
 
-  /** session/prompt — send a user text message and await the turn result. */
-  async prompt(sessionId: string, text: string): Promise<PromptResponse> {
+  /**
+   * session/prompt — send a user message and await the turn result. Pictures (Sprint 192, #1233) go as ACP `image`
+   * blocks before the text; the caller sends them only when `supportsImages()` is true.
+   */
+  async prompt(sessionId: string, text: string, images: readonly AcpPromptImage[] = []): Promise<PromptResponse> {
     const connection = this.requireConnection();
-    this.trace?.('client', 'prompt', { sessionId, length: text.length });
+    this.trace?.('client', 'prompt', { sessionId, length: text.length, images: images.length });
     return connection.prompt({
       sessionId,
-      prompt: [{ type: 'text', text }],
+      prompt: [
+        ...images.map((image) => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType })),
+        { type: 'text', text },
+      ],
     });
   }
 

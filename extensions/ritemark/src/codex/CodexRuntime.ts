@@ -17,7 +17,7 @@
 
 import type { DocumentReadReason } from '../documents/documentRead';
 import { commandStep } from '../runtime/commandStep';
-import { isDocumentReadTool, toolStepResult, type ToolStep } from '../runtime/toolStep';
+import { declinedStep, isDocumentReadTool, toolStepResult, type ToolStep } from '../runtime/toolStep';
 import * as crypto from 'crypto';
 import { CODEX_ERROR_EVENT, CODEX_RETRY_WAIT_EVENT, CodexAppServer } from './codexAppServer';
 import { CodexRetryPairing, parseCodexRetryNotice, type CodexRetryNotice, type CodexRetryWaitHeard } from './codexRetry';
@@ -193,6 +193,9 @@ export class CodexSession implements RuntimeSession {
 
   /** Approval/question request ids raised by this conversation and still open. */
   private readonly _openRequestIds = new Set<string>();
+  /** The Codex item each approval card is for, and the items the person said no to (#1230). */
+  readonly _approvalItems = new Map<string, string>();
+  readonly _declinedItems = new Set<string>();
 
   constructor(
     readonly conversationId: string,
@@ -219,6 +222,7 @@ export class CodexSession implements RuntimeSession {
     this._clearThread();
     this._threadApprovalKey = '';
     this._runtime._clearRequestsFor(this.conversationId, this._openRequestIds, false);
+    this._approvalItems.clear();
   }
 
   async prompt(turn: RuntimeTurnConfig): Promise<void> {
@@ -444,12 +448,17 @@ export class CodexSession implements RuntimeSession {
     // dangling for the rest of the process's life. dispose() and resetThread()
     // already did this; cancel() did not.
     this._runtime._clearRequestsFor(this.conversationId, this._openRequestIds, true);
+    this._approvalItems.clear();
   }
 
   respondToApproval(requestId: string, approved: boolean, _alwaysAllow: boolean): void {
     const appServer = this._runtime.getAppServer();
     if (!appServer) return;
     this._openRequestIds.delete(requestId);
+    const itemId = this._approvalItems.get(requestId);
+    this._approvalItems.delete(requestId);
+    // #1230: the person said no, so the command's step reads as declined, not as a failure.
+    if (!approved && itemId) this._declinedItems.add(itemId);
     // Translate the string requestId back to the original server request id
     const origId = this._runtime._takeServerRequestId(requestId) ?? requestId;
     appServer.sendApprovalResponse(origId, approved ? 'accept' : 'decline');
@@ -468,6 +477,7 @@ export class CodexSession implements RuntimeSession {
     // Outstanding approvals this conversation raised must be declined, not left
     // dangling on the shared app-server.
     this._runtime._clearRequestsFor(this.conversationId, this._openRequestIds, true);
+    this._approvalItems.clear();
     this._clearThread();
     this._threadApprovalKey = '';
   }
@@ -501,6 +511,8 @@ export class CodexSession implements RuntimeSession {
   _trackRequest(requestId: string): void { this._openRequestIds.add(requestId); }
   /** @internal — the app-server died; drop this conversation's thread state. */
   _onServerExit(): void {
+    this._approvalItems.clear();
+    this._declinedItems.clear();
     this._clearThread();
     this._threadApprovalKey = '';
     this._openRequestIds.clear();
@@ -1053,17 +1065,19 @@ export class CodexRuntime implements AgentRuntime {
       if (itemType === 'agentMessage' && typeof params.item.text === 'string' && params.item.text.trim()) {
         session._lastAgentMessage = { itemId: params.item.id ?? null, text: params.item.text };
       }
+      // #1230: taken for every finished item, a command or a declined patch, so the set keeps no id.
+      const declined = session._declinedItems.delete(params.item?.id);
       if (itemType && itemType !== 'userMessage' && itemType !== 'reasoning' && itemType !== 'agentMessage' && !isDocumentReadTool(params.item.tool)) {
         const item = params.item;
         const command = itemType === 'commandExecution'
           ? commandStep({ id: item.id, kind: 'shell', command: item.command },
             item.commandActions ?? item.parsed_cmd, item.cwd, config.workspacePath)
           : undefined;
-        const step = command && toolStepResult(command,
+        const step = command && (declined ? declinedStep(command) : toolStepResult(command,
           // Only rg --files and find emit one path per line.
           command.kind === 'folder' && /^(?:rg\s+--files\b|find\s)/.test(item.command ?? '')
             ? item.aggregatedOutput : undefined,
-          item.status !== 'completed');
+          item.status !== 'completed'));
         config.onProgress({ type: 'done', message: `Done: ${itemType}`, tool: itemType, timestamp: Date.now(), ...(step ? { step } : {}) });
       }
     });
@@ -1239,6 +1253,8 @@ export class CodexRuntime implements AgentRuntime {
         this._requestIdMap.set(requestId, request.id);
         this._requestConversation.set(requestId, session.conversationId);
         session._trackRequest(requestId);
+        const itemId = request.params?.itemId;
+        if (typeof itemId === 'string') session._approvalItems.set(requestId, itemId);
 
         let req: UnifiedApprovalRequest;
         if (routed.type === 'command') {

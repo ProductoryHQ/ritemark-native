@@ -71,6 +71,7 @@ interface EditorProps {
   imageMappings?: Record<string, string>
   /** Sprint 94 (#81): gate the comment-callout extensions (kill-switch flag). */
   commentCallouts?: boolean
+  voiceDictation?: boolean
   syncTarget?: DocumentApplyTarget
   onExternalApplied?: (target: DocumentApplyTarget) => void
   /** Sprint 130: content above the document inside the same scroll (a task
@@ -166,6 +167,7 @@ export function Editor({
   onSelectionChange,
   imageMappings = {},
   commentCallouts = false,
+  voiceDictation = false,
   syncTarget,
   onExternalApplied,
   header,
@@ -878,7 +880,7 @@ export function Editor({
             commentCallouts={commentCallouts}
           />
           {commentCallouts && (
-            <MarginCommentRail editor={editor} container={scrollContainer} />
+            <MarginCommentRail editor={editor} container={scrollContainer} voiceDictation={voiceDictation} />
           )}
           {tableHandlesEnabled() ? <TableHandlesLayer editor={editor} /> : null}
           {/* Sprint 163 PR 3: the chosen button's bar (Address, Open, Delete) and its address sheet. */}

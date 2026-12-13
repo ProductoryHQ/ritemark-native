@@ -10,6 +10,7 @@ import {
   normalizeClaudeSdkSuccessResult,
   processAssistantMessage,
   processToolResultMessage,
+  markDeclinedToolUse,
 } from './AgentRunner';
 
 // Sprint 127 R1: a declared model reaches the CLI as a modelPicker row plus its
@@ -558,8 +559,34 @@ function testDocumentStepEvents() {
   assert.deepEqual(files, []);
 }
 
+// #1230: a tool use the person said no to reads as declined; one that failed on its own stays failed.
+function testDeclinedToolUseStep() {
+  const files: string[] = [];
+  const events: Array<Parameters<Parameters<typeof processAssistantMessage>[2]>> = [];
+  const capture: Parameters<typeof processAssistantMessage>[2] = (...event) => events.push(event);
+  processAssistantMessage({
+    type: 'assistant',
+    message: { content: [
+      { type: 'tool_use', id: 'toolu_no', name: 'Bash', input: { command: 'ls -la "CONTENT/articles"' } },
+      { type: 'tool_use', id: 'toolu_fail', name: 'Bash', input: { command: 'ls Missing' } },
+    ] },
+  } as Parameters<typeof processAssistantMessage>[0], files, capture);
+  markDeclinedToolUse('toolu_no');
+  processToolResultMessage({
+    type: 'user',
+    message: { content: [
+      { type: 'tool_result', tool_use_id: 'toolu_no', is_error: true, content: 'User rejected this action.' },
+      { type: 'tool_result', tool_use_id: 'toolu_fail', is_error: true, content: 'No such file or directory' },
+    ] },
+  } as Parameters<typeof processToolResultMessage>[0], files, capture);
+  const last = (id: string) => events.filter((event) => event[5]?.id === id).pop()?.[5];
+  assert.equal(last('toolu_no')?.status, 'declined');
+  assert.equal(last('toolu_fail')?.status, 'failed');
+}
+
 async function main() {
   testDocumentStepEvents();
+  testDeclinedToolUseStep();
   testCanonicalModelIdentityMatching();
   testDefaultSettingSources();
   testDefaultToolsIncludePlanAndQuestionLifecycle();

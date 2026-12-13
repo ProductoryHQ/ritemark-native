@@ -45,6 +45,7 @@ Module._resolveFilename = function (request: string, ...rest: [unknown, boolean]
 
 // ── Now safe to import vscode-dependent modules ──────────────────────────────
 import * as assert from 'assert';
+import { CODEX_APPROVAL_METHODS } from './codexApproval';
 import * as os from 'os';
 import * as fs from 'fs';
 import { snapshotTestKeys } from '../ai/providerKeys';
@@ -362,6 +363,30 @@ async function run() {
     mock.emit('turn/completed', { threadId: 'thread-a', turn: { id: 'turn-2', status: 'completed', error: null } });
     assert.strictEqual(completed?.lastAgentMessage, 'Complete text.');
     console.log('✓ Test 7b: G4 — completion carries the last assistant message');
+  }
+
+  // ── #1230: the command the person said no to reads as declined; a command that failed on its own stays failed.
+  {
+    const { runtime, mock } = makeRuntime(['thread-a']);
+    const steps: Array<{ id: string; status?: string; warning?: string }> = [];
+    const approvals: string[] = [];
+    const session = await openTurn(runtime, 'conv-a', {
+      ...dummyConfig,
+      onProgress: (p) => { if (p.step) steps.push(p.step); },
+      onApprovalRequest: (req) => { approvals.push(req.requestId); },
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (runtime as any)._appServer.sendApprovalResponse = () => {};
+    mock.emit('turn/started', { threadId: 'thread-a', turn: { id: 'turn-thread-a' } });
+    mock.emit('server-request', { id: 7, method: CODEX_APPROVAL_METHODS.execCommand, params: { threadId: 'thread-a', turnId: 'turn-thread-a', itemId: 'c1', command: 'ls CONTENT/articles', cwd: '/ws' } });
+    assert.deepStrictEqual(approvals, ['codex-7']);
+    session.respondToApproval('codex-7', false, false);
+    mock.emit('item/completed', { threadId: 'thread-a', item: { type: 'commandExecution', id: 'c1', command: 'ls CONTENT/articles', status: 'declined' } });
+    mock.emit('item/completed', { threadId: 'thread-a', item: { type: 'commandExecution', id: 'c2', command: 'ls Missing', status: 'failed' } });
+    assert.equal(steps.find((step) => step.id === 'c1')?.status, 'declined', `got ${JSON.stringify(steps)}`);
+    assert.equal(steps.find((step) => step.id === 'c2')?.status, 'failed');
+    assert.equal(session._declinedItems.size, 0, 'each declined item is taken once');
+    console.log('✓ #1230: a rejected Codex command reads as declined');
   }
 
   // ── Test 7c: Sprint 155 — the turn reports the files its completed file

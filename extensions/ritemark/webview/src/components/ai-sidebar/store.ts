@@ -728,6 +728,14 @@ export function resetConversationMigrationGuardForTest(): void {
 }
 
 export const useAISidebarStore = create<AISidebarState>((set, get) => {
+  let pendingRoleLoad: { requestId: string; roleId: string; onLoaded: () => void } | undefined;
+
+  function loadRole(roleId: string, onLoaded: () => void) {
+    const requestId = nextId();
+    pendingRoleLoad = { requestId, roleId, onLoaded };
+    vscode.postMessage({ type: 'roles/load', requestId, roleId });
+  }
+
   // ── Conversation write helpers ───────────────────────────────────────────
   // Everything that mutates a conversation goes through these so the active
   // conversation's mirror can never drift from the map.
@@ -2639,6 +2647,11 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       const state = get();
       const role = state.teamRoles.find((r) => r.id === roleId);
       if (!role) return;
+      if (role.cloudOnly) {
+        loadRole(roleId, () => get().openRoleChat(roleId, options));
+        return;
+      }
+      pendingRoleLoad = undefined;
       if (!options?.fresh) {
         const latest = latestRoleConversationId(state, roleId);
         if (latest) {
@@ -2729,7 +2742,14 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       vscode.postMessage({ type: 'roles/remove', roleId });
     },
 
-    openRoleSheet: (sheet) => set({ roleSheet: sheet, roleSave: null }),
+    openRoleSheet: (sheet) => {
+      if (sheet?.mode === 'edit' && get().teamRoles.find(role => role.id === sheet.roleId)?.cloudOnly) {
+        loadRole(sheet.roleId, () => get().openRoleSheet(sheet));
+        return;
+      }
+      pendingRoleLoad = undefined;
+      set({ roleSheet: sheet, roleSave: null });
+    },
     closeRoleSheet: () => set({ roleSheet: null, roleSave: null }),
     setRoleCardOpen: (open) => set({ roleCardOpen: open }),
     dismissTeamNotice: () => set({ teamNotice: null }),
@@ -4045,6 +4065,20 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
             teamUnreadable: Array.isArray(message.unreadable) ? message.unreadable : [],
           });
           break;
+
+        case 'roles/loaded': {
+          const pending = pendingRoleLoad;
+          if (!pending || pending.requestId !== message.requestId) break;
+          pendingRoleLoad = undefined;
+          const role = message.role;
+          if (role?.id !== pending.roleId || role.cloudOnly) {
+            set({ teamNotice: "Couldn't open the role." });
+            break;
+          }
+          set({ teamRoles: get().teamRoles.map(entry => entry.id === role.id ? role : entry) });
+          pending.onLoaded();
+          break;
+        }
 
         case 'roles/saved': {
           const pending = get().roleSave;

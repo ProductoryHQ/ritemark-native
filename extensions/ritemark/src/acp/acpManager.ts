@@ -19,7 +19,7 @@
  */
 
 import { commandStep } from '../runtime/commandStep';
-import { documentReadReasonOf, documentStepKind, isDocumentReadTool, toolStepResult, type ToolStep } from '../runtime/toolStep';
+import { declinedStep, documentReadReasonOf, documentStepKind, isDocumentReadTool, toolStepResult, type ToolStep } from '../runtime/toolStep';
 import type {
   AgentProgress,
   AgentProgressType,
@@ -32,7 +32,7 @@ import type {
   SessionConfigOption,
 } from '@agentclientprotocol/sdk';
 import { AcpClient, type AcpClientHandlers } from './acpClient';
-import type { AcpAdvertisedFs } from './acpClient';
+import type { AcpAdvertisedFs, AcpPromptImage } from './acpClient';
 import { AcpFsProxy, type AcpFsBackend, type AcpWriteApproval } from './acpFsProxy';
 import { traceAcp } from './acpTrace';
 import { AcpTurnChanges } from './acpTurnChanges';
@@ -146,6 +146,8 @@ interface AcpSessionState {
   turnChanges: AcpTurnChanges;
   runningToolCalls: Set<string>;
   toolSteps: Map<string, { tool: string; step: ToolStep; command?: string }>;
+  /** Tool calls the person said no to at the approval card (#1230); their step reads as declined. */
+  declinedToolCalls: Set<string>;
   /** Full live option set returned by ACP session setup / config mutation. */
   configOptions: SessionConfigOption[];
   /** Original provider selection used when Composer returns to Auto. */
@@ -234,6 +236,11 @@ export class AcpManager {
   }
 
   /** True when the given ACP session is open. */
+  /** The person said no to this tool call at the approval card (#1230): its step will read as declined. */
+  markDeclined(sessionId: string, toolCallId: string | undefined): void {
+    if (toolCallId) this.sessions.get(sessionId)?.declinedToolCalls.add(toolCallId);
+  }
+
   hasSession(sessionId: string): boolean {
     return this.sessions.has(sessionId);
   }
@@ -259,6 +266,7 @@ export class AcpManager {
       turnChanges: new AcpTurnChanges(),
       runningToolCalls: new Set(),
       toolSteps: new Map(),
+      declinedToolCalls: new Set(),
       configOptions: session.configOptions ?? [],
       initialThoughtLevel: thoughtLevelCurrent(session.configOptions ?? []),
       currentModel: null,
@@ -284,6 +292,7 @@ export class AcpManager {
       turnChanges: new AcpTurnChanges(),
       runningToolCalls: new Set(),
       toolSteps: new Map(),
+      declinedToolCalls: new Set(),
       configOptions: session.configOptions ?? [],
       initialThoughtLevel: thoughtLevelCurrent(session.configOptions ?? []),
       currentModel: null,
@@ -359,6 +368,11 @@ export class AcpManager {
     } catch {
       // A list we can't read leaves the catalog's static rows in place.
     }
+  }
+
+  /** Sprint 192 (#1233): whether the running agent takes pictures; undefined before it has started and answered. */
+  takesImages(): boolean | undefined {
+    return this.client?.supportsImages();
   }
 
   private async ensureClient(): Promise<AcpClient> {
@@ -508,7 +522,7 @@ export class AcpManager {
     return this.start(signal);
   }
 
-  async prompt(sessionId: string, text: string, observer?: AcpTurnObserver, signal?: AbortSignal): Promise<PromptResponse> {
+  async prompt(sessionId: string, text: string, observer?: AcpTurnObserver, signal?: AbortSignal, images: readonly AcpPromptImage[] = []): Promise<PromptResponse> {
     if (this.sessions.get(sessionId)?.turn?.cancelled) {
       sessionId = await this.preparePrompt(sessionId, signal);
     }
@@ -521,6 +535,7 @@ export class AcpManager {
     state.lastMessage = { id: null, text: '' };
     state.turnChanges.reset();
     state.toolSteps.clear();
+    state.declinedToolCalls.clear();
     state.runningToolCalls.clear();
 
     // The turn exists from this line, so a cancel always finds it. With a required permission mode (Sprint 180), the
@@ -531,7 +546,7 @@ export class AcpManager {
         state.configOptions = await this.pinRequiredMode(client, sessionId, state.configOptions, true);
         if (turn.cancelled) return { stopReason: 'cancelled' };
       }
-      return client.prompt(sessionId, text);
+      return client.prompt(sessionId, text, images);
     })();
     state.turn = turn;
     let result: PromptResponse;
@@ -784,7 +799,9 @@ export class AcpManager {
           const stepTool = documentTool ? 'read_document' : tool;
           if (update.status === 'completed' || update.status === 'failed') {
             const output = update.content?.length ? update.content : update.rawOutput;
-            step = toolStepResult(step, output, update.status === 'failed', documentTool, documentReadReasonOf(update.rawOutput));
+            step = state.declinedToolCalls.delete(update.toolCallId)
+              ? declinedStep(step)
+              : toolStepResult(step, output, update.status === 'failed', documentTool, documentReadReasonOf(update.rawOutput));
             state.toolSteps.delete(update.toolCallId);
           } else {
             state.toolSteps.set(update.toolCallId, { tool: stepTool, step, command: kind === 'shell' ? step.command : undefined });

@@ -6,6 +6,7 @@
  * person does; every request is decoded field by field (`projects/protocol.ts`).
  */
 
+import { fileCloudState, readLocalText } from '../utils/cloudFiles';
 import { deckFolderCheck, ritemarkFileInDeckFolder } from '../decks/deckFolderListing';
 import { createHash } from 'crypto';
 import { promises as fsp } from 'fs';
@@ -501,8 +502,9 @@ export class HomeHost implements vscode.Disposable {
     }
     const details = await readProject(nodeProjectFileFs(), folder.uri.fsPath, folder.name);
     const platform = process.platform === 'win32' ? 'win32' : process.platform === 'darwin' ? 'darwin' : 'linux';
-    const coverUrl = details.cover && this.panel
-      ? this.panel.webview.asWebviewUri(vscode.Uri.joinPath(folder.uri, '.ritemark', details.cover)).toString()
+    const cover = details.cover && vscode.Uri.joinPath(folder.uri, '.ritemark', details.cover);
+    const coverUrl = cover && this.panel && !await fileCloudState(cover.fsPath).catch(() => true)
+      ? this.panel.webview.asWebviewUri(cover).toString()
       : null;
     // What waits here, with the board's live calls.
     const snapshot = this.deps.boardEnabled() ? this.snapshot : null;
@@ -614,7 +616,7 @@ export class HomeHost implements vscode.Disposable {
     const pointers = new Set<string>();
     for (const file of files) {
       if (path.dirname(file.path) === folder.uri.fsPath && path.basename(file.path).toLowerCase() === 'claude.md') {
-        const text = await fsp.readFile(file.path, 'utf8').catch(() => '');
+        const text = await readLocalText(file.path).catch(() => '');
         if (isPointerOnly(text)) pointers.add(file.path);
       }
     }

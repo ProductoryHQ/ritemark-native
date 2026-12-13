@@ -16,6 +16,7 @@ import { SpreadsheetViewer } from './components/SpreadsheetViewer'
 import { PDFViewer } from './components/viewers/PDFViewer'
 import { DocumentHeader, PropertiesModal, ExportMenu, SyncActionButton } from './components/header'
 import { VoiceDictationButton } from './components/VoiceDictationButton'
+import { dictationTargetsDocument } from './hooks/dictationOwner'
 import { CardHead, CardStrip } from './components/tasks/CardPage'
 import { DeckView } from './components/decks/DeckView'
 import { ThemeTab } from './components/decks/theme/ThemeTab'
@@ -55,6 +56,7 @@ import { canonicalMarkdownProjection } from './editorValueReconciliation'
 import {
   isDocumentHostMessage,
   type DocumentEditPayload,
+  type DocumentParagraphAction,
   type DocumentRenderPayload,
 } from '../../src/editorSync/protocol'
 import { canonicalJson } from '../../src/editorSync/state'
@@ -384,6 +386,7 @@ function App() {
           break
 
         case 'dictation:transcription': {
+          if (!dictationTargetsDocument()) break
           // Insert the text where the dictation note is (the user may be working
           // elsewhere meanwhile), or at the cursor. The note moves on after it.
           const transcribedText = message.text as string
@@ -657,17 +660,37 @@ function App() {
     />
   )
 
-  const sendConflictAction = useCallback((action: 'compare' | 'keep-local' | 'use-disk') => {
+  const sendConflictAction = useCallback((
+    answer: { action: 'compare' | 'keep-local' | 'use-disk' | 'side-by-side' }
+      | { action: 'apply-comparison'; choices: DocumentParagraphAction[] },
+  ) => {
     if (!documentSync || !documentViewSync.conflict) return
     sendDocumentMessage({
       type: 'document:conflict-action',
       ...documentSync,
       conflictRevision: documentViewSync.conflict.conflictRevision,
       diskHash: documentViewSync.conflict.diskHash,
-      action,
+      ...answer,
     })
-    setShowConflictDialog(false)
+    // #768: Compare and its choices stay in the dialog until the host answers; the others close it, as before.
+    if (answer.action !== 'compare' && answer.action !== 'apply-comparison') setShowConflictDialog(false)
   }, [documentSync, documentViewSync.conflict])
+
+  const conflictDialog = (
+    <DocumentConflictDialog
+      isOpen={showConflictDialog && !!documentViewSync.conflict}
+      filename={documentViewSync.conflict?.filename || filename}
+      reason={documentViewSync.conflict?.reason}
+      conflictRevision={documentViewSync.conflict?.conflictRevision}
+      comparison={documentViewSync.conflict?.comparison}
+      onClose={() => setShowConflictDialog(false)}
+      onCompare={() => sendConflictAction({ action: 'compare' })}
+      onApplyComparison={(choices) => sendConflictAction({ action: 'apply-comparison', choices })}
+      onSideBySide={() => sendConflictAction({ action: 'side-by-side' })}
+      onKeepLocal={() => sendConflictAction({ action: 'keep-local' })}
+      onUseDisk={() => sendConflictAction({ action: 'use-disk' })}
+    />
+  )
 
   const retryDocumentApply = useCallback(() => {
     if (!documentSync) return
@@ -907,15 +930,7 @@ function App() {
           syncTarget={fileType === 'csv' ? syncTarget : undefined}
           onDocumentApplied={fileType === 'csv' ? handleDocumentApplied : undefined}
         />
-        <DocumentConflictDialog
-          isOpen={showConflictDialog && !!documentViewSync.conflict}
-          filename={documentViewSync.conflict?.filename || filename}
-          reason={documentViewSync.conflict?.reason}
-          onClose={() => setShowConflictDialog(false)}
-          onCompare={() => sendConflictAction('compare')}
-          onKeepLocal={() => sendConflictAction('keep-local')}
-          onUseDisk={() => sendConflictAction('use-disk')}
-        />
+        {conflictDialog}
         {paragraphDialog}
       </>
     )
@@ -951,15 +966,7 @@ function App() {
         ) : null}
         dialogs={
           <>
-            <DocumentConflictDialog
-              isOpen={showConflictDialog && !!documentViewSync.conflict}
-              filename={documentViewSync.conflict?.filename || filename}
-              reason={documentViewSync.conflict?.reason}
-              onClose={() => setShowConflictDialog(false)}
-              onCompare={() => sendConflictAction('compare')}
-              onKeepLocal={() => sendConflictAction('keep-local')}
-              onUseDisk={() => sendConflictAction('use-disk')}
-            />
+            {conflictDialog}
             {paragraphDialog}
           </>
         }
@@ -974,17 +981,7 @@ function App() {
       <ThemeTab
         syncTarget={syncTarget}
         onExternalApplied={handleDocumentApplied}
-        dialogs={
-          <DocumentConflictDialog
-            isOpen={showConflictDialog && !!documentViewSync.conflict}
-            filename={documentViewSync.conflict?.filename || filename}
-            reason={documentViewSync.conflict?.reason}
-            onClose={() => setShowConflictDialog(false)}
-            onCompare={() => sendConflictAction('compare')}
-            onKeepLocal={() => sendConflictAction('keep-local')}
-            onUseDisk={() => sendConflictAction('use-disk')}
-          />
-        }
+        dialogs={conflictDialog}
       />
     )
   }
@@ -1089,6 +1086,7 @@ function App() {
             className="h-full"
             imageMappings={imageMappings}
             commentCallouts={features.commentCallouts}
+            voiceDictation={features.voiceDictation}
             syncTarget={syncTarget}
             onExternalApplied={handleDocumentApplied}
             header={pageCard && boardSnapshot ? <CardHead card={pageCard} snapshot={boardSnapshot} /> : aboutNote !== 'hidden' ? (
@@ -1125,15 +1123,7 @@ function App() {
         onGoogleDocsAction={handleGoogleDocsAction}
       />
 
-      <DocumentConflictDialog
-        isOpen={showConflictDialog && !!documentViewSync.conflict}
-        filename={documentViewSync.conflict?.filename || filename}
-        reason={documentViewSync.conflict?.reason}
-        onClose={() => setShowConflictDialog(false)}
-        onCompare={() => sendConflictAction('compare')}
-        onKeepLocal={() => sendConflictAction('keep-local')}
-        onUseDisk={() => sendConflictAction('use-disk')}
-      />
+      {conflictDialog}
 
       {paragraphDialog}
 

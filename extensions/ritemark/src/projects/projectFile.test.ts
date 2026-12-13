@@ -1,8 +1,12 @@
+import fs from 'node:fs';
+import { makeTempDir } from '../testing/tempDir';
+import { test } from 'node:test';
 /**
  * Sprint 134 (R1, S1–S4): a project's own details in `.ritemark/project.json`.
  * Run: npx tsx src/projects/projectFile.test.ts
  */
 
+import { mockCloudFiles } from '../testing/cloudFile';
 import assert from 'node:assert/strict';
 import * as path from 'path';
 import {
@@ -11,6 +15,7 @@ import {
   PROJECT_LINE_LIMIT,
   projectInitials,
   readProject,
+  nodeProjectFileFs,
   setProjectCover,
   setProjectLine,
   type ProjectFileFs,
@@ -219,4 +224,18 @@ async function main(): Promise<void> {
 main().catch((error) => {
   console.error(error);
   process.exit(1);
+});
+
+test('online-only project settings keep the project name and the unreadable status', async t => {
+  const root = path.join(makeTempDir('cloud-project-'), 'OneDrive');
+  const directory = path.join(root, '.ritemark');
+  const file = path.join(directory, 'project.json');
+  fs.mkdirSync(directory, { recursive: true });
+  assert.equal((await readProject(nodeProjectFileFs(), root)).unreadable, false);
+  fs.writeFileSync(file, '{"line":"hidden"}');
+  mockCloudFiles(t, 'win32', [file]);
+  const details = await readProject(nodeProjectFileFs(), root);
+  assert.equal(details.name, 'OneDrive');
+  assert.equal(details.unreadable, true);
+  assert.equal(details.line, '');
 });

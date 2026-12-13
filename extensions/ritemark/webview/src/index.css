@@ -244,6 +244,9 @@
   --primary-foreground: #ffffff;
   --primary-hover: var(--r-accent-deep);
   --r-on-accent: #ffffff; /* text and icons on an indigo fill */
+  /* A chip drawn on a slide picture (the Slides panel's slide number): the same light chip in Light and Dark, since the slide is the ground, not the desk. */
+  --r-slide-chip: var(--ritemark-surface);
+  --r-slide-chip-ink: var(--ritemark-ink-strong);
   --secondary: var(--r-surface-soft);
   --secondary-foreground: var(--r-ink-strong);
   --accent: var(--r-accent-soft);

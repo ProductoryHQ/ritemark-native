@@ -108,6 +108,8 @@ export type DocumentHostMessage =
        * out words Ritemark had just saved, held instead of imported (Sprint 145 R1, #588).
        */
       reason?: DocumentConflictReason;
+      /** Differences between the two preserved versions, sent on request. */
+      comparison?: DocumentParagraphConflict[];
       /** Open the review at once: the person chose Review changes in Ritemark's notification (#454). */
       openReview?: boolean;
     })
@@ -131,7 +133,15 @@ export interface DocumentParagraphConflict {
   id: number;
   mine: string;
   theirs: string;
+  /**
+   * #768: Compare changes only. The same paragraph sits in a different place in each version (`mine` and `theirs`
+   * are that paragraph); the choice is where it goes. Each side names the block it follows, or '' at the start.
+   */
+  moved?: { mineAfter: string; theirsAfter: string };
 }
+
+/** #768: above this many differences, Compare changes offers only the whole-document choices, not a walk-through. */
+export const MAX_COMPARISON_ITEMS = 200;
 
 export type DocumentParagraphAction = 'keep-mine' | 'use-theirs';
 
@@ -166,7 +176,14 @@ export type DocumentViewMessage =
       type: 'document:conflict-action';
       conflictRevision: number;
       diskHash: string;
-      action: 'compare' | 'keep-local' | 'use-disk';
+      action: 'compare' | 'keep-local' | 'use-disk' | 'side-by-side';
+    })
+  | (DocumentIdentity & {
+      type: 'document:conflict-action';
+      conflictRevision: number;
+      diskHash: string;
+      action: 'apply-comparison';
+      choices: DocumentParagraphAction[];
     });
 
 export interface DocumentSyncBootstrap {
@@ -206,7 +223,7 @@ const SYNC_STATES = new Set<DocumentSyncState>([
   'synced', 'local-only', 'applying', 'conflict', 'apply-error', 'failed',
 ]);
 
-const CONFLICT_ACTIONS = new Set(['compare', 'keep-local', 'use-disk', 'retry-apply']);
+const CONFLICT_ACTIONS = new Set(['compare', 'keep-local', 'use-disk', 'retry-apply', 'apply-comparison', 'side-by-side']);
 const EDIT_RESULTS = new Set(['accepted', 'stale', 'rejected']);
 const MAX_CONTENT_LENGTH = 25 * 1024 * 1024;
 
@@ -251,9 +268,7 @@ export function parseDocumentViewMessage(value: unknown): DocumentViewMessage {
 
   if (type === 'document:paragraph-action') {
     exactKeys(input, ['type', 'uri', 'documentSessionId', 'viewEpoch', 'id', 'action']);
-    const action = requiredString(input, 'action', 32);
-    if (action !== 'keep-mine' && action !== 'use-theirs') throw new DocumentProtocolError('Unknown paragraph action');
-    return { type, ...identity, id: integer(input, 'id'), action };
+    return { type, ...identity, id: integer(input, 'id'), action: parseParagraphChoice(input.action) };
   }
 
   const action = requiredString(input, 'action', 32);
@@ -262,13 +277,21 @@ export function parseDocumentViewMessage(value: unknown): DocumentViewMessage {
     exactKeys(input, ['type', 'uri', 'documentSessionId', 'viewEpoch', 'action']);
     return { type, ...identity, action };
   }
+  const conflictIdentity = {
+    conflictRevision: integer(input, 'conflictRevision'),
+    diskHash: hash(input, 'diskHash'),
+  };
+  if (action === 'apply-comparison') {
+    exactKeys(input, ['type', 'uri', 'documentSessionId', 'viewEpoch', 'conflictRevision', 'diskHash', 'action', 'choices']);
+    const choices = array(input.choices, 'choices').map(parseParagraphChoice);
+    return { type, ...identity, ...conflictIdentity, action, choices };
+  }
   exactKeys(input, ['type', 'uri', 'documentSessionId', 'viewEpoch', 'conflictRevision', 'diskHash', 'action']);
   return {
     type,
     ...identity,
-    conflictRevision: integer(input, 'conflictRevision'),
-    diskHash: hash(input, 'diskHash'),
-    action: action as 'compare' | 'keep-local' | 'use-disk',
+    ...conflictIdentity,
+    action: action as 'compare' | 'keep-local' | 'use-disk' | 'side-by-side',
   };
 }
 
@@ -328,22 +351,17 @@ export function parseDocumentHostMessage(value: unknown): DocumentHostMessage {
   if (type === 'document:paragraphs') {
     exactKeys(input, ['type', 'uri', 'documentSessionId', 'viewEpoch', 'revision', 'items', 'writer', 'openReview']);
     if (input.openReview !== undefined && input.openReview !== true) throw new DocumentProtocolError('openReview must be true when present');
-    const items = array(input.items, 'items').map(item => {
-      const entry = object(item);
-      exactKeys(entry, ['id', 'mine', 'theirs']);
-      return { id: integer(entry, 'id'), mine: requiredString(entry, 'mine', MAX_CONTENT_LENGTH, true), theirs: requiredString(entry, 'theirs', MAX_CONTENT_LENGTH, true) };
-    });
     return {
       type,
       ...identity,
       revision: integer(input, 'revision'),
-      items,
+      items: parseParagraphs(input.items, 'items'),
       ...(input.writer === undefined ? {} : { writer: requiredString(input, 'writer', 64) }),
       ...(input.openReview === true ? { openReview: true } : {}),
     };
   }
 
-  exactKeys(input, ['type', 'uri', 'documentSessionId', 'viewEpoch', 'conflictRevision', 'revision', 'diskHash', 'filename', 'reason', 'openReview']);
+  exactKeys(input, ['type', 'uri', 'documentSessionId', 'viewEpoch', 'conflictRevision', 'revision', 'diskHash', 'filename', 'reason', 'openReview', 'comparison']);
   if (input.openReview !== undefined && input.openReview !== true) throw new DocumentProtocolError('openReview must be true when present');
   if (input.reason !== undefined && input.reason !== 'held-import') throw new DocumentProtocolError('Unknown conflict reason');
   return {
@@ -353,6 +371,7 @@ export function parseDocumentHostMessage(value: unknown): DocumentHostMessage {
     revision: integer(input, 'revision'),
     diskHash: hash(input, 'diskHash'),
     filename: requiredString(input, 'filename', 512),
+    ...(input.comparison === undefined ? {} : { comparison: parseParagraphs(input.comparison, 'comparison') }),
     ...(input.reason === 'held-import' ? { reason: 'held-import' as const } : {}),
     ...(input.openReview === true ? { openReview: true } : {}),
   };
@@ -473,6 +492,25 @@ function stringRecord(value: unknown, key: string): Record<string, string> {
 function array(value: unknown, key: string): unknown[] {
   if (!Array.isArray(value)) throw new DocumentProtocolError(`${key} must be an array`);
   return value;
+}
+
+function parseParagraphChoice(action: unknown): DocumentParagraphAction {
+  if (action !== 'keep-mine' && action !== 'use-theirs') throw new DocumentProtocolError('Unknown paragraph action');
+  return action;
+}
+
+function parseParagraphs(value: unknown, key: string): DocumentParagraphConflict[] {
+  return array(value, key).map(item => {
+    const entry = object(item);
+    exactKeys(entry, ['id', 'mine', 'theirs', 'moved']);
+    const parsed: DocumentParagraphConflict = { id: integer(entry, 'id'), mine: requiredString(entry, 'mine', MAX_CONTENT_LENGTH, true), theirs: requiredString(entry, 'theirs', MAX_CONTENT_LENGTH, true) };
+    if (entry.moved !== undefined) {
+      const moved = object(entry.moved);
+      exactKeys(moved, ['mineAfter', 'theirsAfter']);
+      parsed.moved = { mineAfter: requiredString(moved, 'mineAfter', MAX_CONTENT_LENGTH, true), theirsAfter: requiredString(moved, 'theirsAfter', MAX_CONTENT_LENGTH, true) };
+    }
+    return parsed;
+  });
 }
 
 function stringArray(value: unknown, key: string): string[] {
