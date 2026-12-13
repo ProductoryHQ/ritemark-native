@@ -19,6 +19,16 @@
 /* Sprint 186: a rail slot draws nothing outside its 40px (the Experience lead), so its focus ring sits inside. */
 :where(:root:not([data-input-mode="pointer"])) .rm-focus-ring.rm-focus-ring.rm-focus-inset:focus-visible { outline-offset: -2px; }
 
+/* Only the chosen button wears the solid chip; a hovered one gets a quieter fill and keeps its own
+   label colour, so hover never looks chosen (the Experience lead, 13 December 2026). */
+.formatting-bubble-content button:not([aria-pressed="true"]):not(:disabled):hover {
+  background-color: var(--r-formatting-hover-fill);
+}
+.formatting-bubble-content button[aria-pressed="true"] {
+  background-color: var(--r-formatting-active-fill);
+  color: var(--r-formatting-active-ink);
+}
+
 /* Leave older answer actions in the tab order. Reveal them for the answer itself,
    its controls, or a draft that still has the person's attention. */
 [data-older-answer] > [data-answer-actions] { opacity: 0; }
@@ -152,6 +162,11 @@
   --r-surface: var(--vscode-ritemark-desk, var(--ritemark-surface)); /* Ritemark 2.0: the desk's colour comes from the theme */
   --r-surface-muted: var(--ritemark-surface-muted);
   --r-surface-soft: var(--ritemark-surface-soft);
+  /* The document and slide bubbles share one active chip and its ink. Light uses the indigo-soft fill the slash
+     and + menus give their chosen row, so the chip stands apart from hover's grey (the Experience lead, 13 Dec). */
+  --r-formatting-active-fill: var(--ritemark-indigo-soft);
+  --r-formatting-active-ink: var(--ritemark-ink-strong);
+  --r-formatting-hover-fill: var(--ritemark-surface-muted);
   /* A done check's chip (RuntimeNotice's success tone). Soft, not muted, in Light: on a white card the muted fill
      vanishes. Dark keeps the muted surface (the Experience lead, ritemark-dev 486c2da; Sprint 145, #578) */
   --r-done-chip: var(--ritemark-surface-soft);
@@ -245,6 +260,8 @@ body.vscode-dark,
 body.ritemark-dark,
 body[data-vscode-theme-kind='vscode-dark'],
 .dark {
+  --r-formatting-hover-fill: rgba(255, 255, 255, 0.10);
+  --r-formatting-active-fill: var(--ritemark-surface-soft);
   --r-surface: var(--vscode-ritemark-desk, var(--ritemark-dark-surface)); /* Ritemark 2.0: the desk's colour comes from the theme */
   --r-surface-muted: var(--ritemark-dark-surface-muted);
   --r-surface-soft: var(--ritemark-dark-surface-soft);

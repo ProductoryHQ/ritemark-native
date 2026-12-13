@@ -5,6 +5,8 @@
 ## Fixes
 
 - **A file name you type stays text.** Before, typing a name like report.md turned it into a link to a website that doesn't exist. Web addresses still become links.
+- The drag handle and **+** line up beside every document block and fade together. Opening the **+** menu keeps its button visible and closes the formatting toolbar.
+- Active formatting buttons are readable in Light and Dark in documents and slides. Both link dialogs say **Add link**.
 
 ## For the team (no release-notes line)
 

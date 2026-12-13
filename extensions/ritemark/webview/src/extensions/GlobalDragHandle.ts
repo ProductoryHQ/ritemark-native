@@ -35,7 +35,13 @@ interface DragHandleOptions {
 
 export const dragHandleChangeEvent = 'ritemark:drag-handle-change'
 
+export function dragHandleLeft(blockLeft: number, handleWidth: number, containingLeft = 0): number {
+  return blockLeft - handleWidth - containingLeft
+}
+
 const contentProbe = 50
+/** Containers whose blocks keep their own handle column (table cells and tab panes). */
+const nestedContainers = 'td, th, .blk-tabpanes'
 const blockSelector = 'li, p:not(:first-child), pre, blockquote, h1, h2, h3, h4, h5, h6'
 
 // Made from the editor's own document so the event belongs to it.
@@ -56,6 +62,7 @@ export function dragHandlePlugin(options: DragHandleOptions) {
   const candidates = [blockSelector, ...customNodes.map(name => `[data-type=${name}]`)].join(', ')
   const excluded = [...excludedTags, 'ol', 'ul'].join(', ')
   let handle: HTMLElement | null = null
+  let hoveredBlock: Element | null = null
   let sourceListTag: string | undefined
   let handleDrag: NonNullable<EditorView['dragging']> | null = null
 
@@ -70,19 +77,27 @@ export function dragHandlePlugin(options: DragHandleOptions) {
     const style = window.getComputedStyle(node)
     const parsedLineHeight = parseInt(style.lineHeight, 10)
     const lineHeight = Number.isNaN(parsedLineHeight) ? parseInt(style.fontSize, 10) * 1.2 : parsedLineHeight
-    const rect = node.getBoundingClientRect()
-    let left = rect.left - dragHandleWidth
-    let top = rect.top + (lineHeight - 24) / 2 + parseInt(style.paddingTop, 10)
+    const editorDOM = view.dom
+    // Every block in the document's flow shares the text column, including indented list items.
+    // A block inside a table cell or a tab pane keeps the handle at its own left edge, beside its
+    // content, as before: the document's column would put it past the neighbouring cells.
+    const nested = node.closest(nestedContainers)
+    const blockLeft = nested && editorDOM.contains(nested)
+      ? node.getBoundingClientRect().left
+      : editorDOM.getBoundingClientRect().left + editorDOM.clientLeft +
+        parseFloat(window.getComputedStyle(editorDOM).paddingLeft || '0')
+    let top = node.getBoundingClientRect().top + (lineHeight - 24) / 2 + parseInt(style.paddingTop, 10)
     const dialog = node.closest('[role="dialog"]')
+    let containingLeft = 0
     if (dialog && window.getComputedStyle(dialog).transform !== 'none') {
       const dialogRect = dialog.getBoundingClientRect()
-      left -= dialogRect.left
+      containingLeft = dialogRect.left
       top -= dialogRect.top
     }
-    if (node.matches('ul:not([data-type=taskList]) li, ol li')) left -= dragHandleWidth
 
-    const x = `${left}px`
+    const x = `${dragHandleLeft(blockLeft, dragHandleWidth, containingLeft)}px`
     const y = `${top}px`
+    hoveredBlock = node
     if (handle.style.left === x && handle.style.top === y && !handle.classList.contains('hide')) return
     handle.style.left = x
     handle.style.top = y
@@ -91,6 +106,7 @@ export function dragHandlePlugin(options: DragHandleOptions) {
   }
 
   function hideHandle(view: EditorView) {
+    hoveredBlock = null
     if (!handle || handle.classList.contains('hide')) return
     handle.classList.add('hide')
     announceChange(view)
@@ -101,7 +117,7 @@ export function dragHandlePlugin(options: DragHandleOptions) {
     const { dataTransfer } = event
     if (!dataTransfer) return
 
-    const node = blockAtPointer(view, event)
+    const node = hoveredBlock && view.dom.contains(hoveredBlock) ? hoveredBlock : blockAtPointer(view, event)
     if (!node) return
     const rect = node.getBoundingClientRect()
     const inside = view.posAtCoords({ left: rect.left + probeOffset, top: rect.top + 1 })?.inside
@@ -171,13 +187,13 @@ export function dragHandlePlugin(options: DragHandleOptions) {
         handleDrag = null
         sourceListTag = undefined
       }
+      const parent = view.dom.parentElement
       const onMouseOut = (event: MouseEvent) => {
         const next = event.relatedTarget
-        if (next instanceof Element && next.matches('.tiptap, .drag-handle')) return
+        if (next instanceof Node && (parent?.contains(next) || element.contains(next))) return
         hideHandle(view)
       }
 
-      const parent = view.dom.parentElement
       if (!existing) parent?.appendChild(element)
       parent?.addEventListener('mouseout', onMouseOut)
       element.addEventListener('dragstart', onDragStart)
@@ -193,6 +209,7 @@ export function dragHandlePlugin(options: DragHandleOptions) {
           element.removeEventListener('dragend', onDragEnd)
           if (!existing) element.remove()
           handle = null
+          hoveredBlock = null
           // The + button follows this event; tell it the handle is gone.
           announceChange(view)
         },
