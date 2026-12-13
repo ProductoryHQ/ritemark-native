@@ -32,6 +32,16 @@ if ($expectedVersion -match '^(\d+)\.(\d+)\.(\d+)') {
   $deckFileTypeRequired = [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])" -ge $deckFileTypeSince
 }
 
+# .md and .markdown list Ritemark.md in OpenWithProgids (2.6.0, #1076), so
+# Ritemark stays in Open with after another app takes the default. Same rule as
+# the deck: required from 2.6.0, checked earlier only if the installer wrote it.
+$markdownOpenWith = @('.md', '.markdown')
+$markdownOpenWithSince = [version]'2.6.0'
+$markdownOpenWithRequired = $false
+if ($expectedVersion -match '^(\d+)\.(\d+)\.(\d+)') {
+  $markdownOpenWithRequired = [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])" -ge $markdownOpenWithSince
+}
+
 if ([string]::IsNullOrWhiteSpace($resultPath)) {
   throw 'RITEMARK_CI_REGISTRY_RESULT is required.'
 }
@@ -56,6 +66,12 @@ function Get-RitemarkRegistrations {
 function Get-DefaultRegistryValue([string]$path) {
   if (-not (Test-Path -LiteralPath $path)) { return $null }
   return (Get-Item -LiteralPath $path -ErrorAction Stop).GetValue('')
+}
+
+function Test-OpenWithProgId([string]$extensionKey, [string]$progId) {
+  $openWith = "$extensionKey\OpenWithProgids"
+  return (Test-Path -LiteralPath $openWith) -and
+    (@((Get-Item -LiteralPath $openWith -ErrorAction Stop).GetValueNames()) -contains $progId)
 }
 
 function Get-DeckFileType {
@@ -103,9 +119,13 @@ switch ($mode) {
 $registrations = @(Get-RitemarkRegistrations)
 $deckFileType = if ([string]::IsNullOrWhiteSpace($installRoot)) { $null } else { Get-DeckFileType }
 $defaults = [ordered]@{}
+$openWithProgIds = [ordered]@{}
 if ($verifyAssociations) {
   foreach ($extension in $associationDefaults.Keys) {
     $defaults[$extension] = Get-DefaultRegistryValue "HKCU:\Software\Classes\$extension"
+  }
+  foreach ($extension in $markdownOpenWith) {
+    $openWithProgIds[$extension] = Test-OpenWithProgId "HKCU:\Software\Classes\$extension" 'Ritemark.md'
   }
 }
 $result = [ordered]@{
@@ -118,6 +138,7 @@ $result = [ordered]@{
   DisplayVersions = @($registrations | ForEach-Object { $_.DisplayVersion })
   DeckFileType = $deckFileType
   AssociationDefaults = $defaults
+  MarkdownInOpenWith = $openWithProgIds
 }
 
 $result | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $resultPath -Encoding utf8NoBOM
@@ -182,10 +203,24 @@ if ($verifyAssociations) {
       throw "HKCU $extension names '$($defaults[$extension])', expected '$expected' in $mode."
     }
   }
+  if ($mode -eq 'verify-installed') {
+    $listed = @($markdownOpenWith | Where-Object { $openWithProgIds[$_] })
+    if (-not $markdownOpenWithRequired -and $listed.Count -eq 0) {
+      Write-Host "Open with for .md and .markdown is not checked: this $expectedVersion installer predates it ($markdownOpenWithSince)."
+    } elseif ($listed.Count -ne $markdownOpenWith.Count) {
+      throw "OpenWithProgids lists Ritemark.md for $($listed -join ', ') only, expected .md and .markdown."
+    } else {
+      Write-Host 'Ritemark is in Open with: .md and .markdown list Ritemark.md in OpenWithProgids.'
+    }
+  }
   if ($mode -in 'verify-uninstalled', 'verify-replacement-defaults') {
     if ($deckFileType.ProgIdKey -or $deckFileType.InOpenWith -or
         (Test-Path -LiteralPath 'HKCU:\Software\Classes\Ritemark.md')) {
       throw 'Uninstall left a Ritemark file association registration behind.'
+    }
+    $left = @($markdownOpenWith | Where-Object { $openWithProgIds[$_] })
+    if ($left.Count -gt 0) {
+      throw "Uninstall left Ritemark.md in OpenWithProgids for $($left -join ', ')."
     }
   }
 }
