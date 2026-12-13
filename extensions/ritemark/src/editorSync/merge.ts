@@ -311,6 +311,66 @@ export interface BlockConflict {
   length: number;
 }
 
+/** Align two copies directly when there is no shared base. Only matching blocks are anchors. */
+export function compareBlocks(mine: string, theirs: string, kind: BlockKind) {
+  const local = splitBlocks(mine, kind);
+  const disk = splitBlocks(theirs, kind);
+  const match = alignBlocks(local.blocks, disk.blocks);
+  const joiner = kind === 'csv' ? '\n' : '\n\n';
+  type Part = Array<{ block: string; separator: string }>;
+  const part = (source: Blocks, start: number, end: number): Part => source.blocks.slice(start, end)
+    .map((block, offset) => ({ block, separator: source.separators[start + offset] }));
+  const items: Array<{ id: number; mine: string; theirs: string }> = [];
+  const sections: Array<{ local: Part; disk: Part; choice?: number }> = [];
+  const append = (left: Part, right: Part) => {
+    const raw = (blocks: Part) => blocks.map(({ block, separator }) => block + separator).join('');
+    const section: (typeof sections)[number] = { local: left, disk: right };
+    if (left.length !== right.length || raw(left) !== raw(right)) {
+      section.choice = items.length;
+      const quote = (blocks: Part) => blocks.map(({ block, separator }, index) =>
+        block + (index < blocks.length - 1 ? separator : '')).join('');
+      items.push({ id: section.choice + 1, mine: quote(left), theirs: quote(right) });
+    }
+    sections.push(section);
+  };
+  let localAt = 0;
+  let diskAt = 0;
+  const gap = (localEnd: number, diskEnd: number) => {
+    const localCount = localEnd - localAt;
+    const diskCount = diskEnd - diskAt;
+    // One-sided changes and one-for-one rewrites each get a choice. Keep unequal rewrites together because
+    // there is no shared base to say which paragraphs replace one another.
+    if (!localCount || !diskCount || localCount === diskCount) {
+      for (let offset = 0; offset < Math.max(localCount, diskCount); offset += 1) {
+        append(
+          part(local, localAt + offset, Math.min(localAt + offset + 1, localEnd)),
+          part(disk, diskAt + offset, Math.min(diskAt + offset + 1, diskEnd)),
+        );
+      }
+    } else {
+      append(part(local, localAt, localEnd), part(disk, diskAt, diskEnd));
+    }
+  };
+  match.forEach((diskIndex, localIndex) => {
+    if (diskIndex < 0) return;
+    gap(localIndex, diskIndex);
+    append(part(local, localIndex, localIndex + 1), part(disk, diskIndex, diskIndex + 1));
+    localAt = localIndex + 1;
+    diskAt = diskIndex + 1;
+  });
+  gap(local.blocks.length, disk.blocks.length);
+
+  return {
+    items,
+    resolve(choices: readonly ('keep-mine' | 'use-theirs')[]): string {
+      const blocks = sections.flatMap(section =>
+        section.choice !== undefined && choices[section.choice] === 'use-theirs' ? section.disk : section.local);
+      return blocks.map(({ block, separator }, index) =>
+        block + (index < blocks.length - 1 ? separator || joiner : separator)).join('');
+    },
+  };
+}
+
 export interface MergeResult {
   text: string;
   conflicts: BlockConflict[];

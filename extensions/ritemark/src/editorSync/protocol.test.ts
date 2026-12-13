@@ -367,3 +367,18 @@ test('a merge is an update reason, and Review changes\' paragraphs and answers a
   assert.throws(() => parseDocumentViewMessage({ type: 'document:paragraph-action', ...identity, id: 1, action: 'merge' }), DocumentProtocolError);
   assert.throws(() => parseDocumentViewMessage({ type: 'document:paragraph-action', ...identity, id: 1, action: 'keep-mine', extra: true }), DocumentProtocolError);
 });
+
+test('conflict comparison carries both snapshots and accepts only known paragraph choices', () => {
+  const conflict = {
+    type: 'document:conflict', ...identity, conflictRevision: 1, diskHash: sha, revision: 3, filename: 'example.md',
+    comparison: [{ id: 1, mine: 'Mine', theirs: '' }],
+  };
+  assert.deepEqual(parseDocumentHostMessage(conflict), conflict);
+  assert.throws(() => parseDocumentHostMessage({ ...conflict, comparison: [{ id: 1, mine: 'Mine' }] }), DocumentProtocolError);
+  const apply = {
+    type: 'document:conflict-action', ...identity, conflictRevision: 1, diskHash: sha,
+    action: 'apply-comparison', choices: ['keep-mine', 'use-theirs'],
+  };
+  assert.deepEqual(parseDocumentViewMessage(apply), apply);
+  assert.throws(() => parseDocumentViewMessage({ ...apply, choices: ['keep-both'] }), DocumentProtocolError);
+});

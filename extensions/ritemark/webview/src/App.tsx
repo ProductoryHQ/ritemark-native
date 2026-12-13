@@ -55,6 +55,7 @@ import { canonicalMarkdownProjection } from './editorValueReconciliation'
 import {
   isDocumentHostMessage,
   type DocumentEditPayload,
+  type DocumentParagraphAction,
   type DocumentRenderPayload,
 } from '../../src/editorSync/protocol'
 import { canonicalJson } from '../../src/editorSync/state'
@@ -657,17 +658,35 @@ function App() {
     />
   )
 
-  const sendConflictAction = useCallback((action: 'compare' | 'keep-local' | 'use-disk') => {
+  const sendConflictAction = useCallback((
+    answer: { action: 'compare' | 'keep-local' | 'use-disk' }
+      | { action: 'apply-comparison'; choices: DocumentParagraphAction[] },
+  ) => {
     if (!documentSync || !documentViewSync.conflict) return
     sendDocumentMessage({
       type: 'document:conflict-action',
       ...documentSync,
       conflictRevision: documentViewSync.conflict.conflictRevision,
       diskHash: documentViewSync.conflict.diskHash,
-      action,
+      ...answer,
     })
-    setShowConflictDialog(false)
+    if (answer.action !== 'compare') setShowConflictDialog(false)
   }, [documentSync, documentViewSync.conflict])
+
+  const conflictDialog = (
+    <DocumentConflictDialog
+      key={documentViewSync.conflict?.conflictRevision}
+      isOpen={showConflictDialog && !!documentViewSync.conflict}
+      filename={documentViewSync.conflict?.filename || filename}
+      reason={documentViewSync.conflict?.reason}
+      comparison={documentViewSync.conflict?.comparison}
+      onClose={() => setShowConflictDialog(false)}
+      onCompare={() => sendConflictAction({ action: 'compare' })}
+      onApplyComparison={(choices) => sendConflictAction({ action: 'apply-comparison', choices })}
+      onKeepLocal={() => sendConflictAction({ action: 'keep-local' })}
+      onUseDisk={() => sendConflictAction({ action: 'use-disk' })}
+    />
+  )
 
   const retryDocumentApply = useCallback(() => {
     if (!documentSync) return
@@ -907,15 +926,7 @@ function App() {
           syncTarget={fileType === 'csv' ? syncTarget : undefined}
           onDocumentApplied={fileType === 'csv' ? handleDocumentApplied : undefined}
         />
-        <DocumentConflictDialog
-          isOpen={showConflictDialog && !!documentViewSync.conflict}
-          filename={documentViewSync.conflict?.filename || filename}
-          reason={documentViewSync.conflict?.reason}
-          onClose={() => setShowConflictDialog(false)}
-          onCompare={() => sendConflictAction('compare')}
-          onKeepLocal={() => sendConflictAction('keep-local')}
-          onUseDisk={() => sendConflictAction('use-disk')}
-        />
+        {conflictDialog}
         {paragraphDialog}
       </>
     )
@@ -951,15 +962,7 @@ function App() {
         ) : null}
         dialogs={
           <>
-            <DocumentConflictDialog
-              isOpen={showConflictDialog && !!documentViewSync.conflict}
-              filename={documentViewSync.conflict?.filename || filename}
-              reason={documentViewSync.conflict?.reason}
-              onClose={() => setShowConflictDialog(false)}
-              onCompare={() => sendConflictAction('compare')}
-              onKeepLocal={() => sendConflictAction('keep-local')}
-              onUseDisk={() => sendConflictAction('use-disk')}
-            />
+            {conflictDialog}
             {paragraphDialog}
           </>
         }
@@ -974,17 +977,7 @@ function App() {
       <ThemeTab
         syncTarget={syncTarget}
         onExternalApplied={handleDocumentApplied}
-        dialogs={
-          <DocumentConflictDialog
-            isOpen={showConflictDialog && !!documentViewSync.conflict}
-            filename={documentViewSync.conflict?.filename || filename}
-            reason={documentViewSync.conflict?.reason}
-            onClose={() => setShowConflictDialog(false)}
-            onCompare={() => sendConflictAction('compare')}
-            onKeepLocal={() => sendConflictAction('keep-local')}
-            onUseDisk={() => sendConflictAction('use-disk')}
-          />
-        }
+        dialogs={conflictDialog}
       />
     )
   }
@@ -1125,15 +1118,7 @@ function App() {
         onGoogleDocsAction={handleGoogleDocsAction}
       />
 
-      <DocumentConflictDialog
-        isOpen={showConflictDialog && !!documentViewSync.conflict}
-        filename={documentViewSync.conflict?.filename || filename}
-        reason={documentViewSync.conflict?.reason}
-        onClose={() => setShowConflictDialog(false)}
-        onCompare={() => sendConflictAction('compare')}
-        onKeepLocal={() => sendConflictAction('keep-local')}
-        onUseDisk={() => sendConflictAction('use-disk')}
-      />
+      {conflictDialog}
 
       {paragraphDialog}
 

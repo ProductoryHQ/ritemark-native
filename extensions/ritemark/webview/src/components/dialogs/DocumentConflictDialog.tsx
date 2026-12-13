@@ -1,15 +1,19 @@
-import type { DocumentConflictReason, DocumentParagraphConflict } from '../../../../src/editorSync/protocol'
+import { useState } from 'react'
+import type { DocumentConflictReason, DocumentParagraphAction, DocumentParagraphConflict } from '../../../../src/editorSync/protocol'
 import {
   Dialog,
   DialogBody,
-  DialogButton,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '../ui/dialog'
+import { Button } from '../ui/button'
+import { popupWithTooltipEscape, Tooltip } from '../ui/tooltip'
 import { paragraphReviewWords } from './paragraphReviewWords'
+
+const ConflictDialog = popupWithTooltipEscape(Dialog)
 
 interface DocumentConflictDialogProps {
   isOpen: boolean
@@ -17,7 +21,9 @@ interface DocumentConflictDialogProps {
   /** Sprint 145 R1 (#588): `held-import`, a writer's copy that left out words Ritemark had just saved. */
   reason?: DocumentConflictReason
   onClose: () => void
+  comparison?: DocumentParagraphConflict[]
   onCompare: () => void
+  onApplyComparison: (choices: DocumentParagraphAction[]) => void
   onKeepLocal: () => void
   onUseDisk: () => void
 }
@@ -33,12 +39,40 @@ export function DocumentConflictDialog({
   filename,
   reason,
   onClose,
+  comparison,
   onCompare,
+  onApplyComparison,
   onKeepLocal,
   onUseDisk,
 }: DocumentConflictDialogProps) {
+  const [requested, setRequested] = useState<{ previous?: DocumentParagraphConflict[] }>()
+  if (isOpen && requested && comparison && requested.previous !== comparison) {
+    const back = () => setRequested(undefined)
+    return <ParagraphConflictDialog
+      isOpen
+      items={comparison}
+      total={comparison.length}
+      position={1}
+      onClose={() => {
+        back()
+        onClose()
+      }}
+      comparison={{
+        onBack: back,
+        onApply: (choices) => {
+          back()
+          onApplyComparison(choices)
+        },
+      }}
+    />
+  }
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose() }}>
+    <ConflictDialog open={isOpen} onOpenChange={(open) => {
+      if (!open) {
+        setRequested(undefined)
+        onClose()
+      }
+    }}>
       <DialogContent className="max-w-[520px]">
         <DocumentConflictHeader onClose={onClose} />
 
@@ -70,18 +104,21 @@ export function DocumentConflictDialog({
         </DialogBody>
 
         <DialogFooter className="flex-wrap">
-          <DialogButton variant="secondary" className="mr-auto" onClick={onUseDisk}>
-            Use disk version
-          </DialogButton>
-          <DialogButton variant="secondary" onClick={onCompare}>
-            Compare changes
-          </DialogButton>
-          <DialogButton variant="primary" autoFocus onClick={onKeepLocal}>
-            Keep my version
-          </DialogButton>
+          <Tooltip className="mr-auto" label="Use the other version for the whole document">
+            <Button variant="secondary" onClick={onUseDisk}>Use disk version</Button>
+          </Tooltip>
+          <Tooltip label="Review each difference">
+            <Button variant="secondary" onClick={() => {
+              setRequested({ previous: comparison })
+              onCompare()
+            }}>Compare changes</Button>
+          </Tooltip>
+          <Tooltip label="Keep your whole version">
+            <Button autoFocus onClick={onKeepLocal}>Keep my version</Button>
+          </Tooltip>
         </DialogFooter>
       </DialogContent>
-    </Dialog>
+    </ConflictDialog>
   )
 }
 
@@ -106,9 +143,21 @@ interface ParagraphConflictDialogProps {
   total: number
   writer?: string
   onClose: () => void
-  onKeepMine: (id: number) => void
-  onUseTheirs: (id: number) => void
 }
+
+type ParagraphConflictReviewProps = ParagraphConflictDialogProps & (
+  | {
+      comparison?: undefined
+      onKeepMine: (id: number) => void
+      onUseTheirs: (id: number) => void
+    }
+  | {
+      comparison: {
+        onBack: () => void
+        onApply: (choices: DocumentParagraphAction[]) => void
+      }
+    }
+)
 
 /**
  * Sprint 145 R1 (#588, experience 44's frame 3 as redrawn, ritemark-dev `5336968`): one of the two paragraphs, a plain
@@ -134,36 +183,74 @@ export function ParagraphQuote({ label, text }: { label: string; text: string })
  * experience 44's frame 3. The person's paragraph is in the document; the writer's waits here. No warning icon:
  * it is a question, not an alarm.
  */
-export function ParagraphConflictDialog({ isOpen, items, position, total, writer, onClose, onKeepMine, onUseTheirs }: ParagraphConflictDialogProps) {
-  const item = items[0]
-  const words = paragraphReviewWords(total, writer)
+export function ParagraphConflictDialog(props: ParagraphConflictReviewProps) {
+  const { isOpen, items, position, total, writer, onClose, comparison } = props
+  const [choices, setChoices] = useState<DocumentParagraphAction[]>([])
+  const item = items[comparison ? choices.length : 0]
+  const words = comparison ? {
+    title: 'Compare changes',
+    line: item?.mine === item?.theirs ? 'The spacing differs here.' : 'Choose which version to use here.',
+    mineLabel: 'Your version',
+    theirsLabel: 'The other version',
+    keepMine: 'Keep mine',
+    useTheirs: 'Use theirs',
+  } : paragraphReviewWords(total, writer)
+
+  const choose = (action: DocumentParagraphAction) => {
+    if (!item) return
+    if (comparison) {
+      setChoices(previous => previous.length === choices.length ? [...previous, action] : previous)
+    } else if (action === 'keep-mine') {
+      props.onKeepMine(item.id)
+    } else {
+      props.onUseTheirs(item.id)
+    }
+  }
+
   return (
-    <Dialog open={isOpen && !!item} onOpenChange={(open) => { if (!open) onClose() }}>
+    <ConflictDialog open={isOpen && (!!item || !!comparison)} onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent className="max-w-[560px]">
         <DialogHeader onClose={onClose}>
           <DialogTitle>
             {words.title}
-            {total > 1 ? <span className="ml-2 font-normal text-ink-muted">{position} of {total}</span> : null}
+            {item && total > 1 ? <span aria-live="polite" className="ml-2 font-normal text-ink-muted">{comparison ? choices.length + 1 : position} of {total}</span> : null}
           </DialogTitle>
         </DialogHeader>
         <DialogBody>
           <DialogDescription asChild>
             <div className="space-y-3 text-sm leading-relaxed text-ink-muted">
-              <p className="m-0">{words.line}</p>
-              <ParagraphQuote label={words.mineLabel} text={item?.mine ?? ''} />
-              <ParagraphQuote label={words.theirsLabel} text={item?.theirs ?? ''} />
+              {item ? (
+                <>
+                  <p className="m-0">{words.line}</p>
+                  <ParagraphQuote label={words.mineLabel} text={comparison && !item.mine ? 'No text' : item.mine} />
+                  <ParagraphQuote label={words.theirsLabel} text={comparison && !item.theirs ? 'No text' : item.theirs} />
+                </>
+              ) : <p className="m-0">{total ? 'Apply your choices to the document.' : 'Both versions have the same text.'}</p>}
             </div>
           </DialogDescription>
         </DialogBody>
         <DialogFooter className="flex-wrap">
-          <DialogButton variant="secondary" className="mr-auto" onClick={() => item && onUseTheirs(item.id)}>
-            {words.useTheirs}
-          </DialogButton>
-          <DialogButton variant="primary" autoFocus onClick={() => item && onKeepMine(item.id)}>
-            {words.keepMine}
-          </DialogButton>
+          {comparison && (
+            <Tooltip className="mr-auto" label="Return to the document choices">
+              <Button variant="ghost" onClick={comparison.onBack}>Back</Button>
+            </Tooltip>
+          )}
+          {item ? (
+            <>
+              <Tooltip className={comparison ? undefined : 'mr-auto'} label={comparison ? 'Use the other version here' : words.useTheirs}>
+                <Button variant="secondary" onClick={() => choose('use-theirs')}>{words.useTheirs}</Button>
+              </Tooltip>
+              <Tooltip label={comparison ? 'Keep your version here' : words.keepMine}>
+                <Button autoFocus={!comparison} onClick={() => choose('keep-mine')}>{words.keepMine}</Button>
+              </Tooltip>
+            </>
+          ) : comparison && total > 0 && (
+            <Tooltip label="Use your selected versions">
+              <Button autoFocus onClick={() => comparison.onApply(choices)}>Apply choices</Button>
+            </Tooltip>
+          )}
         </DialogFooter>
       </DialogContent>
-    </Dialog>
+    </ConflictDialog>
   )
 }
