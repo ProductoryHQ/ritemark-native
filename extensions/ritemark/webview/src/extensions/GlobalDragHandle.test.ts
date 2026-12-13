@@ -143,3 +143,44 @@ test('the handle tells the + button each time it shows, moves, hides or goes awa
     Reflect.deleteProperty(globalThis, 'document')
   }
 })
+
+test('a block in a table cell or a tab pane keeps the handle beside its own content', () => {
+  const dom = createDocument('<div><div class="tiptap ProseMirror"><p>Flow</p><table><tbody><tr><td><p>A</p><p>Cell</p></td></tr></tbody></table><div class="blk-tabs"><div class="blk-tabpanes"><div><p>B</p><p>Pane</p></div></div></div></div></div>')
+  Object.defineProperty(globalThis, 'document', { value: dom, configurable: true })
+  Object.defineProperty(globalThis, 'window', {
+    value: { getComputedStyle: () => ({ lineHeight: '24px', fontSize: '16px', paddingLeft: '64px', paddingTop: '0px', transform: 'none' }) },
+    configurable: true,
+  })
+  const editorDOM = dom.querySelector<HTMLElement>('.ProseMirror')!
+  // The handle takes p:not(:first-child), so each nested block is its container's second paragraph.
+  const [flow, , cell, , pane] = Array.from(editorDOM.querySelectorAll('p')) as HTMLElement[]
+  let hit: Element = flow
+  Object.defineProperty(dom, 'elementsFromPoint', { value: () => [hit, editorDOM] })
+  Object.defineProperty(editorDOM, 'getBoundingClientRect', { value: () => ({ left: 120 }) })
+  Object.defineProperty(editorDOM, 'clientLeft', { value: 0 })
+  Object.defineProperty(flow, 'getBoundingClientRect', { value: () => ({ left: 184, top: 20 }) })
+  Object.defineProperty(cell, 'getBoundingClientRect', { value: () => ({ left: 520, top: 60 }) })
+  Object.defineProperty(pane, 'getBoundingClientRect', { value: () => ({ left: 300, top: 100 }) })
+
+  const plugin = dragHandlePlugin({ dragHandleWidth: 24, scrollTreshold: 100, excludedTags: [], customNodes: [] })
+  const view = { dom: editorDOM, editable: true } as unknown as EditorView
+  const pluginView = plugin.spec.view!(view)
+  const mousemove = plugin.props.handleDOMEvents!.mousemove! as (view: EditorView, event: MouseEvent) => boolean
+  const move = () => mousemove.call(plugin, view, makeEvent(dom, 'mousemove', { clientX: 110, clientY: 30 }) as MouseEvent)
+
+  try {
+    const handle = editorDOM.parentElement!.querySelector<HTMLElement>('.drag-handle')!
+    move()
+    assert.equal(handle.style.left, `${dragHandleLeft(184, 24)}px`, 'the document flow uses the one column')
+    hit = cell
+    move()
+    assert.equal(handle.style.left, `${dragHandleLeft(520, 24)}px`, 'a cell block sits beside its own content, not past the neighbouring cells')
+    hit = pane
+    move()
+    assert.equal(handle.style.left, `${dragHandleLeft(300, 24)}px`, 'a tab pane block sits beside its own content')
+  } finally {
+    pluginView.destroy?.()
+    Reflect.deleteProperty(globalThis, 'window')
+    Reflect.deleteProperty(globalThis, 'document')
+  }
+})
