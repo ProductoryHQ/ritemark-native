@@ -237,11 +237,11 @@ export class GoogleDocsController {
   private async confirmRemoteChanged(binding: GoogleDocsBindingV1): Promise<boolean> {
     const choice = await this.deps.ui.confirm(
       'The Google Doc was edited after your last Sync',
-      `Someone changed "${binding.title}" in Google Docs. Syncing replaces those changes with the current Ritemark version — Ritemark can't merge them.`,
-      ['Overwrite with Ritemark', 'Open Google Doc'],
+      `Someone edited "${binding.title}" in Google Docs. Overwrite replaces the Google Doc with your Ritemark version. Open shows the Google Doc without changing it.`,
+      ['Overwrite', 'Open'],
     );
-    if (choice === 'Open Google Doc') await this.deps.ui.openExternal(docUrlFor(binding.fileId));
-    return choice === 'Overwrite with Ritemark';
+    if (choice === 'Open') await this.deps.ui.openExternal(docUrlFor(binding.fileId));
+    return choice === 'Overwrite';
   }
 
   private async reportOutcome(outcome: PublishOutcome): Promise<void> {

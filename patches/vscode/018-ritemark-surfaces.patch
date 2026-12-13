@@ -28,7 +28,7 @@ then the places that do not fit, with Ritemark's names (compositeBarActions.ts, 
 You (R11): Settings and Help, in the same menu. Ritemark's menus on every platform (R12): window.menuStyle
 defaults to custom, and menu.ts draws them; the chosen row is the theme's menu selection (defaultStyles.ts).
 Dialogs (experience 31): window.dialogStyle defaults to custom too, so a dialog is Ritemark's own sheet, drawn in
-ritemarkSurfaces.css (400 wide, the title, the detail, Don't ask again beside the buttons, the default button ringed).
+ritemarkSurfaces.css (the title, the detail, the optional checkbox, and one row of buttons).
 The palette and notifications (the Experience lead's step-1 spec): the quick input on the menus' sheet with radius 10,
 a 32 input and 32 rows (quickInputList.ts and the tree's delegate give the rows their 32); toasts and the centre on the
 menus' sheet with the message 13/20 (notificationsViewer.ts measures with that line) and 32-high buttons.
@@ -65,11 +65,11 @@ Open Folder…, a drop, Close Folder) waits for the extension's _ritemark.projec
 host service noted (ritemarkSwitchGuard.ts, nativeHostService.ts); with no command, or no answer and no question shown
 in 10 s, the reload goes on; Reload Window and quitting never ask (R9). The splash saves ritemark.ground as the
 window's background, so a switch shows the ground, not the desk (partsSplash.ts; the switch audit). A modal message
-whose extension lists its close affordance first gets Cancel as its default, focused and drawn primary
+whose extension lists its close affordance first gets Cancel as its default and focuses it
 (mainThreadMessageService.ts, dialogHandler.ts, dialogs.ts' ICustomDialogOptions.ritemarkFocusCancel, dialog.ts): the
-switch question with no known folder, where the other button stops the AI (S33). The dialog's button row starts at the
-sheet's edge and wraps rather than running past it (three buttons, S31). A menu row is read with what it shows at its
-right ("1 waits", "Not found", a key); a long name ends in … before it; a project whose folder is not found is muted, with
+switch question with no known folder, where the other button stops the AI (S33). For #1234, the shared dialog keeps
+text-only Cancel on the left and the other actions on the right, with the primary action last. A menu row is read with what it
+shows at its right ("1 waits", "Not found", a key); a long name ends in … before it; a project whose folder is not found is muted, with
 its old place under its name and a warning at its right (S38). The project's mark is two letters, as the welcome draws it
 ("Notes" → "NO"). The project menu's New folder and Collapse folders show on Documents only.
 
@@ -268,14 +268,23 @@ window; unmarked again if the part fails), so the main window and every other au
 presentation's window is titled by its page alone (the deck's name), never with the project's. The extension checks the
 commands exist; without them Present says it needs a newer Ritemark (a dev build uses VS Code's own commands).
 diff --git a/src/vs/base/browser/ui/dialog/dialog.ts b/src/vs/base/browser/ui/dialog/dialog.ts
-index 34d22b5d162..644a11f194a 100644
+index 34d22b5d162..32d6dc9d6f8 100644
 --- a/src/vs/base/browser/ui/dialog/dialog.ts
 +++ b/src/vs/base/browser/ui/dialog/dialog.ts
+@@ -17,7 +17,7 @@ import { ThemeIcon } from '../../../common/themables.js';
+ import { KeyCode, KeyMod } from '../../../common/keyCodes.js';
+ import { mnemonicButtonLabel } from '../../../common/labels.js';
+ import { Disposable, toDisposable } from '../../../common/lifecycle.js';
+-import { isLinux, isMacintosh, isWindows } from '../../../common/platform.js';
++import { isMacintosh } from '../../../common/platform.js';
+ import { isActionProvider } from '../dropdown/dropdown.js';
+ 
+ export interface IDialogInputOptions {
 @@ -42,6 +42,8 @@ export enum DialogContentsAlignment {
  
  export interface IDialogOptions {
  	readonly cancelId?: number;
-+	/** Ritemark (Sprint 134, R9): the cancel button is the default: focused first and drawn as the primary. */
++	/** Ritemark (Sprint 134, R9): the cancel button is focused first instead of the primary action. */
 +	readonly ritemarkFocusCancel?: boolean;
  	readonly detail?: string;
  	/**
@@ -289,7 +298,27 @@ index 34d22b5d162..644a11f194a 100644
  
  				let button: IButton;
  				const buttonOptions = this.options.buttonOptions?.[buttonMap[index]?.index];
-@@ -587,8 +589,9 @@ export class Dialog extends Disposable {
+@@ -339,6 +341,10 @@ export class Dialog extends Disposable {
+ 					buttonOptions.styleButton(button);
+ 				}
+ 
++				if (this.buttons.length > 1 && buttonMap[index].index === this.options.cancelId) {
++					button.element.classList.add('ritemark-dialog-cancel');
++				}
++
+ 				button.label = mnemonicButtonLabel(buttonMap[index].label, true);
+ 				if (button instanceof ButtonWithDescription) {
+ 					if (buttonOptions?.sublabel) {
+@@ -375,7 +381,7 @@ export class Dialog extends Disposable {
+ 						EventHelper.stop(e);
+ 
+ 						resolve({
+-							button: buttonMap.find(button => button.index !== this.options.cancelId)?.index ?? 0,
++							button: Math.max(0, this.buttons.findIndex((_, index) => index !== this.options.cancelId)),
+ 							checkboxChecked: this.checkbox ? this.checkbox.checked : undefined,
+ 							values: this.inputs.length > 0 ? this.inputs.map(input => input.value) : undefined
+ 						});
+@@ -587,8 +593,9 @@ export class Dialog extends Disposable {
  				this.inputs[0].select();
  			} else {
  				let focusedButton = false;
@@ -300,6 +329,49 @@ index 34d22b5d162..644a11f194a 100644
  						buttonBar.buttons[index].focus();
  						focusedButton = true;
  					}
+@@ -670,37 +677,11 @@ export class Dialog extends Disposable {
+ 			return buttonMap; // only need to rearrange if there are 2+ buttons and the alignment is left-to-right
+ 		}
+ 
+-		if (isMacintosh || isLinux) {
+-
+-			// Linux: the GNOME HIG (https://developer.gnome.org/hig/patterns/feedback/dialogs.html?highlight=dialog)
+-			// recommend the following:
+-			// "Always ensure that the cancel button appears first, before the affirmative button. In left-to-right
+-			//  locales, this is on the left. This button order ensures that users become aware of, and are reminded
+-			//  of, the ability to cancel prior to encountering the affirmative button."
+-
+-			// macOS: the HIG (https://developer.apple.com/design/human-interface-guidelines/components/presentation/alerts)
+-			// recommend the following:
+-			// "Place buttons where people expect. In general, place the button people are most likely to choose on the trailing side in a
+-			//  row of buttons or at the top in a stack of buttons. Always place the default button on the trailing side of a row or at the
+-			//  top of a stack. Cancel buttons are typically on the leading side of a row or at the bottom of a stack."
+-
+-			if (typeof cancelId === 'number' && buttonMap[cancelId]) {
+-				const cancelButton = buttonMap.splice(cancelId, 1)[0];
+-				buttonMap.splice(1, 0, cancelButton);
+-			}
+-
+-			buttonMap.reverse();
+-		} else if (isWindows) {
+-
+-			// Windows: the HIG (https://learn.microsoft.com/en-us/windows/win32/uxguide/win-dialog-box)
+-			// recommend the following:
+-			// "One of the following sets of concise commands: Yes/No, Yes/No/Cancel, [Do it]/Cancel,
+-			//  [Do it]/[Don't do it], [Do it]/[Don't do it]/Cancel."
+-
+-			if (typeof cancelId === 'number' && buttonMap[cancelId]) {
+-				const cancelButton = buttonMap.splice(cancelId, 1)[0];
+-				buttonMap.push(cancelButton);
+-			}
++		// Ritemark keeps Cancel first and the primary action last on every platform.
++		buttonMap.reverse();
++		const cancelIndex = buttonMap.findIndex(button => button.index === cancelId);
++		if (cancelIndex > 0) {
++			buttonMap.unshift(...buttonMap.splice(cancelIndex, 1));
+ 		}
+ 
+ 		return buttonMap;
 diff --git a/src/vs/base/browser/ui/iconLabel/iconLabel.ts b/src/vs/base/browser/ui/iconLabel/iconLabel.ts
 index 034c650442a..79aa767a3f3 100644
 --- a/src/vs/base/browser/ui/iconLabel/iconLabel.ts
@@ -547,10 +619,10 @@ index 00000000000..010e1d802cb
 +});
 diff --git a/src/vs/base/test/browser/ui/dialog/ritemarkDialogFocus.test.ts b/src/vs/base/test/browser/ui/dialog/ritemarkDialogFocus.test.ts
 new file mode 100644
-index 00000000000..59285830fe4
+index 00000000000..e4a04570033
 --- /dev/null
 +++ b/src/vs/base/test/browser/ui/dialog/ritemarkDialogFocus.test.ts
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,65 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -599,6 +671,21 @@ index 00000000000..59285830fe4
 +
 +	test('with ritemarkFocusCancel, Cancel is the default', async () => {
 +		assert.deepStrictEqual(await open(true), { focused: 'Cancel', primary: ['Cancel'] });
++	});
++
++	test('Cancel is first, the other actions follow and the primary action is last (#1234)', async () => {
++		const container = mainWindow.document.createElement('div');
++		mainWindow.document.body.appendChild(container);
++		const dialog = store.add(new Dialog(container, 'The Google Doc was edited after your last Sync', ['Overwrite', 'Open', 'Cancel'], { ...styles, cancelId: 2 }));
++		const result = dialog.show();
++		await new Promise(resolve => setTimeout(resolve, 0));
++		const buttons = Array.from(container.querySelectorAll<HTMLElement>('.dialog-buttons > .monaco-button'));
++		const order = buttons.map(button => button.textContent);
++		const cancel = buttons.filter(button => button.classList.contains('ritemark-dialog-cancel')).map(button => button.textContent);
++		dialog.dispose();
++		await result.catch(() => undefined);
++		container.remove();
++		assert.deepStrictEqual({ order, cancel }, { order: ['Cancel', 'Open', 'Overwrite'], cancel: ['Cancel'] });
 +	});
 +});
 diff --git a/src/vs/platform/dialogs/common/dialogs.ts b/src/vs/platform/dialogs/common/dialogs.ts
@@ -985,10 +1072,10 @@ index 72cb1c1..a8b8807 100644
  
 diff --git a/src/vs/workbench/browser/media/ritemarkSurfaces.css b/src/vs/workbench/browser/media/ritemarkSurfaces.css
 new file mode 100644
-index 00000000000..4f7619faf68
+index 00000000000..73ea3c8d451
 --- /dev/null
 +++ b/src/vs/workbench/browser/media/ritemarkSurfaces.css
-@@ -0,0 +1,2138 @@
+@@ -0,0 +1,2152 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -2672,8 +2759,8 @@ index 00000000000..4f7619faf68
 +}
 +
 +/* Dialogs (experience 31; kit: theme.html .dim, .dialog): Ritemark's own sheet, as the menus are (window.dialogStyle defaults
-+   to custom), over the window dimmed in ink. 400 wide, padding 20, radius 12; no icon and no close X (Escape and Cancel close
-+   it); the title, the detail, then one row: Don't ask again, Cancel, and the default button ringed, as Enter presses it. */
++   to custom), over the window dimmed in ink. At least 400 wide when space allows, with padding 20 and radius 12.
++   The title and detail sit above the buttons. The focused button has a ring. */
 +.monaco-workbench .monaco-dialog-modal-block.dimmed {
 +	background: color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
 +}
@@ -2686,8 +2773,7 @@ index 00000000000..4f7619faf68
 +.monaco-workbench .monaco-dialog-box {
 +	position: relative;
 +	margin-top: -40px; /* its top at 360 in a 900 window, a little above the centre (theme.html) */
-+	width: 400px;
-+	min-width: 400px;
++	min-width: min(400px, 90vw);
 +	min-height: 0;
 +	padding: 20px;
 +	box-sizing: border-box;
@@ -2744,17 +2830,13 @@ index 00000000000..4f7619faf68
 +	opacity: 1;
 +}
 +
-+/* Don't ask again sits on the buttons' row, at its left */
++/* Keep the checkbox clear of the buttons, including when its label is long. */
 +.monaco-workbench .monaco-dialog-box .dialog-message-row .dialog-message-container .dialog-checkbox-row {
-+	position: absolute;
-+	left: 20px;
-+	bottom: 20px;
-+	height: 32px;
 +	display: flex;
 +	align-items: center;
 +	gap: 8px;
 +	padding: 0;
-+	margin: 0;
++	margin: 0 0 12px;
 +	font-size: 13px;
 +	line-height: 20px;
 +	color: var(--rm-body);
@@ -2783,9 +2865,8 @@ index 00000000000..4f7619faf68
 +.monaco-workbench .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons {
 +	gap: 8px;
 +	overflow: visible;
-+	margin-left: 0; /* upstream keeps 67 under its icon, which this sheet has none of: three buttons fit (Sprint 134, S31) */
-+	flex-wrap: wrap; /* and a row that still does not fit takes a second line inside the sheet, never past its edge */
-+	row-gap: 8px;
++	margin-left: 0; /* upstream leaves space for its icon */
++	flex-wrap: nowrap;
 +}
 +
 +.monaco-workbench .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons > .monaco-button {
@@ -2802,7 +2883,7 @@ index 00000000000..4f7619faf68
 +	border: none !important; /* !important: the buttons set their colours and border inline */
 +}
 +
-+/* Cancel and the other buttons are ghosts: the desk with the strong hairline */
++/* Secondary actions use the desk colour with a hairline. */
 +.monaco-workbench .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons > .monaco-button.secondary {
 +	background-color: var(--rm-desk) !important; /* !important: as above */
 +	color: var(--vscode-foreground) !important; /* !important: as above */
@@ -2827,8 +2908,28 @@ index 00000000000..4f7619faf68
 +	box-shadow: 0 0 0 2px var(--rm-desk), 0 0 0 4px color-mix(in srgb, var(--vscode-focusBorder) 40%, transparent);
 +}
 +
-+.monaco-workbench .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons > .monaco-button.secondary:focus {
++.monaco-workbench .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons > .monaco-button.secondary:not(.ritemark-dialog-cancel):focus {
 +	box-shadow: inset 0 0 0 1px var(--vscode-checkbox-border), 0 0 0 2px var(--rm-desk), 0 0 0 4px color-mix(in srgb, var(--vscode-focusBorder) 28%, transparent);
++}
++
++.monaco-workbench .monaco-dialog-box:not(.align-vertical) > .dialog-buttons-row > .dialog-buttons > .ritemark-dialog-cancel {
++	flex-shrink: 0;
++	margin-left: -8px; /* align the label with the dialog text */
++	margin-right: auto;
++}
++
++.monaco-workbench .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons :is(.monaco-button.ritemark-dialog-cancel, .ritemark-dialog-cancel > .monaco-button) {
++	padding-inline: 8px;
++	background-color: transparent !important; /* the button sets its colours inline */
++	color: var(--vscode-foreground) !important; /* the button sets its colours inline */
++}
++
++.monaco-workbench .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons :is(.monaco-button.ritemark-dialog-cancel, .ritemark-dialog-cancel > .monaco-button):not(:focus) {
++	box-shadow: none;
++}
++
++.monaco-workbench .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons :is(.monaco-button.ritemark-dialog-cancel, .ritemark-dialog-cancel > .monaco-button):hover {
++	background-color: var(--rm-hover) !important; /* the button sets its colours inline */
 +}
 +
 +/* The palette (VS Code's quick input; the Experience lead's step-1 spec, 18 October): the menus' sheet with radius 10,
