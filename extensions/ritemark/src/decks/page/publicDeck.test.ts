@@ -138,7 +138,7 @@ assert.equal(publicMarkdown('```notes\nsecret\n> ```\nmore secret\n```\n\nafter'
   assert.equal(listed('first'), listed('second'), 'notes in a list are no change');
 }
 
-// The digest: a public edit changes it; notes, a comment, a skipped slide, an id or from line, and the fit don't.
+// The digest counts what the reader sees and the follower's slide identity. Notes, comments and fit stay out.
 {
   const base = '```slide title\nid: t1\ntitle: Title\n```\n\n```notes\nNotes\n```\n\nHandout.\n\n```slide points\nid: s2\ntitle: Skipped\nskip: true\n```\n\nSkipped handout.\n';
   const digest = (text: string, extra: Partial<typeof options> & { steps?: number[] } = {}) => deckDigest(publicDeck(text, { ...options, ...extra }));
@@ -150,7 +150,8 @@ assert.equal(publicMarkdown('```notes\nsecret\n> ```\nmore secret\n```\n\nafter'
   assert.equal(digest(base.replace('Skipped handout.', 'Changed skipped handout.')), same, "a skipped slide's handout");
   assert.equal(digest(base.replace('title: Skipped', 'title: Changed while skipped')), same, "a skipped slide's words");
   assert.equal(digest(base.replace('Handout.', 'Handout.\n\n<!-- a comment -->')), same, 'a comment');
-  assert.equal(digest(base.replace('id: t1', 'id: t9')), same, 'an id');
+  assert.notEqual(digest(base.replace('id: t1', 'id: t9')), same, 'a visible slide has a new identity');
+  assert.equal(digest(base.replace('id: s2', 'id: s9')), same, 'the skipped slide has no published identity');
   assert.equal(digest(base.replace('id: t1\n', 'id: t1\nfrom: Slide library/A.deck.md#a1 @abc\n')), same, 'a from line');
   assert.equal(digest(base, { steps: [2, 0] }), same, 'the fit is a measurement, not the deck');
   assert.notEqual(digest(base.replace('Handout.', 'Handout, changed.')), same, 'the handout');
@@ -159,6 +160,17 @@ assert.equal(publicMarkdown('```notes\nsecret\n> ```\nmore secret\n```\n\nafter'
   assert.notEqual(digest(`---\nlook: borderless\n---\n${base}`), same, 'the look');
   assert.notEqual(digest(base, { theme: parseTheme('---\naccent: "#2255AA"\n---\n') }), same, 'the theme');
   assert.notEqual(digest(base, { folderName: 'Another client' }), same, 'the client line');
+}
+
+// Block slides use the same follower identity. Missing or ambiguous IDs leave the title-key fallback available.
+{
+  const slide = (title: string, id?: string) =>
+    ['```slide', ...(id ? ['---', `id: ${id}`, '---'] : []), `# ${title}`, '```', ''].join('\n');
+  const keys = (text: string) => publicDeck(text, options).slides.map(part => part.followKey);
+  const [before] = keys(slide('Briefing', 'b001'));
+  assert.match(before!, /^[a-f0-9]{12}$/);
+  assert.deepEqual(keys(slide('After the break', 'b001')), [before]);
+  assert.deepEqual(keys(slide('One', 'b001') + slide('Two', 'b001') + slide('Three')), [undefined, undefined, undefined]);
 }
 
 // The fit steps the open view measured, by the slide's place in the deck (skipped slides counted), kept within 0–5 (a v1
