@@ -13,7 +13,7 @@ export function OnlineCards({ files }: { files: NonNullable<BoardSnapshot['onlin
       >
         {title}
       </Button>
-      <div className="text-xs text-ink-muted">Kept online only.</div>
+      <div className="text-xs text-ink-muted">Online only</div>
     </div>
   ))
 }

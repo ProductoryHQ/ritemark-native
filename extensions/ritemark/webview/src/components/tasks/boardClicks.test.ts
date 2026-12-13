@@ -192,7 +192,7 @@ for (const Surface of [BoardColumns, TasksList]) {
   const open = clicks.find(button => button.label === 'Write the brief')
   clicks = null
   assert.ok(open && !open.disabled)
-  assert.match(markup, /Kept online only/)
+  assert.match(markup, />Online only</)
   assert.doesNotMatch(markup, /Couldn’t read|Open to fix it|>Remove</)
   posted.length = 0
   open.onClick({})

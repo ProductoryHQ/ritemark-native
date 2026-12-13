@@ -94,7 +94,7 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
       </Tooltip>}
       <h3 className="m-0 text-[14px] font-semibold text-[var(--r-ink-strong)]">{role.name}</h3>
       <p className="m-0 max-w-[36ch] text-[12px] leading-[1.45] text-[var(--r-ink-body)]">
-        {role.serves ? `Serves ${role.serves}. ` : ''}{role.cloudOnly ? 'Kept online only.' : roleMemoryLine(role)}
+        {role.serves ? `Serves ${role.serves}. ` : ''}{role.cloudOnly ? 'Online only.' : roleMemoryLine(role)}
       </p>
       {role.startsWithSkills.length > 0 && (
         <ul aria-label="Starts with skills" className="m-0 flex list-none flex-wrap justify-center gap-1 p-0">
