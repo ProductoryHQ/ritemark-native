@@ -203,7 +203,7 @@ export function ReportDialog({ open, context, onOpenChange }: ReportDialogProps)
             beside the report text anyway — it acts on the text, it is not a
             peer of the primary action. */}
         <DialogFooter>
-          <DialogButton variant="secondary" onClick={() => onOpenChange(false)}>
+          <DialogButton variant="cancel" onClick={() => onOpenChange(false)}>
             {REPORT_COPY.cancelAction}
           </DialogButton>
           <DialogButton onClick={submit}>{REPORT_COPY.primaryAction}</DialogButton>

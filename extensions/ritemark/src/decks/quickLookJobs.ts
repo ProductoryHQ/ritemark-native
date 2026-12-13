@@ -1,3 +1,4 @@
+import { fileCloudState } from '../utils/cloudFiles';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { testChannelRequested } from '../analytics/consent';
@@ -91,7 +92,7 @@ export async function prepareSavedSlides(file: string, bytes: Buffer, appVersion
   const text = bytes.toString('utf8');
   if (!isReadableDeckVersion(deckVersionOf(text))) return;
   const input = await load(file, text);
-  const built = await prepareDeckPdf(input, 'slides', deps);
+  const built = await prepareDeckPdf(input, 'slides', deps, true);
   const pictures = await Promise.all(built.pictures.map(async picture => {
     const stat = await fs.promises.stat(picture.file).catch(() => undefined);
     return [path.relative(path.dirname(file), picture.file).normalize('NFC'), stat?.size ?? null, stat?.mtimeMs ?? null];
@@ -121,6 +122,7 @@ export async function cacheSavedSlides(options: {
   const { file, realPath, appVersion, extensionVersion, owner, load, print, cache, active, allowed, dependencies } = options;
   const prepare = async () => {
     if (sourceIdentity(file).realPath !== realPath) return;
+    if (await fileCloudState(realPath)) return;
     return prepareSavedSlides(file, await fs.promises.readFile(realPath), appVersion, load, print, extensionVersion);
   };
   await cache.drawWhenAvailable(active, async () => {
@@ -150,7 +152,7 @@ export async function cacheSavedSlides(options: {
       await cache.publish(file, pdf, {
         sourceSha256: snapshot.sourceSha256, slides: snapshot.built.deck.slides.length, appVersion, inputs: snapshot.inputs, owner, extensionVersion, dependencies: stamps,
       }, stillCurrent, active);
-    });
+    }, true);
   });
 }
 
@@ -158,6 +160,8 @@ export async function cacheSavedSlides(options: {
 export async function dependencyStamps(files: readonly string[]): Promise<Record<string, string>> {
   return Object.fromEntries(await Promise.all([...new Set(files)].sort().map(async file => {
     const stat = await fs.promises.stat(file).catch(() => undefined);
-    return [file, stat ? `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}` : 'missing'];
+    if (!stat) return [file, 'missing'];
+    if (await fileCloudState(file, stat).catch(() => true)) return [file, 'online-only'];
+    return [file, `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`];
   })));
 }

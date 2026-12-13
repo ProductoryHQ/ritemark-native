@@ -1,9 +1,11 @@
+import { test } from 'node:test';
 /**
  * Sprint 134 (R13, W10): Flows' storage creates nothing when it lists, and a
  * save never brings back a project folder that has gone.
  * Run: npx tsx src/flows/FlowStorage.test.ts
  */
 
+import { mockCloudFiles } from '../testing/cloudFile';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -98,3 +100,30 @@ main().catch((error) => {
   console.error(error);
   process.exit(1);
 });
+
+for (const platform of ['darwin', 'win32'] as const) {
+  test(`an online-only flow is listed by name and its placeholder cannot be saved on ${platform}`, async t => {
+    const { root } = tempProject();
+    const workspace = path.join(root, 'OneDrive - Example');
+    fs.mkdirSync(workspace);
+    const storage = new FlowStorage(workspace);
+    const online = storage.createNewFlow('Weekly digest');
+    online.schedule = { enabled: true, type: 'weekly', time: '09:00', days: [1] };
+    await storage.saveFlow(online);
+    const file = storage.getFlowPath(online.id);
+    const original = fs.readFileSync(file, 'utf8');
+    const reads = mockCloudFiles(t, platform, [file], { allowReads: true });
+
+    const [listed] = await storage.listFlows();
+    assert.equal(listed.id, online.id);
+    assert.equal(listed.name, 'Weekly digest');
+    assert.equal(listed.cloudOnly, true);
+    assert.deepEqual(listed.nodes, []);
+    assert.equal(listed.schedule, undefined);
+    await assert.rejects(storage.saveFlow({ ...listed }), /Open the flow before saving it/);
+    assert.deepEqual(reads, []);
+    assert.deepEqual(await storage.loadFlow(online.id), online);
+    assert.deepEqual(reads, [file]);
+    assert.equal(fs.readFileSync(file, 'utf8'), original);
+  });
+}

@@ -250,7 +250,7 @@ export class ThemeAi implements vscode.Disposable {
     // differ); its line before and after.
     const deckChanges: ThemeChangeRecord['decks'] = [];
     const deckTexts = new Map<string, { absolute: string; text: string }>();
-    const known = input.decks.length ? (await this.library()?.deckThemeList().catch(() => []) ?? []).map(deck => deck.path) : [];
+    const known = input.decks.length ? (await this.library()?.deckThemeList(false).catch(() => []) ?? []).map(deck => deck.path) : [];
     for (const value of input.decks) {
       const given = projectPath(root, value);
       const relative = known.find(entry => entry.toLowerCase() === given.relative.toLowerCase()) ?? given.relative;
@@ -405,7 +405,7 @@ export class ThemeAi implements vscode.Disposable {
   private async decksUsing(root: string, themePath: string): Promise<string[]> {
     const library = this.library();
     if (!library) return [];
-    const [files, decks] = await Promise.all([projectThemeFiles(root, Infinity), library.deckThemeList().catch(() => [])]);
+    const [files, decks] = await Promise.all([projectThemeFiles(root, Infinity), library.deckThemeList(false).catch(() => [])]);
     const entries = themeEntries(files, []);
     const ids = await projectThemeReferences(root, decks.map(deck => deck.theme), files, this.store);
     const target = pathKey(themePath);
@@ -418,7 +418,7 @@ export class ThemeAi implements vscode.Disposable {
   private async otherDecks(changed: ReadonlySet<string>): Promise<string[]> {
     const library = this.library();
     if (!library) return [];
-    return (await library.deckThemeList().catch(() => [])).map(deck => deck.path).filter(deckPath => !changed.has(deckPath) && !deckPath.startsWith('Slide library/')).sort();
+    return (await library.deckThemeList(false).catch(() => [])).map(deck => deck.path).filter(deckPath => !changed.has(deckPath) && !deckPath.startsWith('Slide library/')).sort();
   }
 
   // ── check_theme_colours and set_theme_draft_colours ──────────────────────

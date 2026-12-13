@@ -9,10 +9,11 @@
  * `.agents`, `roles` or `<id>` is a link or a file. role.md and notes.md are
  * never read or written through a link.
  */
+import { fileCloudStateSync } from '../utils/cloudFiles';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import matter from 'gray-matter';
+import { matterEngines, safeMatter } from '../utils/safeMatter';
 import { isRoleId, roleIdFromName } from './roleId';
 
 export { isRoleId, roleIdFromName };
@@ -28,9 +29,9 @@ export const NOTES_READ_LIMIT = 16 * 1024;
 export const ROLE_BODY_LIMIT = 16 * 1024;
 
 /** js-yaml through gray-matter, as the task board does (`src/taskBoard/cardFile.ts`). */
-const yamlEngine = (matter as unknown as {
-  engines: { yaml: { stringify(data: unknown, options: Record<string, unknown>): string } };
-}).engines.yaml;
+const yamlEngine = (matterEngines as {
+  yaml: { stringify(data: unknown, options: Record<string, unknown>): string };
+}).yaml;
 
 type Fields = Record<string, unknown>;
 
@@ -58,9 +59,11 @@ export interface RoleFile {
   extra: Fields;
 }
 
-export type RoleEntry =
+type RoleRead =
   | { ok: true; role: RoleFile; modifiedMs: number }
   | { ok: false; id: string; reason: string };
+
+export type RoleEntry = RoleRead | { ok?: never; id: string; cloudOnly: true };
 
 export interface RoleNotes {
   /** Dated lines read (within the read limit). */
@@ -141,7 +144,7 @@ function runsOnOf(fm: Fields): RoleRunsOn | undefined {
 export function parseRole(id: string, text: string): RoleFile {
   const normalized = text.replace(/\r\n/g, '\n');
   if (!/^---[ \t]*\n/.test(normalized)) throw new Error('no frontmatter');
-  const parsed = matter(normalized, {});
+  const parsed = safeMatter(normalized);
   const fm: Fields = parsed.data && typeof parsed.data === 'object' ? (parsed.data as Fields) : {};
   const name = str(fm, 'name').trim();
   if (!name) throw new Error('no name');
@@ -179,12 +182,18 @@ export function serializeRole(role: RoleFile): string {
 }
 
 /** Read one role. Unreadable files come back as `{ ok: false }`, never dropped. */
-export function readRole(projectRoot: string, id: string): RoleEntry {
+export function readRole(projectRoot: string, id: string): RoleRead;
+export function readRole(projectRoot: string, id: string, background: true): RoleEntry;
+export function readRole(projectRoot: string, id: string, background = false): RoleEntry {
   const dir = roleDir(projectRoot, id);
   if (!dir) return { ok: false, id, reason: 'not inside the roles folder' };
   const file = path.join(dir, ROLE_FILE);
   try {
-    if (!lstatOrNull(file)?.isFile()) return { ok: false, id, reason: "can't read this role file" };
+    const stat = lstatOrNull(file);
+    if (!stat?.isFile()) return { ok: false, id, reason: "can't read this role file" };
+    if (background && fileCloudStateSync(file, stat)) {
+      return { id, cloudOnly: true };
+    }
     const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
     try {
       const st = fs.fstatSync(fd);
@@ -210,7 +219,7 @@ export function listRoles(projectRoot: string): RoleEntry[] {
   }
   const entries = names
     .filter((d) => d.isDirectory() && isRoleId(d.name))
-    .map((d) => readRole(projectRoot, d.name));
+    .map((d) => readRole(projectRoot, d.name, true));
   return entries.sort((a, b) => (a.ok ? a.role.name : a.id).localeCompare(b.ok ? b.role.name : b.id));
 }
 
@@ -248,7 +257,11 @@ export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?
   const dir = roleDir(projectRoot, id!);
   if (!dir) throw new RoleNameError(LINKED_ROLES_FOLDER);
   if (isNew && fs.existsSync(dir)) throw new RoleNameError('A role with this name is already on the team.');
-  const taken = listRoles(projectRoot).some((e) => e.ok && e.role.id !== id && e.role.name.trim().toLowerCase() === role.name.trim().toLowerCase());
+  const name = role.name.trim().toLowerCase();
+  const taken = listRoles(projectRoot).some(entry => {
+    if (entry.ok) return entry.role.id !== id && entry.role.name.trim().toLowerCase() === name;
+    return 'cloudOnly' in entry && entry.id !== id && entry.id === roleIdFromName(name);
+  });
   if (taken) throw new RoleNameError('A role with this name is already on the team.');
   fs.mkdirSync(dir, { recursive: true });
   // Check again now the folder exists: a link made in between is refused.
@@ -325,7 +338,7 @@ function lstatOrNull(p: string): fs.Stats | null {
 }
 
 /** The role's notes: a missing file is an empty memory. Only the last 16 KB are read. */
-export function readNotes(projectRoot: string, id: string): RoleNotes {
+export function readNotes(projectRoot: string, id: string, background = false): RoleNotes {
   const empty: RoleNotes = { count: 0, text: '', truncated: false };
   const dir = roleDir(projectRoot, id);
   if (!dir) return empty;
@@ -333,7 +346,7 @@ export function readNotes(projectRoot: string, id: string): RoleNotes {
   let fd: number | undefined;
   try {
     const st = fs.lstatSync(file);
-    if (!st.isFile()) return empty;
+    if (!st.isFile() || (background && fileCloudStateSync(file, st))) return empty;
     fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
     const start = Math.max(0, st.size - NOTES_READ_LIMIT);
     const buf = Buffer.alloc(st.size - start);

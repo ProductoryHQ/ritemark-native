@@ -8,7 +8,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog'
+import { Dialog, DialogBody, DialogButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog'
 import { Icon } from '../ui/Icon'
 import { PLAN_LINES } from '../welcome/welcomeCopy'
 import { vscode } from '../../lib/vscode'
@@ -292,26 +292,26 @@ export function AiDetailsRows(props: AiDetailsProps) {
 export function AiDetailsFoot({ ai, settings, codexAuth, onClaude, onCodex, onDone, gemini, onGemini }: AiDetailsProps) {
   const claude = settings.componentStatus.claudeCode
   const signOut = ai === 'claude' && claude.state === 'ready' && claude.authMethod === 'claude-oauth'
-    ? <TipButton tip="Signs Claude out of your Claude.ai account here" variant="ghost" size="sm" onClick={() => onClaude('claude:logout')}>Sign out</TipButton>
+    ? <DialogButton tip="Signs Claude out of your Claude.ai account here" variant="ghost" onClick={() => onClaude('claude:logout')}>Sign out</DialogButton>
     : ai === 'chatgpt' && codexAuth.authenticated
-      ? <TipButton tip="Signs ChatGPT out here" variant="ghost" size="sm" onClick={() => onCodex('codex:logout')}>Sign out</TipButton>
+      ? <DialogButton tip="Signs ChatGPT out here" variant="ghost" onClick={() => onCodex('codex:logout')}>Sign out</DialogButton>
       : ai === 'gemini' && gemini?.sign.state === 'signed-in' && gemini.canSignOut === true
-        ? <TipButton tip="Signs Gemini out of your Google account here" variant="ghost" size="sm" onClick={() => onGemini?.('gemini:signOut')}>Sign out</TipButton>
+        ? <DialogButton tip="Signs Gemini out of your Google account here" variant="ghost" onClick={() => onGemini?.('gemini:signOut')}>Sign out</DialogButton>
         : null
   const repair = ai === 'claude'
-    ? <TipButton tip="Repairs Claude's runtime" variant="ghost" size="sm" onClick={() => onClaude('claude:repair')}>Repair Claude</TipButton>
+    ? <DialogButton tip="Repairs Claude's runtime" variant="ghost" onClick={() => onClaude('claude:repair')}>Repair Claude</DialogButton>
     : ai === 'chatgpt'
-      ? <TipButton tip="Repairs ChatGPT's runtime" variant="ghost" size="sm" onClick={() => onCodex('codex:repair')}>Repair ChatGPT</TipButton>
+      ? <DialogButton tip="Repairs ChatGPT's runtime" variant="ghost" onClick={() => onCodex('codex:repair')}>Repair ChatGPT</DialogButton>
       : null
   const reload = ai === 'chatgpt' && (codexAuth.binaryMissing || codexAuth.binaryBroken)
-    ? <TipButton tip="Reloads this window; your work stays as it is" variant="ghost" size="sm" onClick={() => vscode.postMessage({ type: 'updates:reload' })}>Reload window</TipButton>
+    ? <DialogButton tip="Reloads this window; your work stays as it is" variant="ghost" onClick={() => vscode.postMessage({ type: 'updates:reload' })}>Reload window</DialogButton>
     : null
   return (
-    <div data-settings-row="I15 I26" className="flex w-full items-center gap-2">
-      <div className="mr-auto">{signOut}</div>
+    <div data-settings-row="I15 I26" className="flex w-full min-w-0 flex-nowrap items-center gap-2 max-[320px]:gap-1">
+      <div className="mr-auto flex min-w-0">{signOut}</div>
       {reload}
       {repair}
-      <TipButton tip="Closes this sheet" size="sm" onClick={onDone}>Done</TipButton>
+      <DialogButton tip="Closes this sheet" onClick={onDone}>Done</DialogButton>
     </div>
   )
 }

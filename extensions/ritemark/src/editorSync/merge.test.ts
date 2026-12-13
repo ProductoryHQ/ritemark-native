@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findBase, mergeBlocks, replaceBlocks, sameBlocks, splitBlocks, trackRange } from './merge';
+import { compareBlocks, findBase, mergeBlocks, replaceBlocks, sameBlocks, splitBlocks, trackRange } from './merge';
 
 const join = (text: string, kind: 'markdown' | 'csv' = 'markdown') => {
   const { blocks, separators } = splitBlocks(text, kind);
@@ -202,4 +202,86 @@ test('CSV: a record with a quoted multiline field is one block, and both changin
   const result = mergeBlocks(base, mine, theirs, 'csv');
   assert.equal(result.text, mine, 'never a cell neither side wrote ("alpha2\nbeta2")');
   assert.deepEqual(result.conflicts.map(({ mine: m, theirs: t2 }) => ({ mine: m, theirs: t2 })), [{ mine: '1,"alpha2\nbeta"', theirs: '1,"alpha\nbeta2"' }]);
+});
+
+test('two-way comparison preserves each full version and supports mixed choices', () => {
+  const mine = '\nShared\n\nMy paragraph\n\nKeep this\n\nMy ending';
+  const theirs = '\nShared\n\nTheir paragraph\n\nKeep this\n\nTheir ending\n';
+  const compare = compareBlocks(mine, theirs, 'markdown');
+  assert.deepEqual(compare.items, [
+    { id: 1, mine: 'My paragraph', theirs: 'Their paragraph' },
+    { id: 2, mine: 'My ending', theirs: 'Their ending' },
+  ]);
+  // The file ends as the copy that supplied its last block ends (theirs with a newline, mine without).
+  assert.equal(compare.resolve(['keep-mine', 'keep-mine']), mine);
+  assert.equal(compare.resolve(['use-theirs', 'use-theirs']), theirs);
+  assert.equal(compare.resolve(['use-theirs', 'keep-mine']), mine.replace('My paragraph', 'Their paragraph'));
+  assert.equal(compare.resolve(['keep-mine', 'use-theirs']), `${mine.replace('My ending', 'Their ending')}\n`);
+});
+
+test('#768: a comparison ends as the copy that supplied the last block, and a block that ended its copy is joined as a paragraph mid-document', () => {
+  // Mine ends with a newline, the disk copy without.
+  const mineNewline = compareBlocks('A\n\nMine\n', 'A\n\nTheirs', 'markdown');
+  assert.equal(mineNewline.resolve(['keep-mine']), 'A\n\nMine\n', 'all mine: my final newline');
+  assert.equal(mineNewline.resolve(['use-theirs']), 'A\n\nTheirs', 'their last block: their ending (none)');
+  // The reverse: mine without, the disk copy with.
+  const diskNewline = compareBlocks('A\n\nMine', 'A\n\nTheirs\n', 'markdown');
+  assert.equal(diskNewline.resolve(['keep-mine']), 'A\n\nMine', 'all mine: no final newline, as mine');
+  assert.equal(diskNewline.resolve(['use-theirs']), 'A\n\nTheirs\n', 'their last block: their final newline');
+  // My last block ("Tail\n") goes mid-document when their extra block follows it: a blank line between, not one newline.
+  const tail = compareBlocks('A\n\nTail\n', 'A\n\nOther\n\nMore\n', 'markdown');
+  assert.equal(tail.items.length, 1);
+  assert.equal(tail.resolve(['keep-mine']), 'A\n\nTail\n');
+  const appended = compareBlocks('A\n\nTail\n', 'A\n\nTail\n\nMore\n', 'markdown');
+  assert.equal(appended.resolve(['use-theirs']), 'A\n\nTail\n\nMore\n');
+  const moved = compareBlocks('A\n\nB\n\nTail\n', 'B\n\nA\n\nTail\n', 'markdown');
+  assert.equal(moved.resolve(['use-theirs']), 'B\n\nA\n\nTail\n');
+});
+
+test('#768: a moved paragraph is one item: either choice keeps it exactly once, in the chosen place', () => {
+  const mine = '# Plan\n\nGoals first.\n\nThe budget.\n\nThe dates.\n';
+  const theirs = '# Plan\n\nThe budget.\n\nThe dates.\n\nGoals first.\n';
+  const compare = compareBlocks(mine, theirs, 'markdown');
+  assert.equal(compare.items.length, 1, 'not "mine, no text" plus "no text, theirs"');
+  assert.deepEqual(compare.items[0], {
+    id: 1, mine: 'Goals first.', theirs: 'Goals first.', moved: { mineAfter: '# Plan', theirsAfter: 'The dates.' },
+  });
+  assert.equal(compare.resolve(['keep-mine']), mine, 'Keep mine: where I had it, once');
+  assert.equal(compare.resolve(['use-theirs']), theirs, 'Use theirs: where they have it, once');
+  // A move next to a real change: each has its own choice, in both orders.
+  const mixedMine = 'Moved.\n\nA\n\nMy edit\n';
+  const mixedTheirs = 'A\n\nTheir edit\n\nMoved.\n';
+  const mixed = compareBlocks(mixedMine, mixedTheirs, 'markdown');
+  assert.deepEqual(mixed.items.map(item => !!item.moved), [true, false]);
+  const count = (text: string) => text.split('Moved.').length - 1;
+  for (const choices of [['keep-mine', 'keep-mine'], ['keep-mine', 'use-theirs'], ['use-theirs', 'keep-mine'], ['use-theirs', 'use-theirs']] as const) {
+    assert.equal(count(mixed.resolve(choices)), 1, choices.join(' + '));
+  }
+  assert.equal(mixed.resolve(['keep-mine', 'use-theirs']), 'Moved.\n\nA\n\nTheir edit\n');
+  assert.equal(mixed.resolve(['use-theirs', 'keep-mine']), 'A\n\nMy edit\n\nMoved.\n');
+  // A blank block before a moved one is skipped: the anchor is the block the person sees.
+  const blank = compareBlocks('\n\nIntro\n\nMoved.\n\nA\n\nB\n', 'Intro\n\nA\n\nB\n\nMoved.\n', 'markdown');
+  const movedItem = blank.items.find(item => item.moved);
+  assert.ok(movedItem);
+  assert.equal(movedItem!.moved!.mineAfter, 'Intro');
+  // The same block added twice on their side: only one is the move; the other stays a choice of its own.
+  const twice = compareBlocks('X\n\nA\n', 'A\n\nX\n\nX\n', 'markdown');
+  assert.equal(twice.items.filter(item => item.moved).length, 1);
+  assert.equal(twice.items.length, 2);
+});
+
+test('two-way comparison handles inserted and deleted blocks and multiline CSV rows', () => {
+  const compare = compareBlocks('First\n\nDeleted\n\nLast\n', 'Inserted\n\nFirst\n\nLast\n', 'markdown');
+  assert.deepEqual(compare.items, [
+    { id: 1, mine: '', theirs: 'Inserted' },
+    { id: 2, mine: 'Deleted', theirs: '' },
+  ]);
+  assert.equal(compare.resolve(['use-theirs', 'keep-mine']), 'Inserted\n\nFirst\n\nDeleted\n\nLast\n');
+  assert.equal(compare.resolve(['keep-mine', 'use-theirs']), 'First\n\nLast\n');
+  const insertions = compareBlocks('First\n\nLast\n', 'First\n\nOne\n\nTwo\n\nLast\n', 'markdown');
+  assert.deepEqual(insertions.items.map(item => item.theirs), ['One', 'Two']);
+  assert.equal(insertions.resolve(['keep-mine', 'use-theirs']), 'First\n\nTwo\n\nLast\n');
+  const csv = compareBlocks('id,note\n1,"My\nnote"\n', 'id,note\n1,"Their\nnote"\n', 'csv');
+  assert.deepEqual(csv.items, [{ id: 1, mine: '1,"My\nnote"', theirs: '1,"Their\nnote"' }]);
+  assert.equal(csv.resolve(['use-theirs']), 'id,note\n1,"Their\nnote"\n');
 });

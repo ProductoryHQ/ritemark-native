@@ -759,8 +759,8 @@ export class DeckPublisher implements vscode.Disposable {
   }
 
   /** Resolve the saved deck's look and local assets without opening a document. */
-  async savedPageInput(deckPath: string, text: string, fresh = true) {
-    const look = await this.lookFor(deckPath, text, fresh);
+  async savedPageInput(deckPath: string, text: string, fresh = true, background = false) {
+    const look = await this.lookFor(deckPath, text, fresh, background);
     const measured = fresh ? this.savedFit(deckPath, text) : undefined;
     return { deckPath, text, ...look, steps: measured ?? [], measureFit: fresh && !measured, fonts: await this.fontFilesFor(look.theme) };
   }
@@ -890,9 +890,9 @@ export class DeckPublisher implements vscode.Disposable {
    * the page's file (Sprint 162 PR 4), only when the theme has one and its file is there and can go. The page carries
    * the one logo its slides draw (18 November, `pageLogoOf`): the second version only when the deck's look uses it.
    */
-  private async lookFor(deckPath: string, text: string, fresh = false) {
+  private async lookFor(deckPath: string, text: string, fresh = false, background = false) {
     const named = parseDeck(text.replace(/^\uFEFF/, '')).theme;
-    const read = await deckThemeAndLogo(deckPath, themePathOf(named), fresh);
+    const read = await deckThemeAndLogo(deckPath, themePathOf(named), fresh, undefined, background);
     const theme = read.text === null ? BUILT_IN_THEME : parseTheme(read.text);
     return { theme, missing: read.missing, themeBytes: read.bytes, themeFiles: read.files, logo: pageLogoOf(theme, frontMatterLook(text) === 'borderless', read.logo, read.secondLogo) };
   }

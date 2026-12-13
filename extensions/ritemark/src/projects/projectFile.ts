@@ -14,6 +14,7 @@
  * No `vscode` import: the file system is injected, so every rule is tested.
  */
 
+import { requireLocalFile } from '../utils/cloudFiles';
 import { promises as fsp } from 'fs';
 import * as path from 'path';
 
@@ -24,6 +25,7 @@ export const COVER_SIZE_LIMIT = 10 * 1024 * 1024;
 export const COVER_EXTENSIONS: readonly string[] = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
 
 export interface ProjectFileFs {
+  checkLocal?(target: string): Promise<void>;
   readFile(target: string): Promise<Uint8Array>;
   writeFile(target: string, data: Uint8Array): Promise<void>;
   rename(from: string, to: string): Promise<void>;
@@ -104,9 +106,10 @@ type Parsed =
   | { kind: 'unreadable' }
   | { kind: 'read'; data: Record<string, unknown> };
 
-async function readParsed(fs: ProjectFileFs, folder: string): Promise<Parsed> {
+async function readParsed(fs: ProjectFileFs, folder: string, background = false): Promise<Parsed> {
   let text: string;
   try {
+    if (background) await fs.checkLocal?.(projectFilePath(folder));
     text = new TextDecoder('utf-8', { fatal: true }).decode(await fs.readFile(projectFilePath(folder)));
   } catch (error) {
     if (code(error) === 'ENOENT' || code(error) === 'ENOTDIR') return { kind: 'missing' };
@@ -138,7 +141,7 @@ function detailsFrom(parsed: Parsed, folderName: string): ProjectDetails {
 
 /** The project's details: its file's when it reads, the folder's defaults otherwise. Writes nothing. */
 export async function readProject(fs: ProjectFileFs, folder: string, folderName = path.basename(folder)): Promise<ProjectDetails> {
-  return detailsFrom(await readParsed(fs, folder), folderName);
+  return detailsFrom(await readParsed(fs, folder, true), folderName);
 }
 
 async function writeAtomically(fs: ProjectFileFs, target: string, data: Uint8Array, randomId: () => string): Promise<void> {
@@ -261,6 +264,7 @@ export async function setProjectCover(fs: ProjectFileFs, folder: string, source:
 /** Node's file system, for the extension host. */
 export function nodeProjectFileFs(): ProjectFileFs {
   return {
+    checkLocal: requireLocalFile,
     readFile: async (target) => new Uint8Array(await fsp.readFile(target)),
     writeFile: (target, data) => fsp.writeFile(target, data),
     rename: (from, to) => fsp.rename(from, to),

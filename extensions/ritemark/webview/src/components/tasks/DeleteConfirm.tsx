@@ -89,7 +89,7 @@ function Question({ title, body, confirmLabel, onCancel, onConfirm }: { title: s
           <DialogDescription>{body}</DialogDescription>
         </DialogBody>
         <DialogFooter>
-          <DialogButton variant="secondary" onClick={onCancel}>
+          <DialogButton variant="cancel" onClick={onCancel}>
             Cancel
           </DialogButton>
           <DialogButton variant="danger" onClick={onConfirm}>
