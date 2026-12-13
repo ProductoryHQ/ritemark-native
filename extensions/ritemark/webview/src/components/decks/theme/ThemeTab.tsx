@@ -628,7 +628,7 @@ function SaveAsSheet({ from, count, useIn, taken, onClose }: { from: string; cou
             </label>
           ) : null}
         </DialogBody>
-        <DialogFooter>
+        <DialogFooter className="justify-between">
           <Tooltip label={`Keep the changes in ${from}'s tab`}>
             <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           </Tooltip>

@@ -119,7 +119,7 @@ export function NewThemeSheet({ deckTheme, deckName, slide, assets, borderless, 
             </span>
           </label>
         </DialogBody>
-        <DialogFooter>
+        <DialogFooter className="justify-between">
           <Tooltip label="Close without making a theme">
             <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           </Tooltip>

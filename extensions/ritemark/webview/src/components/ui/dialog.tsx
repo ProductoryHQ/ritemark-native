@@ -5,17 +5,18 @@
  * Visual standard matches Dictation Settings dialog:
  * - Header row: icon + title + X close button, border-bottom
  * - Content area: scrollable, padding 16px
- * - Footer: border-top, buttons right-aligned
+ * - Footer: border-top, one row with Cancel on the left
  * - Modal: rounded-xl, shadow
  */
 
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Icon } from './Icon';
-import { Tooltip } from './tooltip';
+import { Tooltip, popupWithTooltipEscape } from './tooltip';
+import { Button } from './button';
 import { cn } from '../../lib/utils';
 
-const Dialog = DialogPrimitive.Root;
+const Dialog = popupWithTooltipEscape(DialogPrimitive.Root);
 
 const DialogTrigger = DialogPrimitive.Trigger;
 
@@ -119,13 +120,16 @@ const DialogHeader = ({
     </div>
     {onClose && (
       <Tooltip label="Close">
-        <DialogPrimitive.Close
-          onClick={onClose}
-          aria-label="Close dialog"
-          // Ritemark's own ring for the keyboard, as DialogButton's; never Chromium's outline in the system's accent colour
-          className="flex items-center justify-center w-7 h-7 rounded-md border-none bg-transparent text-ink-muted cursor-pointer transition-colors hover:bg-surface-soft hover:text-ink-strong rm-focus-ring"
-        >
-          <Icon name="x" size={16} />
+        <DialogPrimitive.Close asChild>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="text-ink-muted rm-focus-ring"
+          >
+            <Icon name="x" size={16} />
+          </Button>
         </DialogPrimitive.Close>
       </Tooltip>
     )}
@@ -145,14 +149,14 @@ const DialogBody = ({
 );
 DialogBody.displayName = 'DialogBody';
 
-/** Footer with border-top separator and right-aligned buttons. */
+/** Keep actions on one row, with room for a left-aligned Cancel. */
 const DialogFooter = ({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      'flex justify-end gap-2.5 px-5 py-3.5',
+      'flex flex-row flex-nowrap items-center justify-end gap-2.5 px-5 py-3.5 max-[320px]:gap-1 max-[320px]:px-3',
       'border-t border-hairline',
       className
     )}
@@ -189,24 +193,46 @@ const DialogDescription = React.forwardRef<
 ));
 DialogDescription.displayName = DialogPrimitive.Description.displayName;
 
-/** Standard dialog button. Use variant="primary" for action, "secondary" for cancel. */
+const dialogButtonVariants = {
+  primary: 'default',
+  secondary: 'secondary',
+  danger: 'destructive',
+  ghost: 'ghost',
+  cancel: 'ghost',
+} as const;
+
+/** Place Cancel first in the footer so the visual and keyboard orders match. */
 const DialogButton = ({
   className,
   variant = 'primary',
+  children,
+  tip = children,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'danger'
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & {
+  variant?: keyof typeof dialogButtonVariants
+  tip?: React.ReactNode
 }) => (
-  <button
+  <Tooltip
+    label={tip}
+    side="top"
     className={cn(
-      'px-4 py-2 rounded-md text-[13px] font-medium border-none cursor-pointer transition-all duration-150 active:scale-[0.98] rm-focus-ring',
-      variant === 'primary' && 'bg-primary text-primary-foreground shadow-ritemark-accent hover:bg-primary-hover hover:shadow-ritemark-accent-md',
-      variant === 'secondary' && 'bg-secondary text-secondary-foreground hover:bg-surface-soft',
-      variant === 'danger' && 'bg-destructive text-white hover:bg-destructive-hover',
-      className
+      'min-w-0 max-w-full',
+      variant === 'primary' || variant === 'danger' ? 'shrink-0 max-[200px]:shrink' : 'shrink',
+      variant === 'cancel' && 'mr-auto'
     )}
-    {...props}
-  />
+  >
+    <Button
+      variant={dialogButtonVariants[variant]}
+      className={cn(
+        'h-auto min-w-0 shrink px-4 py-2 text-[13px] max-[320px]:px-2',
+        variant === 'cancel' && 'text-ink-body',
+        className
+      )}
+      {...props}
+    >
+      <span className="truncate">{children}</span>
+    </Button>
+  </Tooltip>
 );
 DialogButton.displayName = 'DialogButton';
 

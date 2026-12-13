@@ -69,8 +69,8 @@ export function DocumentConflictDialog({
           </DialogDescription>
         </DialogBody>
 
-        <DialogFooter className="flex-wrap">
-          <DialogButton variant="secondary" className="mr-auto" onClick={onUseDisk}>
+        <DialogFooter className="[&>:first-child]:mr-auto">
+          <DialogButton variant="secondary" onClick={onUseDisk}>
             Use disk version
           </DialogButton>
           <DialogButton variant="secondary" onClick={onCompare}>
@@ -155,8 +155,8 @@ export function ParagraphConflictDialog({ isOpen, items, position, total, writer
             </div>
           </DialogDescription>
         </DialogBody>
-        <DialogFooter className="flex-wrap">
-          <DialogButton variant="secondary" className="mr-auto" onClick={() => item && onUseTheirs(item.id)}>
+        <DialogFooter className="justify-between">
+          <DialogButton variant="secondary" onClick={() => item && onUseTheirs(item.id)}>
             {words.useTheirs}
           </DialogButton>
           <DialogButton variant="primary" autoFocus onClick={() => item && onKeepMine(item.id)}>

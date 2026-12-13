@@ -172,7 +172,7 @@ export function WebPagesSettingsCard({ projection }: { projection: WebPagesSetti
               {question?.kind === 'unpublish' ? UNPUBLISH_BODY : DISCONNECT_QUESTION.body}
             </DialogDescription>
           </DialogBody>
-          <DialogFooter>
+          <DialogFooter className="justify-between">
             <TipButton tip="Changes nothing" variant="ghost" size="sm" onClick={() => setQuestion(null)}>Cancel</TipButton>
             {question?.kind === 'unpublish' ? (
               <TipButton tip="The link stops working for everyone who has it" variant="destructive" size="sm" onClick={answer}>Unpublish</TipButton>

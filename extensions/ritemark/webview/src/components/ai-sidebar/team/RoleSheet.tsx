@@ -141,7 +141,7 @@ export function RoleSheet() {
           </DialogBody>
           <DialogFooter className="justify-between">
             <Tooltip label="Close without saving" side="top"><Button type="button" variant="ghost" size="sm" onClick={close}>Cancel</Button></Tooltip>
-            <Tooltip label={editing ? 'Save the role file' : 'Write the role file to this folder'} side="top"><DialogButton type="submit" disabled={!fields.name.trim() || Boolean(save && !save.error)}>{action}</DialogButton></Tooltip>
+            <DialogButton tip={editing ? 'Save the role file' : 'Write the role file to this folder'} type="submit" disabled={!fields.name.trim() || Boolean(save && !save.error)}>{action}</DialogButton>
           </DialogFooter>
         </form>
       </DialogContent>

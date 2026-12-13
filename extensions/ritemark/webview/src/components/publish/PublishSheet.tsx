@@ -153,7 +153,7 @@ export function PublishSheetView({
   const cancel = (
     <Tooltip label={buttons.cancelTip}>
       <Button
-        variant={buttons.main === 'cancel' ? 'default' : 'ghost'}
+        variant="ghost"
         size="sm"
         className={ringed === 'cancel' ? DEFAULT_RING : undefined}
         data-default={ringed === 'cancel' ? '' : undefined}
@@ -362,8 +362,9 @@ export function PublishSheetView({
             <span>{WHO_CAN_SEE}</span>
           </div>
         </div>
-        <DialogFooter className="border-t-0 pt-1 pb-4">
-          {buttons.main === 'cancel' ? <>{publish}{cancel}</> : <>{cancel}{publish}</>}
+        <DialogFooter className="justify-between border-t-0 pt-1 pb-4">
+          {cancel}
+          {publish}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -428,7 +429,7 @@ export function SetupSheetView({ setup, onAnswer }: { setup: PublishSetupModel; 
           </div>
           {setup.line && <p role="alert" className="mt-2 text-[12px] leading-4 text-ink-strong">{setup.line}</p>}
         </div>
-        <DialogFooter className="border-t-0 pt-3 pb-4">
+        <DialogFooter className="justify-start border-t-0 pt-3 pb-4">
           <Tooltip label={SETUP_COPY.cancelTip}>
             <Button variant="ghost" size="sm" onClick={() => onAnswer({ type: 'publish:cancel' })}>Cancel</Button>
           </Tooltip>
