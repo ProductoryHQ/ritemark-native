@@ -18,7 +18,7 @@
  *   research/storage-decision.md and technical-plan.md (W1)
  */
 
-import matter from 'gray-matter';
+import { matterEngines, safeMatter } from '../utils/safeMatter';
 
 export * from './cardTypes';
 import {
@@ -73,9 +73,9 @@ const CARD_ID = /^[a-z0-9]{6}$/;
 
 /** js-yaml through gray-matter: `gray-matter` is the dependency, `js-yaml` only
  *  its transitive one, so the engine is reached through `matter.engines`. */
-const yamlEngine = (matter as unknown as {
-  engines: { yaml: { stringify(data: unknown, options: Record<string, unknown>): string } };
-}).engines.yaml;
+const yamlEngine = (matterEngines as {
+  yaml: { stringify(data: unknown, options: Record<string, unknown>): string };
+}).yaml;
 
 const YAML_DUMP_OPTIONS = {
   // Nested lists and maps (history entries, result files, ask options) on one
@@ -202,9 +202,9 @@ function readHistory(value: unknown): CardHistoryEntry[] {
 export function parseCardFile(text: string): ParsedCardFile {
   let parsed: { data: unknown; content: string };
   try {
-    // Options switch off gray-matter's parse cache, which hands out shared
-    // objects keyed by file content.
-    parsed = matter(text, {});
+    // safeMatter passes options, which switch off gray-matter's parse cache
+    // (it hands out shared objects keyed by file content).
+    parsed = safeMatter(text);
   } catch (error) {
     // Only a card's broken YAML is our business; anything else in the folder
     // without our marker is not a card.
