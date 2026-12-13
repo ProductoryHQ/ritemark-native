@@ -84,14 +84,14 @@ export function NewThemeSheet({ deckTheme, deckName, slide, assets, borderless, 
             <Input value={name} maxLength={80} onChange={event => { setName(event.target.value); setProblem(null) }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); make() } }} aria-invalid={!!shown} aria-label="The theme's name" />
           </label>
           {shown ? <p className="theme-sheet-problem" role="alert">{shown}</p> : null}
-          <div className="theme-sheet-row" style={{ alignItems: 'start' }}>
+          <div className="theme-sheet-row theme-start-row">
             <span className="theme-sheet-k">Start from</span>
             <div className="theme-starts" role="radiogroup" aria-label="Start from">
               {themeStarts(deckTheme).map(entry => (
-                <Tooltip key={entry.start} label={entry.start === 'copy' ? `Start from ${deckTheme.name}, the theme this deck uses` : `Start from ${entry.name}: ${entry.note.toLowerCase()}`}>
+                <Tooltip asChild key={entry.start} label={entry.start === 'copy' ? `Start from ${deckTheme.name}, the theme this deck uses` : `Start from ${entry.name}: ${entry.note.toLowerCase()}`}>
                   <Button
                     variant="ghost"
-                    className="theme-start h-auto items-start justify-start whitespace-normal p-0 has-[>svg]:px-0 hover:bg-transparent"
+                    className="theme-start h-auto min-w-0 items-start justify-start p-0 has-[>svg]:px-0 hover:bg-transparent"
                     role="radio"
                     aria-checked={start === entry.start}
                     aria-pressed={start === entry.start}
@@ -104,7 +104,7 @@ export function NewThemeSheet({ deckTheme, deckName, slide, assets, borderless, 
                         <span style={{ display: 'block', width: START_WIDTH, height: Math.round(START_WIDTH * 9 / 16), background: startTheme(entry.start, deckTheme).bg }} />
                       )}
                     </span>
-                    {entry.name}
+                    <span className="theme-start-name">{entry.name}</span>
                     <span className="theme-start-note">{entry.note}</span>
                   </Button>
                 </Tooltip>

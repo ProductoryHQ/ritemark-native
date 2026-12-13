@@ -86,6 +86,18 @@ const { COLOUR_ROWS, FONT_ROWS, CORNER_OPTIONS, BOX_OPTIONS, THEME_PALETTE, deck
   assert.doesNotMatch(tab, /theme\/write|writeFile/)
 }
 
+// #1300: narrow sheets give the card grid the whole row and let captions wrap.
+{
+  const sheet = readFileSync(new URL('./NewThemeSheet.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./themeTab.css', import.meta.url), 'utf8')
+  const previewWidth = Number(sheet.match(/const START_WIDTH = (\d+)/)?.[1])
+  assert.ok(previewWidth > 0 && previewWidth <= 260, 'a preview fits inside a 300 px sheet with 20 px side padding')
+  assert.match(sheet, /className="theme-sheet-row theme-start-row"/)
+  assert.match(css, /@media \(max-width: 360px\)\s*\{\s*\.theme-start-row \{ grid-template-columns: minmax\(0, 1fr\)/)
+  assert.ok(css.includes(`repeat(auto-fit, minmax(min(100%, ${previewWidth}px), 1fr))`), 'the grid adds columns only when another preview fits')
+  assert.match(css, /\.theme-start-name, \.theme-start-note \{ white-space: normal; overflow-wrap: anywhere;/)
+}
+
 // ---- The host's decks message, as the tab takes it: anything malformed is no message.
 {
   const good = {

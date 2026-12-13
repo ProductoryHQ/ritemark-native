@@ -170,15 +170,20 @@ body.vscode-dark .theme-tab .theme-bar .theme-not-saved, body.vscode-high-contra
 /* ---- Save as a new theme… and New theme… */
 .theme-sheet { display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
 .theme-sheet-lede { margin: 0; color: var(--r-ink-muted); line-height: 19px; }
-.theme-sheet-row { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px; }
+.theme-sheet-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px; }
 .theme-sheet-k { color: var(--r-ink-muted); }
 .theme-sheet-problem { margin: -6px 0 0 108px; font-size: 12px; color: var(--r-error, #DC2626); }
 .theme-sheet-use { display: inline-flex; align-items: center; gap: 8px; }
-.theme-starts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.theme-start { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0; text-align: left; height: auto; white-space: normal; background: transparent; font-weight: 500; }
+.theme-start-row { align-items: start; }
+@media (max-width: 360px) {
+  .theme-start-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+.theme-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr)); gap: 12px; }
+.theme-start { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0; text-align: left; height: auto; background: transparent; font-weight: 500; }
 .theme-start:hover { background: transparent; }
-.theme-start-pic { display: block; flex: none; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--r-hairline-strong); }
+.theme-start-pic { display: block; flex: none; max-width: 100%; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--r-hairline-strong); }
 .theme-start[aria-pressed="true"] .theme-start-pic { box-shadow: 0 0 0 2px var(--r-surface), 0 0 0 4px var(--r-accent); }
+.theme-start-name, .theme-start-note { white-space: normal; overflow-wrap: anywhere; }
 .theme-start-note { font-size: 12px; font-weight: 400; color: var(--r-ink-muted); line-height: 16px; }
 
 /* Sprint 162 PR 5: the colour check on the contrast line, a quiet link in the line's own ink; its sheet over the preview */
