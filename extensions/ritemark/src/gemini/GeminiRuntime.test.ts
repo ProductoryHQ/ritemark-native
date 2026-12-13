@@ -476,8 +476,27 @@ async function askAgain(): Promise<void> {
   askGeminiAgain(auth);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(looks, 2, 'Re-check looks for agy again, after a "not installed" answer');
-  const asked: string[] = [];
-  const event = (section: string) => ({ affectsConfiguration: (s: string) => { asked.push(s); return s === section; } });
+  // A check under way may have read an old path: asking again starts a new one rather than joining it.
+  let release: () => void = () => {};
+  let slowLooks = 0;
+  const slow = new GeminiAuth({
+    locate: async () => {
+      slowLooks++;
+      if (slowLooks === 1) await new Promise<void>((resolve) => { release = resolve; });
+      return { ok: false, message: "Google's agent isn't at the path set in Settings." };
+    },
+    acceptedNotice: () => null,
+    clientInfo: { name: 'Ritemark', version: 'test' },
+    onSignInChange: () => {},
+  } as ConstructorParameters<typeof GeminiAuth>[0]);
+  const first = slow.check();
+  await new Promise((resolve) => setImmediate(resolve));
+  askGeminiAgain(slow);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(slowLooks, 2, 'a new path is looked at now, not after the old check ends');
+  release();
+  await first;
+  const event = (section: string) => ({ affectsConfiguration: (s: string) => s === section });
   assert.equal(geminiPathChanged(event('ritemark.gemini.agentPath')), true, 'a new path to agy asks again');
   assert.equal(geminiPathChanged(event('ritemark.chat.fontSize')), false, 'another setting does not');
   console.log('✓ #1286: Re-check and a new agy path ask Gemini again');

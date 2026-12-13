@@ -3614,6 +3614,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       case 'claude-code': await this._sendClaudeSidebarStatus(); break;
       case 'codex': await this._sendCodexSidebarStatus(); break;
       case 'opencode': await this._sendAcpProviders(); break;
+      // #1286 review: the chat's "Try again" on Gemini's notice asks agy again; its answer reaches the sidebar itself
+      case 'gemini': askGeminiAgain(); break;
     }
   }
 

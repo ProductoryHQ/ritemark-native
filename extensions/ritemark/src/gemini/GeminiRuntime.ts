@@ -73,8 +73,8 @@ function settingPath(): string | undefined {
  * Settings. Before, it was asked only when the sidebar opened, so an agy installed or pointed at later stayed
  * "Not installed" until the window was reloaded.
  */
-export function askGeminiAgain(auth: Pick<GeminiAuth, 'check'> = geminiAuth()): void {
-  void auth.check().catch(() => { /* its state says why */ });
+export function askGeminiAgain(auth: Pick<GeminiAuth, 'recheck'> = geminiAuth()): void {
+  void auth.recheck().catch(() => { /* its state says why */ });
 }
 
 /** #1286: whether a settings change moved the path to agy, so Gemini is asked again. */
