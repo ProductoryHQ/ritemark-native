@@ -12,6 +12,7 @@
  * Documents).
  */
 
+import { readLocalText } from './utils/cloudFiles';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -86,7 +87,7 @@ export function registerNewDocumentTitleNames(context: vscode.ExtensionContext, 
     async readText(file) {
       if (!(await fs.promises.lstat(file).then(() => true, () => false))) return undefined;
       const open = openDocument(file);
-      return open ? open.getText() : fs.promises.readFile(file, 'utf8').catch(() => undefined);
+      return open ? open.getText() : readLocalText(file).catch(() => undefined);
     },
     taken: (file, name) => fs.promises.lstat(path.join(path.dirname(file), name)).then(() => true, error =>
       (error as NodeJS.ErrnoException).code !== 'ENOENT'),
@@ -96,8 +97,8 @@ export function registerNewDocumentTitleNames(context: vscode.ExtensionContext, 
         list: async () => (await vscode.workspace.findFiles(LINKING_FILES, '**/node_modules/**', 5000))
           .filter(uri => uri.scheme === 'file').map(uri => uri.fsPath),
         worthReading: async other => openDocument(other) !== undefined ||
-          fs.promises.stat(other).then(stat => worthReading(stat, madeAt, process.platform), () => false),
-        read: async (other, signal) => openDocument(other)?.getText() ?? fs.promises.readFile(other, { encoding: 'utf8', signal }),
+          fs.promises.stat(other).then(stat => worthReading(other, stat, madeAt, process.platform), () => false),
+        read: async (other, signal) => openDocument(other)?.getText() ?? readLocalText(other, signal),
       }, LINK_SCAN_TIMEOUT_MS);
     },
     async rename(file, name) {

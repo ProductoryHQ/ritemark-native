@@ -117,6 +117,7 @@ export interface BoardControllerDependencies {
   fileExists: (relativePath: string) => Promise<boolean>;
   /** Sprint 186 R8: the project's roles that can be read, for Give to (none when absent). */
   roles?: () => BoardRoleView[];
+  roleForAction?: (id: string) => BoardRoleView | undefined;
   setBadge?: (count: number) => void;
   /** Idea review (W6): one tool-free call to an agent; rejects with the copy to show. */
   reviewer?: { review(input: IdeaReviewInput): Promise<ReviewFields> };
@@ -332,6 +333,7 @@ export class BoardController {
       cards: views,
       archived: archived.sort((a, b) => ((a.archived ?? '') < (b.archived ?? '') ? 1 : (a.archived ?? '') > (b.archived ?? '') ? -1 : 0)),
       unreadable,
+      online: entries.flatMap(entry => entry.kind === 'online' ? [{ fileName: entry.fileName, title: entry.title }] : []),
       calls,
       attention: { count: calls.length, oldestSince: oldest, blocked: calls.filter((call) => call.kind === 'needs-you').length },
       doing: { count: cards.filter((entry) => entry.card.stage === 'doing' && entry.card.archived === undefined).length, limit: this.wipLimit() },
@@ -836,7 +838,7 @@ export class BoardController {
     if (roleId) {
       // Sprint 186 R8: a role runs on the AI it names; one that names none runs on the AI picked. Its AI not
       // ready is refused by the same gate as any AI: never another AI in its place.
-      const role = this.deps.roles?.().find((r) => r.id === roleId);
+      const role = this.deps.roleForAction ? this.deps.roleForAction(roleId) : this.deps.roles?.().find((r) => r.id === roleId);
       if (!role) return answerError('not-found', 'That role is no longer on the team.');
       const roleRuntime = role.runtimeId ?? runtimeId;
       // The board's AI is the person's pick: remembered only when the role names none (as in recordWait).
@@ -1112,7 +1114,7 @@ export class BoardController {
     let waitRuntime = runtimeId;
     let roleNamesAI = false;
     if (roleId) {
-      const role = this.deps.roles?.().find((r) => r.id === roleId);
+      const role = this.deps.roleForAction ? this.deps.roleForAction(roleId) : this.deps.roles?.().find((r) => r.id === roleId);
       if (!role) return answerError('not-found', 'That role is no longer on the team.');
       waitRuntime = role.runtimeId ?? runtimeId;
       roleNamesAI = Boolean(role.runtimeId);

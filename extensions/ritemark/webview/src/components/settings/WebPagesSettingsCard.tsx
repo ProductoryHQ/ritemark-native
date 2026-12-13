@@ -15,7 +15,7 @@
 
 import { useState } from 'react'
 import { vscode } from '../../lib/vscode'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DIALOG_TEXT_CANCEL } from '../ui/dialog'
 import { TurningMark } from '../ui/turning-mark'
 import { SettingsGroup, SettingsRow, TipButton } from './SettingsRow'
 import { offersSetUp, showsWebPagesCard } from '../../../../src/publish/settingsProtocol'
@@ -172,8 +172,8 @@ export function WebPagesSettingsCard({ projection }: { projection: WebPagesSetti
               {question?.kind === 'unpublish' ? UNPUBLISH_BODY : DISCONNECT_QUESTION.body}
             </DialogDescription>
           </DialogBody>
-          <DialogFooter>
-            <TipButton tip="Changes nothing" variant="ghost" size="sm" onClick={() => setQuestion(null)}>Cancel</TipButton>
+          <DialogFooter className="justify-between">
+            <TipButton tip="Changes nothing" variant="ghost" size="sm" className={DIALOG_TEXT_CANCEL} onClick={() => setQuestion(null)}>Cancel</TipButton>
             {question?.kind === 'unpublish' ? (
               <TipButton tip="The link stops working for everyone who has it" variant="destructive" size="sm" onClick={answer}>Unpublish</TipButton>
             ) : (

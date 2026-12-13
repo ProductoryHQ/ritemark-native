@@ -19,6 +19,7 @@
  *
  * The file system, the dialog, the print and the reveal are parameters (`PdfDeps`), so every rule here tests under Node.
  */
+import { requireLocalFile } from '../utils/cloudFiles';
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -87,7 +88,7 @@ export async function writeOver(from: string, target: string): Promise<void> {
 }
 
 /** Write the print's folder: the theme's font and logo files at their addresses, the pictures as `buildPrintPage` names them, then the page. */
-async function writePrintFolder(folder: string, html: string, files: readonly PageFile[], pictures: ReadonlyArray<{ address: string; file: string }>): Promise<string> {
+async function writePrintFolder(folder: string, html: string, files: readonly PageFile[], pictures: ReadonlyArray<{ address: string; file: string }>, background: boolean): Promise<string> {
   const placed = (address: string) => {
     const target = path.resolve(folder, ...address.split('/'));
     if (path.relative(folder, target).startsWith('..') || path.isAbsolute(path.relative(folder, target))) throw new Error('An address outside the print folder');
@@ -102,6 +103,7 @@ async function writePrintFolder(folder: string, html: string, files: readonly Pa
     ...pictures.map(async picture => {
       const target = placed(picture.address);
       await fs.promises.mkdir(path.dirname(target), { recursive: true });
+      if (background) await requireLocalFile(picture.file);
       await fs.promises.copyFile(picture.file, target, fs.constants.COPYFILE_EXCL);
     }),
   ]);
@@ -111,10 +113,17 @@ async function writePrintFolder(folder: string, html: string, files: readonly Pa
   return page;
 }
 
-export async function prepareDeckPdf(input: PrintInput, kind: DeckPdfKind, deps: Pick<PdfDeps, 'assets'>) {
+export async function prepareDeckPdf(input: PrintInput, kind: DeckPdfKind, deps: Pick<PdfDeps, 'assets'>, background = false) {
   return buildPrintPage(
     { deckPath: input.deckPath, text: input.text, theme: input.theme, steps: input.steps, measureFit: input.measureFit, print: kind === 'slides-and-handout' ? undefined : kind },
     { ...await deps.assets(), themeFonts: input.fonts, logo: input.logo ? { address: input.logo.address, aspect: input.logo.aspect } : null },
+    background ? {
+      async stat(file) {
+        const stat = await fs.promises.stat(file);
+        await requireLocalFile(file, stat);
+        return stat;
+      },
+    } : undefined,
   );
 }
 
@@ -124,10 +133,11 @@ export async function drawDeckPdf<T>(
   built: Awaited<ReturnType<typeof prepareDeckPdf>>,
   deps: Pick<PdfDeps, 'print' | 'tempRoot'>,
   use: (pdf: string) => Promise<T>,
+  background = false,
 ): Promise<T> {
   const folder = await fs.promises.mkdtemp(path.join(deps.tempRoot ?? os.tmpdir(), 'ritemark-pdf-'));
   try {
-    const page = await writePrintFolder(folder, built.html, [...input.fonts, ...(input.logo ? [input.logo] : [])], built.pictures);
+    const page = await writePrintFolder(folder, built.html, [...input.fonts, ...(input.logo ? [input.logo] : [])], built.pictures, background);
     const pdf = await deps.print(page);
     const there = typeof pdf === 'string' && path.extname(pdf) === '.pdf' && await fs.promises.realpath(path.dirname(pdf)).catch(() => null);
     if (!there || there !== await fs.promises.realpath(folder) || !(await fs.promises.lstat(pdf)).isFile()) {

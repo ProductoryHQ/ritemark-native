@@ -60,7 +60,7 @@ export function ConflictDialog({
         </DialogBody>
 
         <DialogFooter>
-          <DialogButton variant="secondary" onClick={onCancel}>
+          <DialogButton variant="cancel" onClick={onCancel}>
             {isDiskConflict ? 'Keep Editing' : 'Cancel'}
           </DialogButton>
           <DialogButton variant="danger" onClick={onDiscard}>

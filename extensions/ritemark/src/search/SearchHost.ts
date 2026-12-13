@@ -48,7 +48,7 @@ import { SearchPanelController, searchRowAction, searchRowNeedsShell } from './s
 import { SearchViewProvider } from './SearchViewProvider';
 import { SearchWorkerClient, type WorkerLike } from './searchWorkerClient';
 import { taskSources } from './sources/tasks';
-import { oneDriveRootsFromEnv } from './worker/cloudFiles';
+import { oneDriveRootsFromEnv } from '../utils/cloudFiles';
 
 /** The worker's heap cap (E1). */
 export const SEARCH_WORKER_HEAP_MB = 512;

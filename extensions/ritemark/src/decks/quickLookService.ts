@@ -1,3 +1,4 @@
+import { fileCloudState } from '../utils/cloudFiles';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -71,12 +72,13 @@ export async function startQuickLook(
     enabled: () => isEnabled('decks'),
     draw: (job, active, allowed, dependencies) => cacheSavedSlides({
       ...job, active, allowed, dependencies, appVersion, extensionVersion, cache, print,
-      load: (file, text) => publisher.savedPageInput(file, text),
+      load: (file, text) => publisher.savedPageInput(file, text, true, true),
     }),
     fresh: async job => {
       const entry = await cache.metadata(job.file);
       if (!entry || entry.owner !== job.owner || entry.appVersion !== appVersion
         || entry.extensionVersion !== extensionVersion || !entry.dependencies) return;
+      if (await fileCloudState(job.realPath).catch(() => true)) return;
       const bytes = await fs.promises.readFile(job.realPath).catch(() => undefined);
       if (!bytes || sha256(bytes) !== entry.sourceSha256) return;
       const files = Object.keys(entry.dependencies);

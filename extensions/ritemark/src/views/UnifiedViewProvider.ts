@@ -906,6 +906,15 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           this._sendRoles();
           break;
         }
+        case 'roles/load': {
+          if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          const root = this._roleProjectRoot();
+          const requestId = typeof message.requestId === 'string' ? message.requestId.slice(0, 64) : '';
+          const entry = root && typeof message.roleId === 'string' ? readRole(root, message.roleId) : null;
+          const role = entry?.ok ? rolesListMessage(root ?? undefined, [entry]).roles[0] : null;
+          void webviewView.webview.postMessage({ type: 'roles/loaded', requestId, role });
+          break;
+        }
         case 'roles/make':
         case 'roles/save': {
           if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;

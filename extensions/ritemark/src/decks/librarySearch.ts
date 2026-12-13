@@ -66,7 +66,7 @@ export class DeckIndex {
   private grouped: { version: number; same: SameSlides } | null = null;
   private running: Promise<IndexedDeck[]> | null = null;
   /** The last listing of the project's deck files, reused by a search while no change was named since. */
-  private listed: Array<{ path: string; modified: number }> | null = null;
+  private listed: Awaited<ReturnType<DeckFiles['list']>> | null = null;
 
   constructor(private readonly files: Pick<DeckFiles, 'list' | 'read'>) {}
 
@@ -131,14 +131,14 @@ export class DeckIndex {
       const wanted = listed.filter(file => everything || stale.has(file.path) || this.entries.get(file.path)?.summary.modified !== file.modified);
       for (let at = 0; at < wanted.length; at += READ_BATCH) {
         const batch = wanted.slice(at, at + READ_BATCH);
-        const texts = await Promise.all(batch.map(file => this.files.read(file.path)));
+        const texts = await Promise.all(batch.map(file => this.files.read(file.path, true)));
         batch.forEach((file, index) => {
           const text = texts[index];
-          if (text === null) {
+          if (text === null && !file.cloudOnly) {
             if (this.entries.delete(file.path)) changed = true;
             return;
           }
-          this.entries.set(file.path, indexDeck(file, text));
+          this.entries.set(file.path, indexDeck(file, text ?? ''));
           changed = true;
         });
       }
