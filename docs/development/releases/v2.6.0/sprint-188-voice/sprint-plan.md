@@ -69,3 +69,13 @@ What Windows should expect, from the issue's Ryzen numbers: the language pass go
 **Thread headroom on an idle PC** costs a little speed (the Ryzen: 16 threads 20.1 s, 8 threads 26.8 s; 12 lies between) in exchange for no collapse under load.
 
 **The heard language is remembered across windows and projects** in global state. It is never sent anywhere.
+
+## PR 2: dictate a comment (#1232)
+
+**Planned and approved by the Development manager on 13 December 2026**, inside the 2.6 release plan (Jarmo's yes, 9 December), built in parallel with the rest of 2.6 (Jarmo, 13 December, through the Chief of Staff: run independent work in parallel).
+
+The comment box gets the same microphone as the agent composer: the same control, the same engine path (`src/voiceDictation/`) and the same behaviour (Esc and Enter after a mouse start, a space before dictated words). No new engine, setting or flag. Extension-tier, webview and host. The Experience lead checks the control's place and words before the merge. Proof: a dictated comment in a dev window on the Mac; Windows through the RC.
+
+## PR 3: the Parakeet test (#1221)
+
+**Planned and approved by the Development manager on 13 December 2026.** A test only, no product change: Parakeet TDT v3 against Whisper large-v3-turbo on the same FLEURS clips (Estonian and English) on this Mac, for word error rate and time. The result is a research note in this folder (`research/parakeet-test.md`). If the model or its runtime can't be obtained without a new paid service or a native binary in the app, the note says so and stops there.
