@@ -19,6 +19,11 @@
 /* Sprint 186: a rail slot draws nothing outside its 40px (the Experience lead), so its focus ring sits inside. */
 :where(:root:not([data-input-mode="pointer"])) .rm-focus-ring.rm-focus-ring.rm-focus-inset:focus-visible { outline-offset: -2px; }
 
+.formatting-bubble-content button:is(:hover, [aria-pressed="true"]) {
+  background-color: var(--r-formatting-active-fill);
+  color: var(--r-formatting-active-ink);
+}
+
 /* Leave older answer actions in the tab order. Reveal them for the answer itself,
    its controls, or a draft that still has the person's attention. */
 [data-older-answer] > [data-answer-actions] { opacity: 0; }
@@ -152,6 +157,9 @@
   --r-surface: var(--vscode-ritemark-desk, var(--ritemark-surface)); /* Ritemark 2.0: the desk's colour comes from the theme */
   --r-surface-muted: var(--ritemark-surface-muted);
   --r-surface-soft: var(--ritemark-surface-soft);
+  /* The document and slide bubbles share the document's light active fill and its ink in both themes. */
+  --r-formatting-active-fill: var(--ritemark-surface-soft);
+  --r-formatting-active-ink: var(--ritemark-ink-strong);
   /* A done check's chip (RuntimeNotice's success tone). Soft, not muted, in Light: on a white card the muted fill
      vanishes. Dark keeps the muted surface (the Experience lead, ritemark-dev 486c2da; Sprint 145, #578) */
   --r-done-chip: var(--ritemark-surface-soft);

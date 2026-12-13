@@ -1,3 +1,5 @@
+export const formattingBubbleKey = 'ritemarkFormattingBubble'
+
 /**
  * When the formatting toolbar (FormattingBubbleMenu) shows. Pure, so it can be
  * tested without an editor.
@@ -28,8 +30,9 @@ export function formattingToolbarShows(input: {
    * until the dialog closes, when the editor's focus comes back and TipTap checks again.
    */
   linkDialogOpen?: boolean
+  blockMenuOpen?: boolean
 }): boolean {
-  if (input.linkDialogOpen) return false
+  if (input.linkDialogOpen || input.blockMenuOpen) return false
   if (!input.editorHasFocus && !input.focusInToolbar) return false
   if (input.empty) return false
   if (input.inCodeBlock) return false

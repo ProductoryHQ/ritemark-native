@@ -17,7 +17,7 @@ import {
 import { commentBoxStorage, startComment } from '../extensions/comment/CommentNode'
 import type { Selection } from '@tiptap/pm/state'
 import { isEquationNodeSelection } from '../extensions/math/mathNodes'
-import { bubbleHost, formattingToolbarShows, toolbarHidesAfterClick } from './formattingToolbar'
+import { bubbleHost, formattingBubbleKey, formattingToolbarShows, toolbarHidesAfterClick } from './formattingToolbar'
 import { Tooltip } from './ui/tooltip'
 import { formattingBubbleOptions } from './formattingBubblePlacement'
 import { slideBubbleReference } from './decks/blocks/slideBubblePlacement'
@@ -35,6 +35,7 @@ interface FormattingBubbleMenuProps {
   /** The TipTap editor instance (required). Must have Bold, Italic, Heading, and Link extensions. */
   editor: TipTapEditor | null
   scrollTarget?: HTMLElement | null
+  blockMenuOpen?: { readonly current: boolean }
   /** External link edit trigger - when set, opens dialog with this URL */
   externalLinkEdit?: { url: string } | null
   /** Callback when external link edit is handled (to clear the trigger) */
@@ -50,11 +51,10 @@ interface FormattingBubbleMenuProps {
   appendToBody?: boolean
 }
 
-const formattingBubbleKey = 'ritemarkFormattingBubble'
-
 export function FormattingBubbleMenu({
   editor,
   scrollTarget,
+  blockMenuOpen,
   externalLinkEdit,
   onExternalLinkEditDone,
   commentCallouts = false,
@@ -293,8 +293,9 @@ export function FormattingBubbleMenu({
       focusInToolbar: element.contains(element.ownerDocument.activeElement),
       // #846: never over (or behind) its own Link dialog.
       linkDialogOpen: linkDialogOpenRef.current,
+      blockMenuOpen: blockMenuOpen?.current,
     })
-  }, [])
+  }, [blockMenuOpen])
 
   // No click-outside handler needed - Radix Dialog handles this automatically
 
@@ -420,15 +421,8 @@ export function FormattingBubbleMenu({
         style={{ zIndex: 9999 }}
         shouldShow={shouldShow}
       >
-        {/* The toolbar is an always-white floating pill, so its interactive
-            surface token must stay light too — otherwise the theme-aware
-            `--r-surface-soft` turns dark in dark mode and hover/active states
-            render dark-on-white text (invisible), e.g. the Comment label (#151). */}
         <div
           className={`formatting-bubble-content flex items-center gap-1 bg-surface border border-hairline-strong rounded shadow-lg p-2${appendToBody ? ' flex-wrap' : ''}`}
-          style={{
-            '--r-surface-soft': 'var(--ritemark-surface-soft)',
-          } as React.CSSProperties}
           // After any button's own click (#687): if the focus left both the editor
           // and the toolbar with no edit, as when Comment brings an open box
           // forward, hide now. TipTap ignored that blur and won't check again.
@@ -447,9 +441,8 @@ export function FormattingBubbleMenu({
             <button
               onMouseDown={(e) => e.preventDefault()} // Prevents editor from losing focus
               onClick={() => editor.chain().focus().toggleBold().run()}
-              className={`px-3 py-1 rounded text-sm font-semibold hover:bg-surface-soft transition-colors ${
-                editor.isActive('bold') ? 'bg-surface-soft' : ''
-              }`}
+              className="px-3 py-1 rounded text-sm font-semibold transition-colors"
+              aria-pressed={editor.isActive('bold')}
               aria-label="Bold"
             >
               B
@@ -461,9 +454,8 @@ export function FormattingBubbleMenu({
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleItalic().run()}
-              className={`px-3 py-1 rounded text-sm italic hover:bg-surface-soft transition-colors ${
-                editor.isActive('italic') ? 'bg-surface-soft' : ''
-              }`}
+              className="px-3 py-1 rounded text-sm italic transition-colors"
+              aria-pressed={editor.isActive('italic')}
               aria-label="Italic"
             >
               I
@@ -478,9 +470,8 @@ export function FormattingBubbleMenu({
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-              className={`px-3 py-1 rounded text-sm font-semibold hover:bg-surface-soft transition-colors ${
-                editor.isActive('heading', { level: 1 }) ? 'bg-surface-soft' : ''
-              }`}
+              className="px-3 py-1 rounded text-sm font-semibold transition-colors"
+              aria-pressed={editor.isActive('heading', { level: 1 })}
               aria-label="Heading 1"
             >
               H1
@@ -492,9 +483,8 @@ export function FormattingBubbleMenu({
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-              className={`px-3 py-1 rounded text-sm font-semibold hover:bg-surface-soft transition-colors ${
-                editor.isActive('heading', { level: 2 }) ? 'bg-surface-soft' : ''
-              }`}
+              className="px-3 py-1 rounded text-sm font-semibold transition-colors"
+              aria-pressed={editor.isActive('heading', { level: 2 })}
               aria-label="Heading 2"
             >
               H2
@@ -506,9 +496,8 @@ export function FormattingBubbleMenu({
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-              className={`px-3 py-1 rounded text-sm font-semibold hover:bg-surface-soft transition-colors ${
-                editor.isActive('heading', { level: 3 }) ? 'bg-surface-soft' : ''
-              }`}
+              className="px-3 py-1 rounded text-sm font-semibold transition-colors"
+              aria-pressed={editor.isActive('heading', { level: 3 })}
               aria-label="Heading 3"
             >
               H3
@@ -523,9 +512,8 @@ export function FormattingBubbleMenu({
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleBulletList().run()}
-              className={`px-3 py-1 rounded text-sm hover:bg-surface-soft transition-colors flex items-center ${
-                editor.isActive('bulletList') ? 'bg-surface-soft' : ''
-              }`}
+              className="px-3 py-1 rounded text-sm transition-colors flex items-center"
+              aria-pressed={editor.isActive('bulletList')}
               aria-label="Bullet list"
             >
               <Icon name="list" size={16} />
@@ -537,9 +525,8 @@ export function FormattingBubbleMenu({
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleOrderedList().run()}
-              className={`px-3 py-1 rounded text-sm hover:bg-surface-soft transition-colors flex items-center ${
-                editor.isActive('orderedList') ? 'bg-surface-soft' : ''
-              }`}
+              className="px-3 py-1 rounded text-sm transition-colors flex items-center"
+              aria-pressed={editor.isActive('orderedList')}
               aria-label="Numbered list"
             >
               <Icon name="list-numbers" size={16} />
@@ -551,9 +538,8 @@ export function FormattingBubbleMenu({
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleTaskList().run()}
-              className={`px-3 py-1 rounded text-sm hover:bg-surface-soft transition-colors flex items-center ${
-                editor.isActive('taskList') ? 'bg-surface-soft' : ''
-              }`}
+              className="px-3 py-1 rounded text-sm transition-colors flex items-center"
+              aria-pressed={editor.isActive('taskList')}
               aria-label="Task list"
             >
               <Icon name="list-checks" size={16} />
@@ -568,9 +554,8 @@ export function FormattingBubbleMenu({
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleBlockquote().run()}
-              className={`px-3 py-1 rounded text-sm hover:bg-surface-soft transition-colors flex items-center ${
-                editor.isActive('blockquote') ? 'bg-surface-soft' : ''
-              }`}
+              className="px-3 py-1 rounded text-sm transition-colors flex items-center"
+              aria-pressed={editor.isActive('blockquote')}
               aria-label="Blockquote"
             >
               <Icon name="quotes" size={16} />
@@ -582,9 +567,8 @@ export function FormattingBubbleMenu({
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-              className={`px-3 py-1 rounded text-sm hover:bg-surface-soft transition-colors flex items-center ${
-                editor.isActive('codeBlock') ? 'bg-surface-soft' : ''
-              }`}
+              className="px-3 py-1 rounded text-sm transition-colors flex items-center"
+              aria-pressed={editor.isActive('codeBlock')}
               aria-label="Code block"
             >
               <Icon name="code" size={16} />
@@ -596,9 +580,8 @@ export function FormattingBubbleMenu({
             <button
               onClick={handleOpenLinkDialog}
               onMouseDown={(e) => e.preventDefault()}
-              className={`px-3 py-1 rounded text-sm hover:bg-surface-soft transition-colors flex items-center ${
-                editor.isActive('link') ? 'bg-surface-soft' : ''
-              }`}
+              className="px-3 py-1 rounded text-sm transition-colors flex items-center"
+              aria-pressed={editor.isActive('link')}
               aria-label="Add or edit link"
             >
               <Icon name="link-simple" size={16} />
@@ -615,7 +598,7 @@ export function FormattingBubbleMenu({
                   onMouseDown={(e) => e.preventDefault()}
                   // The one door for a new comment (#687): one box at a time.
                   onClick={() => startComment(editor)}
-                  className="px-3 py-1 rounded text-sm hover:bg-surface-soft transition-colors flex items-center gap-1.5"
+                  className="px-3 py-1 rounded text-sm transition-colors flex items-center gap-1.5"
                   aria-label="Add comment"
                 >
                   <Icon name="chat" size={16} />
@@ -658,7 +641,7 @@ export function FormattingBubbleMenu({
             }}
           >
             <Dialog.Title className="text-lg font-semibold mb-4">
-              {editingLink ? 'Edit Link' : 'Add Link'}
+              {editingLink ? 'Edit Link' : 'Add link'}
             </Dialog.Title>
             <DialogDescription className="sr-only">The link's address: a web page, or a file in the project.</DialogDescription>
             <div className="space-y-4">

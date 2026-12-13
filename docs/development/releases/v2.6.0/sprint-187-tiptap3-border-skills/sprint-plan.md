@@ -81,6 +81,10 @@ The fidelity corpus (Sprint 137, R9) is the bar, unchanged:
 | The bundle grows | The hook's size check; Floating UI replaces tippy everywhere |
 | A plugin that only runs in a live editor changes the saved document | The real-editor test |
 
+## TipTap follow-up · Drag handle and formatting menus
+
+The Experience lead set five fixes on 13 December 2026 for branch `sprint-187-handle`. The document's **+** menu closes the formatting bubble, the gutter controls share a column across block types, and the **+** fades with the handle while staying visible when pressed. The document and slide bubbles share readable active colours and the **Add link** title. The Development manager measures the gutter in the dev window and reviews the Light and Dark states before committing.
+
 ## PR 2 · The border skills
 
 Five skills in `extensions/ritemark/starter-pack/skills/`, each a `SKILL.md` with a one-line description in the person's words, as the release plan names them:

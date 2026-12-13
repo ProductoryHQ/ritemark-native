@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { debounceCount } from '../lib/debounceCount'
 import { countWords, onDocChanged } from '../lib/docChange'
 import { useEditor, EditorContent, useEditorState, type Editor as TipTapEditor } from '@tiptap/react'
@@ -29,6 +29,8 @@ import { tabsWithViews } from '../extensions/tabs/TabsView'
 import { canHoldTabs, pastedWithoutTabs, tabPanePlaceholderOf } from '../extensions/tabs/tabsCommands'
 import { AutoJoiner } from '../extensions/AutoJoiner'
 import { FormattingBubbleMenu } from './FormattingBubbleMenu'
+import { formattingBubbleKey } from './formattingToolbar'
+import { syncBlockPlusButton } from './blockPlusButton'
 import { MarginCommentRail } from './MarginCommentRail'
 import { TableHandlesLayer } from './tables/TableHandlesLayer'
 import { PictureTools } from './pictures/PictureTools'
@@ -191,6 +193,10 @@ export function Editor({
 
   // State for block menu (triggered by + button)
   const [showBlockMenu, setShowBlockMenu] = useState(false)
+  const blockMenuOpen = useRef(false)
+  const blockMenuRef = useRef<HTMLDivElement>(null)
+  const plusButtonRef = useRef<HTMLButtonElement | null>(null)
+  const syncPlusButtonRef = useRef<(() => void) | null>(null)
   const [blockMenuPosition, setBlockMenuPosition] = useState({ top: 0, left: 0 })
   const [insertAtPos, setInsertAtPos] = useState<number | null>(null) // Document position to insert at
 
@@ -723,6 +729,17 @@ export function Editor({
     return () => { unsubscribe(); pending.cancel() }
   }, [editor, countDocumentWords])
 
+  const setBlockMenuOpen = useCallback((open: boolean) => {
+    blockMenuOpen.current = open
+    if (open && editor && !editor.isDestroyed) {
+      // Changing neither the selection nor the document leaves TipTap's bubble
+      // visible unless it receives an explicit hide.
+      editor.view.dispatch(editor.state.tr.setMeta(formattingBubbleKey, 'hide'))
+    }
+    syncPlusButtonRef.current?.()
+    setShowBlockMenu(open)
+  }, [editor])
+
   // Create and manage the + button alongside the drag handle
   useEffect(() => {
     if (!editor) return
@@ -731,15 +748,22 @@ export function Editor({
 
     // Create the + button element
     const plusButton = document.createElement('button')
+    plusButton.type = 'button'
     plusButton.className = 'block-plus-btn'
     plusButton.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`
     plusButton.dataset.tooltip = 'Add block' // the one tooltip look, drawn by CSS (the button lives outside React; #576)
     plusButton.setAttribute('aria-label', 'Add block')
+    plusButtonRef.current = plusButton
 
     // Handle + button click
     const handlePlusClick = (event: MouseEvent) => {
       event.preventDefault()
       event.stopPropagation()
+
+      if (blockMenuOpen.current) {
+        setBlockMenuOpen(false)
+        return
+      }
 
       // Find the block at the drag handle's position
       const dragHandle = getDragHandle()
@@ -776,36 +800,23 @@ export function Editor({
 
       const rect = plusButton.getBoundingClientRect()
       setBlockMenuPosition({ top: rect.bottom + 4, left: rect.left })
-      setShowBlockMenu(true)
+      setBlockMenuOpen(true)
     }
 
     plusButton.addEventListener('click', handlePlusClick)
     plusButton.addEventListener('mousedown', (e) => e.preventDefault())
 
-    // Append to body (will be positioned via CSS relative to drag-handle)
-    document.body.appendChild(plusButton)
+    // Both controls share the fixed-position coordinate system and hover area.
+    editorView.dom.parentElement?.appendChild(plusButton)
 
     // Sync + button visibility and position with drag handle
     const syncPlusButton = () => {
       const dragHandle = getDragHandle()
-      if (dragHandle) {
-        const style = window.getComputedStyle(dragHandle)
-        const opacity = parseFloat(style.opacity)
-
-        if (opacity > 0) {
-          const rect = dragHandle.getBoundingClientRect()
-          plusButton.style.top = `${rect.top}px`
-          plusButton.style.left = `${rect.left - 28}px` // 24px width + 4px gap
-          plusButton.style.opacity = style.opacity
-          plusButton.style.display = 'flex'
-        } else {
-          plusButton.style.opacity = '0'
-        }
-      } else {
-        plusButton.style.opacity = '0'
-      }
+      const handleStyle = dragHandle && !dragHandle.classList.contains('hide') ? dragHandle.style : null
+      syncBlockPlusButton(plusButton, handleStyle, blockMenuOpen.current)
     }
 
+    syncPlusButtonRef.current = syncPlusButton
     editorView.dom.addEventListener(dragHandleChangeEvent, syncPlusButton)
     window.addEventListener('resize', syncPlusButton)
     syncPlusButton()
@@ -815,27 +826,26 @@ export function Editor({
       window.removeEventListener('resize', syncPlusButton)
       plusButton.removeEventListener('click', handlePlusClick)
       plusButton.remove()
+      plusButtonRef.current = null
+      syncPlusButtonRef.current = null
     }
-  }, [editor])
+  }, [editor, setBlockMenuOpen])
 
   // Close block menu when clicking outside
   useEffect(() => {
     if (!showBlockMenu) return
 
     const handleClickOutside = (event: MouseEvent) => {
-      const menu = document.querySelector('.block-menu-container')
-      const plusBtn = document.querySelector('.block-plus-btn')
-      if (
-        menu && !menu.contains(event.target as Node) &&
-        plusBtn && !plusBtn.contains(event.target as Node)
-      ) {
-        setShowBlockMenu(false)
+      if (event.target instanceof Node &&
+          !blockMenuRef.current?.contains(event.target) &&
+          !plusButtonRef.current?.contains(event.target)) {
+        setBlockMenuOpen(false)
       }
     }
 
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setShowBlockMenu(false)
+        setBlockMenuOpen(false)
       }
     }
 
@@ -845,7 +855,7 @@ export function Editor({
       document.removeEventListener('mousedown', handleClickOutside)
       document.removeEventListener('keydown', handleEscape)
     }
-  }, [showBlockMenu])
+  }, [showBlockMenu, setBlockMenuOpen])
 
   return (
     <div
@@ -859,6 +869,7 @@ export function Editor({
         <>
           <FormattingBubbleMenu
             editor={editor}
+            blockMenuOpen={blockMenuOpen}
             scrollTarget={scrollContainer}
             externalLinkEdit={externalLinkEdit}
             onExternalLinkEditDone={() => setExternalLinkEdit(null)}
@@ -888,6 +899,7 @@ export function Editor({
           {/* Block insertion menu (triggered by + button) */}
           {showBlockMenu && (
             <div
+              ref={blockMenuRef}
               className="block-menu-container"
               style={{
                 position: 'fixed',
@@ -896,7 +908,7 @@ export function Editor({
                 zIndex: 100,
               }}
             >
-              <BlockMenu editor={editor} onClose={() => setShowBlockMenu(false)} insertAtPos={insertAtPos} />
+              <BlockMenu editor={editor} onClose={() => setBlockMenuOpen(false)} insertAtPos={insertAtPos} />
             </div>
           )}
         </>
@@ -1708,10 +1720,15 @@ export function Editor({
         }
 
         /* Drag handle styling - subtle ghost style */
-        .drag-handle {
+        .drag-handle,
+        .block-plus-btn {
           position: fixed;
-          opacity: 1 !important;
-          transition: background-color 0.15s ease;
+          transition: opacity 0.15s ease, background-color 0.15s ease;
+          transform: translateX(-8px); /* gap from text */
+        }
+
+        .drag-handle {
+          opacity: 1;
           border-radius: 4px;
           background-color: transparent;
           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='5' r='1.5'/%3E%3Ccircle cx='9' cy='12' r='1.5'/%3E%3Ccircle cx='9' cy='19' r='1.5'/%3E%3Ccircle cx='15' cy='5' r='1.5'/%3E%3Ccircle cx='15' cy='12' r='1.5'/%3E%3Ccircle cx='15' cy='19' r='1.5'/%3E%3C/svg%3E");
@@ -1723,27 +1740,25 @@ export function Editor({
           z-index: 50;
           cursor: grab;
           border: none;
-          transform: translateX(-8px) !important; /* 8px gap from text */
         }
 
         .drag-handle:hover {
-          background-color: rgba(0, 0, 0, 0.06);
+          background-color: var(--r-surface-muted);
         }
 
         .drag-handle:active {
-          background-color: rgba(0, 0, 0, 0.1);
+          background-color: var(--r-surface-soft);
           cursor: grabbing;
         }
 
         .drag-handle.hide {
-          opacity: 0 !important;
+          opacity: 0;
           pointer-events: none;
         }
 
 
         /* + button styling - subtle ghost style */
         .block-plus-btn {
-          position: fixed;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -1754,17 +1769,18 @@ export function Editor({
           background-color: transparent;
           color: var(--r-ink-faint);
           cursor: pointer;
-          opacity: 1 !important;
-          transition: background-color 0.15s ease;
+          opacity: 0;
+          pointer-events: none;
           z-index: 50;
         }
 
         .block-plus-btn:hover {
-          background-color: rgba(0, 0, 0, 0.06);
+          background-color: var(--r-surface-muted);
         }
 
-        .block-plus-btn:active {
-          background-color: rgba(0, 0, 0, 0.1);
+        .block-plus-btn:active,
+        .block-plus-btn[aria-expanded="true"] {
+          background-color: var(--r-surface-soft);
         }
 
         /* Hide drag handle and + button on mobile */

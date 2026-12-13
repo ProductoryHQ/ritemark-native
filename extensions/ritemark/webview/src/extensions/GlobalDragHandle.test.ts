@@ -5,7 +5,7 @@ import { getSchema } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { EditorState, NodeSelection, type Transaction } from '@tiptap/pm/state'
 import { EditorView, type EditorProps } from '@tiptap/pm/view'
-import { dragHandlePlugin } from './GlobalDragHandle'
+import { dragHandleLeft, dragHandlePlugin } from './GlobalDragHandle'
 
 const schema = getSchema([StarterKit.configure({ trailingNode: false, underline: false, listKeymap: false, link: false })])
 const makeEvent = (dom: Document, type: string, props: object): Event => {
@@ -91,22 +91,25 @@ test('the gutter finds the same block through inline DOM, then ProseMirror moves
 })
 
 test('the handle tells the + button each time it shows, moves, hides or goes away', () => {
-  const dom = createDocument('<div><div class="tiptap ProseMirror"><p>One</p><p>Two</p></div></div>')
+  const dom = createDocument('<div><div class="tiptap ProseMirror"><p>One</p><ul><li>Two</li></ul></div></div>')
   Object.defineProperty(globalThis, 'document', { value: dom, configurable: true })
   Object.defineProperty(globalThis, 'window', {
-    value: { getComputedStyle: () => ({ lineHeight: '24px', fontSize: '16px', paddingTop: '0px', transform: 'none' }) },
+    value: { getComputedStyle: () => ({ lineHeight: '24px', fontSize: '16px', paddingLeft: '64px', paddingTop: '0px', transform: 'none' }) },
     configurable: true,
   })
   const editorDOM = dom.querySelector<HTMLElement>('.ProseMirror')!
-  const [one, two] = Array.from(editorDOM.children) as HTMLElement[]
+  const one = editorDOM.querySelector('p')!
+  const two = editorDOM.querySelector('li')!
   let hit: Element = one
   Object.defineProperty(dom, 'elementsFromPoint', { value: () => [hit, editorDOM] })
-  Object.defineProperty(one, 'getBoundingClientRect', { value: () => ({ left: 100, top: 20 }) })
-  Object.defineProperty(two, 'getBoundingClientRect', { value: () => ({ left: 100, top: 60 }) })
+  Object.defineProperty(editorDOM, 'getBoundingClientRect', { value: () => ({ left: 120 }) })
+  Object.defineProperty(editorDOM, 'clientLeft', { value: 0 })
+  Object.defineProperty(one, 'getBoundingClientRect', { value: () => ({ left: 184, top: 20 }) })
+  Object.defineProperty(two, 'getBoundingClientRect', { value: () => ({ left: 211, top: 60 }) })
 
   let changes = 0
   editorDOM.addEventListener('ritemark:drag-handle-change', () => { changes++ })
-  const plugin = dragHandlePlugin({ dragHandleWidth: 20, scrollTreshold: 100, excludedTags: [], customNodes: [] })
+  const plugin = dragHandlePlugin({ dragHandleWidth: 24, scrollTreshold: 100, excludedTags: [], customNodes: [] })
   const view = { dom: editorDOM, editable: true } as unknown as EditorView
   const pluginView = plugin.spec.view!(view)
   const mousemove = plugin.props.handleDOMEvents!.mousemove! as (view: EditorView, event: MouseEvent) => boolean
@@ -118,12 +121,15 @@ test('the handle tells the + button each time it shows, moves, hides or goes awa
     move()
     assert.equal(changes, 1, 'shown')
     assert.equal(handle.classList.contains('hide'), false)
-    assert.equal(handle.style.left, '80px')
+    const column = dragHandleLeft(184, 24)
+    assert.equal(column, 160) // CSS shifts the control 8px left, to 152.
+    assert.equal(handle.style.left, `${column}px`)
     move()
     assert.equal(changes, 1, 'the same place sends nothing')
     hit = two
     move()
     assert.equal(changes, 2, 'moved')
+    assert.equal(handle.style.left, `${column}px`, 'the list indent does not move the handle right')
     assert.equal(handle.style.top, '60px')
     keydown.call(plugin, view, makeEvent(dom, 'keydown', {}) as KeyboardEvent)
     assert.equal(changes, 3, 'hidden')
