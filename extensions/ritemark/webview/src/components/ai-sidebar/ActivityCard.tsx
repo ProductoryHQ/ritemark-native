@@ -5,7 +5,7 @@
 import { useId, useState } from 'react';
 import { Button } from '../ui/button';
 import { Tooltip } from '../ui/tooltip';
-import { isHiddenToolActivity, stepLabel, thinkingText } from './stepLabel';
+import { isHiddenToolActivity, stepLabel, stepMark, thinkingText } from './stepLabel';
 import { Icon } from '../ui/Icon';
 import type { AgentProgress } from './types';
 
@@ -60,7 +60,7 @@ export function ActivityCard({ activity }: ActivityCardProps) {
   const id = useId();
   if (isHiddenToolActivity(activity)) return null;
   if (step) {
-    const indicator = step.warning ? 'warning' : activity.step?.status === 'completed' ? 'check' : 'circle-notch';
+    const indicator = stepMark(activity.step?.status, step.warning);
     const row = (
       <>
         <Icon name={indicator} className="size-3 shrink-0" tone="inherit" />
