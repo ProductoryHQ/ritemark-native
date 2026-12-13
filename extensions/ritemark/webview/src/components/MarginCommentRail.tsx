@@ -74,6 +74,7 @@ import { useCommentDictation } from './comment/useCommentDictation'
 import { VoiceDictationControl } from './VoiceDictationButton'
 import { PromptRecordBar } from './ai-sidebar/PromptRecordBar'
 import { webviewPlatform } from '../hooks/usePlatform'
+import { dictateCommentTooltip } from './holdToTalk'
 import { Button } from './ui/button'
 import { sendToExtension } from '../bridge'
 import type { CommentTaskError } from '../../../src/commentTasks/protocol'
@@ -703,7 +704,7 @@ export function ComposeBubble({
                   dictation={voice.dictation}
                   onText={voice.insertText}
                   focusRef={ref}
-                  idleTooltip={`Dictate comment (hold Ctrl+${webviewPlatform === 'darwin' ? 'Option' : 'Alt'})`}
+                  idleTooltip={dictateCommentTooltip(webviewPlatform)}
                 />
               </div>
             )}
