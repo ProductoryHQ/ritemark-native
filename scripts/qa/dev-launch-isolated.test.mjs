@@ -397,3 +397,21 @@ test('a start that fails before the launch removes its run folder; a dry run kee
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('daytime: refused 08–17 Tallinn without the Mac mini marker; allowed with it, at night, or with the yes', { skip }, () => {
+  const home = fs.mkdtempSync(path.join(TMP_ROOT, 'rm-home-'));
+  const run = (hour, env = {}) => spawnSync('bash', [SCRIPT, 'daytime-check', String(hour)],
+    { encoding: 'utf8', env: { ...process.env, HOME: home, RITEMARK_LAUNCH_DAYTIME_OK: '', ...env } }).stdout.trim();
+  try {
+    assert.equal(run(8), 'refused');
+    assert.equal(run(17), 'refused');
+    assert.equal(run(7), 'allowed');
+    assert.equal(run(18), 'allowed');
+    assert.equal(run(12, { RITEMARK_LAUNCH_DAYTIME_OK: '1' }), 'allowed');
+    fs.mkdirSync(path.join(home, '.ritemark'));
+    fs.writeFileSync(path.join(home, '.ritemark', 'standalone-dev'), 'Mac mini\n');
+    assert.equal(run(12), 'allowed');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

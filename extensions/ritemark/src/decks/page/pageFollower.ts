@@ -11,7 +11,9 @@ export const PAGE_FOLLOWER = String.raw`
   if (!Number.isSafeInteger(version) || version < 1 || !/^https?:$/.test(location.protocol)) return;
 
   var layers = Array.from(doc.querySelectorAll('#frame > .layer'));
-  var keys = layers.map(function (layer) { return layer.getAttribute('data-key'); });
+  function layerKey(layer) { return layer.getAttribute('data-follow-key') || layer.getAttribute('data-key'); }
+  function slideKey(slide) { return slide.followKey || slide.key; }
+  var keys = layers.map(layerKey);
   var store = 'ritemark-follow:' + location.pathname;
   var handoff;
   try { handoff = JSON.parse(sessionStorage.getItem(store)); } catch (error) { return; }
@@ -58,6 +60,10 @@ export const PAGE_FOLLOWER = String.raw`
   }
 
   var restored = restoring ? keys.indexOf(handoff.key) : -1;
+  // A page already open at the upgrade may have handed off a title-based key.
+  if (restoring && restored < 0) {
+    restored = layers.findIndex(function (layer) { return layer.getAttribute('data-key') === handoff.key; });
+  }
   if (restored >= 0) history.replaceState(null, '', '#' + (restored + 1));
   if (restoring && version >= handoff.v) {
     try { sessionStorage.removeItem(store); } catch (error) { /* storage is optional */ }
@@ -101,10 +107,16 @@ export const PAGE_FOLLOWER = String.raw`
   function valid(info) {
     if (!info || !Number.isSafeInteger(info.v) || !Array.isArray(info.slides)) return false;
     var seen = new Set();
+    var legacy = new Set();
+    var keyPattern = /^[a-f0-9]{12}$/;
     return info.slides.every(function (slide) {
-      if (!slide || typeof slide.key !== 'string' || !/^[a-f0-9]{12}$/.test(slide.key)
-          || typeof slide.title !== 'string' || seen.has(slide.key)) return false;
-      seen.add(slide.key);
+      if (!slide || typeof slide.key !== 'string' || !keyPattern.test(slide.key)
+          || typeof slide.title !== 'string' || legacy.has(slide.key)) return false;
+      if (slide.followKey !== undefined && (typeof slide.followKey !== 'string' || !keyPattern.test(slide.followKey))) return false;
+      var key = slideKey(slide);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      legacy.add(slide.key);
       return true;
     });
   }
@@ -120,13 +132,13 @@ export const PAGE_FOLLOWER = String.raw`
   }
 
   function offer(info, current) {
-    var remaining = new Set(info.slides.map(function (slide) { return slide.key; }));
+    var remaining = new Set(info.slides.map(slideKey));
     var nextKey = keys.slice(current + 1).find(function (key) { return remaining.has(key); });
-    var next = info.slides.find(function (slide) { return slide.key === nextKey; }) || info.slides[info.slides.length - 1];
+    var next = info.slides.find(function (slide) { return slideKey(slide) === nextKey; }) || info.slides[info.slides.length - 1];
     layers[current].classList.add('deck-removed-slide');
     position.textContent = '– / ' + info.slides.length;
     onward.textContent = next ? 'Go on to ' + (next.title || 'Slide ' + (info.slides.indexOf(next) + 1)) : 'Go on to the deck';
-    onward.onclick = function () { reload(info, next && next.key, { announce: false }); };
+    onward.onclick = function () { reload(info, next && slideKey(next), { announce: false }); };
     removed.hidden = false;
   }
 
@@ -135,8 +147,8 @@ export const PAGE_FOLLOWER = String.raw`
     if (!info || busy || leaving) return;
     if (!idle()) { schedule(); return; }
     var current = active();
-    var key = restoring ? handoff.key : keys[current];
-    var nextIndex = info.slides.findIndex(function (slide) { return slide.key === key; });
+    var key = restoring ? (keys[restored] || handoff.key) : keys[current];
+    var nextIndex = info.slides.findIndex(function (slide) { return slideKey(slide) === key; });
     if (nextIndex < 0 && current >= 0 && !restoring) { offer(info, current); return; }
     busy = true;
     var comparison = { announce: true };
@@ -153,7 +165,7 @@ export const PAGE_FOLLOWER = String.raw`
       else if (current < 0 || nextIndex < 0) comparison = { announce: false };
       else {
         var nextSlide = fresh.querySelector('#s' + (nextIndex + 1));
-        if (nextSlide && nextSlide.getAttribute('data-key') === key) comparison = changedBlocks(blocks(doc, current), blocks(fresh, nextIndex));
+        if (nextSlide && layerKey(nextSlide) === key) comparison = changedBlocks(blocks(doc, current), blocks(fresh, nextIndex));
       }
     } catch (error) {
       // A failed comparison still allows a reload with a notice and without a highlight.

@@ -204,7 +204,7 @@ export function WebPageDialog({ open, onAdd, onClose }: { open: boolean; onAdd: 
           />
         </DialogBody>
         <DialogFooter>
-          <DialogButton variant="secondary" onClick={onClose}>Cancel</DialogButton>
+          <DialogButton variant="cancel" onClick={onClose}>Cancel</DialogButton>
           <DialogButton disabled={!address} onClick={add}>Add the link</DialogButton>
         </DialogFooter>
       </DialogContent>
