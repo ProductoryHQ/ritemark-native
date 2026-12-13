@@ -60,4 +60,4 @@ Standard tier for both PRs, under `REVIEW.md`. Every finding is answered, and ea
 - PR 1: the #1227 scene again, Gemini in Asks first, Reject on a folder listing: the row reads declined with no fix note. A shot, Light and Dark.
 - PR 2: the live Gemini check above, with a shot of the answer that quotes the picture. Usernames and temp paths are covered in shots, because the repo is public.
 - `#1229` is closed as a duplicate of `#1230`, and both issues close when PR 1 merges. `#1233` closes when PR 2 merges.
-- Lines for 2.6's release notes: "When you say no to something an AI asks to do, Ritemark now says you said no, not that something went wrong." "You can paste a screenshot for Gemini, and for OpenCode when its model sees pictures."
+- Lines for 2.6's release notes: "When you say no to something an AI asks to do, Ritemark now says you said no, not that something went wrong." "You can paste a screenshot for Gemini, and it sees the picture."
