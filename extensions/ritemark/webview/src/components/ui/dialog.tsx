@@ -193,6 +193,13 @@ const DialogDescription = React.forwardRef<
 ));
 DialogDescription.displayName = DialogPrimitive.Description.displayName;
 
+/**
+ * A footer's own text Cancel drawn as `<Button variant="ghost" size="sm">` (beside an sm primary): its label lines up
+ * with the dialog's text above it, as DialogButton's cancel does. The margin takes back the button's 12 px padding; at
+ * 320 px or less the footer's padding is 12, so 4 px brings the label to the body's 20.
+ */
+const DIALOG_TEXT_CANCEL = '-ml-3 max-[320px]:-ml-1';
+
 const dialogButtonVariants = {
   primary: 'default',
   secondary: 'secondary',
@@ -270,4 +277,5 @@ export {
   DialogTitle,
   DialogDescription,
   DialogButton,
+  DIALOG_TEXT_CANCEL,
 };

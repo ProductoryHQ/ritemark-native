@@ -50,6 +50,20 @@ assert.doesNotMatch(source, /tip = children/)
 assert.match(source, /open=\{tip \? undefined : cutOpen\}/, 'without a tip, the tooltip opens only while the label is cut')
 assert.match(source, /scrollWidth > span\.clientWidth/)
 
+// The footers' own text Cancel buttons (ghost, size sm) take the shared margin, so their labels line up too
+const { DIALOG_TEXT_CANCEL } = await import('./dialog')
+assert.equal(DIALOG_TEXT_CANCEL, '-ml-3 max-[320px]:-ml-1')
+const fsMod = await import('node:fs')
+for (const file of ['../ai-sidebar/team/RoleSheet.tsx', '../ai-sidebar/team/RemoveRoleDialog.tsx', '../decks/theme/NewThemeSheet.tsx', '../decks/theme/ThemeTab.tsx', '../settings/WebPagesSettingsCard.tsx', '../publish/PublishSheet.tsx']) {
+  const text = fsMod.readFileSync(new URL(file, import.meta.url), 'utf8')
+  const cancels = text.split(/>\s*Cancel\s*<\/(?:Button|TipButton)>/).slice(0, -1).map((before) => before.slice(Math.max(before.lastIndexOf('<Button'), before.lastIndexOf('<TipButton'))))
+  for (const tag of cancels) assert.match(tag, /DIALOG_TEXT_CANCEL/, `${file}: its Cancel lines up with the text`)
+  if (!file.endsWith('PublishSheet.tsx')) assert.ok(cancels.length > 0, `${file} has a text Cancel`)
+}
+// The conflict dialogs' buttons say what they do beyond their labels
+const conflict = fsMod.readFileSync(new URL('../dialogs/DocumentConflictDialog.tsx', import.meta.url), 'utf8')
+assert.equal((conflict.match(/<DialogButton\b[^>]*\btip="/g) ?? []).length, 5)
+
 const danger = parse(renderToStaticMarkup(createElement(DialogButton, { variant: 'danger' }, 'Delete'))).querySelector('button')!
 assert.ok(danger.classList.contains('bg-destructive'))
 assert.ok(danger.classList.contains('hover:bg-destructive-hover'))

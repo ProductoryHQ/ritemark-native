@@ -22,10 +22,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, DIALOG_TEXT_CANCEL } from '../ui/dialog'
 import { Icon } from '../ui/Icon'
 import { Input } from '../ui/input'
 import { Tooltip } from '../ui/tooltip'
+import { cn } from '../../lib/utils'
 import { vscode } from '../../lib/vscode'
 import type { PublishSetupModel, PublishSheetHostMessage, PublishSheetModel, PublishSheetWebviewMessage, SheetRefusal } from '../../../../src/publish/sheetProtocol'
 import { WorkersDevNameRow } from './WorkersDevNameRow'
@@ -155,7 +156,7 @@ export function PublishSheetView({
       <Button
         variant="ghost"
         size="sm"
-        className={ringed === 'cancel' ? DEFAULT_RING : undefined}
+        className={cn(DIALOG_TEXT_CANCEL, ringed === 'cancel' ? DEFAULT_RING : undefined)}
         data-default={ringed === 'cancel' ? '' : undefined}
         onClick={() => onAnswer({ type: 'publish:cancel' })}
       >
@@ -431,7 +432,7 @@ export function SetupSheetView({ setup, onAnswer }: { setup: PublishSetupModel; 
         </div>
         <DialogFooter className="justify-start border-t-0 pt-3 pb-4">
           <Tooltip label={SETUP_COPY.cancelTip}>
-            <Button variant="ghost" size="sm" onClick={() => onAnswer({ type: 'publish:cancel' })}>Cancel</Button>
+            <Button variant="ghost" size="sm" className={DIALOG_TEXT_CANCEL} onClick={() => onAnswer({ type: 'publish:cancel' })}>Cancel</Button>
           </Tooltip>
         </DialogFooter>
       </DialogContent>

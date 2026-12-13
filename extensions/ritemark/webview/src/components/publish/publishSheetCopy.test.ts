@@ -133,7 +133,7 @@ assert.match(source, /<DialogFooter className="justify-between[^"]*">\s*\{cancel
 // The lead's sheet behaviour: the default button is ringed while the sheet holds the focus, and Enter presses it
 assert.ok(source.includes('group/sheet') && /const ringed = ringedButton\(buttons\)/.test(source), 'the ring follows the buttons as the sheet shows them, waiting Publish included')
 for (const which of ['publish', 'cancel']) {
-  assert.ok(new RegExp(`className=\\{ringed === '${which}' \\? DEFAULT_RING`).test(source), `${which}: ringed only when ringedButton says so`)
+  assert.ok(new RegExp(`className=\\{(?:cn\\(DIALOG_TEXT_CANCEL, )?ringed === '${which}' \\? DEFAULT_RING`).test(source), `${which}: ringed only when ringedButton says so`)
   assert.ok(new RegExp(`data-default=\\{ringed === '${which}' \\? ''`).test(source), `${which}: data-default follows the ring`)
 }
 assert.ok(!/buttons\.main === '(?:publish|cancel)' \? DEFAULT_RING/.test(source), 'never ringed by the main button alone')

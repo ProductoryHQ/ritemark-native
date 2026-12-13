@@ -70,13 +70,13 @@ export function DocumentConflictDialog({
         </DialogBody>
 
         <DialogFooter>
-          <DialogButton variant="secondary" start onClick={onUseDisk}>
+          <DialogButton variant="secondary" start tip="Replaces your edits with the file on disk" onClick={onUseDisk}>
             Use disk version
           </DialogButton>
-          <DialogButton variant="secondary" onClick={onCompare}>
+          <DialogButton variant="secondary" tip="Opens both versions side by side" onClick={onCompare}>
             Compare changes
           </DialogButton>
-          <DialogButton variant="primary" autoFocus onClick={onKeepLocal}>
+          <DialogButton variant="primary" autoFocus tip="Saves your version over the one on disk" onClick={onKeepLocal}>
             Keep my version
           </DialogButton>
         </DialogFooter>
@@ -156,10 +156,10 @@ export function ParagraphConflictDialog({ isOpen, items, position, total, writer
           </DialogDescription>
         </DialogBody>
         <DialogFooter className="justify-between">
-          <DialogButton variant="secondary" onClick={() => item && onUseTheirs(item.id)}>
+          <DialogButton variant="secondary" tip="Puts the other version of this paragraph in place of yours" onClick={() => item && onUseTheirs(item.id)}>
             {words.useTheirs}
           </DialogButton>
-          <DialogButton variant="primary" autoFocus onClick={() => item && onKeepMine(item.id)}>
+          <DialogButton variant="primary" autoFocus tip="Keeps your paragraph as it is" onClick={() => item && onKeepMine(item.id)}>
             {words.keepMine}
           </DialogButton>
         </DialogFooter>
