@@ -230,7 +230,7 @@ index 92ed135..cf2f7c0 100644
  	opacity: 0.5;
  }
 diff --git a/src/vs/workbench/contrib/files/browser/views/explorerView.ts b/src/vs/workbench/contrib/files/browser/views/explorerView.ts
-index 57e6659..3e2a5f4 100644
+index 57e6659..2d54517 100644
 --- a/src/vs/workbench/contrib/files/browser/views/explorerView.ts
 +++ b/src/vs/workbench/contrib/files/browser/views/explorerView.ts
 @@ -463,7 +463,7 @@ export class ExplorerView extends ViewPane implements IExplorerView {
@@ -303,14 +303,14 @@ index 57e6659..3e2a5f4 100644
  			} catch (e) {
  				return this.selectResource(resource, reveal, retry + 1);
  			}
-@@ -962,6 +969,7 @@ export class ExplorerView extends ViewPane implements IExplorerView {
- 		}
+@@ -969,6 +976,7 @@ export class ExplorerView extends ViewPane implements IExplorerView {
+ 			}
  
- 		if (item) {
-+			item = this.shownItem(item);
- 			if (item === this.tree.getInput()) {
- 				this.tree.setFocus([]);
- 				this.tree.setSelection([]);
+ 			try {
++				item = this.shownItem(item);
+ 				// We must expand the nest to have it be populated in the tree
+ 				if (item.nestedParent) {
+ 					await this.tree.expand(item.nestedParent);
 diff --git a/src/vs/workbench/contrib/files/browser/views/explorerViewer.ts b/src/vs/workbench/contrib/files/browser/views/explorerViewer.ts
 index ce07f48..80e5d06 100644
 --- a/src/vs/workbench/contrib/files/browser/views/explorerViewer.ts
