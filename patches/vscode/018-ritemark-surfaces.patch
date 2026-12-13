@@ -32,6 +32,9 @@ ritemarkSurfaces.css (400 wide, the title, the detail, Don't ask again beside th
 The palette and notifications (the Experience lead's step-1 spec): the quick input on the menus' sheet with radius 10,
 a 32 input and 32 rows (quickInputList.ts and the tree's delegate give the rows their 32); toasts and the centre on the
 menus' sheet with the message 13/20 (notificationsViewer.ts measures with that line) and 32-high buttons.
+A collapsed toast measures its message at the width it is drawn in (the row less its padding and an 18 icon). Its
+toolbar keeps a box as wide as its buttons at the right of the first line, which wraps around it; the buttons fade in
+there on hover or focus, and the text never moves. One line takes one row; a wrapped notice has no empty row (#1179).
 A new window's columns are the drawn widths: the left column 256 (248 and the 8 to the desk), the AI column
 400 (the 8, the AI's sheet 340 and its rail 52), so the desk is 784 at 1440 (layout.ts).
 Window sizes (R14, ritemarkWindowSizes.ts, loaded by desktop.contribution.ts): below 1400 the AI's column narrows
@@ -985,10 +988,10 @@ index 72cb1c1..a8b8807 100644
  
 diff --git a/src/vs/workbench/browser/media/ritemarkSurfaces.css b/src/vs/workbench/browser/media/ritemarkSurfaces.css
 new file mode 100644
-index 00000000000..4f7619faf68
+index 00000000000..5c27668aee7
 --- /dev/null
 +++ b/src/vs/workbench/browser/media/ritemarkSurfaces.css
-@@ -0,0 +1,2138 @@
+@@ -0,0 +1,2185 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -2917,6 +2920,53 @@ index 00000000000..4f7619faf68
 +	height: 20px;
 +}
 +
++.monaco-workbench > .notifications-toasts .notifications-list-container .notification-list-item .notification-list-item-message,
++.monaco-workbench > .notifications-toasts .notifications-list-container .notification-offset-helper {
++	text-wrap: pretty;
++}
++
++.monaco-workbench > .notifications-toasts .notifications-list-container .notification-list-item > .notification-list-item-details-row:not(:has(.notification-list-item-source:not(:empty), .notification-list-item-buttons-container:not(:empty))) {
++	display: none;
++}
++
++/* A collapsed toast's message has the row's whole width: 5 + 5 of padding, then the icon's 4 + 18 + 4 (notificationsViewer.ts
++   measures with these numbers). Its toolbar keeps a box of its own at the right of the first line, as wide as its buttons
++   (--ritemark-toast-tools, set by notificationsViewer.ts): the first line wraps around the box, the lines below have the whole
++   width, and the buttons fade in inside the box on hover or focus. The text never moves and is never covered (the Experience
++   lead, #1179) */
++.monaco-workbench > .notifications-toasts .notifications-list-container .notification-list-item:not(.expanded) .notification-list-item-icon {
++	flex-basis: 18px;
++}
++
++.monaco-workbench > .notifications-toasts .notifications-list-container .notification-list-item:not(.expanded) > .notification-list-item-main-row {
++	position: relative;
++}
++
++.monaco-workbench > .notifications-toasts .notifications-list-container .notification-list-item:not(.expanded) .notification-list-item-message > span:first-child::before,
++.monaco-workbench > .notifications-toasts .notifications-list-container .notification-offset-helper.ritemark-toast-tools::before {
++	content: '';
++	float: right;
++	width: var(--ritemark-toast-tools);
++	height: 20px;
++}
++
++.monaco-workbench > .notifications-toasts .notifications-list-container .notification-list-item:not(.expanded) .notification-list-item-toolbar-container {
++	display: block;
++	position: absolute;
++	top: 0;
++	right: 0;
++	visibility: hidden;
++	opacity: 0;
++	transition: opacity 0.12s ease-out, visibility 0.12s;
++}
++
++.monaco-workbench > .notifications-toasts .notifications-list-container .monaco-list:focus-within .notification-list-item:not(.expanded) .notification-list-item-toolbar-container,
++.monaco-workbench > .notifications-toasts .notifications-list-container .notification-list-item:not(.expanded):hover .notification-list-item-toolbar-container,
++.monaco-workbench > .notifications-toasts .notifications-list-container .monaco-list-row.focused .notification-list-item:not(.expanded) .notification-list-item-toolbar-container {
++	visibility: visible;
++	opacity: 1;
++}
++
 +/* A toast's message wraps to 3 lines, then ends in an ellipsis; the row grows with it (notificationsViewer.ts). The
 +   centre keeps one line, its full text behind the expand toggle (the Experience lead, Windows round 2) */
 +.monaco-workbench > .notifications-toasts .notifications-list-container .notification-list-item:not(.expanded) .notification-list-item-message {
@@ -3935,10 +3985,29 @@ index 38e722820da..f9fbe8c1a61 100644
  
  				availableHeight -= (2 * 12); // adjust for paddings top and bottom
 diff --git a/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts b/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts
-index 0b62b5801da..239089e9ac3 100644
+index 0b62b5801da..971623ae30f 100644
 --- a/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts
 +++ b/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts
-@@ -642,11 +642,11 @@ export class NotificationsToasts extends Themable implements INotificationsToast
+@@ -319,16 +319,14 @@ export class NotificationsToasts extends Themable implements INotificationsToast
+ 
+ 		// Handle content changes
+ 		// - actions: re-draw to properly show them
+-		// - message: update notification height unless collapsed
++		// - message: recalculate the wrapped toast height
+ 		itemDisposables.add(item.onDidChangeContent(e => {
+ 			switch (e.kind) {
+ 				case NotificationViewItemContentChangeKind.ACTIONS:
+ 					notificationList.updateNotificationsList(0, 1, [item]);
+ 					break;
+ 				case NotificationViewItemContentChangeKind.MESSAGE:
+-					if (item.expanded) {
+-						notificationList.updateNotificationHeight(item);
+-					}
++					notificationList.updateNotificationHeight(item);
+ 					break;
+ 				case NotificationViewItemContentChangeKind.PROGRESS:
+ 					if (e.activeProgressChanged) {
+@@ -642,11 +640,11 @@ export class NotificationsToasts extends Themable implements INotificationsToast
  			// Make sure notifications are not exceeding available height
  			availableHeight = this.workbenchDimensions.height;
  			if (this.layoutService.isVisible(Parts.STATUSBAR_PART, mainWindow)) {
@@ -3953,37 +4022,59 @@ index 0b62b5801da..239089e9ac3 100644
  
  			availableHeight -= (2 * 12); // adjust for paddings top and bottom
 diff --git a/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts b/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts
-index ebb6b6f90c3..9e42d3ffb9f 100644
+index ebb6b6f90c3..67b5f3fd2b8 100644
 --- a/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts
 +++ b/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts
-@@ -62,7 +62,7 @@ export function setNotificationRowHeight(height: number): void {
+@@ -59,14 +59,23 @@ export function setNotificationRowHeight(height: number): void {
+ 	}
+ }
+ 
++/**
++ * Ritemark 2.0: the width of a collapsed toast's toolbar box: 4, then 26 for each 22 button and its 4 margin
++ * (notificationsList.css). The box keeps its place on the message's first line (ritemarkSurfaces.css).
++ */
++export function ritemarkToastToolsWidth(buttons: number): number {
++	return buttons > 0 ? 4 + 26 * buttons : 0;
++}
++
  export class NotificationsListDelegate implements IListVirtualDelegate<INotificationViewItem> {
  
  	private static get ROW_HEIGHT(): number { return notificationRowHeight; }
 -	private static readonly LINE_HEIGHT = 22;
 +	private static readonly LINE_HEIGHT = 20; // Ritemark 2.0: a notification's message is 13/20 (the Experience lead; ritemarkSurfaces.css)
++	private static readonly TOAST_MESSAGE_INSET = 5 + 5 + 4 + 18 + 4; // Ritemark 2.0: a toast row's padding, then the icon and its margins (ritemarkSurfaces.css)
  
  	private offsetHelper: HTMLElement;
  
-@@ -76,6 +76,12 @@ export class NotificationsListDelegate implements IListVirtualDelegate<INotifica
+-	constructor(container: HTMLElement) {
++	constructor(private readonly container: HTMLElement) {
+ 		this.offsetHelper = this.createOffsetHelper(container);
+ 	}
+ 
+@@ -76,6 +85,17 @@ export class NotificationsListDelegate implements IListVirtualDelegate<INotifica
  
  	getHeight(notification: INotificationViewItem): number {
  		if (!notification.expanded) {
 +			// Ritemark 2.0: a toast's message wraps to 3 lines, then ends in an ellipsis (ritemarkSurfaces.css; the Experience
 +			// lead, Windows round 2). The notification centre keeps one line, its full text behind the expand toggle.
 +			if (this.offsetHelper.closest('.notification-toast')) {
-+				const lines = Math.ceil(this.computePreferredHeight(notification, true) / NotificationsListDelegate.LINE_HEIGHT);
++				// A collapsed toast shows no source or buttons. Its message has the list's whole width, less the row's padding and
++				// the icon; its first line wraps around the toolbar's box, and the lines below have the whole width
++				// (ritemarkSurfaces.css), so the helper measures with the same box and one line takes one row.
++				const messageWidth = this.container.clientWidth - NotificationsListDelegate.TOAST_MESSAGE_INSET;
++				const toolsWidth = ritemarkToastToolsWidth((isNonEmptyArray(notification.actions?.secondary) ? 1 : 0) + (notification.canCollapse && notification.source ? 1 : 0) + (notification.hasActiveProgress ? 0 : 1));
++				const lines = Math.ceil(this.computePreferredHeight(notification, true, messageWidth > 0 ? messageWidth : undefined, toolsWidth) / NotificationsListDelegate.LINE_HEIGHT);
 +				return NotificationsListDelegate.ROW_HEIGHT + (Math.min(Math.max(lines, 1), 3) - 1) * NotificationsListDelegate.LINE_HEIGHT;
 +			}
  			return NotificationsListDelegate.ROW_HEIGHT; // return early if there are no more rows to show
  		}
  
-@@ -104,15 +110,15 @@ export class NotificationsListDelegate implements IListVirtualDelegate<INotifica
+@@ -104,20 +124,23 @@ export class NotificationsListDelegate implements IListVirtualDelegate<INotifica
  		return expandedHeight;
  	}
  
 -	private computePreferredHeight(notification: INotificationViewItem): number {
-+	private computePreferredHeight(notification: INotificationViewItem, ritemarkWrappedToast = false): number {
++	private computePreferredHeight(notification: INotificationViewItem, ritemarkWrappedToast = false, messageWidth?: number, ritemarkToolsWidth?: number): number {
  
  		// Prepare offset helper depending on toolbar actions count
  		let actions = 0;
@@ -3997,6 +4088,31 @@ index ebb6b6f90c3..9e42d3ffb9f 100644
  		}
  		if (isNonEmptyArray(notification.actions?.secondary)) {
  			actions++; // secondary actions
+ 		}
+-		this.offsetHelper.style.width = `${450 /* notifications container width */ - (10 /* padding */ + 30 /* severity icon */ + (actions * 30) /* actions */ - (Math.max(actions - 1, 0) * 4) /* less padding for actions > 1 */)}px`;
++		this.offsetHelper.style.width = `${messageWidth ?? (450 /* notifications container width */ - (10 /* padding */ + 30 /* severity icon */ + (actions * 30) /* actions */ - (Math.max(actions - 1, 0) * 4) /* less padding for actions > 1 */))}px`;
++
++		this.offsetHelper.classList.toggle('ritemark-toast-tools', ritemarkToolsWidth !== undefined);
++		this.offsetHelper.style.setProperty('--ritemark-toast-tools', `${ritemarkToolsWidth ?? 0}px`);
+ 
+ 		// Render message into offset helper
+ 		const renderedMessage = NotificationMessageRenderer.render(notification.message);
+@@ -128,6 +151,7 @@ export class NotificationsListDelegate implements IListVirtualDelegate<INotifica
+ 
+ 		// Always clear offset helper after use
+ 		clearNode(this.offsetHelper);
++		this.offsetHelper.classList.remove('ritemark-toast-tools');
+ 
+ 		return preferredHeight;
+ 	}
+@@ -508,6 +532,7 @@ export class NotificationTemplateRenderer extends Disposable {
+ 
+ 		this.template.toolbar.clear();
+ 		this.template.toolbar.context = notification;
++		this.template.container.style.setProperty('--ritemark-toast-tools', `${ritemarkToastToolsWidth(actions.length)}px`);
+ 		actions.forEach(action => this.template.toolbar.push(action, { icon: true, label: false, keybinding: this.getKeybindingLabel(action) }));
+ 	}
+ 
 diff --git a/src/vs/workbench/browser/parts/paneCompositeBar.ts b/src/vs/workbench/browser/parts/paneCompositeBar.ts
 index 29725b7..10bf358 100644
 --- a/src/vs/workbench/browser/parts/paneCompositeBar.ts
@@ -8292,6 +8408,146 @@ index 6851c3b584c..686f8932c2d 100644
  	if (!hasCustomTitlebar(configurationService)) {
  		return false;
  	}
+diff --git a/src/vs/workbench/test/browser/notificationsToasts.test.ts b/src/vs/workbench/test/browser/notificationsToasts.test.ts
+index f428a723a58..5f09b1f34ac 100644
+--- a/src/vs/workbench/test/browser/notificationsToasts.test.ts
++++ b/src/vs/workbench/test/browser/notificationsToasts.test.ts
+@@ -4,6 +4,7 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import assert from 'assert';
++import { Action } from '../../../base/common/actions.js';
+ import { Dimension, getWindow } from '../../../base/browser/dom.js';
+ import { Event } from '../../../base/common/event.js';
+ import { DisposableStore, toDisposable } from '../../../base/common/lifecycle.js';
+@@ -13,6 +14,7 @@ import { NotificationsToasts } from '../../browser/parts/notifications/notificat
+ import { NotificationsModel } from '../../common/notifications.js';
+ import { workbenchInstantiationService } from './workbenchTestServices.js';
+ import { DEFAULT_NOTIFICATION_ROW_HEIGHT, setNotificationRowHeight } from '../../browser/parts/notifications/notificationsViewer.js';
++import '../../browser/media/ritemarkSurfaces.css';
+ 
+ suite('NotificationsToasts', () => {
+ 
+@@ -135,6 +137,119 @@ suite('NotificationsToasts', () => {
+ 		});
+ 	});
+ 
++	function textOfWidth(font: string, base: string, min: number, max: number): string {
++		const measure = document.createElement('canvas').getContext('2d')!;
++		measure.font = font;
++		const words = ['a', 'an', 'it', 'is', 'on', 'we', 'me', 'my', 'all', 'own', 'now', 'mine', 'wide', 'fill', 'kept', 'moved'];
++		for (const a of words) {
++			for (const b of words) {
++				const text = `${base} ${a} ${b}.`;
++				const width = measure.measureText(text).width;
++				if (width > min && width <= max) {
++					return text;
++				}
++			}
++		}
++		throw new Error(`no text between ${min} and ${max}px`);
++	}
++
++	function toastRow(container: HTMLElement, message: string) {
++		const toast = [...container.querySelectorAll<HTMLElement>('.notification-toast')].find(t => t.querySelector('.notification-list-item-message')?.textContent === message)!;
++		const row = toast.querySelector<HTMLElement>('.monaco-list-row')!;
++		const item = toast.querySelector<HTMLElement>('.notification-list-item')!;
++		const box = toast.querySelector<HTMLElement>('.notification-list-item-message')!;
++		const text = box.querySelector<HTMLElement>('span') ?? box;
++		const rects = [...text.getClientRects()];
++		const tops = [...new Set(rects.map(rect => Math.round(rect.top)))];
++		const lineRight = (top: number) => Math.max(...rects.filter(rect => Math.round(rect.top) === top).map(rect => rect.right));
++		const tools = parseFloat(getWindow(item).getComputedStyle(item).getPropertyValue('--ritemark-toast-tools'));
++		return {
++			lines: tops.length,
++			height: parseInt(row.style.height),
++			messageWidth: box.getBoundingClientRect().width,
++			tools,
++			toolsLeft: box.getBoundingClientRect().right - tools,
++			line1Right: lineRight(tops[0]),
++			line2Right: tops.length > 1 ? lineRight(tops[1]) : undefined,
++			inside: Math.max(...rects.map(rect => rect.bottom)) <= row.getBoundingClientRect().bottom
++		};
++	}
++
++	test('uses one row for a one-line toast and keeps the row for action buttons', async () => {
++		const { container, model, flushAnimationFrame } = await createToasts();
++		// With only its close button (a 30 box), a 355-384px message fits the first line of the idle toast's 414px
++		// message area, but would wrap in the old 354px measurement, which reserved space for the whole toolbar.
++		container.style.font = '13px/20px monospace';
++		const message = textOfWidth('13px monospace', 'A notice with a message that fits on one', 354, 384);
++		model.addNotification({ severity: Severity.Info, message, sticky: true });
++		const action = disposables.add(new Action('notice.ok', 'OK'));
++		model.addNotification({ severity: Severity.Info, message: 'With a button', sticky: true, actions: { primary: [action] } });
++		await flushAnimationFrame();
++
++		const rows = [...container.querySelectorAll<HTMLElement>('.notification-toast .monaco-list-row')];
++		assert.deepStrictEqual(rows.map(row => row.style.height), [
++			`${2 * DEFAULT_NOTIFICATION_ROW_HEIGHT}px`,
++			`${DEFAULT_NOTIFICATION_ROW_HEIGHT}px`
++		]);
++		const one = toastRow(container, message);
++		assert.deepStrictEqual([one.lines, one.tools], [1, 30]);
++	});
++
++	test('an extension notice, with a source and a secondary action, keeps its buttons\' box on line 1 and the whole width below', async () => {
++		const { container, model, flushAnimationFrame } = await createToasts();
++		// Every extension notice has both (mainThreadMessageService.ts): three buttons, an 82 box.
++		container.style.font = '13px/20px monospace';
++		const manage = disposables.add(new Action('notice.manage', 'Manage Extension'));
++		const oneLine = textOfWidth('13px monospace', 'A notice that fits beside the buttons', 300, 332);
++		// Its second line runs past where the box starts on the first line: the lines below have the whole width.
++		const twoLines = 'A notice long enough to wrap: its second line here is longer than the first line can be.';
++		model.addNotification({ severity: Severity.Info, message: oneLine, source: { id: 'ritemark', label: 'Ritemark' }, sticky: true, actions: { secondary: [manage] } });
++		model.addNotification({ severity: Severity.Info, message: twoLines, source: { id: 'ritemark', label: 'Ritemark' }, sticky: true, actions: { secondary: [manage] } });
++		await flushAnimationFrame();
++
++		const one = toastRow(container, oneLine);
++		const two = toastRow(container, twoLines);
++		assert.deepStrictEqual([one.lines, one.height, one.tools, two.lines, two.height], [1, DEFAULT_NOTIFICATION_ROW_HEIGHT, 82, 2, DEFAULT_NOTIFICATION_ROW_HEIGHT + 20]);
++		assert.ok(one.line1Right <= one.toolsLeft && two.line1Right <= two.toolsLeft, 'line 1 stops at the buttons\' box');
++		assert.ok(two.line2Right! > two.toolsLeft, `line 2 has the whole width (${two.line2Right} > ${two.toolsLeft})`);
++	});
++
++	test('draws the idle message at the width it is measured at, so no line leaves its row', async () => {
++		const measure = document.createElement('canvas').getContext('2d')!;
++		measure.font = '13px sans-serif';
++		// Texts from 322 to 342px wide, across the first line's edge: 414 less the 82 box, 332.
++		const words = ['a', 'an', 'it', 'is', 'on', 'we', 'me', 'my', 'all', 'own', 'now', 'mine', 'wide', 'fill'];
++		const texts = new Map<number, string>();
++		const base = 'The deck was saved to your project folder and';
++		for (const a of words) {
++			for (const b of words) {
++				for (const c of words) {
++					const text = `${base} ${a} ${b} ${c}.`;
++					const px = Math.floor(measure.measureText(text).width);
++					if (px >= 322 && px <= 342 && !texts.has(px)) {
++						texts.set(px, text);
++					}
++				}
++			}
++		}
++		assert.ok(texts.size >= 14, `found texts for ${[...texts.keys()]}`);
++		const manage = disposables.add(new Action('notice.manage', 'Manage Extension'));
++		const seen: string[] = [];
++		for (const [px, message] of [...texts].sort((x, y) => x[0] - y[0])) {
++			const { container, model, flushAnimationFrame } = await createToasts();
++			container.style.font = '13px/20px sans-serif';
++			model.addNotification({ severity: Severity.Info, message, source: { id: 'ritemark', label: 'Ritemark' }, sticky: true, actions: { secondary: [manage] } });
++			await flushAnimationFrame();
++			const toast = toastRow(container, message);
++			assert.deepStrictEqual([toast.messageWidth, toast.tools], [414, 82], 'the message area is 450 less the row padding and the icon (TOAST_MESSAGE_INSET); three buttons are 82');
++			assert.strictEqual(toast.height, DEFAULT_NOTIFICATION_ROW_HEIGHT + (toast.lines - 1) * 20, `${px}px: one row per drawn line, none empty`);
++			assert.ok(toast.inside, `${px}px: drawn inside its row`);
++			assert.ok(toast.line1Right <= toast.toolsLeft, `${px}px: line 1 stops at the buttons' box`);
++			seen.push(`${px}:${toast.lines}`);
++		}
++		assert.ok(seen.some(s => s.endsWith(':1')) && seen.some(s => s.endsWith(':2')), seen.join(' '));
++	});
++
+ 	test('recalculates visible toasts when row height changes', async () => {
+ 		setNotificationRowHeight(34);
+ 		const { container, model, toasts, flushAnimationFrame } = await createToasts();
 diff --git a/src/vs/workbench/test/browser/parts/ritemarkFeedbackSheet.test.ts b/src/vs/workbench/test/browser/parts/ritemarkFeedbackSheet.test.ts
 new file mode 100644
 index 00000000000..b1d6efed39c
