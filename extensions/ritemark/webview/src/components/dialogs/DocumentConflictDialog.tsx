@@ -69,8 +69,8 @@ export function DocumentConflictDialog({
           </DialogDescription>
         </DialogBody>
 
-        <DialogFooter className="[&>:first-child]:mr-auto">
-          <DialogButton variant="secondary" onClick={onUseDisk}>
+        <DialogFooter>
+          <DialogButton variant="secondary" start onClick={onUseDisk}>
             Use disk version
           </DialogButton>
           <DialogButton variant="secondary" onClick={onCompare}>

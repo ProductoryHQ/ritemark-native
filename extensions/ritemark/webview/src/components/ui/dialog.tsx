@@ -201,39 +201,60 @@ const dialogButtonVariants = {
   cancel: 'ghost',
 } as const;
 
-/** Place Cancel first in the footer so the visual and keyboard orders match. */
+/**
+ * Place Cancel first in the footer so the visual and keyboard orders match. Cancel (and a button marked `start`) sits at
+ * the row's left edge; Cancel's label lines up with the dialog's text above it, its hover fill reaching past it.
+ * The tooltip is opt-in: give `tip` when it says more than the label. Without one, a tooltip shows the label only
+ * while the label is cut short.
+ */
 const DialogButton = ({
   className,
   variant = 'primary',
   children,
-  tip = children,
+  tip,
+  start = false,
   ...props
 }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & {
   variant?: keyof typeof dialogButtonVariants
+  /** What the button does, when its label alone doesn't say it. */
   tip?: React.ReactNode
-}) => (
-  <Tooltip
-    label={tip}
-    side="top"
-    className={cn(
-      'min-w-0 max-w-full',
-      variant === 'primary' || variant === 'danger' ? 'shrink-0 max-[200px]:shrink' : 'shrink',
-      variant === 'cancel' && 'mr-auto'
-    )}
-  >
-    <Button
-      variant={dialogButtonVariants[variant]}
+  /** Sit at the row's left edge (Cancel always does). */
+  start?: boolean
+}) => {
+  const label = React.useRef<HTMLSpanElement>(null);
+  const [cutOpen, setCutOpen] = React.useState(false);
+  const isCut = () => {
+    const span = label.current;
+    return Boolean(span && span.scrollWidth > span.clientWidth);
+  };
+  return (
+    <Tooltip
+      label={tip ?? children}
+      side="top"
+      open={tip ? undefined : cutOpen}
+      onOpenChange={tip ? undefined : (next) => setCutOpen(next && isCut())}
       className={cn(
-        'h-auto min-w-0 shrink px-4 py-2 text-[13px] max-[320px]:px-2',
-        variant === 'cancel' && 'text-ink-body',
-        className
+        'min-w-0 max-w-full',
+        variant === 'primary' || variant === 'danger' ? 'shrink-0 max-[200px]:shrink' : 'shrink',
+        (start || variant === 'cancel') && 'mr-auto',
+        // The label on the content edge: the footer's padding plus the button's own, less the button's own
+        variant === 'cancel' && '-ml-4 max-[320px]:ml-0'
       )}
-      {...props}
     >
-      <span className="truncate">{children}</span>
-    </Button>
-  </Tooltip>
-);
+      <Button
+        variant={dialogButtonVariants[variant]}
+        className={cn(
+          'h-auto min-w-0 shrink px-4 py-2 text-[13px] max-[320px]:px-2',
+          variant === 'cancel' && 'text-ink-body',
+          className
+        )}
+        {...props}
+      >
+        <span ref={label} className="truncate">{children}</span>
+      </Button>
+    </Tooltip>
+  );
+};
 DialogButton.displayName = 'DialogButton';
 
 export {
