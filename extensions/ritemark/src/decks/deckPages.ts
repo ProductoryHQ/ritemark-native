@@ -10,6 +10,7 @@
  * With the flag off nothing here applies: a `.rtms` or `.deck.md` opens as an ordinary document, its slide blocks as code.
  */
 
+import { CloudFileError, fileCloudStateSync, requireLocalFile } from '../utils/cloudFiles';
 import { FEEDBACK_OPEN_COMMAND } from '../feedback/feedbackSheet';
 import { DECK_FAILURE_FEEDBACK_MESSAGE, decodeFailureFeedbackOpen, PUBLISH_FAILURE_TITLE } from '../feedback/feedbackQuoteSafety';
 import { openInBrowser } from './openInLink';
@@ -30,7 +31,7 @@ import { deckModeOf } from './deckMode';
 import { isNewerThemeStamp, MAX_THEME_BYTES, yourThemes, type YourThemes } from './yourThemes';
 import { BUILT_IN_THEME_PATH, isThemeId, isThemePath, MAX_THEMES, missingThemeName, parseTheme, pathKey, themeEntries, themePathOf, THEMES_FOLDER, type DeckTheme } from './deckTheme';
 import { LOGO_TOO_LARGE, logoAspectOf, logoKindOfName, logoProblem, MAX_LOGO_BYTES, type LogoKind } from './themeLogo';
-import { decodeDeckRequest, DeckProtocolError, type DeckCurrentSlide, type DeckHostMessage, type DeckRequest, type DeckThemeMenu, type YourThemeRequest, type DeckNoticeReporter, type NewerDeckTheme } from './deckProtocol';
+import { decodeDeckRequest, DeckProtocolError, type DeckCurrentSlide, type DeckHostMessage, type DeckRequest, type DeckThemeMenu, type YourThemeRequest, type DeckNoticeReporter, type LibrarySlideTarget, type NewerDeckTheme } from './deckProtocol';
 import { slideTitleLine, type CurrentSlide } from './currentSlide';
 import { decodeDeckPresentMenuRequest, decodeDeckPresentRequest, sessionTimeEdit, type DeckPresentOptions, type DeckPresentRequest } from './present/presentProtocol';
 import { frontMatterField, parseFrom } from './deckFormat';
@@ -102,6 +103,8 @@ export class DeckPages implements vscode.Disposable {
     options: () => Promise<DeckPresentOptions>;
     setPresenter: (on: boolean) => Promise<void>;
   } | null = null;
+  /** A slide clicked in the library, held until its deck view is ready. */
+  private readonly slideToShow = new Map<string, { target: LibrarySlideTarget; timer: ReturnType<typeof setTimeout> }>();
   /** Sprint 159 (PR 7): decks New just made, whose view selects the title slide's title once it is drawn; each forgotten after a minute. */
   private readonly selectTitle = new Map<string, ReturnType<typeof setTimeout>>();
   /** A line for the bar of a deck whose view is still to come (a deck renamed into a copy); each forgotten after a minute. */
@@ -155,6 +158,42 @@ export class DeckPages implements vscode.Disposable {
     const key = path.normalize(fsPath);
     clearTimeout(this.selectTitle.get(key));
     this.selectTitle.set(key, setTimeout(() => this.selectTitle.delete(key), 60_000));
+  }
+
+  /** Open a library deck, queueing its slide before the editor can report readiness. */
+  async openLibraryDeck(uri: vscode.Uri, target?: LibrarySlideTarget): Promise<void> {
+    const key = path.normalize(uri.fsPath);
+    clearTimeout(this.slideToShow.get(key)?.timer);
+    this.slideToShow.delete(key);
+    const pending = target && { target, timer: setTimeout(() => this.slideToShow.delete(key), 60_000) };
+    if (pending) this.slideToShow.set(key, pending);
+    try {
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'ritemark.editor', { preview: false });
+      const view = [...this.views].find(view => view.document.uri.toString() === uri.toString());
+      // A deck that opened behind another tab never jumps later: its slide is forgotten at once.
+      if (view && !view.panel.active) {
+        if (pending && this.slideToShow.get(key) === pending) {
+          clearTimeout(pending.timer);
+          this.slideToShow.delete(key);
+        }
+      } else if (view) this.showLibrarySlide(view);
+    } catch (error) {
+      if (pending && this.slideToShow.get(key) === pending) {
+        clearTimeout(pending.timer);
+        this.slideToShow.delete(key);
+      }
+      throw error;
+    }
+  }
+
+  private showLibrarySlide(view: DeckView): void {
+    if (!view.panel.active || view.count === 0) return;
+    const key = path.normalize(view.document.uri.fsPath);
+    const pending = this.slideToShow.get(key);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    this.slideToShow.delete(key);
+    void this.post(view.panel.webview, { type: 'deck/show-slide', ...pending.target });
   }
 
   /** Once the view of the deck at `fsPath` says which slide it shows, its bar says `text` (the view may be on its way). */
@@ -242,6 +281,7 @@ export class DeckPages implements vscode.Disposable {
         this.active = view;
         this.changed.fire();
       }
+      if (panel.active) this.showLibrarySlide(view);
     });
     this.changed.fire();
     this.refreshTimetable();
@@ -350,16 +390,22 @@ export class DeckPages implements vscode.Disposable {
     return this.themeFilesChanged();
   }
 
-  /** The active deck's text and the ids it holds (for new copies' ids). */
-  activeDocument(): vscode.TextDocument | null {
-    return this.activeView()?.document ?? null;
+  copyFromLibrary(source: string, ids: string[]): Promise<void> {
+    return this.copyIntoDeck(this.activeView(), source, ids);
   }
 
-  /** Slides into the active deck after its current slide, as one undo step there. */
-  async insertIntoActive(parts: Array<{ kind: string; body: string; handout: string }>, after?: number): Promise<boolean> {
-    const view = this.activeView();
-    if (!view) return false;
-    return this.post(view.panel.webview, { type: 'deck/insert', after: after ?? view.current, parts });
+  private async copyIntoDeck(view: DeckView | null, source: string, ids: string[]): Promise<void> {
+    const library = this.library();
+    const root = projectRoot();
+    const destination = view && root && projectRelative(root, view.document.uri.fsPath);
+    if (!library || !view || !destination || !isEnabled('decks') || !this.deckModeFor(view.document, true)) {
+      throw new Error('Open a deck to insert slides into it.');
+    }
+    const after = view.current;
+    const taken = slidesOfText(view.document.getText()).flatMap(slide => slide.data.id ? [slide.data.id] : []);
+    const parts = await library.copies(source, ids, destination, taken);
+    const inserted = await this.insertIntoView(view, parts, after);
+    if (!inserted) throw new Error(ids.length > 1 ? 'The deck could not take the section.' : 'The deck could not take the slide.');
   }
 
   /**
@@ -374,15 +420,17 @@ export class DeckPages implements vscode.Disposable {
     // Sprint 159 (PR 2): a view whose file another program rewrote to a later format shows it as a document, and the
     // library refuses to write it (DeckLibrary)
     if (!view || !this.deckModeFor(view.document, true)) return null;
-    const slideCount = () => slidesOfText(view.document.getText()).length;
     return {
-      insert: async (parts, after) => {
-        const before = slideCount();
-        return this.ask(view, requestId => ({ type: 'deck/insert', after, parts, requestId }), () => slideCount() >= before + parts.length);
-      },
+      insert: (parts, after) => this.insertIntoView(view, parts, after),
       setFrom: (id, from) => this.ask(view, requestId => ({ type: 'deck/set-from', id, from, requestId }),
         () => slidesOfText(view.document.getText()).find(slide => slide.data.id === id)?.data.from === from),
     };
+  }
+
+  private insertIntoView(view: DeckView, parts: Array<{ kind: string; body: string; handout: string }>, after: number): Promise<boolean> {
+    const slideCount = () => slidesOfText(view.document.getText()).length;
+    const before = slideCount();
+    return this.ask(view, requestId => ({ type: 'deck/insert', after, parts, requestId }), () => slideCount() >= before + parts.length);
   }
 
   /**
@@ -569,12 +617,20 @@ export class DeckPages implements vscode.Disposable {
           this.slideChanged.fire();
         }
         return;
+      case 'deck/library-drop':
+        try {
+          await this.copyIntoDeck(connected, request.path, [request.id]);
+        } catch (error) {
+          await this.post(webview, { type: 'deck/notice', kind: 'failure', text: error instanceof Error ? error.message : 'The slide could not be inserted.' });
+        }
+        return;
       case 'deck/current': {
         if (connected.current !== request.index || connected.count !== request.count) {
           connected.current = request.index;
           connected.count = request.count;
           if (connected === this.activeView()) this.changed.fire();
         }
+        this.showLibrarySlide(connected);
         if (this.takeSelectTitle(document)) await this.post(webview, { type: 'deck/select-title' });
         const notice = this.takeNotice(document);
         if (notice) await this.post(webview, { type: 'deck/notice', text: notice });
@@ -620,13 +676,14 @@ export class DeckPages implements vscode.Disposable {
   private async themesFor(document: vscode.TextDocument): Promise<DeckThemeMenu> {
     const named = deckThemeName(document);
     const root = themeRootOf(document.uri.fsPath, named);
-    const [files, stored] = await Promise.all([
-      projectThemeFiles(root, Infinity),
+    const [listing, stored] = await Promise.all([
+      projectThemeListing(root),
       this.store.list().catch(error => {
         console.warn('[Decks] Could not list your themes:', error);
         return [];
       }),
     ]);
+    const files = listing.filter(file => file.text !== null);
     const own = [named];
     const library = this.library();
     const project = projectRoot();
@@ -656,7 +713,7 @@ export class DeckPages implements vscode.Disposable {
       const file = references.get(named);
       return file ? [file] : [];
     });
-    const themes = themeEntries(files, projectDecks, MAX_THEMES).map(entry => {
+    const themes = themeEntries(listing, projectDecks, MAX_THEMES).map(entry => {
       const yourId = savedIds.get(entry.path);
       return yourId ? { ...entry, yourId } : entry;
     });
@@ -869,6 +926,8 @@ export class DeckPages implements vscode.Disposable {
     this.timetableItem?.dispose();
     for (const timer of this.selectTitle.values()) clearTimeout(timer);
     this.selectTitle.clear();
+    for (const pending of this.slideToShow.values()) clearTimeout(pending.timer);
+    this.slideToShow.clear();
     for (const pending of this.pendingNotice.values()) clearTimeout(pending.timer);
     this.pendingNotice.clear();
     for (const pending of this.pendingChange.values()) clearTimeout(pending.timer);
@@ -925,14 +984,14 @@ export function missingPictures(paths: string[], assets: Record<string, string>)
  * The slides' pictures as webview URIs: only relative paths beside the deck that name a file (the same test the
  * editor's Markdown images use), each with its modified time so a changed picture is drawn again.
  */
-export function resolveAssetsIn(folder: string, webview: vscode.Webview, paths: string[]): Record<string, string> {
+export function resolveAssetsIn(folder: string, webview: vscode.Webview, paths: string[], background = false): Record<string, string> {
   const assets: Record<string, string> = {};
   for (const relative of paths) {
     if (!isRelativeImagePath(relative) || assets[relative]) continue;
     const absolute = path.resolve(folder, relative);
     try {
       const stat = fs.statSync(absolute);
-      if (!stat.isFile()) continue;
+      if (!stat.isFile() || (background && fileCloudStateSync(absolute, stat))) continue;
       assets[relative] = `${webview.asWebviewUri(vscode.Uri.file(absolute)).toString()}?v=${Math.round(stat.mtimeMs)}`;
     } catch {
       // No such picture: the slide draws its empty picture place.
@@ -962,6 +1021,7 @@ interface ThemeLookup extends ThemeStatus {
 export async function lookupTheme(
   root: string, named: string | null | undefined, store: Pick<YourThemes, 'read'> = yourThemes,
   projectById?: ReadonlyMap<string, { path: string; text: string }>,
+  background = false,
 ): Promise<ThemeLookup> {
   const key = themePathOf(named);
   const readYours = (id: string) => store.read(id).catch(() => null);
@@ -974,8 +1034,9 @@ export async function lookupTheme(
     return { file };
   };
 
+  let skippedCloudFile = false;
   if (isThemePath(key)) {
-    const bytes = await readProjectThemeBytes(root, key);
+    const bytes = await readProjectThemeBytes(root, key, background, () => { skippedCloudFile = true; });
     if (bytes) return projectFile({ root, path: key, bytes, text: bytes.toString('utf8'), source: 'project' });
   } else {
     // The menu already read the project files for its rows and counts.
@@ -985,7 +1046,11 @@ export async function lookupTheme(
     } else {
       // By its id; else the copy that came from it under another id (`from-id:`), as picking from your themes finds it.
       let copy: ResolvedThemeFile | null = null;
-      for await (const file of projectThemeFileReads(root)) {
+      for await (const file of projectThemeFileReads(root, Infinity, background)) {
+        if ('cloudOnly' in file) {
+          skippedCloudFile = true;
+          continue;
+        }
         const theme = parseTheme(file.text);
         if (theme.id === key) return projectFile(file);
         if (!copy && theme.fromId === key) copy = file;
@@ -998,11 +1063,11 @@ export async function lookupTheme(
     }
   }
 
-  const evening = await readProjectThemeBytes(root, BUILT_IN_THEME_PATH);
+  const evening = await readProjectThemeBytes(root, BUILT_IN_THEME_PATH, background);
   return {
     file: evening && { root, path: BUILT_IN_THEME_PATH, bytes: evening, text: evening.toString('utf8'), source: 'project' },
     // Named as people read it (#1177): an id as words, a path (every deck before 2.4) by its file's name (R5, #1152).
-    ...((isThemeId(key) && key !== 'evening') || (isThemePath(key) && pathKey(key) !== pathKey(BUILT_IN_THEME_PATH))
+    ...(!skippedCloudFile && ((isThemeId(key) && key !== 'evening') || (isThemePath(key) && pathKey(key) !== pathKey(BUILT_IN_THEME_PATH)))
       ? { missing: { name: missingThemeName(key) } } : {}),
   };
 }
@@ -1025,14 +1090,14 @@ export async function projectThemeReferences(
   for (const { file, theme } of read) if (theme.id && !filesById.has(theme.id)) filesById.set(theme.id, file);
   for (const { file, theme } of read) if (theme.fromId && !filesById.has(theme.fromId)) filesById.set(theme.fromId, file);
   await Promise.all([...ids].map(async id => {
-    const { file, missing } = await lookupTheme(root, id, store, filesById);
+    const { file, missing } = await lookupTheme(root, id, store, filesById, true);
     paths.set(id, file?.source === 'yours' || (missing && options.missing === 'nowhere') ? null : file?.path ?? BUILT_IN_THEME_PATH);
   }));
   return paths;
 }
 
-export async function readThemeOrEvening(root: string, named: string | null | undefined): Promise<string | null> {
-  return (await lookupTheme(root, named)).file?.text ?? null;
+export async function readThemeOrEvening(root: string, named: string | null | undefined, background = false): Promise<string | null> {
+  return (await lookupTheme(root, named, yourThemes, undefined, background)).file?.text ?? null;
 }
 
 export async function readThemeFileOrEvening(root: string, named: string | null | undefined) {
@@ -1054,7 +1119,7 @@ export type ThemeLogoFile =
 /** The logo files read lately, by their real path and name, with the time and size they were read at. */
 const logoFileCache = new Map<string, { modified: number; size: number; answer: ThemeLogoFile }>();
 
-export async function themeLogoFile(root: string, themePath: string, theme: Pick<DeckTheme, 'logo'>, second = false, fresh = false): Promise<ThemeLogoFile> {
+export async function themeLogoFile(root: string, themePath: string, theme: Pick<DeckTheme, 'logo'>, second = false, fresh = false, background = false): Promise<ThemeLogoFile> {
   // `second`: the logo's second version (18 November), found, checked and refused by the same rules.
   const file = second ? theme.logo?.second?.file : theme.logo?.file;
   if (!file) return { state: 'none' };
@@ -1079,6 +1144,7 @@ export async function themeLogoFile(root: string, themePath: string, theme: Pick
     const key = `${realFile}\u0000${file}`;
     const seen = logoFileCache.get(key);
     if (!fresh && seen && seen.modified === stat.mtimeMs && seen.size === stat.size) return seen.answer;
+    if (background) await requireLocalFile(realFile, stat);
     const bytes = await fs.promises.readFile(realFile);
     const problem = logoProblem(file, bytes);
     const answer: ThemeLogoFile = problem ? refused(problem) : { state: 'found', absolute, file, kind, bytes, modified: Math.round(stat.mtimeMs), aspect: logoAspectOf(bytes, kind) };
@@ -1132,10 +1198,10 @@ export interface DeckThemeAddresses extends ThemeStatus {
 }
 
 /** The theme a deck at `deckPath` draws, and its logo file and its second version's (Sprint 162 PR 4: the page carries one). */
-export async function deckThemeAndLogo(deckPath: string, themePath: string | null, fresh = false, store: Pick<YourThemes, 'read'> = yourThemes) {
+export async function deckThemeAndLogo(deckPath: string, themePath: string | null, fresh = false, store: Pick<YourThemes, 'read'> = yourThemes, background = false) {
   const root = themeRootOf(deckPath, themePath);
   const files = new Set([themePath, BUILT_IN_THEME_PATH].filter(isThemePath).map(file => path.resolve(root, file.trim())));
-  const { file, ...status } = await lookupTheme(root, themePath, store);
+  const { file, ...status } = await lookupTheme(root, themePath, store, undefined, background);
   if (!file) {
     return { ...status, text: null, bytes: null, files: [...files], logo: { state: 'none' } as const, secondLogo: { state: 'none' } as const };
   }
@@ -1146,7 +1212,7 @@ export async function deckThemeAndLogo(deckPath: string, themePath: string | nul
     const absolute = path.resolve(file.root, path.dirname(file.path), ...logo.split(/[\\/]/));
     if (projectRelative(file.root, absolute)) files.add(absolute);
   }
-  const [logo, secondLogo] = await Promise.all([themeLogoFile(file.root, file.path, theme, false, fresh), themeLogoFile(file.root, file.path, theme, true, fresh)]);
+  const [logo, secondLogo] = await Promise.all([themeLogoFile(file.root, file.path, theme, false, fresh, background), themeLogoFile(file.root, file.path, theme, true, fresh, background)]);
   return { ...status, text: file.text, bytes: file.bytes, files: [...files], logo, secondLogo };
 }
 
@@ -1158,14 +1224,26 @@ export function deckThemeName(document: Pick<vscode.TextDocument, 'getText'>): s
  * Sprint 162: the theme files in `Slide library/Themes` of the project at `root`, each read by `readProjectTheme`'s
  * rule (inside the project once links are followed, small enough to be a theme). None when the folder isn't there.
  */
-export async function projectThemeFiles(root: string, limit = MAX_THEMES): Promise<Array<{ path: string; text: string }>> {
+export async function projectThemeFiles(root: string, limit = MAX_THEMES, background = false): Promise<Array<{ path: string; text: string }>> {
   const files: Array<{ path: string; text: string }> = [];
-  for await (const file of projectThemeFileReads(root, limit)) files.push({ path: file.path, text: file.text });
+  for await (const file of projectThemeFileReads(root, limit, background)) {
+    if (!('cloudOnly' in file)) files.push({ path: file.path, text: file.text });
+  }
+  return files;
+}
+
+type CloudThemeFile = { path: string; text: null; cloudOnly: true };
+
+export async function projectThemeListing(root: string): Promise<Array<{ path: string; text: string } | CloudThemeFile>> {
+  const files: Array<{ path: string; text: string } | CloudThemeFile> = [];
+  for await (const file of projectThemeFileReads(root, Infinity, true)) {
+    files.push('cloudOnly' in file ? file : { path: file.path, text: file.text });
+  }
   return files;
 }
 
 /** A bare id can belong to any file, including one beyond the menu size limit. Bound concurrent reads. */
-async function* projectThemeFileReads(root: string, limit = Infinity): AsyncGenerator<ResolvedThemeFile> {
+async function* projectThemeFileReads(root: string, limit: number, background: boolean): AsyncGenerator<ResolvedThemeFile | CloudThemeFile> {
   let names: string[];
   try {
     const [realRoot, folder] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(path.join(root, THEMES_FOLDER))]);
@@ -1177,7 +1255,9 @@ async function* projectThemeFileReads(root: string, limit = Infinity): AsyncGene
   for (let start = 0; start < names.length; start += 32) {
     const files = await Promise.all(names.slice(start, start + 32).map(async name => {
       const relative = `${THEMES_FOLDER}/${name}`;
-      const bytes = await readProjectThemeBytes(root, relative);
+      let online = false;
+      const bytes = await readProjectThemeBytes(root, relative, background, () => { online = true; });
+      if (online) return { path: relative, text: null, cloudOnly: true } as const;
       return bytes && { root, path: relative, text: bytes.toString('utf8'), bytes, source: 'project' as const };
     }));
     for (const file of files) if (file) yield file;
@@ -1189,7 +1269,7 @@ export async function readProjectTheme(root: string, themePath: string): Promise
   return (await readProjectThemeBytes(root, themePath))?.toString('utf8') ?? null;
 }
 
-async function readProjectThemeBytes(root: string, themePath: string): Promise<Buffer | null> {
+async function readProjectThemeBytes(root: string, themePath: string, background = false, onCloudFile?: () => void): Promise<Buffer | null> {
   if (!isThemePath(themePath)) return null;
   const absolute = path.resolve(root, themePath);
   const relative = path.relative(root, absolute);
@@ -1201,8 +1281,10 @@ async function readProjectThemeBytes(root: string, themePath: string): Promise<B
     if (!realRelative || realRelative.startsWith('..') || path.isAbsolute(realRelative)) return null;
     const stat = await fs.promises.stat(realFile);
     if (!stat.isFile() || stat.size > MAX_THEME_BYTES) return null;
+    if (background) await requireLocalFile(realFile, stat);
     return await fs.promises.readFile(realFile);
-  } catch {
+  } catch (error) {
+    if (error instanceof CloudFileError) onCloudFile?.();
     return null;
   }
 }

@@ -33,7 +33,7 @@ export function GeminiNoticeDialog({ notice, open, mode, onAccept, onClose }: {
         <DialogFooter>
           {mode === 'sign-in' ? (
             <>
-              <DialogButton variant="secondary" onClick={onClose}>{notice.decline}</DialogButton>
+              <DialogButton variant="cancel" onClick={onClose}>{notice.decline}</DialogButton>
               <DialogButton onClick={() => onAccept(notice.version)}>{notice.accept}</DialogButton>
             </>
           ) : (

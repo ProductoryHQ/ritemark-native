@@ -7,6 +7,8 @@
  */
 import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
+import { test } from 'node:test';
+import { mockCloudFiles } from '../testing/cloudFile';
 import * as path from 'node:path';
 import type * as vscode from 'vscode';
 import { BUILT_IN_THEME } from './deckTheme';
@@ -47,6 +49,31 @@ function saverFor(deckPath: string, target: string | undefined, options: { print
   const saver = new DeckPdfSaver({ pageInput: async () => input }, deps, () => true);
   return { saver, seen, deps };
 }
+
+test('Save as PDF copies the online-only slide picture through the normal filesystem operation', async t => {
+  const project = fs.realpathSync(makeTempDir('pdf-cloud-picture-'));
+  const deckPath = path.join(project, 'Deck.rtms');
+  const picture = path.join(project, 'online.png');
+  const target = path.join(project, 'Deck.pdf');
+  const text = '---\ndeck: 2\n---\n\n```slide\n---\nid: p1\npicture: right\nimage: online.png\n---\n# Harbour\n```\n';
+  fs.writeFileSync(deckPath, text);
+  fs.writeFileSync(picture, 'picture bytes');
+  mockCloudFiles(t, 'darwin', [picture]);
+  const copy = t.mock.method(fs.promises, 'copyFile');
+  const { saver } = saverFor(deckPath, target, {
+    text,
+    print: async htmlPath => {
+      const placed = path.join(path.dirname(htmlPath), 'pictures', '1.png');
+      assert.equal(fs.readFileSync(placed, 'utf8'), 'picture bytes');
+      const pdf = htmlPath.replace(/\.html$/, '.pdf');
+      fs.writeFileSync(pdf, '%PDF');
+      return pdf;
+    },
+  });
+  await saver.save(docOf(deckPath), 'slides', '', 'card', [], () => {});
+  assert.equal(copy.mock.calls.filter(call => call.arguments[0] === picture).length, 1);
+  assert.equal(fs.readFileSync(target, 'utf8'), '%PDF');
+});
 
 async function main(): Promise<void> {
   // R2: the item names the view's kind, and saves it: PR 3 (#886) makes Handout, so every view's item is its own.
@@ -293,7 +320,4 @@ async function main(): Promise<void> {
   console.log('deckPdf: all passed');
 }
 
-main().catch(error => {
-  console.error(error);
-  process.exit(1);
-});
+test('Save as PDF', main);

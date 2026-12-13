@@ -7,6 +7,9 @@
  */
 
 import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { mockCloudFiles } from '../testing/cloudFile';
+import { makeTempDir } from '../testing/tempDir';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -552,4 +555,15 @@ main().catch((e) => {
   console.error(e);
   fs.rmSync(root, { recursive: true, force: true });
   process.exit(1);
+});
+
+test('Publish reads an online-only linked picture through the default filesystem read', async t => {
+  const folder = fs.realpathSync(makeTempDir('cloud-publish-'));
+  const page = path.join(folder, 'index.html');
+  const picture = path.join(folder, 'online.png');
+  fs.writeFileSync(page, '<img src="online.png">');
+  fs.writeFileSync(picture, PNG);
+  const reads = mockCloudFiles(t, 'darwin', [picture], { allowReads: true });
+  assert.ok(goes(await gatherPage(page, folder)).includes('online.png'));
+  assert.ok(reads.includes(picture));
 });

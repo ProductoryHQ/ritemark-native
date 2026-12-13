@@ -22,6 +22,7 @@
  *    Windows' "C:\" from the home folder and "c:\" from an event are one file).
  */
 
+import { cloudState, type StatShape } from './utils/cloudFiles';
 import * as path from 'path';
 import { nameFromTitle, namesFile, renameAfterTitle, titleOf, untitledEnding } from './newDocumentTitleName';
 
@@ -302,13 +303,8 @@ const CLOCK_SLACK_MS = 5000;
 
 /**
  * Is a file on disk worth reading for a link to a file Ritemark made at `madeAt`: only a file changed since then can
- * name it, so older files are never read. That is also what keeps a cloud placeholder (OneDrive, iCloud Drive) from
- * being downloaded by the scan: a file left in the cloud was not written here since. On macOS a placeholder is also
- * known for sure, a dataless file with a size and no blocks, and is skipped whatever its date. Windows' stat shows no
- * blocks and Node exposes neither the recall-on-access nor the offline attribute, so there the date is the test.
+ * name it. The shared cloud rule also skips placeholders regardless of date.
  */
-export function worthReading(stat: { size: number; blocks?: number; mtimeMs: number }, madeAt: number, platform: NodeJS.Platform): boolean {
-  if (stat.mtimeMs < madeAt - CLOCK_SLACK_MS) return false;
-  if (platform === 'darwin' && stat.size > 0 && stat.blocks === 0) return false;
-  return true;
+export function worthReading(file: string, stat: StatShape & { mtimeMs: number }, madeAt: number, platform: NodeJS.Platform): boolean {
+  return stat.mtimeMs >= madeAt - CLOCK_SLACK_MS && !cloudState(file, stat, platform);
 }

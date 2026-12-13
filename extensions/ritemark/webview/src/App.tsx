@@ -16,6 +16,7 @@ import { SpreadsheetViewer } from './components/SpreadsheetViewer'
 import { PDFViewer } from './components/viewers/PDFViewer'
 import { DocumentHeader, PropertiesModal, ExportMenu, SyncActionButton } from './components/header'
 import { VoiceDictationButton } from './components/VoiceDictationButton'
+import { dictationTargetsDocument } from './hooks/dictationOwner'
 import { CardHead, CardStrip } from './components/tasks/CardPage'
 import { DeckView } from './components/decks/DeckView'
 import { ThemeTab } from './components/decks/theme/ThemeTab'
@@ -385,6 +386,7 @@ function App() {
           break
 
         case 'dictation:transcription': {
+          if (!dictationTargetsDocument()) break
           // Insert the text where the dictation note is (the user may be working
           // elsewhere meanwhile), or at the cursor. The note moves on after it.
           const transcribedText = message.text as string
@@ -1084,6 +1086,7 @@ function App() {
             className="h-full"
             imageMappings={imageMappings}
             commentCallouts={features.commentCallouts}
+            voiceDictation={features.voiceDictation}
             syncTarget={syncTarget}
             onExternalApplied={handleDocumentApplied}
             header={pageCard && boardSnapshot ? <CardHead card={pageCard} snapshot={boardSnapshot} /> : aboutNote !== 'hidden' ? (

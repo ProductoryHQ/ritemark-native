@@ -48,6 +48,12 @@ export interface AcpAgentProfile {
    * doesn't offer it or won't take it fails (Gemini: `mode` = `default`, so agy asks and Ritemark's rule sees the asks).
    */
   requiredMode?: { configId: string; value: string };
+  /**
+   * Sprint 192 (#1233): pictures go to the agent as ACP image blocks when it says it takes them. Off by default: ACP
+   * answers for the whole agent, and OpenCode's answer doesn't say whether the person's model sees pictures, so OpenCode
+   * keeps sending only the picture's name until that can be told per model.
+   */
+  sendsPictures?: boolean;
   /** Whether a permission request is one of the board's own tools; default: OpenCode's title rule (`isBoardToolPermission`). */
   isBoardTool?(params: RequestPermissionRequest): boolean;
   /** Before the usual approval rules; null lets them decide. */

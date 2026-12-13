@@ -3,6 +3,7 @@ import { MAX_COMPARISON_ITEMS, type DocumentConflictReason, type DocumentParagra
 import {
   Dialog,
   DialogBody,
+  DialogButton,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -126,19 +127,19 @@ export function DocumentConflictDialog({
           {tooManyToReview ? <SideBySideLink onClick={onSideBySide} /> : null}
         </DialogBody>
 
-        <DialogFooter className="flex-wrap">
-          <Tooltip className="mr-auto" label="Use the other version for the whole document">
-            <Button variant="secondary" onClick={onUseDisk}>Use disk version</Button>
-          </Tooltip>
-          <Tooltip label="Goes through each change so you pick yours or theirs">
-            <Button variant="secondary" onClick={() => {
-              setPhase({ step: 'requested', previous: comparison, revision: conflictRevision })
-              onCompare()
-            }}>Compare changes</Button>
-          </Tooltip>
-          <Tooltip label="Keep your whole version">
-            <Button autoFocus onClick={onKeepLocal}>Keep my version</Button>
-          </Tooltip>
+        <DialogFooter>
+          <DialogButton variant="secondary" start tip="Drops your edits and loads the file as it is now" onClick={onUseDisk}>
+            Use disk version
+          </DialogButton>
+          <DialogButton variant="secondary" tip="Goes through each change so you pick yours or theirs" onClick={() => {
+            setPhase({ step: 'requested', previous: comparison, revision: conflictRevision })
+            onCompare()
+          }}>
+            Compare changes
+          </DialogButton>
+          <DialogButton variant="primary" autoFocus tip="Saves your version over the file as it is now" onClick={onKeepLocal}>
+            Keep my version
+          </DialogButton>
         </DialogFooter>
       </DialogContent>
     </ConflictDialog>
@@ -331,28 +332,40 @@ export function ParagraphConflictDialog(props: ParagraphConflictReviewProps) {
           </DialogDescription>
           {comparison ? <SideBySideLink onClick={comparison.onSideBySide} /> : null}
         </DialogBody>
-        <DialogFooter className="flex-wrap">
+        <DialogFooter className={comparison ? undefined : 'justify-between'}>
           {comparison && (
-            <Tooltip className="mr-auto" label="Return to the document choices">
-              <Button variant="ghost" onClick={comparison.onBack}>Back</Button>
-            </Tooltip>
+            <DialogButton variant="ghost" start tip="Return to the document choices" onClick={comparison.onBack}>
+              Back
+            </DialogButton>
           )}
           {item ? (
             <>
-              <Tooltip
-                className={comparison ? undefined : 'mr-auto'}
-                label={moved ? 'Put it where the other version has it' : comparison ? 'Use the other version here' : words.useTheirs}
+              <DialogButton
+                variant="secondary"
+                tip={moved ? 'Put it where the other version has it' : comparison ? 'Use the other version here' : 'Puts the other version of this paragraph in place of yours'}
+                onClick={() => choose('use-theirs')}
               >
-                <Button variant="secondary" onClick={() => choose('use-theirs')}>{words.useTheirs}</Button>
-              </Tooltip>
-              <Tooltip label={moved ? 'Keep it where you had it' : comparison ? 'Keep your version here' : words.keepMine}>
-                <Button autoFocus={!comparison} onClick={() => choose('keep-mine')}>{words.keepMine}</Button>
-              </Tooltip>
+                {words.useTheirs}
+              </DialogButton>
+              <DialogButton
+                variant="primary"
+                autoFocus={!comparison}
+                tip={moved ? 'Keep it where you had it' : comparison ? 'Keep your version here' : undefined}
+                onClick={() => choose('keep-mine')}
+              >
+                {words.keepMine}
+              </DialogButton>
             </>
           ) : comparison && total > 0 && (
-            <Tooltip label={comparison.applying ? 'Applying your choices' : 'Use your selected versions'}>
-              <Button autoFocus disabled={comparison.applying} onClick={() => comparison.onApply(choices)}>Apply choices</Button>
-            </Tooltip>
+            <DialogButton
+              variant="primary"
+              autoFocus
+              disabled={comparison.applying}
+              tip={comparison.applying ? 'Applying your choices' : 'Use your selected versions'}
+              onClick={() => comparison.onApply(choices)}
+            >
+              Apply choices
+            </DialogButton>
           )}
         </DialogFooter>
       </DialogContent>

@@ -122,6 +122,8 @@ export function geminiProfile(
     preferredThoughtLevel: GEMINI_DEFAULT_THOUGHT_LEVEL,
     acceptsModel: isOfferedGeminiModel,
     requiredMode: AGY_REQUIRED_MODE,
+    // Sprint 192 (#1233): agy's models all see pictures.
+    sendsPictures: true,
     // Sprint 180 PR 5 (R7): a quota refusal and Google's failure texts end the turn as a failure, not an answer
     failedTurn: geminiTurnFailure,
     isBoardTool: (params) => isAgyBoardTool(params, boardToolNames),

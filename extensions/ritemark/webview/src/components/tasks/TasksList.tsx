@@ -26,6 +26,7 @@ import { CallActions, CardGlyph, GivePromptPanel, HeaderIconButton, TitleField, 
 import { STAGE_NAMES, aiPeopleName, emptyTasksWords } from './taskCopy'
 import { filterGroups, nextSearch, shownCards, taskGroups, type SearchEvent, type SearchState, type TaskGroup } from './taskList'
 import { Notice } from './Notice'
+import { OnlineCards } from './OnlineCards'
 import { UnreadableCards } from './UnreadableCards'
 
 type Fold = 'idea' | 'done' | 'archived'
@@ -97,7 +98,8 @@ export function TasksList({ snapshot }: { snapshot: BoardSnapshot }) {
   const groups = useMemo(() => taskGroups(snapshot, now), [snapshot, now])
   const query = search.query.trim()
   const shown = filterGroups(groups, query)
-  const empty = snapshot.cards.length === 0 && snapshot.archived.length === 0 && snapshot.unreadable.length === 0
+  const online = (snapshot.online ?? []).filter(file => file.title.toLowerCase().includes(query.toLowerCase()))
+  const empty = snapshot.cards.length === 0 && snapshot.archived.length === 0 && snapshot.unreadable.length === 0 && !snapshot.online?.length
   // "See what waits on you" in a Doing-full prompt: the first task that waits.
   const showWaiting = () => scroller.current?.querySelector('[data-waiting]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   const toggle = (fold: Fold) => setOpened((state) => ({ ...state, [fold]: !state[fold] }))
@@ -173,7 +175,7 @@ export function TasksList({ snapshot }: { snapshot: BoardSnapshot }) {
             <div className="tb-group" role="heading" aria-level={2}><span>{STAGE_NAMES.doing}</span></div>
             <p className="tb-none-line">{emptyTasksWords(aiPeopleName(snapshot.defaultRuntime)).doing}</p>
           </>
-        ) : query && shown.length === 0 ? (
+        ) : query && shown.length === 0 && online.length === 0 ? (
           <p className="tb-none">No task has “{query}” in its title.</p>
         ) : (
           <>
@@ -192,6 +194,7 @@ export function TasksList({ snapshot }: { snapshot: BoardSnapshot }) {
                 )}
               />
             ))}
+            <OnlineCards files={online} />
             {query ? null : (
               <div className="-mx-2">
                 <UnreadableCards snapshot={snapshot} />

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { promises as fsp } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { cloudState, inOneDriveFolder, oneDriveRootsFromEnv } from './cloudFiles';
+import { cloudState, inOneDriveFolder, oneDriveRootsFromEnv } from '../../utils/cloudFiles';
 import { ABOUT_THIS_PROJECT, RootRules, classifyPath, globToRegExp, isRuleFile, walkProject, walkTree, type FoundDocument, type WalkFs, type WalkStat } from './walk';
 
 const pause = () => Promise.resolve();
