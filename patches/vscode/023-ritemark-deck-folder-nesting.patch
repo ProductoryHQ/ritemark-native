@@ -1,0 +1,697 @@
+# Ritemark patch 023: fold a deck's own folder in Documents (#1108)
+#
+# The file and folder stay siblings in the model used by file commands. The
+# tree alone presents the folder as a child of the deck, so collapsed file
+# nests never put the folder into Open, Copy, Cut, Drag or Delete.
+# Builds on the Documents layout from 002 and the row styling from 018.
+diff --git a/src/vs/base/browser/ui/tree/abstractTree.ts b/src/vs/base/browser/ui/tree/abstractTree.ts
+index 827c65d..93ac692 100644
+--- a/src/vs/base/browser/ui/tree/abstractTree.ts
++++ b/src/vs/base/browser/ui/tree/abstractTree.ts
+@@ -2374,7 +2374,7 @@ export interface IAbstractTreeOptionsUpdate<T> extends ITreeRendererOptions<T> {
+ 	readonly scrollByPage?: boolean;
+ 	readonly mouseWheelScrollSensitivity?: number;
+ 	readonly fastScrollSensitivity?: number;
+-	readonly expandOnDoubleClick?: boolean;
++	readonly expandOnDoubleClick?: boolean | ((element: T) => boolean);
+ 	readonly expandOnlyOnTwistieClick?: boolean | ((e: T) => boolean);
+ 	readonly enableStickyScroll?: boolean;
+ 	readonly stickyScrollMaxItemCount?: number;
+@@ -2573,7 +2573,8 @@ class TreeNodeListMouseController<T, TFilterData, TRef> extends MouseController<
+ 				return super.onViewPointer(e);
+ 			}
+ 
+-			if (!this.tree.expandOnDoubleClick && e.browserEvent.detail === 2) {
++			const expandOnDoubleClick = this.tree.expandOnDoubleClick;
++			if (e.browserEvent.detail === 2 && !(typeof expandOnDoubleClick === 'function' ? expandOnDoubleClick(node.element) : expandOnDoubleClick)) {
+ 				return super.onViewPointer(e);
+ 			}
+ 		} else {
+@@ -2816,7 +2817,7 @@ export abstract class AbstractTree<T, TFilterData, TRef> implements IDisposable
+ 
+ 	get onDidChangeFindPattern(): Event<string> { return this.findController ? this.findController.onDidChangePattern : Event.None; }
+ 
+-	get expandOnDoubleClick(): boolean { return typeof this._options.expandOnDoubleClick === 'undefined' ? true : this._options.expandOnDoubleClick; }
++	get expandOnDoubleClick(): boolean | ((element: T) => boolean) { return this._options.expandOnDoubleClick ?? true; }
+ 	get expandOnlyOnTwistieClick(): boolean | ((e: T) => boolean) { return typeof this._options.expandOnlyOnTwistieClick === 'undefined' ? true : this._options.expandOnlyOnTwistieClick; }
+ 
+ 	private readonly _onDidUpdateOptions = new Emitter<IAbstractTreeOptions<T, TFilterData>>();
+diff --git a/src/vs/base/browser/ui/tree/asyncDataTree.ts b/src/vs/base/browser/ui/tree/asyncDataTree.ts
+index 8cefe34..c4e90f7 100644
+--- a/src/vs/base/browser/ui/tree/asyncDataTree.ts
++++ b/src/vs/base/browser/ui/tree/asyncDataTree.ts
+@@ -477,6 +477,9 @@ function asObjectTreeOptions<TInput, T, TFilterData>(options?: IAsyncDataTreeOpt
+ 		},
+ 		stickyScrollNodeSourceRangeProvider: options.stickyScrollNodeSourceRangeProvider && ((e, defaultRange) => options.stickyScrollNodeSourceRangeProvider!(e.element as T, defaultRange)),
+ 		sorter: undefined,
++		expandOnDoubleClick: typeof options.expandOnDoubleClick !== 'function' ? options.expandOnDoubleClick : (
++			(e: IAsyncDataTreeNode<TInput, T>) => (options.expandOnDoubleClick as (element: T) => boolean)(e.element as T)
++		),
+ 		expandOnlyOnTwistieClick: typeof options.expandOnlyOnTwistieClick === 'undefined' ? undefined : (
+ 			typeof options.expandOnlyOnTwistieClick !== 'function' ? options.expandOnlyOnTwistieClick : (
+ 				((e: IAsyncDataTreeNode<TInput, T>) => (options.expandOnlyOnTwistieClick as ((e: T) => boolean))(e.element as T)) as ((e: unknown) => boolean)
+@@ -1232,6 +1235,12 @@ export class AsyncDataTree<TInput, T, TFilterData = void> implements IDisposable
+ 			}
+ 		}
+ 
++		// When an element changes display parents its new node can already be in the map.
++		const forgetNode = (node: IAsyncDataTreeNode<TInput, T>) => {
++			if (this.nodes.get(node.element as T) === node) {
++				this.nodes.delete(node.element as T);
++			}
++		};
+ 		const childrenToRefresh: IAsyncDataTreeNode<TInput, T>[] = [];
+ 
+ 		const children = childrenElements.map<IAsyncDataTreeNode<TInput, T>>(element => {
+@@ -1260,9 +1269,11 @@ export class AsyncDataTree<TInput, T, TFilterData = void> implements IDisposable
+ 				asyncDataTreeNode.element = element;
+ 				asyncDataTreeNode.hasChildren = hasChildren;
+ 
+-				if (recursive) {
++				if (!hasChildren && asyncDataTreeNode.children.length) {
++					childrenToRefresh.push(asyncDataTreeNode);
++				} else if (recursive) {
+ 					if (result.collapsed) {
+-						asyncDataTreeNode.children.forEach(node => dfs(node, node => this.nodes.delete(node.element as T)));
++						asyncDataTreeNode.children.forEach(node => dfs(node, forgetNode));
+ 						asyncDataTreeNode.children.splice(0, asyncDataTreeNode.children.length);
+ 						asyncDataTreeNode.stale = true;
+ 					} else {
+@@ -1295,7 +1306,7 @@ export class AsyncDataTree<TInput, T, TFilterData = void> implements IDisposable
+ 		});
+ 
+ 		for (const node of nodesToForget.values()) {
+-			dfs(node, node => this.nodes.delete(node.element as T));
++			dfs(node, forgetNode);
+ 		}
+ 
+ 		for (const child of children) {
+diff --git a/src/vs/workbench/contrib/files/browser/fileActions.ts b/src/vs/workbench/contrib/files/browser/fileActions.ts
+index dbd681c..c367b03 100644
+--- a/src/vs/workbench/contrib/files/browser/fileActions.ts
++++ b/src/vs/workbench/contrib/files/browser/fileActions.ts
+@@ -33,7 +33,7 @@ import { IEditorService } from '../../../services/editor/common/editorService.js
+ import { Constants } from '../../../../base/common/uint.js';
+ import { CLOSE_EDITORS_AND_GROUP_COMMAND_ID } from '../../../browser/parts/editor/editorCommands.js';
+ import { coalesce } from '../../../../base/common/arrays.js';
+-import { ExplorerItem, NewExplorerItem } from '../common/explorerModel.js';
++import { ExplorerItem, isInsideOwnDeckFolder, NewExplorerItem } from '../common/explorerModel.js';
+ import { triggerUpload } from '../../../../base/browser/dom.js';
+ import { IFilesConfigurationService } from '../../../services/filesConfiguration/common/filesConfigurationService.js';
+ import { IWorkingCopyService } from '../../../services/workingCopy/common/workingCopyService.js';
+@@ -1000,6 +1000,8 @@ export const renameHandler = async (accessor: ServicesAccessor) => {
+ 	const remoteAgentService = accessor.get(IRemoteAgentService);
+ 	const pathService = accessor.get(IPathService);
+ 	const configurationService = accessor.get(IConfigurationService);
++	const fileService = accessor.get(IFileService);
++	const uriIdentityService = accessor.get(IUriIdentityService);
+ 
+ 	const stats = explorerService.getContext(false);
+ 	const stat = stats.length > 0 ? stats[0] : undefined;
+@@ -1010,7 +1012,15 @@ export const renameHandler = async (accessor: ServicesAccessor) => {
+ 	const os = (await remoteAgentService.getEnvironment())?.os ?? OS;
+ 
+ 	await explorerService.setEditable(stat, {
+-		validationMessage: value => validateFileName(pathService, stat, value, os),
++		validationMessage: value => {
++			if (!stat.isDirectory && stat.parent) {
++				const destination = resources.joinPath(stat.parent.resource, getWellFormedFileName(value));
++				if (isInsideOwnDeckFolder(stat.resource, resources.dirname(destination), fileService, uriIdentityService.extUri)) {
++					return { content: nls.localize('renameDeckIntoOwnFolder', "A deck can't move into its own folder."), severity: Severity.Error };
++				}
++			}
++			return validateFileName(pathService, stat, value, os);
++		},
+ 		onFinish: async (value, success) => {
+ 			if (success) {
+ 				const parentResource = stat.parent!.resource;
+@@ -1201,6 +1211,10 @@ export const pasteFileHandler = async (accessor: ServicesAccessor, fileList?: Fi
+ 					target = element.isDirectory ? element : element.parent!;
+ 				}
+ 
++				if (pasteShouldMove && !fileToPasteStat.isDirectory && isInsideOwnDeckFolder(fileToPaste, target.resource, fileService, uriIdentityService.extUri)) {
++					throw new Error(nls.localize('pasteDeckIntoOwnFolder', "A deck can't move into its own folder."));
++				}
++
+ 				const targetFile = await findValidPasteFileTarget(
+ 					explorerService,
+ 					fileService,
+diff --git a/src/vs/workbench/contrib/files/browser/media/explorerviewlet.css b/src/vs/workbench/contrib/files/browser/media/explorerviewlet.css
+index c6cae5c..abbc6ce 100644
+--- a/src/vs/workbench/contrib/files/browser/media/explorerviewlet.css
++++ b/src/vs/workbench/contrib/files/browser/media/explorerviewlet.css
+@@ -36,6 +36,38 @@
+ 	flex: 1;
+ }
+ 
++/* Reuse the native tree twistie over the deck icon, keeping the name in place. */
++.explorer-folders-view .monaco-list .monaco-tl-twistie.ritemark-deck-folder-twistie.collapsible {
++	visibility: visible;
++	width: 16px;
++	margin-right: -16px;
++	transform: none;
++	position: relative;
++	z-index: 1;
++	pointer-events: none;
++}
++
++.explorer-folders-view .monaco-tl-twistie.ritemark-deck-folder-twistie.collapsible::before {
++	position: absolute;
++	right: 0;
++	width: 16px;
++	height: 16px;
++	line-height: 16px;
++	text-align: center;
++	pointer-events: auto;
++	opacity: 0;
++}
++
++.explorer-folders-view .ritemark-deck-folder-twistie.collapsible:hover::before,
++.explorer-folders-view .monaco-list:focus-visible .monaco-list-row.focused .ritemark-deck-folder-twistie.collapsible::before {
++	opacity: 1;
++}
++
++.explorer-folders-view .ritemark-deck-folder-twistie.collapsible:hover + .monaco-tl-contents .explorer-item::before,
++.explorer-folders-view .monaco-list:focus-visible .monaco-list-row.focused .ritemark-deck-folder-twistie.collapsible + .monaco-tl-contents .explorer-item::before {
++	visibility: hidden;
++}
++
+ .explorer-folders-view .explorer-item.cut {
+ 	opacity: 0.5;
+ }
+diff --git a/src/vs/workbench/contrib/files/browser/views/explorerView.ts b/src/vs/workbench/contrib/files/browser/views/explorerView.ts
+index cf95db6..8a7410c 100644
+--- a/src/vs/workbench/contrib/files/browser/views/explorerView.ts
++++ b/src/vs/workbench/contrib/files/browser/views/explorerView.ts
+@@ -463,7 +463,8 @@ export class ExplorerView extends ViewPane implements IExplorerView {
+ 				this.tree.updateOptions({ horizontalScrolling: false });
+ 			}
+ 
+ 			await this.tree.expand(stat.parent!);
++			await this.expandDeckFolderOwner(stat);
+ 		} else {
+ 			if (this.horizontalScrolling !== undefined) {
+ 				this.tree.updateOptions({ horizontalScrolling: this.horizontalScrolling });
+@@ -550,9 +551,11 @@ export class ExplorerView extends ViewPane implements IExplorerView {
+ 			filter: this.filter,
+ 			sorter: this.instantiationService.createInstance(FileSorter),
+ 			dnd: this.instantiationService.createInstance(FileDragAndDrop, (item) => this.isItemCollapsed(item)),
++			twistieAdditionalCssClass: e => e instanceof ExplorerItem && e.deckFolder ? 'ritemark-deck-folder-twistie' : undefined,
++			expandOnDoubleClick: e => !(e instanceof ExplorerItem && e.deckFolder),
+ 			collapseByDefault: (e) => {
+ 				if (e instanceof ExplorerItem) {
+-					if (e.hasNests && getFileNestingSettings(e).expand) {
++					if (!e.deckFolder && e.hasNests && getFileNestingSettings(e).expand) {
+ 						return false;
+ 					}
+ 					if (this.findProvider.isShowingFilterResults()) {
+@@ -564,7 +567,7 @@ export class ExplorerView extends ViewPane implements IExplorerView {
+ 			autoExpandCompressedChildren: true,
+ 			expandOnlyOnTwistieClick: (e: unknown) => {
+ 				if (e instanceof ExplorerItem) {
+-					if (e.hasNests) {
++					if (e.deckFolder || e.hasNests) {
+ 						return true;
+ 					}
+ 					else if (this.configurationService.getValue<'singleClick' | 'doubleClick'>('workbench.tree.expandMode') === 'doubleClick') {
+@@ -906,6 +909,12 @@ export class ExplorerView extends ViewPane implements IExplorerView {
+ 		await promise;
+ 	}
+ 
++	private async expandDeckFolderOwner(item: ExplorerItem): Promise<void> {
++		if (item.deckFolderOwner && !this.findProvider.isShowingFilterResults()) {
++			await this.tree.expand(item.deckFolderOwner);
++		}
++	}
++
+ 	public async selectResource(resource: URI | undefined, reveal = this._autoReveal, retry = 0): Promise<void> {
+ 		// do no retry more than once to prevent infinite loops in cases of inconsistent model
+ 		if (retry === 2) {
+@@ -922,8 +931,11 @@ export class ExplorerView extends ViewPane implements IExplorerView {
+ 		// Expand all stats in the parent chain.
+ 		let item: ExplorerItem | null = this.explorerService.findClosestRoot(resource);
+ 
+-		while (item && item.resource.toString() !== resource.toString()) {
++		while (item && !this.uriIdentityService.extUri.isEqual(item.resource, resource)) {
+ 			try {
++				if (item.deckFolderOwner) {
++					await this.expandDeckFolderOwner(item);
++				}
+ 				await this.tree.expand(item);
+ 			} catch (e) {
+ 				return this.selectResource(resource, reveal, retry + 1);
+@@ -949,6 +961,7 @@ export class ExplorerView extends ViewPane implements IExplorerView {
+ 			}
+ 
+ 			try {
++				await this.expandDeckFolderOwner(item);
+ 				// We must expand the nest to have it be populated in the tree
+ 				if (item.nestedParent) {
+ 					await this.tree.expand(item.nestedParent);
+diff --git a/src/vs/workbench/contrib/files/browser/views/explorerViewer.ts b/src/vs/workbench/contrib/files/browser/views/explorerViewer.ts
+index 8178f4c..bf3c1c0 100644
+--- a/src/vs/workbench/contrib/files/browser/views/explorerViewer.ts
++++ b/src/vs/workbench/contrib/files/browser/views/explorerViewer.ts
+@@ -24,10 +24,11 @@ import { dirname, joinPath, distinctParents, relativePath } from '../../../../..
+ import { InputBox, MessageType } from '../../../../../base/browser/ui/inputbox/inputBox.js';
+ import { localize } from '../../../../../nls.js';
+ import { createSingleCallFunction } from '../../../../../base/common/functional.js';
++import { IHoverService } from '../../../../../platform/hover/browser/hover.js';
+ import { IKeyboardEvent } from '../../../../../base/browser/keyboardEvent.js';
+ import { equals, deepClone } from '../../../../../base/common/objects.js';
+ import * as path from '../../../../../base/common/path.js';
+-import { ExplorerItem, NewExplorerItem } from '../../common/explorerModel.js';
++import { ExplorerItem, isInsideOwnDeckFolder, NewExplorerItem } from '../../common/explorerModel.js';
+ import { compareFileExtensionsDefault, compareFileNamesDefault, compareFileNamesUpper, compareFileExtensionsUpper, compareFileNamesLower, compareFileExtensionsLower, compareFileNamesUnicode, compareFileExtensionsUnicode } from '../../../../../base/common/comparers.js';
+ import { CodeDataTransfers, containsDragType } from '../../../../../platform/dnd/browser/dnd.js';
+ import { fillEditorsDragData } from '../../../../browser/dnd.js';
+@@ -105,14 +106,18 @@ export class ExplorerDataSource implements IAsyncDataSource<ExplorerItem | Explo
+ 	) { }
+ 
+ 	getParent(element: ExplorerItem): ExplorerItem {
+-		if (element.parent) {
+-			return element.parent;
++		const parent = (!this.findProvider.isShowingFilterResults() && element.deckFolderOwner) || element.parent;
++		if (parent) {
++			return parent;
+ 		}
+ 
+ 		throw new Error('getParent only supported for cached parents');
+ 	}
+ 
+ 	hasChildren(element: ExplorerItem | ExplorerItem[]): boolean {
++		if (this.findProvider.isShowingFilterResults()) {
++			return Array.isArray(element) || element.isDirectory;
++		}
+ 		// don't render nest parents as containing children when all the children are filtered out
+ 		return Array.isArray(element) || element.hasChildren((stat) => this.fileFilter.filter(stat, TreeVisibility.Visible));
+ 	}
+@@ -128,7 +133,7 @@ export class ExplorerDataSource implements IAsyncDataSource<ExplorerItem | Explo
+ 
+ 		const hasError = element.error;
+ 		const sortOrder = this.explorerService.sortOrderConfiguration.sortOrder;
+-		const children = element.fetchChildren(sortOrder);
++		const children = element.fetchChildren(sortOrder, deck => this.fileFilter.filter(deck, TreeVisibility.Visible));
+ 		if (Array.isArray(children)) {
+ 			// fast path when children are known sync (i.e. nested children)
+ 			return children;
+@@ -520,12 +525,18 @@ export class ExplorerFindProvider implements IAsyncFindProvider<ExplorerItem> {
+ 
+ 		const hitMaxResults = searchResults.some(({ hitMaxResults }) => hitMaxResults);
+ 		return {
+-			isMatch: (item: ExplorerItem) => this.findHighlightTree.isMatch(item) || (this.findHighlightTree.get(item) > 0 && this.treeProvider().isCollapsed(item)),
++			isMatch: (item: ExplorerItem) => this.findHighlightTree.isMatch(item) || (this.hasHighlightedChildren(item) && this.treeProvider().isCollapsed(item)),
+ 			matchCount: searchResults.reduce((acc, { files, directories }) => acc + files.length + directories.length, 0),
+ 			warningMessage: hitMaxResults ? localize('searchMaxResultsWarning', "The result set only contains a subset of all matches. Be more specific in your search to narrow down the results.") : undefined
+ 		};
+ 	}
+ 
++	private hasHighlightedChildren(item: ExplorerItem): boolean {
++		const folder = item.deckFolder;
++		return this.findHighlightTree.get(item) > 0
++			|| !!folder && (this.findHighlightTree.isMatch(folder) || this.findHighlightTree.get(folder) > 0);
++	}
++
+ 	private addWorkspaceHighlightResults(root: ExplorerItem, resources: URI[]): void {
+ 		const highlightedDirectories = new Set<ExplorerItem>();
+ 		const storeDirectories = (item: ExplorerItem | undefined) => {
+@@ -844,7 +855,8 @@ export class FilesRenderer implements ICompressibleTreeRenderer<ExplorerItem, Fu
+ 		@ILabelService private readonly labelService: ILabelService,
+ 		@IWorkspaceContextService private readonly contextService: IWorkspaceContextService,
+ 		@IContextMenuService private readonly contextMenuService: IContextMenuService,
+-		@IInstantiationService private readonly instantiationService: IInstantiationService
++		@IInstantiationService private readonly instantiationService: IInstantiationService,
++		@IHoverService private readonly hoverService: IHoverService,
+ 	) {
+ 		this.config = this.configurationService.getValue<IFilesConfiguration>();
+ 
+@@ -1004,6 +1016,13 @@ export class FilesRenderer implements ICompressibleTreeRenderer<ExplorerItem, Fu
+ 		// eslint-disable-next-line no-restricted-syntax
+ 		const twistieContainer = templateData.container.parentElement?.parentElement?.querySelector('.monaco-tl-twistie');
+ 		twistieContainer?.classList.toggle('force-twistie', stat.hasNests && theme.hidesExplorerArrows);
++		if (DOM.isHTMLElement(twistieContainer) && twistieContainer.classList.contains('ritemark-deck-folder-twistie')) {
++			templateData.elementDisposables.add(this.hoverService.setupDelayedHoverAtMouse(twistieContainer, () => ({
++				content: twistieContainer.classList.contains('collapsed')
++					? localize('expandDeckFolder', "Show deck folder")
++					: localize('collapseDeckFolder', "Hide deck folder"),
++			})));
++		}
+ 
+ 		// when explorer arrows are hidden or there are no folder icons, nests get misaligned as they are forced to have arrows and files typically have icons
+ 		// Apply some CSS magic to get things looking as reasonable as possible.
+@@ -1701,7 +1720,7 @@ export class FileDragAndDrop implements ITreeDragAndDrop<ExplorerItem> {
+ 					return true; // Can not move a parent folder into one of its children
+ 				}
+ 
+-				return false;
++				return !isCopy && !source.isDirectory && isInsideOwnDeckFolder(source.resource, target.resource, this.fileService, this.uriIdentityService.extUri);
+ 			})) {
+ 				return false;
+ 			}
+@@ -1835,6 +1854,10 @@ export class FileDragAndDrop implements ITreeDragAndDrop<ExplorerItem> {
+ 
+ 	private async handleExplorerDrop(data: ElementsDragAndDropData<ExplorerItem, ExplorerItem[]>, target: ExplorerItem, targetIndex: number | undefined, targetSector: ListViewTargetSector | undefined, originalEvent: DragEvent): Promise<void> {
+ 		const elementsData = FileDragAndDrop.getStatsFromDragAndDropData(data);
++		const isCopy = (originalEvent.ctrlKey && !isMacintosh) || (originalEvent.altKey && isMacintosh);
++		if (!isCopy && elementsData.some(source => !source.isDirectory && isInsideOwnDeckFolder(source.resource, target.resource, this.fileService, this.uriIdentityService.extUri))) {
++			return;
++		}
+ 		const distinctItems = new Map(elementsData.map(element => [element, this.isCollapsed(element)]));
+ 
+ 		for (const [item, collapsed] of distinctItems) {
+@@ -1851,7 +1874,6 @@ export class FileDragAndDrop implements ITreeDragAndDrop<ExplorerItem> {
+ 		}
+ 
+ 		const items = distinctParents([...distinctItems.keys()], s => s.resource);
+-		const isCopy = (originalEvent.ctrlKey && !isMacintosh) || (originalEvent.altKey && isMacintosh);
+ 
+ 		// Handle confirm setting
+ 		const confirmDragAndDrop = !isCopy && this.configurationService.getValue<boolean>(FileDragAndDrop.CONFIRM_DND_SETTING_KEY);
+@@ -2098,7 +2120,7 @@ export function isCompressedFolderName(target: HTMLElement | EventTarget | Eleme
+ export class ExplorerCompressionDelegate implements ITreeCompressionDelegate<ExplorerItem> {
+ 
+ 	isIncompressible(stat: ExplorerItem): boolean {
+-		return stat.isRoot || !stat.isDirectory || stat instanceof NewExplorerItem || (!stat.parent || stat.parent.isRoot);
++		return stat.isRoot || !stat.isDirectory || !!stat.deckFolderOwner || stat instanceof NewExplorerItem || (!stat.parent || stat.parent.isRoot);
+ 	}
+ }
+ 
+diff --git a/src/vs/workbench/contrib/files/common/explorerModel.ts b/src/vs/workbench/contrib/files/common/explorerModel.ts
+index ddba6b3..0c32de6 100644
+--- a/src/vs/workbench/contrib/files/common/explorerModel.ts
++++ b/src/vs/workbench/contrib/files/common/explorerModel.ts
+@@ -14,7 +14,7 @@ import { IWorkspaceContextService } from '../../../../platform/workspace/common/
+ import { IDisposable, dispose } from '../../../../base/common/lifecycle.js';
+ import { memoize } from '../../../../base/common/decorators.js';
+ import { Emitter, Event } from '../../../../base/common/event.js';
+-import { joinPath, isEqualOrParent, basenameOrAuthority } from '../../../../base/common/resources.js';
++import { joinPath, isEqualOrParent, basenameOrAuthority, dirname, IExtUri } from '../../../../base/common/resources.js';
+ import { IFilesConfiguration, SortOrder } from './files.js';
+ import { IUriIdentityService } from '../../../../platform/uriIdentity/common/uriIdentity.js';
+ import { ExplorerFileNestingTrie } from './explorerFileNestingTrie.js';
+@@ -22,6 +22,9 @@ import { IConfigurationService } from '../../../../platform/configuration/common
+ import { assertReturnsDefined } from '../../../../base/common/types.js';
+ import { IFilesConfigurationService } from '../../../services/filesConfiguration/common/filesConfigurationService.js';
+ import { IMarkdownString } from '../../../../base/common/htmlContent.js';
++import { Schemas } from '../../../../base/common/network.js';
++import { isMacintosh, isWindows } from '../../../../base/common/platform.js';
++import { deckFolderNameKey, isDeckFileName, isDeckFolderDestination, matchDeckFolders } from './ritemarkDeckFolder.js';
+ 
+ export class ExplorerModel implements IDisposable {
+ 
+@@ -86,6 +89,24 @@ export class ExplorerModel implements IDisposable {
+ 	}
+ }
+ 
++function deckFolderKey(fileService: IFileService, directory: URI): (name: string) => string {
++	const caseSensitive = fileService.hasCapability(directory, FileSystemProviderCapabilities.PathCaseSensitive);
++	const normalize = directory.scheme === Schemas.file && (isMacintosh || isWindows);
++	return name => deckFolderNameKey(name, caseSensitive, normalize);
++}
++
++export function isInsideOwnDeckFolder(file: URI, destination: URI, fileService: IFileService, extUri: IExtUri): boolean {
++	const name = basenameOrAuthority(file);
++	if (!isDeckFileName(name)) {
++		return false;
++	}
++	const directory = dirname(file);
++	const key = deckFolderKey(fileService, directory);
++	const from = directory.with({ path: key(directory.path) });
++	const to = destination.with({ path: key(destination.path) });
++	return isDeckFolderDestination(name, extUri.relativePath(from, to), key);
++}
++
+ export class ExplorerItem {
+ 	_isDirectoryResolved: boolean; // used in tests
+ 	public error: Error | undefined = undefined;
+@@ -94,6 +115,10 @@ export class ExplorerItem {
+ 	public nestedParent: ExplorerItem | undefined;
+ 	public nestedChildren: ExplorerItem[] | undefined;
+ 
++	// Display-only edges. File operations continue to use parent and nestedChildren.
++	public deckFolder: ExplorerItem | undefined;
++	public deckFolderOwner: ExplorerItem | undefined;
++
+ 	constructor(
+ 		public resource: URI,
+ 		private readonly fileService: IFileService,
+@@ -127,8 +152,8 @@ export class ExplorerItem {
+ 	}
+ 
+ 	hasChildren(filter: (stat: ExplorerItem) => boolean): boolean {
+-		if (this.hasNests) {
+-			return this.nestedChildren?.some(c => filter(c)) ?? false;
++		if (this.deckFolder || this.hasNests) {
++			return !!(this.deckFolder && filter(this.deckFolder)) || (this.nestedChildren?.some(c => filter(c)) ?? false);
+ 		} else {
+ 			return this.isDirectory;
+ 		}
+@@ -309,9 +334,13 @@ export class ExplorerItem {
+ 		return this.children.get(this.getPlatformAwareName(name));
+ 	}
+ 
+-	fetchChildren(sortOrder: SortOrder): ExplorerItem[] | Promise<ExplorerItem[]> {
++	fetchChildren(sortOrder: SortOrder, canFoldUnder: (deck: ExplorerItem) => boolean = () => true): ExplorerItem[] | Promise<ExplorerItem[]> {
+ 		const nestingConfig = this.configService.getValue<IFilesConfiguration>({ resource: this.root.resource }).explorer.fileNesting;
+ 
++		if (this.deckFolder) {
++			return nestingConfig.enabled && this.nestedChildren ? [...this.nestedChildren, this.deckFolder] : [this.deckFolder];
++		}
++
+ 		// fast path when the children can be resolved sync
+ 		if (nestingConfig.enabled && this.nestedChildren) {
+ 			return this.nestedChildren;
+@@ -334,13 +363,27 @@ export class ExplorerItem {
+ 				this._isDirectoryResolved = true;
+ 			}
+ 
++			const pairs = matchDeckFolders(this.children.values(), deckFolderKey(this.fileService, this.resource));
++			this.children.forEach(child => {
++				child.deckFolder = undefined;
++				child.deckFolderOwner = undefined;
++			});
++			for (const [deck, folder] of pairs) {
++				if (canFoldUnder(deck)) {
++					deck.deckFolder = folder;
++					folder.deckFolderOwner = deck;
++				}
++			}
++
+ 			const items: ExplorerItem[] = [];
+ 			if (nestingConfig.enabled) {
+ 				const fileChildren: [string, ExplorerItem][] = [];
+ 				const dirChildren: [string, ExplorerItem][] = [];
+ 				for (const child of this.children.entries()) {
+ 					child[1].nestedParent = undefined;
+-					if (child[1].isDirectory) {
++					if (child[1].isDirectory || child[1].deckFolder) {
++						// A deck with a folder stays at its real directory level even when a file nesting pattern matches it.
++						child[1].nestedChildren = undefined;
+ 						dirChildren.push(child);
+ 					} else {
+ 						fileChildren.push(child);
+@@ -374,7 +417,7 @@ export class ExplorerItem {
+ 					items.push(child);
+ 				});
+ 			}
+-			return items;
++			return items.filter(item => !item.deckFolderOwner);
+ 		})();
+ 	}
+ 
+diff --git a/src/vs/workbench/contrib/files/common/ritemarkDeckFolder.ts b/src/vs/workbench/contrib/files/common/ritemarkDeckFolder.ts
+new file mode 100644
+index 0000000..001fe1c
+--- /dev/null
++++ b/src/vs/workbench/contrib/files/common/ritemarkDeckFolder.ts
+@@ -0,0 +1,50 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++// Keep the deck extensions and the folder suffix in sync with Ritemark's deckFileName.ts.
++const deckEnding = /(?:\.rtms|\.deck\.md)$/i;
++const folderSuffix = '.files';
++
++interface Entry {
++	readonly name: string;
++	readonly isDirectory: boolean;
++	readonly isSymbolicLink: boolean;
++}
++
++export function isDeckFileName(name: string): boolean {
++	return deckEnding.test(name);
++}
++
++export function deckFolderNameKey(name: string, caseSensitive: boolean, normalize: boolean): string {
++	const cased = caseSensitive ? name : name.toLowerCase();
++	return normalize ? cased.normalize('NFC') : cased;
++}
++
++export function matchDeckFolders<T extends Entry>(entries: Iterable<T>, key: (name: string) => string): Map<T, T> {
++	const folders = new Map<string, T | undefined>();
++	const decks = new Map<string, T | undefined>();
++	for (const entry of entries) {
++		if (entry.isDirectory && entry.name.toLowerCase().endsWith(folderSuffix)) {
++			const name = key(entry.name);
++			folders.set(name, folders.has(name) || entry.isSymbolicLink ? undefined : entry);
++		} else if (!entry.isDirectory && isDeckFileName(entry.name)) {
++			const folder = key(entry.name + folderSuffix);
++			decks.set(folder, decks.has(folder) || entry.isSymbolicLink ? undefined : entry);
++		}
++	}
++	const matches = new Map<T, T>();
++	for (const [name, deck] of decks) {
++		const folder = folders.get(name);
++		if (deck && folder) {
++			matches.set(deck, folder);
++		}
++	}
++	return matches;
++}
++
++export function isDeckFolderDestination(deckName: string, relativeDestination: string | undefined, key: (name: string) => string): boolean {
++	return !!relativeDestination && isDeckFileName(deckName)
++		&& key(relativeDestination.split('/')[0]) === key(deckName + folderSuffix);
++}
+diff --git a/src/vs/workbench/contrib/files/test/browser/explorerModel.test.ts b/src/vs/workbench/contrib/files/test/browser/explorerModel.test.ts
+index af65a4d..e07544f 100644
+--- a/src/vs/workbench/contrib/files/test/browser/explorerModel.test.ts
++++ b/src/vs/workbench/contrib/files/test/browser/explorerModel.test.ts
+@@ -13,6 +13,7 @@ import { TestPathService } from '../../../../test/browser/workbenchTestServices.
+ import { NullFilesConfigurationService, TestFileService } from '../../../../test/common/workbenchTestServices.js';
+ import { validateFileName } from '../../browser/fileActions.js';
+ import { ExplorerItem } from '../../common/explorerModel.js';
++import { SortOrder } from '../../common/files.js';
+ 
+ 
+ suite('Files - View Model', function () {
+@@ -26,6 +27,41 @@ suite('Files - View Model', function () {
+ 
+ 	const pathService = new TestPathService();
+ 
++	test('folds a deck folder without changing physical siblings or regular file nests', async () => {
++		const config = new TestConfigurationService({ explorer: { fileNesting: { enabled: true, patterns: { '*.ts': '${capture}.js' } } } });
++		const create = (name: string, isDirectory = false) =>
++			new ExplorerItem(URI.file('/workspace/' + name), fileService, config, NullFilesConfigurationService, undefined, isDirectory);
++		const root = new ExplorerItem(URI.file('/workspace'), fileService, config, NullFilesConfigurationService, undefined, true);
++		root._isDirectoryResolved = true;
++		const deck = create('Kickoff.rtms');
++		const folder = create('Kickoff.rtms.files', true);
++		const unrelated = create('Orphan.rtms.files', true);
++		const source = create('app.ts');
++		const output = create('app.js');
++		for (const item of [deck, folder, unrelated, source, output]) {
++			root.addChild(item);
++		}
++
++		assert.deepStrictEqual(await root.fetchChildren(SortOrder.Default), [source, deck, unrelated]);
++		assert.deepStrictEqual(await source.fetchChildren(SortOrder.Default), [output]);
++		await config.setUserConfiguration('explorer', { fileNesting: { enabled: false } });
++		assert.deepStrictEqual(await root.fetchChildren(SortOrder.Default), [deck, unrelated, source, output]);
++		assert.deepStrictEqual(await deck.fetchChildren(SortOrder.Default), [folder]);
++		assert.strictEqual(folder.parent, root);
++		assert.strictEqual(root.find(folder.resource), folder);
++		assert.strictEqual(folder.nestedParent, undefined);
++		assert.strictEqual(deck.nestedChildren, undefined);
++
++		const withHiddenDeck = await root.fetchChildren(SortOrder.Default, () => false);
++		assert.ok(withHiddenDeck.includes(folder));
++		assert.strictEqual(folder.deckFolderOwner, undefined);
++
++		await root.fetchChildren(SortOrder.Default);
++		root.removeChild(deck);
++		assert.ok((await root.fetchChildren(SortOrder.Default)).includes(folder));
++		assert.strictEqual(folder.deckFolderOwner, undefined);
++	});
++
+ 	test('Properties', function () {
+ 		const d = new Date().getTime();
+ 		let s = createStat.call(this, '/path/to/stat', 'sName', true, true, 8096, d);
+diff --git a/src/vs/workbench/contrib/files/test/browser/explorerView.test.ts b/src/vs/workbench/contrib/files/test/browser/explorerView.test.ts
+index 56033d5..a0cbacb 100644
+--- a/src/vs/workbench/contrib/files/test/browser/explorerView.test.ts
++++ b/src/vs/workbench/contrib/files/test/browser/explorerView.test.ts
+@@ -8,6 +8,7 @@ import { DeferredPromise, timeout } from '../../../../../base/common/async.js';
+ import { Emitter, Event } from '../../../../../base/common/event.js';
+ import { ensureNoDisposablesAreLeakedInTestSuite, toResource } from '../../../../../base/test/common/utils.js';
+ import { ExplorerItem } from '../../common/explorerModel.js';
++import { SortOrder } from '../../common/files.js';
+ import { ExplorerView, getContext, shouldPreserveWorkspaceNameCase } from '../../browser/views/explorerView.js';
+ import { listInvalidItemForeground } from '../../../../../platform/theme/common/colorRegistry.js';
+ import { CompressedNavigationController, ExplorerDataSource, ExplorerFindProvider, FileDragAndDrop, FilesFilter, FilesRenderer, FileSorter, ICompressedNavigationController } from '../../browser/views/explorerViewer.js';
+@@ -46,7 +47,7 @@ suite('Files - ExplorerView', () => {
+ 	const ds = ensureNoDisposablesAreLeakedInTestSuite();
+ 
+ 	const fileService = new TestFileService();
+-	const configService = new TestConfigurationService();
++	const configService = new TestConfigurationService({ explorer: { fileNesting: { enabled: false } } });
+ 
+ 
+ 	function createStat(this: any, path: string, name: string, isFolder: boolean, hasChildren: boolean, size: number, mtime: number, isSymLink = false, isUnknown = false): ExplorerItem {
+@@ -89,6 +90,8 @@ suite('Files - ExplorerView', () => {
+ 			first = createItem('/workspace/folder/first.txt');
+ 			second = createItem('/workspace/folder/second.txt');
+ 			target = createItem('/workspace/target.txt');
++			root._isDirectoryResolved = true;
++			folder._isDirectoryResolved = true;
+ 			root.addChild(folder);
+ 			root.addChild(target);
+ 			folder.addChild(first);
+@@ -153,15 +156,18 @@ suite('Files - ExplorerView', () => {
+ 					disposeTemplate: () => { },
+ 				}],
+ 				{
+-					hasChildren: item => Array.isArray(item) || item.children.size > 0,
++					hasChildren: item => Array.isArray(item) || item.children.size > 0 || !!item.deckFolder,
+ 					getChildren: async item => {
+ 						await refreshGate?.p;
+-						return Array.isArray(item) ? item : [...item.children.values()];
++						if (Array.isArray(item)) {
++							return item;
++						}
++						return item.isDirectory || item.deckFolder ? item.fetchChildren(SortOrder.Default) : [];
+ 					},
+ 				},
+ 				{
+ 					compressionEnabled: false,
+-					collapseByDefault: () => false,
++					collapseByDefault: item => !Array.isArray(item) && !!item.deckFolder,
+ 					accessibilityProvider: { getAriaLabel: item => item.name, getWidgetAriaLabel: () => 'Explorer' },
+ 					identityProvider: { getId: item => item.resource.toString() },
+ 				}));
+@@ -188,6 +194,33 @@ suite('Files - ExplorerView', () => {
+ 			view.renderForTesting(container);
+ 		});
+ 
++		test('reveals a file inside a closed deck folder and keeps the folder in the tree after detaching it', async () => {
++			const create = (name: string, isDirectory = false) =>
++				new ExplorerItem(joinPath(root.resource, name), fileService, configService, NullFilesConfigurationService, undefined, isDirectory);
++			const deck = create('Kickoff.rtms');
++			const deckFolder = create('Kickoff.rtms.files', true);
++			deckFolder._isDirectoryResolved = true;
++			const note = create('Kickoff.rtms.files/notes.md');
++			deckFolder.addChild(note);
++			root.addChild(deck);
++			root.addChild(deckFolder);
++
++			view.setVisible(true);
++			await view.setTreeInput();
++			assert.strictEqual(tree.isCollapsed(deck), true);
++			assert.strictEqual(tree.hasNode(deckFolder), false);
++			await view.selectResource(note.resource, 'force');
++			assert.deepStrictEqual(tree.getSelection(), [note]);
++			assert.strictEqual(tree.getParentElement(deckFolder), deck);
++
++			deck.rename({ name: 'Renamed.rtms' });
++			await view.refresh(false, root);
++			await view.selectResource(note.resource, 'force');
++			assert.deepStrictEqual(tree.getSelection(), [note]);
++			assert.strictEqual(deckFolder.deckFolderOwner, undefined);
++			assert.strictEqual(tree.getParentElement(deckFolder), null);
++		});
++
+ 		test('waits for a newly queued tree refresh before selecting a folder', async () => {
+ 			view.setVisible(true);
+ 			await view.setTreeInput();
