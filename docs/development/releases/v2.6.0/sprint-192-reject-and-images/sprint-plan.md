@@ -3,7 +3,7 @@
 **Planned 13 December 2026 by the Agents team.** Lightweight track: two PRs, one per issue group, so neither holds the other.<br>
 **Release:** v2.6.0. The 2.6 RC is cut on Fri 18 Dec, so both PRs land on `main` by Thu 17 Dec. If #1233's live check (PR 2) isn't done by the evening of Wed 16 Dec, PR 2 moves to 2.7 whole, never half landed, and the Agents team tells the Chief of Staff that evening.<br>
 **Issues:** #1230, with #1229 closed as its duplicate (PR 1), and #1233 (PR 2). All three are in the v2.6.0 milestone. The Development manager gave #1230 to the Agents team on 13 Dec, and Team A drops it from Sprint 190.<br>
-**Approval:** a small sprint plan, approved by the Development manager (`ritemark-dev/governance/dev-manager.md` §4), with the Experience lead on the two wordings below. Not yet approved.<br>
+**Approval:** a small sprint plan, approved by the Development manager (`ritemark-dev/governance/dev-manager.md` §4), with the Experience lead's two wordings (given 13 December, written in below). Not yet approved.<br>
 **Branch:** `sprint-192-reject-and-images` for this plan. PR 1 is built on `sprint-192-pr1`, and PR 2 on `sprint-192-pr2`.
 
 ## Goal
@@ -28,7 +28,7 @@
   - Codex: the approval item's call id (`codexApproval.ts`).
   - A file write the person rejects through the ACP file proxy (`acpFsProxy.ts:128`) is declined too.
 - `stepLabel.ts`: a declined step has a neutral label, no warning mark, no fix note, and no "Try the request again". A failure that follows a declined step stays as it is today.
-- **Wording, for the Experience lead to pick:** the two issues suggest "You said no" (#1229) and "You declined: look in articles" (#1230). The Agents team proposes "You said no · look in articles", with the same verb phrase for a command ("You said no · run a command") and a file ("You said no · change notes.md"). If the Experience lead writes another line, the build uses it unchanged.
+- **Wording (the Experience lead, 13 December 2026: "keep"):** "You said no · look in articles", "You said no · run a command", "You said no · change notes.md". When the folder has no usable name: "You said no · look in the project folder", the same rule as `stepLabel.ts:68`.
 - The row is the same for all four AIs, because the gate is one (CLAUDE.md, Unified approval gate).
 
 **Tests.** For each of the four runtimes, a rejected call becomes a declined step, and an approved call that then fails stays failed. `stepLabel`: declined has no warning and no note. A declined step followed by a successful retry of the same call reads as done.
@@ -42,9 +42,12 @@
 - **Host to composer.** That flag joins the AI's entry the composer already gets (`agent:bootstrap`, `src/views/agentSidebarProtocol.ts`), as `takesImages`.
 - **Composer.** Paste and attach work for any AI whose `takesImages` is true. The image limits are the ones Claude and ChatGPT already use.
 - **Before the agent has started once,** the flag isn't known yet. The composer then accepts the picture. If the agent turns out not to take pictures, the turn shows today's note, so nothing is lost silently.
-- **Question for the Experience lead:** that note today reads "Note: 1 image attachment(s) converted to text (… does not take pictures in Ritemark in this version)". After this PR it is true only for a model that can't see pictures. The Agents team proposes "Gemini can't see pictures with this model, so the picture went as its file name". Keep or rewrite.
+- **A model that can't see pictures gets only the picture's name** (the Experience lead, 13 December 2026). Today `buildAcpPromptText` (`AcpRuntime.ts:134`) sends a picture's data as a text block. After this PR it sends `**Attachment: <name>**` and nothing more for an image, and text attachments stay as they are. The turn then says, with `{Agent}` = `this.agentName` and no "Note:" or "(s)":
+  - one picture: "{Agent} can't see pictures with this model, so it got the picture's name instead."
+  - more than one: "{Agent} can't see pictures with this model, so it got the pictures' names instead."
+  - OpenCode's separate "BYOK … inline multimodal" text goes.
 
-**Tests.** `buildAcpPromptText` with and without the capability (an image block versus today's text). The composer gate with `takesImages` true, false and unknown. The protocol carries the flag.
+**Tests.** `buildAcpPromptText` with and without the capability: an image block, or the name only, never the picture's data as text. The one-picture and many-pictures lines. The composer gate with `takesImages` true, false and unknown. The protocol carries the flag.
 
 **Live check.** Gemini through `agy` in a test window on Jarmo's own sign-in, as in #1227's run (there are no Gemini test keys). Paste a screenshot of a short line of text, ask what it says, and the answer quotes the line. OpenCode: run the same check with a model that takes pictures and needs no key, if OpenCode offers one; otherwise the unit tests cover it, and the PR says so.
 
