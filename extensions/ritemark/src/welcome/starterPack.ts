@@ -5,6 +5,9 @@ import * as path from 'node:path';
 const PROJECT_ONLY_SKILLS: readonly string[] = [
   'transcript-to-memo',
   'compare-returned-word-file',
+  'on-client-word-template',
+  'on-powerpoint-template',
+  'second-opinion',
 ];
 
 function errorCode(error: unknown): string | undefined {

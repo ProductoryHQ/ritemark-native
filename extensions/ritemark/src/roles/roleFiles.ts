@@ -12,7 +12,7 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import matter from 'gray-matter';
+import { matterEngines, safeMatter } from '../utils/safeMatter';
 import { isRoleId, roleIdFromName } from './roleId';
 
 export { isRoleId, roleIdFromName };
@@ -28,9 +28,9 @@ export const NOTES_READ_LIMIT = 16 * 1024;
 export const ROLE_BODY_LIMIT = 16 * 1024;
 
 /** js-yaml through gray-matter, as the task board does (`src/taskBoard/cardFile.ts`). */
-const yamlEngine = (matter as unknown as {
-  engines: { yaml: { stringify(data: unknown, options: Record<string, unknown>): string } };
-}).engines.yaml;
+const yamlEngine = (matterEngines as {
+  yaml: { stringify(data: unknown, options: Record<string, unknown>): string };
+}).yaml;
 
 type Fields = Record<string, unknown>;
 
@@ -141,7 +141,7 @@ function runsOnOf(fm: Fields): RoleRunsOn | undefined {
 export function parseRole(id: string, text: string): RoleFile {
   const normalized = text.replace(/\r\n/g, '\n');
   if (!/^---[ \t]*\n/.test(normalized)) throw new Error('no frontmatter');
-  const parsed = matter(normalized, {});
+  const parsed = safeMatter(normalized);
   const fm: Fields = parsed.data && typeof parsed.data === 'object' ? (parsed.data as Fields) : {};
   const name = str(fm, 'name').trim();
   if (!name) throw new Error('no name');
