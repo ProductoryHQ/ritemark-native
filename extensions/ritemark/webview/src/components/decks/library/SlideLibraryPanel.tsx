@@ -1,8 +1,8 @@
 /**
  * Sprint 157 (README frame 3): the Slide library place in the left column. A search; the topics, each a deck in the
- * `Slide library` folder, opening to their slides as thumbnails with titles; below, Other decks, every other deck in
- * the project, each opening the same way. A slide is clicked for "Insert after slide N", which the host copies into
- * the deck that is open (`library/insert`); the copy keeps a `from:` line when it came from a topic.
+ * `Slide library` folder; below, Other decks, every other deck in the project. A slide's menu has "Insert after slide
+ * N", which the host copies into the deck that is open (`library/insert`); the copy keeps a `from:` line when it came
+ * from a topic.
  *
  * Sprint 165 PR 3: the search lists each slide once, at its newest copy, library slides first, each with its place
  * and "also in N older decks"; a tick on a thumbnail says its copy is already in the open deck (the host works out
@@ -10,19 +10,25 @@
  *
  * Sprint 165 PR 4: at the library's top, the offer of the slides in most of the decks (`libraryOffer.ts`), with Add
  * all, Choose… (the slides ticked) and Not now. Only a press writes, and Add's notice has the Undo.
+ *
+ * Sprint 189 PR 3 (#1223): each deck is a card with its first slide at 16:9 (`LibraryThumbnail`, the deck's own
+ * `SlideCanvas`, mounted only near the viewport); a click opens the deck. "N slides" shows the deck's numbered slides
+ * under "All decks", with its sections and Take section; a click opens the deck at that slide (`library/open-slide`),
+ * and + or a drag onto a deck adds a copy.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { onMessage, sendToExtension } from '../../../bridge'
 import { Icon } from '../../ui/Icon'
 import { Tooltip } from '../../ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { BUILT_IN_THEME, parseTheme, themePathOf, type DeckTheme } from '../../../../../src/decks/deckTheme'
 import type { SlideData } from '../../../../../src/decks/deckFormat'
-import { SlideCanvas } from '../slide/SlideCanvas'
-import { AgendaContext, agendaEntriesFrom } from '../slide/agendaContext'
+import { LibraryThumbnail } from './LibraryThumbnail'
+import { isCurrentSlideId, LIBRARY_SLIDE_MIME, SENDABLE_SLIDE_ID } from '../../../../../src/decks/deckProtocol'
+import { agendaEntriesFrom } from '../slide/agendaContext'
 import type { AgendaDrawing } from '../../../../../src/decks/blocks/agenda'
 import {
-  addAllLabel, addChosenLabel, alsoLine, deckExpanded, deckMeta, deckPlace, decksCount, groupByFolder, hitMeta, hitsCount, inDecksLine, offerHeadline, offerHint, placeLine,
+  addAllLabel, addChosenLabel, alsoLine, deckDate, deckMeta, deckPlace, decksCount, folderHeading, folderOfDeck, groupByFolder, hitMeta, hitsCount, inDecksLine, offerHeadline, offerHint, placeLine, slideCount,
   sectionIds, sectionsOf, takeSectionTip, type DeckSection,
 } from './libraryGroups'
 import { Button } from '../../ui/button'
@@ -115,8 +121,6 @@ const offerKey = (slide: { path: string; id: string }) => `${slide.path}#${slide
 
 const NO_ASSETS: Record<string, string> = {}
 
-const TILE_WIDTH = 104
-
 /** A slide's title as the tile shows it. */
 function titleOf(slide: LibrarySlide): string {
   const title = typeof slide.data.title === 'string' ? slide.data.title.trim() : ''
@@ -131,62 +135,12 @@ export function insertLabel(active: ActiveDeck | null): string | null {
   return `Insert after slide ${Math.min(active.current, active.count - 1) + 1}`
 }
 
-type DeckRowProps = {
-  name: string
-  expanded: boolean
-  onToggle: () => void
-} & ({ meta: string; count?: never } | { count: number; meta?: never })
-
-/** Topic names use a single line. Deck names can wrap to two lines above their metadata. */
-function DeckRow({ name, meta, count, expanded, onToggle }: DeckRowProps) {
-  const singleLine = count !== undefined
-  const nameRef = useRef<HTMLSpanElement>(null)
-  const [cut, setCut] = useState(false)
-  useLayoutEffect(() => {
-    const element = nameRef.current
-    if (!element) return
-    const measure = () => setCut(singleLine
-      ? element.scrollWidth > element.clientWidth
-      : element.scrollHeight > element.clientHeight + 1)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [name, singleLine])
-  return (
-    <Tooltip label={name} side="bottom" hoverOnly suppressed={!cut} asChild>
-      <button type="button" className={singleLine ? 'deck-lib-row' : 'deck-lib-row deck-lib-row-two'} aria-expanded={expanded} aria-label={singleLine ? undefined : `${name}, ${meta}`} onClick={onToggle}>
-        <Icon name={expanded ? 'caret-down' : 'caret-right'} size={12} tone="inherit" className="deck-lib-caret" />
-        <Icon name="presentation" size={16} tone="inherit" />
-        {singleLine ? (
-          <>
-            <span ref={nameRef} className="deck-lib-name">{name}</span>
-            <span className="deck-lib-count">{count}</span>
-          </>
-        ) : (
-          <span className="deck-lib-deck-text">
-            <span ref={nameRef} className="deck-lib-deck-name">{name}</span>
-            <span className="deck-lib-deck-meta">{meta}</span>
-          </span>
-        )}
-      </button>
-    </Tooltip>
-  )
-}
-
-/** The tick's tooltip, only on a tile that has the tick: hundreds of tiles mount no tooltip they never show. */
-function TickTip({ on, children }: { on: boolean; children: ReactElement }) {
-  return on ? (
-    <Tooltip label="Already in the open deck" side="bottom" hoverOnly className="flex min-w-0">
-      {children}
-    </Tooltip>
-  ) : children
-}
-
 export function SlideLibraryPanel() {
   const [state, setState] = useState<LibraryState | null>(null)
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [shownPath, setShownPath] = useState<string | null>(null)
+  const backButton = useRef<HTMLButtonElement>(null)
+  const returnTo = useRef<{ path: string; top: number } | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   // Sprint 165 PR 4: Choose…'s ticks (null when not choosing), and a press on the offer waiting for the host's answer.
@@ -195,8 +149,6 @@ export function SlideLibraryPanel() {
   const chooseButton = useRef<HTMLButtonElement>(null)
   const firstChoice = useRef<HTMLButtonElement>(null)
   const [openOthers, setOpenOthers] = useState(false)
-  // #877: the Decks group's rows open on their own, apart from browsing's, and start closed at each search.
-  const [openNamed, setOpenNamed] = useState<Record<string, boolean>>({})
   const field = useRef<HTMLInputElement>(null)
   // The field shows once the place's Search is pressed (as Tasks' does), and stays while it holds words.
   const [searchOpen, setSearchOpen] = useState(false)
@@ -218,6 +170,8 @@ export function SlideLibraryPanel() {
         setFocusSearch((count) => count + 1)
       } else if (message.type === 'library/query' && typeof message.query === 'string') {
         setShellField(true)
+        setShownPath(null)
+        setOpenOthers(false)
         setQuery(message.query)
       } else if (message.type === 'library/focus-results') {
         // ↓ or Enter in the shell's field: the keyboard goes to the first result once the results are the words'.
@@ -231,15 +185,17 @@ export function SlideLibraryPanel() {
         const section = message.section
         setQuery('')
         sendToExtension('library/search', { query: '' })
-        // Other decks open with their slides, so a slide is one click away.
-        requestAnimationFrame(() => document.querySelector(section === 'other' ? '.deck-lib-group-other' : '.deck-lib-search, .deck-lib-row')?.scrollIntoView({ block: 'start' }))
-        // Each open starts as asked: "From another deck…" opens the newest other deck, "From the library…" does not.
+        returnTo.current = null
+        setShownPath(null)
         setOpenOthers(section === 'other')
+        if (section === 'topics') window.scrollTo(0, 0)
       } else if (message.type === 'library/reveal' && typeof message.path === 'string') {
         const path = message.path
         setQuery('')
         sendToExtension('library/search', { query: '' })
-        setOpen((value) => ({ ...value, [path]: true }))
+        setOpenOthers(false)
+        returnTo.current = null
+        setShownPath(path)
         setSelected(typeof message.id === 'string' ? `${path}#${message.id}` : null)
       }
     })
@@ -269,7 +225,7 @@ export function SlideLibraryPanel() {
   // ↓ or Enter in the shell's field, once the host has answered the words in it: never a result of older words.
   useEffect(() => {
     if (!focusResults || pending) return
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.deck-lib .deck-lib-row, .deck-lib [data-library-slide]')?.focus())
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.deck-lib [data-library-open], .deck-lib [data-library-slide]')?.focus())
     setFocusResults(0)
   }, [focusResults, pending])
 
@@ -284,9 +240,6 @@ export function SlideLibraryPanel() {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [])
-
-  // A new search's Decks group starts closed.
-  useEffect(() => setOpenNamed({}), [state?.query])
 
   useEffect(() => {
     if (!focusSearch) return
@@ -306,27 +259,59 @@ export function SlideLibraryPanel() {
     if (isChoosing) firstChoice.current?.focus()
   }, [isChoosing])
 
-  // A revealed slide scrolls into view once its topic has opened.
-  useEffect(() => {
-    if (!selected) return
-    document.querySelector(`[data-library-slide="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'nearest' })
-  }, [selected, state, open])
-
-  const topics = useMemo(() => state?.decks.filter((deck) => deck.topic) ?? [], [state])
+  const topics = useMemo(() => state?.decks.filter((deck) => deck.topic) ?? [], [state?.decks])
   // Sprint 165 PR 1: Other decks by the folder they are in, folders by their newest deck, decks newest first.
   const folders = useMemo(
     () => groupByFolder(state?.decks.filter((deck) => !deck.topic && deck.path !== state.active?.path) ?? [], state?.projectName ?? ''),
-    [state],
+    [state?.decks, state?.active?.path, state?.projectName],
   )
   const newestOther = folders[0]?.decks[0]?.path
-  const here = useMemo(() => new Set(state?.here ?? []), [state])
-  const deckOf = useMemo(() => new Map((state?.decks ?? []).map((deck) => [deck.path, deck])), [state])
+  const here = useMemo(() => new Set(state?.here ?? []), [state?.here])
+  const deckOf = useMemo(() => new Map((state?.decks ?? []).map((deck) => [deck.path, deck])), [state?.decks])
+  const searching = query.trim().length > 0
+  useEffect(() => {
+    if (!openOthers || searching || state?.search) return
+    setOpenOthers(false)
+    if (newestOther) setShownPath(newestOther)
+    else document.querySelector('.deck-lib-group-other')?.scrollIntoView({ block: 'start' })
+  }, [openOthers, searching, state?.search, newestOther])
+
+  const detail = shownPath
+    ? searching ? state?.search?.decks?.find(deck => deck.path === shownPath) : !state?.search ? deckOf.get(shownPath) : undefined
+    : undefined
+  const detailKey = detail?.path
+
+  const backToDecks = () => {
+    setOpenOthers(false)
+    setShownPath(null)
+    setSelected(null)
+  }
+
+  // Focus the new view, or restore the card that opened it.
+  useEffect(() => {
+    if (detailKey) {
+      window.scrollTo(0, 0)
+      backButton.current?.focus({ preventScroll: true })
+      return
+    }
+    const previous = returnTo.current
+    if (!previous) return
+    returnTo.current = null
+    window.scrollTo(0, previous.top)
+    document.querySelector<HTMLElement>(`[data-library-count="${CSS.escape(previous.path)}"]`)?.focus({ preventScroll: true })
+  }, [detailKey])
+
+  useEffect(() => {
+    if (!selected || !detailKey) return
+    document.querySelector<HTMLElement>(`[data-library-slide="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [selected, detailKey, state?.decks])
+
   // Sprint 165 PR 4: the offered slides with their decks, to draw them as the library's tiles.
   const offered = useMemo(() => (state?.offer ?? []).flatMap((entry) => {
     const deck = deckOf.get(entry.path)
     const slide = deck?.slides.find((item) => item.index === entry.index && item.id === entry.id)
     return deck && slide ? [{ entry, deck, slide }] : []
-  }), [state, deckOf])
+  }), [state?.offer, deckOf])
   // An offer that went (all added, hidden, or the decks changed) ends Choose….
   useEffect(() => {
     if (!offered.length) setChoosing(null)
@@ -337,7 +322,7 @@ export function SlideLibraryPanel() {
     const drawings = new Map<string, AgendaDrawing>()
     for (const deck of [...(state?.decks ?? []), ...(state?.search?.decks ?? [])]) drawings.set(deck.path, { entries: agendaEntriesFrom(deck.agenda), hint: false })
     return drawings
-  }, [state])
+  }, [state?.decks, state?.search?.decks])
 
   // Each theme read once per state.
   const themeOf = useMemo(() => {
@@ -354,53 +339,56 @@ export function SlideLibraryPanel() {
       }
       return theme
     }
-  }, [state])
+  }, [state?.themes])
 
   if (!state) return null
   if (!state.enabled) return <p className="deck-lib-empty">Decks are turned off.</p>
   if (!state.project) return <p className="deck-lib-empty">Open a folder to keep a slide library.</p>
 
-  const searching = query.trim().length > 0
   const label = insertLabel(state.active)
+
+  const thumbnail = (deck: LibraryDeck, slide: LibrarySlide) => (
+    <LibraryThumbnail kind={slide.kind} data={slide.data} theme={themeOf(deck.theme)} borderless={deck.borderless}
+      assets={state.assets?.[deck.path] ?? NO_ASSETS} agenda={agendaOfDeck.get(deck.path) ?? null} />
+  )
 
   /**
    * A slide's tile: its thumbnail, title and menu. In a search (Sprint 165 PR 3) also its place and "also in N older
    * decks"; anywhere, the tick when its copy is already in the open deck.
    */
-  const tile = (deck: LibraryDeck, slide: LibrarySlide, options: { numbered: boolean; named?: boolean; hit?: { place: string; where: string; meta: string[]; also: string | null }; note?: string }) => {
-    // A Decks group's tile (#877) and an offered one (PR 4) are keyed apart: the same slide can be under its deck too.
-    const key = `${options.named ? 'decks:' : options.note ? 'offer:' : ''}${deck.path}#${slide.id ?? slide.index}`
+  const tile = (deck: LibraryDeck, slide: LibrarySlide, options: { hit?: { place: string; where: string; meta: string[]; also: string | null }; note?: string }) => {
+    const key = `${options.note ? 'offer:' : ''}${deck.path}#${slide.id ?? slide.index}`
     const title = titleOf(slide)
-    const number = options.numbered ? `${slide.index + 1}. ` : ''
     const inOpenDeck = here.has(`${deck.path}#${slide.index}`)
     const hit = options.hit
     const spoken = [hit?.place, hit?.also, options.note, inOpenDeck ? 'already in the open deck' : null].filter(Boolean).join(', ')
     return (
       <DropdownMenu key={key} onOpenChange={(isOpen) => setSelected(isOpen ? key : null)}>
-        <TickTip on={inOpenDeck}>
+        <Tooltip label={inOpenDeck ? `${title} · Already in the open deck` : title} asChild>
           <DropdownMenuTrigger asChild>
-            <button
+            <Button
+              variant="toolbar"
               type="button"
               className={`deck-lib-tile${selected === key ? ' sel' : ''}`}
               data-library-slide={key}
-              aria-label={`${number}${title}${spoken ? `, ${spoken}` : ''}: insert into the open deck`}
+              aria-label={`${title}${spoken ? `, ${spoken}` : ''}: insert into the open deck`}
             >
               <span className="deck-lib-thumb" aria-hidden>
-                <SlideCanvas kind={slide.kind} data={slide.data} width={TILE_WIDTH} theme={themeOf(deck.theme)} borderless={deck.borderless} assets={state.assets?.[deck.path] ?? NO_ASSETS} />
+                {thumbnail(deck, slide)}
                 {inOpenDeck ? (
                   <span className="deck-lib-here">
                     <Icon name="check" size={12} tone="inherit" />
                   </span>
                 ) : null}
               </span>
-              <span className="deck-lib-title">{number}{title}</span>
+              <span className="deck-lib-title">{title}</span>
               {/* "Folder › Deck" may wrap and be cut; under it the date and "also in N older decks", each a line of its own (#935), never are. */}
               {hit ? <span className="deck-lib-place">{hit.where}</span> : null}
               {hit?.meta.map((line, index) => <span key={index} className="deck-lib-also deck-lib-meta">{line}</span>)}
               {options.note ? <span className="deck-lib-also">{options.note}</span> : null}
-            </button>
+            </Button>
           </DropdownMenuTrigger>
-        </TickTip>
+        </Tooltip>
         <DropdownMenuContent align="start" className="deck-lib-menu">
           <div className="deck-lib-menu-head">{title}</div>
           {hit ? <div className="deck-lib-menu-place">{[hit.place, hit.also].filter(Boolean).join(' · ')}</div> : null}
@@ -427,34 +415,81 @@ export function SlideLibraryPanel() {
     )
   }
 
-  /**
-   * A deck's row and, open, its slides. `named` (#877): a row of search's Decks group, which starts closed whatever the
-   * search, is drawn on two lines for a topic too, and opens to the whole deck by section.
-   */
-  const deckRows = (deck: LibraryDeck, numbered: boolean, named = false) => {
-    // "From another deck…" opens the newest other deck; the others stay one click away.
-    const expanded = named ? openNamed[deck.path] === true : deckExpanded(deck.path, { searching, open, openNewest: openOthers, newest: newestOther })
-    const toggle = () => (named ? setOpenNamed : setOpen)((value) => ({ ...value, [deck.path]: !expanded }))
+  const openDeck = (deck: LibraryDeck) => sendToExtension('library/open', { path: deck.path })
+
+  const cards = (decks: LibraryDeck[]) => (
+    <div className="deck-lib-cards">
+      {decks.map(deck => {
+        const cover = deck.slides.find(slide => slide.data.skip !== true) ?? deck.slides[0]
+        const date = deckDate(deck.modified)
+        return (
+          <div className="deck-lib-card" key={deck.path}>
+            {cover ? thumbnail(deck, cover) : <div className="deck-lib-picture" aria-hidden="true"><Icon name="presentation" size={20} tone="muted" /></div>}
+            <span className="deck-lib-deck-name">{deck.name}</span>
+            <Tooltip label="Open deck" asChild>
+              <Button variant="toolbar" className="deck-lib-picture-action" data-library-open
+                aria-label={`Open deck ${deck.name}`} onClick={() => openDeck(deck)} />
+            </Tooltip>
+            <div className="deck-lib-deck-meta">
+              {date ? <span>{date} · </span> : null}
+              <Tooltip label={`Show slides · ${deck.name}`} asChild>
+                <Button variant="link" size="compact" className="deck-lib-count-action" data-library-count={deck.path}
+                  aria-label={`Show ${slideCount(deck.slides.length)} in ${deck.name}`}
+                  onClick={() => {
+                    returnTo.current = { path: deck.path, top: window.scrollY }
+                    setSelected(null)
+                    setShownPath(deck.path)
+                  }}>
+                  {slideCount(deck.slides.length)}
+                </Button>
+              </Tooltip>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+
+  const deckDetails = (deck: LibraryDeck) => {
     const grid = (slides: LibrarySlide[]) => (
-      <AgendaContext.Provider value={agendaOfDeck.get(deck.path) ?? null}>
-        <div className="deck-lib-grid">{slides.map((slide) => tile(deck, slide, { numbered, named }))}</div>
-      </AgendaContext.Provider>
+      <div className="deck-lib-cards">
+        {slides.map(slide => {
+          const id = isCurrentSlideId(slide.id) ? slide.id : undefined
+          const copyId = id && SENDABLE_SLIDE_ID.test(id) ? id : undefined
+          const key = `${deck.path}#${slide.id ?? slide.index}`
+          const title = titleOf(slide)
+          const number = slide.index + 1
+          const inOpenDeck = here.has(`${deck.path}#${slide.index}`)
+          return (
+            <div key={slide.index} className={`deck-lib-card${selected === key ? ' is-revealed' : ''}`}>
+              {thumbnail(deck, slide)}
+              <span className="deck-lib-slide-number" aria-hidden="true">{number}</span>
+              {inOpenDeck ? <span className="deck-lib-here" aria-hidden="true"><Icon name="check" size={12} tone="inherit" /></span> : null}
+              <Tooltip label={`Open slide ${number} · ${title}`} asChild>
+                <Button variant="toolbar" className="deck-lib-picture-action" data-library-slide={key}
+                  aria-label={`Open slide ${number}, ${title}${inOpenDeck ? ', already in the open deck' : ''}`}
+                  draggable={!!copyId}
+                  onDragStart={event => {
+                    if (!copyId) return
+                    event.dataTransfer.effectAllowed = 'copy'
+                    event.dataTransfer.setData(LIBRARY_SLIDE_MIME, JSON.stringify({ type: 'library/insert', path: deck.path, id: copyId }))
+                    const picture = event.currentTarget.parentElement?.querySelector('.deck-lib-picture')
+                    if (picture) event.dataTransfer.setDragImage(picture, 12, 12)
+                  }}
+                  onClick={() => sendToExtension('library/open-slide', { path: deck.path, index: slide.index, ...(id ? { id } : {}) })} />
+              </Tooltip>
+              <Tooltip label={label && copyId ? 'Add to this deck' : !label ? 'Open a deck to add this slide.' : 'This slide needs a valid id to be copied.'} asChild>
+                <Button variant="secondary" size="icon-2xs" className="deck-lib-add-slide"
+                  aria-label={`Add slide ${number} to this deck`} aria-disabled={!label || !copyId}
+                  onClick={() => { if (label && copyId) sendToExtension('library/insert', { path: deck.path, id: copyId }) }}>
+                  <Icon name="plus" size={14} tone="inherit" />
+                </Button>
+              </Tooltip>
+            </div>
+          )
+        })}
+      </div>
     )
-    // Sprint 165 PR 2: an open deck shows its sections, each with Take section; a search's hits stay one grid (a
-    // section would be only the slides found).
-    const sectioned = (shown: LibraryDeck) => {
-      // The host's own query too: until it answers a cleared search, its decks hold only the hits. A Decks group's
-      // deck is whole.
-      if (!named && (searching || state.query.trim())) return grid(shown.slides)
-      const { before, sections } = sectionsOf(shown.slides)
-      if (sections.length === 0) return grid(before)
-      return (
-        <>
-          {before.length ? grid(before) : null}
-          {sections.map((section) => sectionBlock(shown, section))}
-        </>
-      )
-    }
     const sectionBlock = (shown: LibraryDeck, section: DeckSection<LibrarySlide>) => {
       const ids = sectionIds(section.slides)
       const ready = !!label && !!ids
@@ -486,36 +521,26 @@ export function SlideLibraryPanel() {
         </div>
       )
     }
+    const { before, sections } = sectionsOf(deck.slides)
+    const folder = folderHeading(folderOfDeck(deck.path)) || state.projectName || 'This project'
     return (
-      <div key={deck.path}>
-        <div className="deck-lib-row-actions">
-          {deck.topic && !named ? (
-            <DeckRow name={deck.name} count={deck.slides.length} expanded={expanded} onToggle={toggle} />
-          ) : (
-            <DeckRow
-              name={deck.name}
-              meta={deckMeta(deck.modified, deck.slides.length)}
-              expanded={expanded}
-              onToggle={toggle}
-            />
-          )}
-          <Tooltip label={deck.topic ? 'Open topic' : 'Open deck'} asChild>
-            <Button
-              type="button"
-              variant="toolbar"
-              size="icon-2xs"
-              className="deck-lib-open"
-              aria-label={`${deck.topic ? 'Open topic' : 'Open deck'} ${deck.name}`}
-              onClick={() => sendToExtension('library/open', { path: deck.path })}
-            >
-              <Icon name="arrow-square-out" size={14} tone="inherit" />
-            </Button>
+      <section aria-label={deck.name}>
+        <Tooltip label={searching ? 'Back to search results' : 'Back to all decks'} asChild>
+          <Button ref={backButton} variant="toolbar" size="compact" onClick={backToDecks}>
+            <Icon name="caret-left" size={12} tone="inherit" />
+            {searching ? 'Search results' : 'All decks'}
+          </Button>
+        </Tooltip>
+        <div className="deck-lib-detail-head">
+          <h2>{deck.name}</h2>
+          <p className="deck-lib-deck-meta">{folder} · {deckMeta(deck.modified, deck.slides.length)}</p>
+          <Tooltip label="Open deck" asChild>
+            <Button variant="link" size="compact" className="deck-lib-count-action" onClick={() => openDeck(deck)}>Open deck</Button>
           </Tooltip>
         </div>
-        {expanded ? (
-          sectioned(deck)
-        ) : null}
-      </div>
+        {before.length ? grid(before) : null}
+        {sections.map(section => sectionBlock(deck, section))}
+      </section>
     )
   }
 
@@ -542,7 +567,7 @@ export function SlideLibraryPanel() {
               Decks
               <span className="deck-lib-group-count">{decksCount(decks.length, search.deckTotal ?? decks.length)}</span>
             </div>
-            {decks.map((deck) => deckRows(deck, true, true))}
+            {cards(decks)}
           </>
         ) : null}
         {shown.length ? slideHits(shown, search.total) : <p className="deck-lib-none">No slide has these words.</p>}
@@ -559,19 +584,14 @@ export function SlideLibraryPanel() {
           <span className="deck-lib-group-count">{hitsCount(shown.length, total)}</span>
         </div>
         <div className="deck-lib-grid">
-          {shown.map(({ hit, deck, slide }) => (
-            <AgendaContext.Provider key={`${deck.path}#${slide.index}`} value={agendaOfDeck.get(deck.path) ?? null}>
-              {tile(deck, slide, {
-                numbered: false,
-                hit: {
-                  place: placeLine(deck.path, deck.name, deck.modified, state.projectName ?? ''),
-                  where: deckPlace(deck.path, deck.name, state.projectName ?? ''),
-                  meta: hitMeta(deck.modified, hit.also, hit.library),
-                  also: alsoLine(hit.also, hit.library),
-                },
-              })}
-            </AgendaContext.Provider>
-          ))}
+          {shown.map(({ hit, deck, slide }) => tile(deck, slide, {
+            hit: {
+              place: placeLine(deck.path, deck.name, deck.modified, state.projectName ?? ''),
+              where: deckPlace(deck.path, deck.name, state.projectName ?? ''),
+              meta: hitMeta(deck.modified, hit.also, hit.library),
+              also: alsoLine(hit.also, hit.library),
+            },
+          }))}
         </div>
         {total > shown.length ? <p className="deck-lib-none">More words find fewer slides.</p> : null}
       </>
@@ -621,36 +641,29 @@ export function SlideLibraryPanel() {
         <div className="deck-lib-grid deck-lib-offer-grid">
           {offered.map(({ entry, deck, slide }, at) => {
             const note = inDecksLine(entry.decks)
-            if (!choosing) {
-              return (
-                <AgendaContext.Provider key={`offer:${offerKey(entry)}`} value={agendaOfDeck.get(deck.path) ?? null}>
-                  {tile(deck, slide, { numbered: false, note })}
-                </AgendaContext.Provider>
-              )
-            }
+            if (!choosing) return tile(deck, slide, { note })
             const key = offerKey(entry)
             const on = choosing.has(key)
             return (
-              <AgendaContext.Provider key={`choose:${key}`} value={agendaOfDeck.get(deck.path) ?? null}>
-                <Tooltip label={on ? 'Leave this slide out' : 'Add this slide too'} side="bottom" hoverOnly className="flex min-w-0">
-                  <button
-                    ref={at === 0 ? firstChoice : undefined}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    className={`deck-lib-tile deck-lib-choice${on ? ' on' : ''}`}
-                    aria-label={`${titleOf(slide)}, ${note}`}
-                    onClick={() => toggle(key)}
-                  >
-                    <span className="deck-lib-thumb" aria-hidden>
-                      <SlideCanvas kind={slide.kind} data={slide.data} width={TILE_WIDTH} theme={themeOf(deck.theme)} borderless={deck.borderless} assets={state.assets?.[deck.path] ?? NO_ASSETS} />
-                      <span className="deck-lib-tickbox">{on ? <Icon name="check" size={12} tone="inherit" /> : null}</span>
-                    </span>
-                    <span className="deck-lib-title">{titleOf(slide)}</span>
-                    <span className="deck-lib-also">{note}</span>
-                  </button>
-                </Tooltip>
-              </AgendaContext.Provider>
+              <Tooltip key={`choose:${key}`} label={on ? 'Leave this slide out' : 'Add this slide too'} side="bottom" hoverOnly className="flex min-w-0">
+                <Button
+                  variant="toolbar"
+                  ref={at === 0 ? firstChoice : undefined}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={on}
+                  className={`deck-lib-tile deck-lib-choice${on ? ' on' : ''}`}
+                  aria-label={`${titleOf(slide)}, ${note}`}
+                  onClick={() => toggle(key)}
+                >
+                  <span className="deck-lib-thumb" aria-hidden>
+                    {thumbnail(deck, slide)}
+                    <span className="deck-lib-tickbox">{on ? <Icon name="check" size={12} tone="inherit" /> : null}</span>
+                  </span>
+                  <span className="deck-lib-title">{titleOf(slide)}</span>
+                  <span className="deck-lib-also">{note}</span>
+                </Button>
+              </Tooltip>
             )
           })}
         </div>
@@ -685,7 +698,12 @@ export function SlideLibraryPanel() {
   }
 
   return (
-    <div className="deck-lib font-ui">
+    <div className="deck-lib font-ui" onKeyDownCapture={event => {
+      if (!detail || event.key !== 'Escape' || event.target === field.current) return
+      event.preventDefault()
+      event.stopPropagation()
+      backToDecks()
+    }}>
       {!shellField && (searchOpen || query) ? (
       <label className="deck-lib-search">
         <Icon name="magnifying-glass" size={14} tone="inherit" />
@@ -696,7 +714,7 @@ export function SlideLibraryPanel() {
           placeholder="Search the library"
           aria-label="Search the library by slide title and words"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => { backToDecks(); setQuery(event.target.value) }}
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return
             event.preventDefault()
@@ -708,11 +726,11 @@ export function SlideLibraryPanel() {
       </label>
       ) : null}
       {/* Just cleared: until the host answers, its decks hold only the hits, so nothing is drawn as the library. */}
-      {searching ? (pending && slow ? <p className="deck-lib-none" role="status">Searching…</p> : searchResults()) : state.search ? null : (
+      {detail && !pending ? deckDetails(detail) : searching ? (pending && slow ? <p className="deck-lib-none" role="status">Searching…</p> : searchResults()) : state.search ? null : (
         <>
           <div className="deck-lib-group">Library</div>
           {offerBlock()}
-          {topics.map((deck) => deckRows(deck, false))}
+          {cards(topics)}
           {topics.length === 0 && !offered.length ? (
             <p className="deck-lib-none">No topics yet. Add a slide to the library from a deck's slide menu.</p>
           ) : null}
@@ -723,7 +741,7 @@ export function SlideLibraryPanel() {
                 <Icon name="folder-simple" size={14} tone="inherit" />
                 <span className="deck-lib-name">{group.name}</span>
               </div>
-              {group.decks.map((deck) => deckRows(deck, true))}
+              {cards(group.decks)}
             </div>
           ))}
           <p className="deck-lib-hint">Each topic is a deck in the Slide library folder. A slide you take is a copy: the library's slide stays as it is.</p>

@@ -31,7 +31,7 @@ import { deckModeOf } from './deckMode';
 import { isNewerThemeStamp, MAX_THEME_BYTES, yourThemes, type YourThemes } from './yourThemes';
 import { BUILT_IN_THEME_PATH, isThemeId, isThemePath, MAX_THEMES, missingThemeName, parseTheme, pathKey, themeEntries, themePathOf, THEMES_FOLDER, type DeckTheme } from './deckTheme';
 import { LOGO_TOO_LARGE, logoAspectOf, logoKindOfName, logoProblem, MAX_LOGO_BYTES, type LogoKind } from './themeLogo';
-import { decodeDeckRequest, DeckProtocolError, type DeckCurrentSlide, type DeckHostMessage, type DeckRequest, type DeckThemeMenu, type YourThemeRequest, type DeckNoticeReporter, type NewerDeckTheme } from './deckProtocol';
+import { decodeDeckRequest, DeckProtocolError, type DeckCurrentSlide, type DeckHostMessage, type DeckRequest, type DeckThemeMenu, type YourThemeRequest, type DeckNoticeReporter, type LibrarySlideTarget, type NewerDeckTheme } from './deckProtocol';
 import { slideTitleLine, type CurrentSlide } from './currentSlide';
 import { decodeDeckPresentMenuRequest, decodeDeckPresentRequest, sessionTimeEdit, type DeckPresentOptions, type DeckPresentRequest } from './present/presentProtocol';
 import { frontMatterField, parseFrom } from './deckFormat';
@@ -103,6 +103,8 @@ export class DeckPages implements vscode.Disposable {
     options: () => Promise<DeckPresentOptions>;
     setPresenter: (on: boolean) => Promise<void>;
   } | null = null;
+  /** A slide clicked in the library, held until its deck view is ready. */
+  private readonly slideToShow = new Map<string, { target: LibrarySlideTarget; timer: ReturnType<typeof setTimeout> }>();
   /** Sprint 159 (PR 7): decks New just made, whose view selects the title slide's title once it is drawn; each forgotten after a minute. */
   private readonly selectTitle = new Map<string, ReturnType<typeof setTimeout>>();
   /** A line for the bar of a deck whose view is still to come (a deck renamed into a copy); each forgotten after a minute. */
@@ -156,6 +158,42 @@ export class DeckPages implements vscode.Disposable {
     const key = path.normalize(fsPath);
     clearTimeout(this.selectTitle.get(key));
     this.selectTitle.set(key, setTimeout(() => this.selectTitle.delete(key), 60_000));
+  }
+
+  /** Open a library deck, queueing its slide before the editor can report readiness. */
+  async openLibraryDeck(uri: vscode.Uri, target?: LibrarySlideTarget): Promise<void> {
+    const key = path.normalize(uri.fsPath);
+    clearTimeout(this.slideToShow.get(key)?.timer);
+    this.slideToShow.delete(key);
+    const pending = target && { target, timer: setTimeout(() => this.slideToShow.delete(key), 60_000) };
+    if (pending) this.slideToShow.set(key, pending);
+    try {
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'ritemark.editor', { preview: false });
+      const view = [...this.views].find(view => view.document.uri.toString() === uri.toString());
+      // A deck that opened behind another tab never jumps later: its slide is forgotten at once.
+      if (view && !view.panel.active) {
+        if (pending && this.slideToShow.get(key) === pending) {
+          clearTimeout(pending.timer);
+          this.slideToShow.delete(key);
+        }
+      } else if (view) this.showLibrarySlide(view);
+    } catch (error) {
+      if (pending && this.slideToShow.get(key) === pending) {
+        clearTimeout(pending.timer);
+        this.slideToShow.delete(key);
+      }
+      throw error;
+    }
+  }
+
+  private showLibrarySlide(view: DeckView): void {
+    if (!view.panel.active || view.count === 0) return;
+    const key = path.normalize(view.document.uri.fsPath);
+    const pending = this.slideToShow.get(key);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    this.slideToShow.delete(key);
+    void this.post(view.panel.webview, { type: 'deck/show-slide', ...pending.target });
   }
 
   /** Once the view of the deck at `fsPath` says which slide it shows, its bar says `text` (the view may be on its way). */
@@ -243,6 +281,7 @@ export class DeckPages implements vscode.Disposable {
         this.active = view;
         this.changed.fire();
       }
+      if (panel.active) this.showLibrarySlide(view);
     });
     this.changed.fire();
     this.refreshTimetable();
@@ -351,16 +390,22 @@ export class DeckPages implements vscode.Disposable {
     return this.themeFilesChanged();
   }
 
-  /** The active deck's text and the ids it holds (for new copies' ids). */
-  activeDocument(): vscode.TextDocument | null {
-    return this.activeView()?.document ?? null;
+  copyFromLibrary(source: string, ids: string[]): Promise<void> {
+    return this.copyIntoDeck(this.activeView(), source, ids);
   }
 
-  /** Slides into the active deck after its current slide, as one undo step there. */
-  async insertIntoActive(parts: Array<{ kind: string; body: string; handout: string }>, after?: number): Promise<boolean> {
-    const view = this.activeView();
-    if (!view) return false;
-    return this.post(view.panel.webview, { type: 'deck/insert', after: after ?? view.current, parts });
+  private async copyIntoDeck(view: DeckView | null, source: string, ids: string[]): Promise<void> {
+    const library = this.library();
+    const root = projectRoot();
+    const destination = view && root && projectRelative(root, view.document.uri.fsPath);
+    if (!library || !view || !destination || !isEnabled('decks') || !this.deckModeFor(view.document, true)) {
+      throw new Error('Open a deck to insert slides into it.');
+    }
+    const after = view.current;
+    const taken = slidesOfText(view.document.getText()).flatMap(slide => slide.data.id ? [slide.data.id] : []);
+    const parts = await library.copies(source, ids, destination, taken);
+    const inserted = await this.insertIntoView(view, parts, after);
+    if (!inserted) throw new Error(ids.length > 1 ? 'The deck could not take the section.' : 'The deck could not take the slide.');
   }
 
   /**
@@ -375,15 +420,17 @@ export class DeckPages implements vscode.Disposable {
     // Sprint 159 (PR 2): a view whose file another program rewrote to a later format shows it as a document, and the
     // library refuses to write it (DeckLibrary)
     if (!view || !this.deckModeFor(view.document, true)) return null;
-    const slideCount = () => slidesOfText(view.document.getText()).length;
     return {
-      insert: async (parts, after) => {
-        const before = slideCount();
-        return this.ask(view, requestId => ({ type: 'deck/insert', after, parts, requestId }), () => slideCount() >= before + parts.length);
-      },
+      insert: (parts, after) => this.insertIntoView(view, parts, after),
       setFrom: (id, from) => this.ask(view, requestId => ({ type: 'deck/set-from', id, from, requestId }),
         () => slidesOfText(view.document.getText()).find(slide => slide.data.id === id)?.data.from === from),
     };
+  }
+
+  private insertIntoView(view: DeckView, parts: Array<{ kind: string; body: string; handout: string }>, after: number): Promise<boolean> {
+    const slideCount = () => slidesOfText(view.document.getText()).length;
+    const before = slideCount();
+    return this.ask(view, requestId => ({ type: 'deck/insert', after, parts, requestId }), () => slideCount() >= before + parts.length);
   }
 
   /**
@@ -570,12 +617,20 @@ export class DeckPages implements vscode.Disposable {
           this.slideChanged.fire();
         }
         return;
+      case 'deck/library-drop':
+        try {
+          await this.copyIntoDeck(connected, request.path, [request.id]);
+        } catch (error) {
+          await this.post(webview, { type: 'deck/notice', kind: 'failure', text: error instanceof Error ? error.message : 'The slide could not be inserted.' });
+        }
+        return;
       case 'deck/current': {
         if (connected.current !== request.index || connected.count !== request.count) {
           connected.current = request.index;
           connected.count = request.count;
           if (connected === this.activeView()) this.changed.fire();
         }
+        this.showLibrarySlide(connected);
         if (this.takeSelectTitle(document)) await this.post(webview, { type: 'deck/select-title' });
         const notice = this.takeNotice(document);
         if (notice) await this.post(webview, { type: 'deck/notice', text: notice });
@@ -871,6 +926,8 @@ export class DeckPages implements vscode.Disposable {
     this.timetableItem?.dispose();
     for (const timer of this.selectTitle.values()) clearTimeout(timer);
     this.selectTitle.clear();
+    for (const pending of this.slideToShow.values()) clearTimeout(pending.timer);
+    this.slideToShow.clear();
     for (const pending of this.pendingNotice.values()) clearTimeout(pending.timer);
     this.pendingNotice.clear();
     for (const pending of this.pendingChange.values()) clearTimeout(pending.timer);

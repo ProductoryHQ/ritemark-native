@@ -100,6 +100,19 @@ assert.deepEqual(decodeLibraryRequest({ type: 'library/insert', path: 'Slide lib
 assert.equal(decodeLibraryRequest({ type: 'library/insert', path: 'Slide library/Agents.deck.md', id: 'g1', extra: 1 }), null);
 assert.equal(decodeLibraryRequest({ type: 'library/insert', path: 'Slide library/Agents.deck.md', id: '../g1' }), null);
 assert.equal(decodeLibraryRequest({ type: 'library/open', path: '../../etc/passwd' }), null, 'only a deck is opened');
+// The panel opens a deck at a specific slide and can copy it by dropping it onto a deck.
+const slideClick = { type: 'library/open-slide', path: 'Folder/Talk.rtms', index: 3, id: 'abc-1' };
+assert.deepEqual(decodeLibraryRequest(slideClick), slideClick);
+const oldSlideClick = { type: 'library/open-slide', path: 'Folder/Talk.deck.md', index: 0 };
+assert.deepEqual(decodeLibraryRequest(oldSlideClick), oldSlideClick);
+for (const extra of [{ index: -1 }, { index: 1.5 }, { id: '../abc' }, { path: 'Talk.md' }, { extra: 1 }]) {
+  assert.equal(decodeLibraryRequest({ ...slideClick, ...extra }), null);
+}
+const libraryDrop = { type: 'deck/library-drop', path: 'Folder/Talk.rtms', id: 'abc1' };
+assert.deepEqual(decodeDeckRequest(libraryDrop), libraryDrop);
+assert.throws(() => decodeDeckRequest({ ...libraryDrop, id: '../abc' }), DeckProtocolError);
+assert.throws(() => decodeDeckRequest({ ...libraryDrop, target: 'Another.rtms' }), DeckProtocolError);
+
 // Sprint 165 PR 2: Take section sends the section's slide ids, in order; each one a slide id, none twice, at least one.
 assert.deepEqual(decodeLibraryRequest({ type: 'library/insert-section', path: 'Clients/Day 2.deck.md', ids: ['s1', 'a2', 'b3'] }), { type: 'library/insert-section', path: 'Clients/Day 2.deck.md', ids: ['s1', 'a2', 'b3'] });
 assert.equal(decodeLibraryRequest({ type: 'library/insert-section', path: 'Clients/Day 2.deck.md', ids: [] }), null);

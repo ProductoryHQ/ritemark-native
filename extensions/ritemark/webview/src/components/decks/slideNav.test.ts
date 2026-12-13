@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { NO_GESTURE, WHEEL_QUIET_MS, WHEEL_STEP, boxScrolls, slideKeyOf, slideKeyTarget, stageScrollAfter, stageWheelOf, wheelPixels, wheelRoute, wheelStep, wheelTaker, type WheelBox, type WheelGesture } from './slideNav'
+import { NO_GESTURE, WHEEL_QUIET_MS, WHEEL_STEP, boxScrolls, librarySlideIndex, slideKeyOf, slideKeyTarget, stageScrollAfter, stageWheelOf, wheelPixels, wheelRoute, wheelStep, wheelTaker, type WheelBox, type WheelGesture } from './slideNav'
 
 /** A run of wheel events, `[delta, ms]`, from no gesture: the moves they make. */
 function moves(events: Array<[number, number]>): number[] {
@@ -365,3 +365,9 @@ const body = { tagName: 'BODY', isContentEditable: false, closest: () => null }
 }
 
 console.log('slideNav: passed')
+
+const liveSlides = [{ data: { id: 'moved' } }, { data: { id: 'first' } }, { data: {} }]
+assert.equal(librarySlideIndex(liveSlides, { index: 1, id: 'moved' }), 0, 'a click follows the slide if it moved')
+assert.equal(librarySlideIndex(liveSlides, { index: 2 }), 2, 'old slides without ids still open')
+assert.equal(librarySlideIndex(liveSlides, { index: 3 }), null)
+assert.equal(librarySlideIndex(liveSlides, { index: 1, id: 'removed' }), null, 'a removed slide never selects its replacement')

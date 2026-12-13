@@ -206,3 +206,12 @@ export function slideKeyOf(event: KeyLike, from: 'page' | 'button' | null, count
     default: return null
   }
 }
+
+/** Resolve a library click against the live deck, where a slide may have moved since the panel was drawn. */
+export function librarySlideIndex(
+  slides: ReadonlyArray<{ data: { id?: string } }>,
+  target: { index: number; id?: string },
+): number | null {
+  const index = target.id ? slides.findIndex(slide => slide.data.id === target.id) : target.index
+  return Number.isInteger(index) && index >= 0 && index < slides.length ? index : null
+}
