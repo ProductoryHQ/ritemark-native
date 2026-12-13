@@ -1107,6 +1107,7 @@ export function pageHtml(deck: PublicDeck, assets: PageAssets, options: PageOpti
       `id="s${index + 1}"`,
       `data-i="${index}"`,
       `data-key="${shortHash(keys[index])}"`,
+      slide.followKey ? `data-follow-key="${esc(slide.followKey)}"` : '',
       `data-slide-title="${esc(title)}"`,
       items > 0 ? `data-items="${items}"` : '',
       isExercise(slide) ? 'data-exercise=""' : '',
