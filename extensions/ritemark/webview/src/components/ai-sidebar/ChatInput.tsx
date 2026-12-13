@@ -1,5 +1,4 @@
 import { VoiceDictationControl, getLanguageName } from '../VoiceDictationButton';
-import { composerTakesPastedImages } from './composerImages';
 import { useVoiceDictation, type DictationState } from '../../hooks/useVoiceDictation';
 import { onMessage, sendToExtension } from '../../bridge';
 import { dictationHoldsSend, joinDictatedText } from './dictatedText';
@@ -331,9 +330,6 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const isOpenCode = (pendingRuntime.runtimeId as string) === 'opencode';
   const isGemini = pendingRuntime.runtimeId === 'gemini';
   const isAgentMode = isAgentId(pendingRuntime.runtimeId);
-  // Sprint 192 (#1233): Gemini and OpenCode take pasted pictures unless their agent said it can't.
-  const takesImages = useAISidebarStore((s) => s.takesImages);
-  const pastesImages = composerTakesPastedImages(pendingRuntime.runtimeId, takesImages);
   const runtimeAvailabilities = deriveRuntimeAvailabilities({
     runtimeHydration,
     geminiAvailability: geminiAvailability ?? undefined,
@@ -1004,8 +1000,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     return { id, kind, name: file.name, data, mediaType };
   }, []);
 
+  // Sprint 192 (#1233): every AI takes a pasted picture, as the picker and drop already do. An agent that can't get
+  // pictures gets the name, and its turn says so.
   const handlePaste = useCallback(async (e: React.ClipboardEvent) => {
-    if (!pastesImages) return;
 
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -1025,7 +1022,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         break;
       }
     }
-  }, [pastesImages, processFile]);
+  }, [processFile]);
 
   const removeAttachment = useCallback((id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));

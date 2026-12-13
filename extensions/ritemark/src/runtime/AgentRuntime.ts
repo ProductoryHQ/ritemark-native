@@ -159,8 +159,6 @@ export interface RuntimeSessionConfig {
   onReach?: (items: import('./reach').ReachItem[]) => void;
   /** First audit-approved positive signal that the current turn was accepted. */
   onDispatchAccepted?: () => void;
-  /** Sprint 192 (#1233): whether this runtime's agent takes pictures, once its `initialize` has answered (ACP). */
-  onImageCapability?: (takesImages: boolean) => void;
   /** Session-local capability update (ACP discovers thought_level lazily). */
   onThinkingEffortCapability?: (capability: ThinkingEffortCapability) => void;
   /** Truthful requested/applied value, when the provider exposes it. */

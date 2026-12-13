@@ -935,11 +935,9 @@ async function run() {
   for (const [takes, sends] of [[true, true], [false, true], [undefined, true], [true, false]] as const) {
     const runtime = new AcpRuntime({ ...OPENCODE_PROFILE, sendsPictures: sends });
     const progress: string[] = [];
-    const capability: boolean[] = [];
     const session = addSession(runtime, `conv-img-${String(takes)}-${sends}`, {
       ...dummyConfig,
       onProgress: (p: { message?: string }) => { if (p.message) progress.push(p.message); },
-      onImageCapability: (value: boolean) => { capability.push(value); },
     });
     const sentImages: unknown[][] = [];
     const sentText: string[] = [];
@@ -957,13 +955,12 @@ async function run() {
     if (takes === true && sends) {
       assert.deepStrictEqual(sentImages[0], [{ data: 'PIXELS', mimeType: 'image/png' }], 'the picture reaches the agent as an image');
       assert.ok(!progress.some((m) => m.includes("can't see pictures")), 'no name-only line when it sees pictures');
-      assert.deepStrictEqual(capability, [true]);
     } else {
       assert.deepStrictEqual(sentImages[0], [], 'no image block');
       assert.ok(!sentText[0].includes('PIXELS'), "the picture's data never goes as text");
-      assert.ok(progress.some((m) => m.endsWith("so it got the picture's name instead.")), 'the turn says the agent got the name');
+      const line = sends ? "can't see pictures with this model, so it got the picture's name instead." : "doesn't get pictures in Ritemark yet, so it got the picture's name instead.";
+      assert.ok(progress.some((m) => m.endsWith(line)), `the turn says why the agent got the name: ${JSON.stringify(progress)}`);
       assert.ok(!progress.some((m) => m.includes('converted to text') || m.includes('multimodal')), 'the old note is gone');
-      assert.deepStrictEqual(capability, takes === undefined ? [] : [false], 'an unknown capability is not reported; OpenCode reports no');
     }
   }
   console.log('✓ Sprint 192: prompt() sends a picture as an image block only to an agent that takes pictures');

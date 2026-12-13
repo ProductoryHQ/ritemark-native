@@ -26,15 +26,6 @@ export interface AgentSidebarBootstrapMessage {
   workspacePath?: string;
   claudeSdkVersion: string | null;
   runtimeCapabilities: Record<AgentId, RuntimeCapabilities>;
-  /** Sprint 192 (#1233): whether an AI takes pasted pictures, for the agents that said so at start; absent = not known yet. */
-  takesImages?: Partial<Record<AgentId, boolean>>;
-}
-
-/** Sprint 192 (#1233): an ACP agent said at start whether it takes pictures; the composer opens or closes paste. */
-export interface AgentSidebarTakesImagesMessage {
-  type: 'runtime/takes-images';
-  runtimeId: AgentId;
-  takesImages: boolean;
 }
 
 export interface AgentSidebarBootstrapErrorMessage {
@@ -72,8 +63,7 @@ export type AgentSidebarProtocolMessage =
   | AgentSidebarBootstrapErrorMessage
   | AgentSidebarDiscoveryMessage
   | AgentSidebarStatusCheckingMessage
-  | AgentSidebarRuntimeStatusErrorMessage
-  | AgentSidebarTakesImagesMessage;
+  | AgentSidebarRuntimeStatusErrorMessage;
 
 /** Sprint 134 (R20): the browser's share question, asked on the AI's sheet about the page in front (#455). */
 export interface BrowserShareQuestionMessage {

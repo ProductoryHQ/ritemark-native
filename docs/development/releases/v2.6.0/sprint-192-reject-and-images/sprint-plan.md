@@ -39,15 +39,13 @@
 
 **The change.**
 - **Runtime.** An ACP agent's `initialize` answer says whether it takes pictures (`agentCapabilities.promptCapabilities.image`). When it does, each image attachment goes into the prompt as an ACP `image` content block (`data`, `mimeType`) next to the text, and only text attachments stay text. When it doesn't, today's path and note stay.
-- **Host to composer.** That flag joins the AI's entry the composer already gets (`agent:bootstrap`, `src/views/agentSidebarProtocol.ts`), as `takesImages`.
-- **Composer.** Paste and attach work for any AI whose `takesImages` is true. The image limits are the ones Claude and ChatGPT already use.
-- **Before the agent has started once,** the flag isn't known yet. The composer then accepts the picture. If the agent turns out not to take pictures, the turn shows today's note, so nothing is lost silently.
+- **Composer (changed in review, 13 December 2026).** Paste takes a picture for every AI, as the picker and drop already did. No capability flag goes to the composer: the review found that a flag closing only paste gave three answers for one picture (paste, picker, drop), and that OpenCode's paste closed after its first turn. The turn's line says why the name went.
 - **A model that can't see pictures gets only the picture's name** (the Experience lead, 13 December 2026). Today `buildAcpPromptText` (`AcpRuntime.ts:134`) sends a picture's data as a text block. After this PR it sends `**Attachment: <name>**` and nothing more for an image, and text attachments stay as they are. The turn then says, with `{Agent}` = `this.agentName` and no "Note:" or "(s)":
   - one picture: "{Agent} can't see pictures with this model, so it got the picture's name instead."
   - more than one: "{Agent} can't see pictures with this model, so it got the pictures' names instead."
   - OpenCode's separate "BYOK … inline multimodal" text goes.
 
-**Build decision (13 December 2026): OpenCode keeps the name only in 2.6.** ACP says once, for the whole agent, whether it takes pictures, and OpenCode says yes whatever model the person picked. A picture sent to a model that can't see it could fail the turn, so image blocks go only to an agent whose profile sends them (`sendsPictures`, Gemini only). OpenCode gets the picture's name and the Experience lead's line until its models can be told apart. Paste opens for Gemini; for OpenCode it stays as today.
+**Build decision (13 December 2026): OpenCode keeps the name only in 2.6.** ACP says once, for the whole agent, whether it takes pictures, and OpenCode says yes whatever model the person picked. A picture sent to a model that can't see it could fail the turn, so image blocks go only to an agent whose profile sends them (`sendsPictures`, Gemini only). OpenCode gets the picture's name, and its turn says "OpenCode doesn't get pictures in Ritemark yet, so it got the picture's name instead." (proposed to the Experience lead), because the model isn't the reason.
 
 **Tests.** `buildAcpPromptText` with and without the capability: an image block, or the name only, never the picture's data as text. The one-picture and many-pictures lines. The composer gate with `takesImages` true, false and unknown. The protocol carries the flag.
 

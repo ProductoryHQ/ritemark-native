@@ -158,11 +158,15 @@ export function picturesAccepted(profile: AcpAgentProfile, agentTakesImages: boo
   return agentTakesImages === undefined ? undefined : agentTakesImages && profile.sendsPictures === true;
 }
 
-/** The turn's line when the model got only the pictures' names (the Experience lead's words, 13 December 2026). */
-export function nameOnlyImagesLine(agentName: string, count: number): string {
-  return count === 1
-    ? `${agentName} can't see pictures with this model, so it got the picture's name instead.`
-    : `${agentName} can't see pictures with this model, so it got the pictures' names instead.`;
+/**
+ * The turn's line when the model got only the pictures' names. `model`: the agent said its model can't see pictures
+ * (the Experience lead's words, 13 December 2026). `ritemark`: Ritemark doesn't send this agent pictures yet (OpenCode).
+ */
+export function nameOnlyImagesLine(agentName: string, count: number, why: 'model' | 'ritemark' = 'model'): string {
+  const got = count === 1 ? "it got the picture's name instead." : "it got the pictures' names instead.";
+  return why === 'ritemark'
+    ? `${agentName} doesn't get pictures in Ritemark yet, so ${got}`
+    : `${agentName} can't see pictures with this model, so ${got}`;
 }
 
 /**
@@ -306,7 +310,6 @@ export class AcpSession implements RuntimeSession {
       // ACP-flavoured render of src/ai/capabilityContext.ts.
       const capabilityContext = this._capabilityContextInjected ? undefined : config.extraSystemPrompt;
       const imageCapability = picturesAccepted(this._runtime.profile, manager.takesImages?.());
-      if (imageCapability !== undefined) config.onImageCapability?.(imageCapability);
       const takesImages = imageCapability === true;
       const { text: rawPromptText, images, nameOnlyImageCount } = buildAcpPromptText(turn, { capabilityContext, takesImages });
       const continuationContext = this._continuationContext;
@@ -316,7 +319,8 @@ export class AcpSession implements RuntimeSession {
         this._capabilityContextInjected = true;
       }
       if (nameOnlyImageCount > 0) {
-        config.onProgress({ type: 'text', message: nameOnlyImagesLine(this.agentName, nameOnlyImageCount), timestamp: Date.now() });
+        const why = this._runtime.profile.sendsPictures === true ? 'model' : 'ritemark';
+        config.onProgress({ type: 'text', message: nameOnlyImagesLine(this.agentName, nameOnlyImageCount, why), timestamp: Date.now() });
       }
 
       // Apply model for this turn (strip 'opencode:' composite prefix if present).
@@ -615,9 +619,6 @@ export class AcpRuntime implements AgentRuntime {
     const early = manager.availableCommands?.(acpSessionId);
     if (early) config.onReach?.(acpReach(early, listProjectSkillNames(config.workspacePath)));
     config.onThinkingEffortCapability?.(manager.getThinkingEffortCapability(acpSessionId));
-    // Sprint 192 (#1233): the composer opens paste for pictures once the agent says it takes them.
-    const takesImages = picturesAccepted(this.profile, manager.takesImages?.());
-    if (takesImages !== undefined) config.onImageCapability?.(takesImages);
     const compatibility = config.continuation?.compatibility;
     if (compatibility) {
       config.onContinuationCheckpoint?.(continuationCheckpoint(
