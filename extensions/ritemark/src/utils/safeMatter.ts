@@ -6,7 +6,7 @@
  * would run code in the extension host when Ritemark reads it. Every read of
  * front matter goes through `safeMatter`: YAML and JSON read as before; any
  * other language throws, which every caller already treats as "no readable
- * front matter". `scripts/check-safe-matter.mjs` keeps raw `matter(` calls out.
+ * front matter". A test keeps gray-matter imports to this file.
  */
 import matter from 'gray-matter';
 
@@ -37,7 +37,9 @@ export function safeMatter(text: string): matter.GrayMatterFile<string> {
 
 /** Write front matter (YAML), as `matter.stringify`. */
 export function stringifyFrontMatter(content: string, data: Record<string, unknown>): string {
-  return matter.stringify(content, data);
+  // matter.stringify parses a string body as front matter first: the engines
+  // must reach that parse too, or a body that starts with `---js` would run.
+  return matter.stringify(content, data, { engines: ENGINES } as unknown as Parameters<typeof matter.stringify>[2]);
 }
 
 /** gray-matter's own engines, for its YAML writer. */

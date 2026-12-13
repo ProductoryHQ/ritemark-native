@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { safeMatter } from './safeMatter';
-import { splitFrontMatter } from '../editorSync/frontMatter';
+import { safeMatter, stringifyFrontMatter } from './safeMatter';
+import { joinFrontMatter, splitFrontMatter } from '../editorSync/frontMatter';
 import { parseRole } from '../roles/roleFiles';
 
 const g = globalThis as { RITEMARK_FM_RAN?: number };
@@ -52,4 +52,13 @@ test('only safeMatter.ts imports gray-matter in the extension host', () => {
   };
   walk(root);
   assert.deepEqual(hits, [path.join('utils', 'safeMatter.ts')]);
+});
+
+test('writing properties over a body that starts with ---js runs nothing', () => {
+  g.RITEMARK_FM_RAN = 0;
+  const body = `---js\n${RUN}\n---\nbody\n`;
+  try { stringifyFrontMatter(body, { title: 'T' }); } catch { /* refused is fine */ }
+  try { joinFrontMatter(body, { title: 'T' } as never); } catch { /* refused is fine */ }
+  assert.equal(g.RITEMARK_FM_RAN, 0);
+  assert.match(stringifyFrontMatter('plain body\n', { title: 'T' }), /^---\ntitle: T\n---\nplain body/);
 });
