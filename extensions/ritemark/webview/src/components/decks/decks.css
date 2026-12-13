@@ -793,7 +793,8 @@ body:has(.deck-view) .block-plus-btn { display: none !important; }
 /* The field's parts join the session line, so an error takes its own line under it and moves nothing. */
 .deck-session-field { display: contents; }
 .deck-session-entry { display: inline-flex; align-items: baseline; gap: 3px; }
-.deck-list-session .deck-session-time { height: 22px; padding: 0 2px; font-size: inherit; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
+/* As wide as the field it opens into (55 px), text at the field's inset (1 px border + 6 px), so opening it moves nothing. */
+.deck-list-session .deck-session-time { height: 22px; min-width: 55px; justify-content: flex-start; padding: 0 7px; font-size: inherit; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
 .deck-list-session .deck-session-input { width: 55px; text-align: center; }
 .deck-session-error { order: 1; flex-basis: 100%; color: var(--r-error); }
 .deck-list-foot .is-over { color: var(--vscode-ritemark-deckLengthOver, #92400e); }

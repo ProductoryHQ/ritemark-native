@@ -7,7 +7,8 @@ export interface ToolStep {
   path?: string;
   command?: string;
   listing?: string[];
-  status?: 'completed' | 'failed';
+  /** `declined`: the person said no to this call at the approval card (#1230). */
+  status?: 'completed' | 'failed' | 'declined';
   warning?: string;
   units?: string;
 }
@@ -36,6 +37,15 @@ export function documentReadReasonOf(output: unknown): DocumentReadReason | unde
   if (!output || typeof output !== 'object') return;
   const reason = (output as { _meta?: { documentReadReason?: unknown } })._meta?.documentReadReason;
   if (typeof reason === 'string' && Object.prototype.hasOwnProperty.call(documentReadWarnings, reason)) return reason as DocumentReadReason;
+}
+
+/**
+ * The step of a call the person said no to (#1230). The agent reports it as a failed tool, whatever its error text,
+ * so the runtime that saw the "no" at the one approval gate marks it here: no warning, no fix to try.
+ */
+export function declinedStep(step: ToolStep): ToolStep {
+  const { warning: _warning, listing: _listing, units: _units, ...rest } = step;
+  return { ...rest, status: 'declined' };
 }
 
 export function toolStepResult(step: ToolStep, output: unknown, failed: boolean, documentTool = false, reason?: DocumentReadReason): ToolStep {
