@@ -63,6 +63,7 @@ let sessionSeq = 0;
 
 const mockManager = {
   isRunning: () => true,
+  markDeclined: () => {},
   sessionCount: 1,
   currentSessionId: 'ses-1',
   hasSession: () => true,

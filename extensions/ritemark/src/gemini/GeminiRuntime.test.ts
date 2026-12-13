@@ -72,13 +72,14 @@ function withSession(runtime: AcpRuntimeT, approvalMode: 'auto' | 'ask' | 'plan'
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const r = runtime as any;
-  r._manager = { dispose: () => {} };
+  const declined: string[] = [];
+  r._manager = { dispose: () => {}, markDeclined: (sessionId: string, toolCallId?: string) => { declined.push(`${sessionId}:${toolCallId}`); } };
   const session = new AcpSession('conv', 'ses-g', config, runtime);
   r._sessions.set('conv', session);
   r._sessionsByAcpId.set('ses-g', session);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handle = (toolCall: Record<string, unknown>) => r._handlePermission(permission('ses-g', toolCall)) as Promise<{ outcome: { outcome: string; optionId?: string } }>;
-  return { asked, handle };
+  return { asked, handle, declined };
 }
 
 const RUN_06 = { title: '../../../../../../../../private/tmp/agy-outside-check.md', kind: 'edit', rawInput: { Path: '/private/tmp/agy-outside-check.md' } };
@@ -115,16 +116,18 @@ async function permissions(): Promise<void> {
   }
   {
     const runtime = gemini();
-    const { handle } = withSession(runtime, 'ask', false);
-    assert.deepEqual((await handle(RUN_08)).outcome, REJECT, 'a refused command does not run');
+    const { handle, declined } = withSession(runtime, 'ask', false);
+    assert.deepEqual((await handle({ ...RUN_08, toolCallId: 'ls-no' })).outcome, REJECT, 'a refused command does not run');
+    assert.deepEqual(declined, ['ses-g:ls-no'], '#1230: the call the person said no to is marked declined');
     assert.deepEqual((await handle({ title: 'x', kind: 'other', name: 'run_command', rawInput: { CommandLine: 'make' } })).outcome, REJECT, 'run_command by name');
     runtime.dispose();
   }
   // Outside the project: refused in Auto and in Ask, and nobody is asked (run 06).
   for (const mode of ['auto', 'ask'] as const) {
     const runtime = gemini();
-    const { asked, handle } = withSession(runtime, mode, true);
-    assert.deepEqual((await handle(RUN_06)).outcome, REJECT, `${mode}: run 06's write is refused`);
+    const { asked, handle, declined } = withSession(runtime, mode, true);
+    assert.deepEqual((await handle({ ...RUN_06, toolCallId: 'out' })).outcome, REJECT, `${mode}: run 06's write is refused`);
+    assert.deepEqual(declined, [], `${mode}: Ritemark's own refusal is not the person's no`);
     assert.deepEqual((await handle({ ...RUN_08, rawInput: { CommandLine: 'ls', Cwd: '/private/tmp' } })).outcome, REJECT, `${mode}: a command outside is refused`);
     assert.deepEqual(asked, [], `${mode}: no card for a call Ritemark refuses`);
     runtime.dispose();
