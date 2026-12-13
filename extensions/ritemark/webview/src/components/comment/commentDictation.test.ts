@@ -65,7 +65,7 @@ Object.defineProperty(Object.getPrototypeOf(document.createElement('textarea')),
 const { createRoot } = await import('react-dom/client')
 const { ComposeBubble } = await import('../MarginCommentRail')
 const { VoiceDictationButton } = await import('../VoiceDictationButton')
-const { dictationTargetsDocument } = await import('../../hooks/dictationOwner')
+const { claimDictation, dictationTargetsDocument, ownsDictation, releaseDictation, releaseDictationAfter } = await import('../../hooks/dictationOwner')
 const container = document.createElement('div')
 document.body.appendChild(container)
 const root = createRoot(container)
@@ -81,9 +81,9 @@ const props = {
   handleRef: { current: null },
 }
 
-const render = (available: boolean, comment = true) => act(async () => {
+const render = (available: boolean, comment = true, toolbar = true) => act(async () => {
   root.render(createElement(Fragment, null,
-    createElement(VoiceDictationButton),
+    toolbar ? createElement(VoiceDictationButton) : null,
     comment ? createElement(ComposeBubble, { ...props, voiceDictation: available }) : null,
   ))
 })
@@ -128,7 +128,7 @@ try {
   await key('Escape')
   assert.equal(lastRequest(), 'dictation:cancel')
   assert.equal(field().value, 'Please')
-  assert.equal(closed, 0)
+  assert.equal(closed, 0, 'Esc while recording cancels the recording first and leaves the comment open')
   await host('transcription', { text: 'late words' })
   assert.equal(field().value, 'Please')
   await host('status', { status: 'idle' })
@@ -164,6 +164,39 @@ try {
   await click(editorMic())
   assert.equal(dictationTargetsDocument(), true, 'the toolbar can record after the comment closes')
   await host('cancelled')
+
+  // Review of #1296, 2: while the document records, the comment's mic is disabled and says why
+  const busyMic = () => container.querySelector<HTMLButtonElement>('button[aria-label^="Dictation is on in the document"]')
+  await render(true, false)
+  await click(editorMic())
+  assert.equal(lastRequest(), 'dictation:prepare')
+  await host('ready')
+  assert.equal(lastRequest(), 'dictation:start')
+  await render(true)
+  assert.ok(busyMic(), 'the comment mic names why it waits')
+  assert.equal(busyMic()!.disabled, true)
+  assert.ok(!mic())
+
+  // Review of #1296, 1: the document's button unmounting mid-recording stops and keeps the words (main's behaviour)
+  await render(true, true, false)
+  assert.equal(lastRequest(), 'dictation:stop', 'the document stops, never cancels, when its button goes')
+  assert.equal(dictationTargetsDocument(), true, 'the words still coming go into the document')
+  assert.equal(busyMic()!.disabled, true)
+  await host('transcription', { text: 'still for the document' })
+  assert.equal(dictationTargetsDocument(), true)
+  assert.equal(field().value, 'Please', 'the comment takes none of the document words')
+  await host('status', { status: 'idle' })
+  assert.equal(dictationTargetsDocument(), false)
+  assert.ok(mic() && !mic()!.disabled, 'the comment mic is free again once the host is idle')
+
+  // Review of #1296, 3: a host that never answers lets go of the dictation after the timeout
+  const stuck = { document: false, discarding: false }
+  assert.equal(claimDictation(stuck), true)
+  releaseDictationAfter(stuck, () => false, { timeoutMs: 20 })
+  assert.equal(ownsDictation(stuck), true)
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)) })
+  assert.equal(ownsDictation(stuck), false, 'released after the timeout')
+  releaseDictation(stuck)
 } finally {
   await act(async () => root.unmount())
 }

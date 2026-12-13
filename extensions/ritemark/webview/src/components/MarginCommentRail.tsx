@@ -705,6 +705,7 @@ export function ComposeBubble({
                   onText={voice.insertText}
                   focusRef={ref}
                   idleTooltip={dictateCommentTooltip(webviewPlatform)}
+                  busyTooltip="Dictation is on in the document. Stop it there first."
                 />
               </div>
             )}

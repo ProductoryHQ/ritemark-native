@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useRef, useEffect, useSyncExternalStore } from 'react'
 import { sendToExtension, onMessage, emitInternalEvent } from '../bridge'
 import { DICTATION_SETTINGS_KEY, DEFAULT_DICTATION_SETTINGS } from '../components/DictationSettingsModal'
 import { classifyCaptureError } from '../components/transcribe/recording/capture'
@@ -11,7 +11,7 @@ import {
   type ProblemStage,
 } from '../components/dictationProblems'
 import { levelOf, MUTED_SECONDS, reachesLiveLevel } from './dictationLevel'
-import { claimDictation, ownsDictation, releaseDictation, releaseDictationAfter } from './dictationOwner'
+import { claimDictation, heldElsewhere, ownsDictation, releaseDictation, releaseDictationAfter, subscribeDictationOwner } from './dictationOwner'
 
 /**
  * preparing: the host checks the engine and model, the microphone starts.
@@ -69,6 +69,8 @@ export interface VoiceDictationHook {
   cancelDictation: () => void
   /** #1217: the microphone's level, 0 to 1, about twelve times a second while it records (the record bar's waveform). */
   subscribeLevel: (listener: (level: number) => void) => () => void
+  /** #1232: another control in this webview holds the one dictation, so this one cannot start now. */
+  busyElsewhere: boolean
 }
 
 /**
@@ -194,7 +196,10 @@ async function countAudioInputs(): Promise<number> {
  *
  * Audio format: 16kHz, mono, 16-bit PCM (WAV)
  */
-export function useVoiceDictation(languageName: (code: string) => string = code => code, onText?: (text: string) => void, enabled = true): VoiceDictationHook {
+export function useVoiceDictation(languageName: (code: string) => string = code => code, onText?: (text: string) => void, enabled = true,
+  /** #1232: the comment box drops its recording when it closes; the document and the composer keep their words. */
+  { cancelOnUnmount = false }: { cancelOnUnmount?: boolean } = {},
+): VoiceDictationHook {
   const onTextRef = useRef(onText)
   onTextRef.current = onText
   const [state, setState] = useState<DictationState>('idle')
@@ -670,23 +675,41 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
     return unsubscribe
   }, [enabled, owner, stopDictation, startMicCapture])
 
+  /**
+   * Unmount. The document's button (header and card strip) and the composer stop and keep the words, as before #1232:
+   * the host still turns the last speech into text and the document takes it. The comment box cancels: the box that
+   * would take the words is gone. Either way the owner is held until the host settles (or a timeout).
+   */
   useEffect(() => {
     return () => {
       if (!ownsDictation(owner)) return
+      // A pending permission request must not start capture after the view goes.
       startCancelledRef.current = true
+      const preparing = preparePendingRef.current
+      const settledPrepare = (message: { type: string }) => [
+        'dictation:ready', 'dictation:cancelled', 'dictation:problem', 'dictation:error',
+      ].includes(message.type)
+      const settledIdle = (message: { type: string; status?: unknown }) => message.type === 'dictation:status' && message.status === 'idle'
+      if (!cancelOnUnmount) {
+        if (recordingRef.current) stopDictation()
+        if (preparing) releaseDictationAfter(owner, settledPrepare, { discard: false })
+        else if (hostCapturingRef.current) releaseDictationAfter(owner, settledIdle, { discard: owner.discarding })
+        else releaseDictation(owner)
+        return
+      }
       releaseCapture()
-      if (preparePendingRef.current) {
-        releaseDictationAfter(owner, message => [
-          'dictation:ready', 'dictation:cancelled', 'dictation:problem', 'dictation:error',
-        ].includes(message.type))
+      if (preparing) {
+        releaseDictationAfter(owner, settledPrepare)
       } else if (hostCapturingRef.current) {
-        releaseDictationAfter(owner, message => message.type === 'dictation:status' && message.status === 'idle')
+        releaseDictationAfter(owner, settledIdle)
         if (!discardingRef.current) sendToExtension('dictation:cancel', {})
       } else {
         releaseDictation(owner)
       }
     }
-  }, [enabled, owner, releaseCapture])
+  }, [enabled, owner, releaseCapture, stopDictation, cancelOnUnmount])
+
+  const busyElsewhere = useSyncExternalStore(subscribeDictationOwner, () => heldElsewhere(owner), () => false)
 
   return {
     state,
@@ -700,5 +723,6 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
     cancelStart,
     cancelDictation,
     subscribeLevel,
+    busyElsewhere,
   }
 }

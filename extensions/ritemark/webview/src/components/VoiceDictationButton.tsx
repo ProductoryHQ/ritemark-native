@@ -77,6 +77,8 @@ interface VoiceDictationButtonProps {
   onText?: (text: string) => void
   focusRef?: React.RefObject<HTMLTextAreaElement>
   idleTooltip?: string
+  /** #1232: while another control holds the dictation, this one is disabled and its tooltip says why. */
+  busyTooltip?: string
   /** Sprint 182 PR 2b: tells the prompt box when dictation starts and stops, so Send waits (the Experience lead) */
   onActiveChange?: (active: boolean) => void
 }
@@ -90,7 +92,7 @@ export function VoiceDictationButton(props: VoiceDictationButtonProps = {}) {
  * #1217: the button itself, around a dictation its owner holds. The prompt box holds its own (its record bar stops,
  * cancels and sends it), so the button, its hold-to-talk keys and its problem dialog stay mounted while the bar shows.
  */
-export function VoiceDictationControl({ onText, focusRef, idleTooltip, onActiveChange, dictation }: VoiceDictationButtonProps & { dictation: VoiceDictationHook }) {
+export function VoiceDictationControl({ onText, focusRef, idleTooltip, busyTooltip, onActiveChange, dictation }: VoiceDictationButtonProps & { dictation: VoiceDictationHook }) {
   const { state, mode, problem, dismissProblem, currentLanguage, startDictation, stopDictation, cancelStart } = dictation
   const [showDropdown, setShowDropdown] = useState(false)
   const [showFullPicker, setShowFullPicker] = useState(false)
@@ -258,7 +260,9 @@ export function VoiceDictationControl({ onText, focusRef, idleTooltip, onActiveC
   const { icon, color, title: stateTitle } = getStateStyles(state)
   // The prompt box names its shortcut while it waits; once listening, it says what a click does, as the editor's button
   // does ("Recording in Estonian. Click to stop and get your text."; Sprint 182 PR 2's point 1)
-  const title = onText && state === 'idle' ? idleTooltip ?? speakPromptTooltip(webviewPlatform) : stateTitle
+  const waitsForOther = Boolean(busyTooltip) && dictation.busyElsewhere && (state === 'idle' || state === 'error')
+  const title = waitsForOther && busyTooltip ? busyTooltip
+    : onText && state === 'idle' ? idleTooltip ?? speakPromptTooltip(webviewPlatform) : stateTitle
   const stateLabel = isActive ? dictationStateCopy(state, mode, '').label : null
   const shownLanguage = isActive ? (currentLanguage || lastLanguage) : lastLanguage
 
@@ -284,7 +288,7 @@ export function VoiceDictationControl({ onText, focusRef, idleTooltip, onActiveC
           size="compact"
           className="dictation-primary rm-focus-ring"
           onClick={handlePrimaryClick}
-          disabled={finishing}
+          disabled={finishing || waitsForOther}
           aria-label={title}
           style={{ color }}
         >

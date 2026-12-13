@@ -41,7 +41,7 @@ export function useCommentDictation({
     if (next) fieldRef.current?.setSelectionRange(next.cursor, next.cursor)
   })
 
-  const dictation = useVoiceDictation(getLanguageName, insertText, enabled)
+  const dictation = useVoiceDictation(getLanguageName, insertText, enabled, { cancelOnUnmount: true })
   const { state, cancelDictation, stopDictation } = dictation
   const active = state !== 'idle' && state !== 'error'
   const view = recordBarView(state)
