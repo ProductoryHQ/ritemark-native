@@ -79,12 +79,12 @@ export function NewThemeSheet({ deckTheme, deckName, slide, assets, borderless, 
           <DialogDescription className="theme-sheet-lede">
             A theme is a file in Slide library › Themes: its colours and its shape. Every deck that uses it changes when it changes.
           </DialogDescription>
-          <label className="theme-sheet-row">
+          <label className="theme-sheet-row theme-stack-row">
             <span className="theme-sheet-k">Name</span>
             <Input value={name} maxLength={80} onChange={event => { setName(event.target.value); setProblem(null) }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); make() } }} aria-invalid={!!shown} aria-label="The theme's name" />
           </label>
-          {shown ? <p className="theme-sheet-problem" role="alert">{shown}</p> : null}
-          <div className="theme-sheet-row theme-start-row">
+          {shown ? <p className="theme-sheet-problem theme-stack-problem" role="alert">{shown}</p> : null}
+          <div className="theme-sheet-row theme-stack-row theme-start-row">
             <span className="theme-sheet-k">Start from</span>
             <div className="theme-starts" role="radiogroup" aria-label="Start from">
               {themeStarts(deckTheme).map(entry => (
@@ -111,7 +111,7 @@ export function NewThemeSheet({ deckTheme, deckName, slide, assets, borderless, 
               ))}
             </div>
           </div>
-          <label className="theme-sheet-row theme-sheet-check">
+          <label className="theme-sheet-row theme-stack-row theme-sheet-check">
             <span className="theme-sheet-k">This deck</span>
             <span className="theme-sheet-use">
               <input type="checkbox" className="rm-check" checked={use} onChange={event => setUse(event.target.checked)} />

@@ -92,8 +92,10 @@ const { COLOUR_ROWS, FONT_ROWS, CORNER_OPTIONS, BOX_OPTIONS, THEME_PALETTE, deck
   const css = readFileSync(new URL('./themeTab.css', import.meta.url), 'utf8')
   const previewWidth = Number(sheet.match(/const START_WIDTH = (\d+)/)?.[1])
   assert.ok(previewWidth > 0 && previewWidth <= 260, 'a preview fits inside a 300 px sheet with 20 px side padding')
-  assert.match(sheet, /className="theme-sheet-row theme-start-row"/)
-  assert.match(css, /@media \(max-width: 360px\)\s*\{\s*\.theme-start-row \{ grid-template-columns: minmax\(0, 1fr\)/)
+  // Below 360 px every row stacks (Name, Start from, This deck), label above, as the AI details sheet does.
+  assert.equal(sheet.match(/className="theme-sheet-row theme-stack-row/g)?.length, 3, 'Name, Start from and This deck all stack')
+  assert.match(sheet, /className="theme-sheet-problem theme-stack-problem"/)
+  assert.match(css, /@media \(max-width: 360px\)\s*\{\s*\.theme-stack-row \{ grid-template-columns: minmax\(0, 1fr\); gap: 8px; \}\s*\.theme-stack-problem \{ margin-left: 0; \}/)
   assert.ok(css.includes(`repeat(auto-fit, minmax(min(100%, ${previewWidth}px), 1fr))`), 'the grid adds columns only when another preview fits')
   assert.match(css, /\.theme-start-name, \.theme-start-note \{ white-space: normal; overflow-wrap: anywhere;/)
 }
