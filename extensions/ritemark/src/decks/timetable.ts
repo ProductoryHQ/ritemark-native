@@ -8,9 +8,11 @@ export const SESSION_START = 'ritemark-start';
 export const SESSION_LENGTH = 'ritemark-length';
 
 export function clockMinutes(value: unknown): number | null {
-  if (typeof value !== 'string' || !/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(value)) return null;
-  const [hours, minutes] = value.split(':').map(Number);
-  return hours * 60 + minutes;
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{1,2})(?:[:.]?([0-5]\d))?$/.exec(value.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  return hours < 24 ? hours * 60 + Number(match[2] ?? '0') : null;
 }
 
 export function sessionLengthFromEnd(start: number | null, end: number): number | null {

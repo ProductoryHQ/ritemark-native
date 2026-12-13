@@ -16,6 +16,7 @@
 import matter from 'gray-matter';
 import { isThemeId } from '../decks/deckTheme';
 import { frontMatterField } from '../decks/deckFormat';
+import { clockMinutes, SESSION_START } from '../decks/timetable';
 import { splitCardText } from '../taskBoard/cardFile';
 import { canonicalJson, ensureTrailingNewline, normalizeLogicalText } from './state';
 
@@ -29,11 +30,19 @@ export interface SplitMarkdown {
   hasProperties: boolean;
 }
 
-/** Bare deck theme ids such as "2026" are references even when YAML resolves their spelling to a number or date. */
+/** Keep deck theme ids and older session starts as text when YAML coerces them. */
 function deckProperties(data: DocumentProperties, text: string): DocumentProperties {
-  if (data.deck === undefined || !Object.prototype.hasOwnProperty.call(data, 'theme') || typeof data.theme === 'string') return data;
-  const theme = frontMatterField(text.replace(/^\uFEFF/, ''), 'theme');
-  return isThemeId(theme) ? { ...data, theme } : data;
+  if (data.deck === undefined) return data;
+  const source = text.replace(/^\uFEFF/, '');
+  if (typeof data[SESSION_START] === 'number') {
+    const start = frontMatterField(source, SESSION_START);
+    if (clockMinutes(start) !== null) data = { ...data, [SESSION_START]: start };
+  }
+  if (Object.prototype.hasOwnProperty.call(data, 'theme') && typeof data.theme !== 'string') {
+    const theme = frontMatterField(source, 'theme');
+    if (isThemeId(theme)) data = { ...data, theme };
+  }
+  return data;
 }
 
 /** Split front matter (YAML) from a Markdown document's text. */
