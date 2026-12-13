@@ -14,7 +14,7 @@
 import { claudeReach, type ClaudeCommandLike, type ClaudeInitLike, type ReachItem } from '../runtime/reach';
 import { listProjectClaudeNames } from './discovery';
 import { projectSkillsPlugins, type ProjectSkillsPlugin } from './projectSkills';
-import { documentReadReasonOf, isDocumentReadTool, toolStepResult, type ToolStep } from '../runtime/toolStep';
+import { declinedStep, documentReadReasonOf, isDocumentReadTool, toolStepResult, type ToolStep } from '../runtime/toolStep';
 import type {
   AgentExecutionOptions,
   AgentPlanApprovalRequest,
@@ -1774,6 +1774,8 @@ export class AgentSession {
             reject(new Error('Tool approval cancelled'));
           }, { once: true });
         });
+        // #1230: the person said no, so the step reads as declined, not as a failure.
+        if (!approved) markDeclinedToolUse(options.toolUseID);
         return approved
           ? { behavior: 'allow', updatedInput: input }
           : { behavior: 'deny', message: 'User rejected this action.' };
@@ -1906,6 +1908,13 @@ type ExtendedProgressEmitter = (
 ) => void;
 
 // Like the pending edits below, overlapping turns keep their tool results separate.
+/** Tool uses the person said no to at the approval card (#1230). Tool-use ids are unique, and each is taken once. */
+const declinedToolUses = new Set<string>();
+
+export function markDeclinedToolUse(toolUseId: string): void {
+  declinedToolUses.add(toolUseId);
+}
+
 const pendingSteps = new WeakMap<string[], Map<string, { step: ToolStep; tool: string; parentToolUseId?: string }>>();
 
 /**
@@ -1938,11 +1947,15 @@ export function processToolResultMessage(message: SDKMessage, filesModified: str
   if (!pending && !steps) return;
   for (const block of content as Array<{ type?: string; tool_use_id?: string; is_error?: boolean; content?: unknown; _meta?: unknown }>) {
     if (block.type !== 'tool_result' || !block.tool_use_id) continue;
+    // Taken for every result, a step or not (a declined edit has none), so the set never keeps an id.
+    const declined = declinedToolUses.delete(block.tool_use_id);
     const activity = steps?.get(block.tool_use_id);
     if (activity) {
       steps?.delete(block.tool_use_id);
       const { step, tool, parentToolUseId } = activity;
-      const update = toolStepResult(step, block.content, block.is_error === true, isDocumentReadTool(tool), documentReadReasonOf(block));
+      const update = declined
+        ? declinedStep(step)
+        : toolStepResult(step, block.content, block.is_error === true, isDocumentReadTool(tool), documentReadReasonOf(block));
       emitProgress?.(parentToolUseId ? 'subagent_progress' : 'tool_use', '', tool, update.path, { parentToolUseId }, update);
     }
     const file = pending?.get(block.tool_use_id);

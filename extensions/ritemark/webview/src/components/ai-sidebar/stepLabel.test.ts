@@ -204,4 +204,18 @@ const narration: AgentProgress = { ...emptyThought, message: 'I will check the a
 const assistantStart: AgentProgress = { ...emptyThought, type: 'tool_use', tool: 'agentMessage' };
 assert.deepEqual(visibleStepActivities([emptyThought, narration, assistantStart], undefined, true), [narration]);
 
+// #1230: a call the person said no to reads as a no: no warning mark, no fix to try.
+for (const [step, tool, label] of [
+  [{ id: 'no-folder', kind: 'folder', path: 'CONTENT/articles', status: 'declined' }, 'Glob', 'You said no · look in articles'],
+  [{ id: 'no-root', kind: 'folder', path: '.', status: 'declined' }, 'Glob', 'You said no · look in the project folder'],
+  [{ id: 'no-shell', kind: 'shell', command: 'ls -la "CONTENT/articles"', status: 'declined' }, 'Bash', 'You said no · run a command'],
+  [{ id: 'no-read', kind: 'read', path: 'Notes/notes.md', status: 'declined' }, 'Read', 'You said no · read notes.md'],
+] as Array<[ToolStep, string, string]>) {
+  const shown = stepLabel(progress(step, tool));
+  assert.equal(shown?.label, label);
+  assert.equal(shown?.warning, false, `${label} has no warning mark`);
+}
+assert.equal(stepLabel(progress({ id: 'still-failed', kind: 'folder', path: 'Missing', status: 'failed' }, 'Glob'))?.label,
+  "Couldn't look in Missing · check that the folder exists and you can open it");
+
 console.log('stepLabel tests passed.');

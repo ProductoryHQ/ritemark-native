@@ -50,10 +50,13 @@ export function stepLabel(activity: AgentProgress) {
   const { command, status } = step;
   const path = step.path?.trim() ? step.path : step.kind === 'read' ? activity.file : undefined;
   const warning = status === 'failed';
+  // #1230: the person said no at the approval card. A neutral row: no warning mark, no fix to try.
+  const declined = status === 'declined';
   const reason = step.warning?.trim();
   const detail = [path, command].filter(Boolean).join('\n');
   if (step.kind === 'shell') {
     const documents = activity.tool === 'Bash' && /\.(?:docx?|pdf|pptx?)(?=$|[\s"'\x60,;)\]])/i.test(command ?? '');
+    if (declined) return { label: 'You said no · run a command', detail, warning, icon: 'terminal' as const };
     const label = warning ? "Couldn't run the command" : documents ? 'Reading documents' : status === 'completed' ? 'Ran a command' : 'Running a command';
     const note = reason || (command
       ? 'the command failed. Open step details to check the command'
@@ -66,6 +69,7 @@ export function stepLabel(activity: AgentProgress) {
   if (step.kind === 'folder') {
     const folder = basename(path ?? '');
     const where = folder && folder !== '.' && folder !== '..' && !folder.includes(':') ? folder : 'the project folder';
+    if (declined) return { label: `You said no · look in ${where}`, detail, warning, icon: 'folder-simple' as const };
     const counts = status === 'completed' && documentCounts(step.listing ?? []);
     const label = warning ? `Couldn't look in ${where}` : status === 'completed' ? `Looked in ${where}` : `Looking in ${where}`;
     const note = warning ? reason || 'check that the folder exists and you can open it' : undefined;
@@ -78,6 +82,7 @@ export function stepLabel(activity: AgentProgress) {
   const file = base === '.' || base === '..' || /^[a-z]:$/i.test(base) ? '' : base;
   const kind = documentStepKind(file);
   const name = (kind ? splitFileName(file).name : file) || 'document';
+  if (declined) return { label: `You said no · read ${file || name}`, detail, warning, icon: kind ? icons[kind] : 'file-text' as const };
   const verb = warning ? "Couldn't open" : status === 'completed' ? 'Read' : 'Reading';
   const note = warning
     ? reason || (path ? 'check that the file exists and you can open it' : 'choose a file inside the project to try again')
