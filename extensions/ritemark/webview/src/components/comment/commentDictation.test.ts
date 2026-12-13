@@ -197,6 +197,23 @@ try {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)) })
   assert.equal(ownsDictation(stuck), false, 'released after the timeout')
   releaseDictation(stuck)
+
+  // Delta review of #1296: the timeout measures the host's silence, and the document keeps its late words after it
+  const wait = (ms: number) => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)) })
+  const page = { document: true, discarding: false }
+  assert.equal(claimDictation(page), true)
+  releaseDictationAfter(page, message => message.type === 'dictation:status' && (message as { status?: string }).status === 'idle', { discard: false, timeoutMs: 30 })
+  for (let i = 0; i < 5; i++) {
+    await wait(15)
+    await host('status', { status: 'finishing' })
+  }
+  assert.equal(ownsDictation(page), true, 'a host still talking keeps the claim, however long transcription takes')
+  await wait(50)
+  assert.equal(ownsDictation(page), false, 'a silent host lets go of the busy claim')
+  await host('transcription', { text: 'words after the timeout' })
+  assert.equal(dictationTargetsDocument(), true, 'a transcription after the timeout still lands in the document')
+  await host('status', { status: 'idle' })
+  assert.equal(dictationTargetsDocument(), false, 'the host going idle ends it')
 } finally {
   await act(async () => root.unmount())
 }

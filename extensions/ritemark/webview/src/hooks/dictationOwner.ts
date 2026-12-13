@@ -7,6 +7,11 @@ export interface DictationOwner {
 }
 
 let owner: DictationOwner | null = null
+/**
+ * The document's button went and its host fell silent past the timeout: the busy claim is gone, so other controls can
+ * start, but words the host still sends belong to the document until something else claims or the host goes idle.
+ */
+let lateDocumentWords = false
 const listeners = new Set<() => void>()
 
 function setOwner(next: DictationOwner | null): void {
@@ -17,6 +22,7 @@ function setOwner(next: DictationOwner | null): void {
 
 export function claimDictation(candidate: DictationOwner): boolean {
   if (owner && owner !== candidate) return false
+  lateDocumentWords = false
   setOwner(candidate)
   return true
 }
@@ -37,19 +43,22 @@ export function subscribeDictationOwner(listener: () => void): () => void {
 }
 
 export function dictationTargetsDocument(): boolean {
-  return owner?.document === true && !owner.discarding
+  if (owner) return owner.document && !owner.discarding
+  return lateDocumentWords
 }
 
 export function releaseDictation(candidate: DictationOwner): void {
   if (ownsDictation(candidate)) setOwner(null)
 }
 
-/** A host that never answers must not hold the dictation for good: the owner goes after this long anyway. */
+/** A host silent this long (no dictation message at all) no longer holds the dictation busy. */
 export const RELEASE_TIMEOUT_MS = 10_000
 
 /**
- * The owner unmounted while the host still works: it holds the dictation until the host settles (or the timeout).
- * discard: drop the words still coming (the comment box's cancel); without it, the document still takes them.
+ * The owner unmounted while the host still works: it holds the dictation until the host settles. Every dictation
+ * message from the host restarts the timeout, so it measures the host's silence, not how long transcription takes.
+ * discard: drop the words still coming (the comment box's cancel); without it, the document still takes them, even
+ * after the timeout lets go of the busy claim.
  */
 export function releaseDictationAfter(
   candidate: DictationOwner,
@@ -58,11 +67,33 @@ export function releaseDictationAfter(
 ): void {
   if (discard) candidate.discarding = true
   let timer: ReturnType<typeof setTimeout> | undefined
+  let stopListening = () => {}
   const done = () => {
     clearTimeout(timer)
-    unsubscribe()
+    stopListening()
     releaseDictation(candidate)
   }
-  const unsubscribe = onMessage(message => { if (settled(message)) done() })
-  timer = setTimeout(done, timeoutMs)
+  const silent = () => {
+    const keepsDocumentWords = ownsDictation(candidate) && candidate.document && !candidate.discarding
+    releaseDictation(candidate)
+    if (!keepsDocumentWords) { stopListening(); return }
+    // Release only the busy claim: the document keeps taking this recording's words until the host goes idle
+    lateDocumentWords = true
+  }
+  const arm = () => {
+    clearTimeout(timer)
+    timer = setTimeout(silent, timeoutMs)
+  }
+  const unsubscribe = onMessage(message => {
+    if (settled(message)) {
+      if (lateDocumentWords && owner === null) lateDocumentWords = false
+      done()
+      return
+    }
+    if (typeof message.type === 'string' && message.type.startsWith('dictation:')) {
+      if (ownsDictation(candidate)) arm()
+    }
+  })
+  stopListening = unsubscribe
+  arm()
 }
