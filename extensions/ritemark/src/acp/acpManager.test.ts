@@ -31,6 +31,7 @@ function notify(m,p){ send({jsonrpc:'2.0',method:m,params:p}); }
 const pending=new Map();
 rl.on('line',(line)=>{
   let msg; try{ msg=JSON.parse(line);}catch{return;}
+  if(msg.id==='perm1'&&!msg.method){ const next=pending.get('perm1'); pending.delete('perm1'); if(next) next(); return; }
   if(msg.method==='initialize'){
     result(msg.id,{protocolVersion:1,agentCapabilities:{},authMethods:[],agentInfo:{name:'Scripted',version:'0'}});
   } else if(msg.method==='session/new'){
@@ -76,6 +77,18 @@ rl.on('line',(line)=>{
       notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call_update',toolCallId:'e2',status:'failed'}});
       notify('session/update',{sessionId:sid,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Edited.'}}});
       result(msg.id,{stopReason:'end_turn',usage:{inputTokens:5,outputTokens:3,totalTokens:8}});
+      return;
+    }
+    if(process.env.AGENT_DECLINE==='1'){
+      // #1230: the person says no to listing a folder; agy then reports the call as failed. A second listing fails on its own.
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'ls1',title:'ls',status:'pending',kind:'read',rawInput:{path:'CONTENT/articles/'}}});
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'ls2',title:'ls',status:'pending',kind:'read',rawInput:{path:'Missing/'}}});
+      pending.set('perm1',()=>{
+        notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call_update',toolCallId:'ls1',status:'failed',rawOutput:{error:'Permission denied'}}});
+        notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call_update',toolCallId:'ls2',status:'failed',rawOutput:{error:'No such folder'}}});
+        result(msg.id,{stopReason:'end_turn',usage:{inputTokens:5,outputTokens:3,totalTokens:8}});
+      });
+      send({jsonrpc:'2.0',id:'perm1',method:'session/request_permission',params:{sessionId:sid,toolCall:{toolCallId:'ls1',title:'ls'},options:[{optionId:'no',name:'Reject',kind:'reject_once'}]}});
       return;
     }
     if(process.env.AGENT_EMPTY==='1'){
@@ -258,6 +271,33 @@ async function run() {
     assert.equal(steps[2].status, 'failed');
     mgr.dispose();
     console.log('✓ Sprint 155: OpenCode counts completed edit calls, not read');
+  }
+
+  // ── #1230: a call the person said no to reads as declined; a call that fails on its own stays failed ──
+  {
+    const events: AgentProgress[] = [];
+    let mgr: AcpManager | undefined;
+    mgr = new AcpManager({
+      binaryPath: process.execPath,
+      args: [writeAgentScript()],
+      workspaceRoot: os.tmpdir(),
+      byokEnv: { AGENT_DECLINE: '1' },
+      requestPermission: async (params) => {
+        mgr?.markDeclined(params.sessionId as string, params.toolCall?.toolCallId);
+        return { outcome: { outcome: 'selected', optionId: 'no' } };
+      },
+      approveWrite: async () => true,
+      onProgress: (p) => events.push(p),
+      fsBackend: fakeBackend,
+    });
+    const sid = await mgr.start();
+    await mgr.prompt(sid, 'list the articles');
+    const last = (id: string) => events.filter(({ step }) => step?.id === id).pop()?.step;
+    assert.equal(last('ls1')?.status, 'declined', `the declined listing reads as declined, got ${JSON.stringify(last('ls1'))}`);
+    assert.equal(last('ls1')?.warning, undefined);
+    assert.equal(last('ls2')?.status, 'failed', 'a listing that failed on its own stays failed');
+    mgr.dispose();
+    console.log('✓ #1230: a rejected ACP call reads as declined');
   }
 
   // ── 0-token end_turn with empty content → soft error (audit R-1) ──
