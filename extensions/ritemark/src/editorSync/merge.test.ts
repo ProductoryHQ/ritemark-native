@@ -212,17 +212,22 @@ test('two-way comparison preserves each full version and supports mixed choices'
     { id: 1, mine: 'My paragraph', theirs: 'Their paragraph' },
     { id: 2, mine: 'My ending', theirs: 'Their ending' },
   ]);
-  // The file's trailing newline stays as on disk (theirs ends with one, mine doesn't).
-  assert.equal(compare.resolve(['keep-mine', 'keep-mine']), `${mine}\n`);
+  // The file ends as the copy that supplied its last block ends (theirs with a newline, mine without).
+  assert.equal(compare.resolve(['keep-mine', 'keep-mine']), mine);
   assert.equal(compare.resolve(['use-theirs', 'use-theirs']), theirs);
-  assert.equal(compare.resolve(['use-theirs', 'keep-mine']), `${mine.replace('My paragraph', 'Their paragraph')}\n`);
+  assert.equal(compare.resolve(['use-theirs', 'keep-mine']), mine.replace('My paragraph', 'Their paragraph'));
+  assert.equal(compare.resolve(['keep-mine', 'use-theirs']), `${mine.replace('My ending', 'Their ending')}\n`);
 });
 
-test('#768: a comparison keeps the disk copy\'s ending, and a block that ended its copy is joined as a paragraph mid-document', () => {
-  const noNewline = compareBlocks('A\n\nMine\n', 'A\n\nTheirs', 'markdown');
-  assert.equal(noNewline.resolve(['keep-mine']), 'A\n\nMine', 'no trailing newline on disk: none after the choice');
-  const withNewline = compareBlocks('A\n\nMine', 'A\n\nTheirs\n', 'markdown');
-  assert.equal(withNewline.resolve(['keep-mine']), 'A\n\nMine\n', 'a trailing newline on disk: kept after the choice');
+test('#768: a comparison ends as the copy that supplied the last block, and a block that ended its copy is joined as a paragraph mid-document', () => {
+  // Mine ends with a newline, the disk copy without.
+  const mineNewline = compareBlocks('A\n\nMine\n', 'A\n\nTheirs', 'markdown');
+  assert.equal(mineNewline.resolve(['keep-mine']), 'A\n\nMine\n', 'all mine: my final newline');
+  assert.equal(mineNewline.resolve(['use-theirs']), 'A\n\nTheirs', 'their last block: their ending (none)');
+  // The reverse: mine without, the disk copy with.
+  const diskNewline = compareBlocks('A\n\nMine', 'A\n\nTheirs\n', 'markdown');
+  assert.equal(diskNewline.resolve(['keep-mine']), 'A\n\nMine', 'all mine: no final newline, as mine');
+  assert.equal(diskNewline.resolve(['use-theirs']), 'A\n\nTheirs\n', 'their last block: their final newline');
   // My last block ("Tail\n") goes mid-document when their extra block follows it: a blank line between, not one newline.
   const tail = compareBlocks('A\n\nTail\n', 'A\n\nOther\n\nMore\n', 'markdown');
   assert.equal(tail.items.length, 1);
@@ -254,6 +259,11 @@ test('#768: a moved paragraph is one item: either choice keeps it exactly once, 
   }
   assert.equal(mixed.resolve(['keep-mine', 'use-theirs']), 'Moved.\n\nA\n\nTheir edit\n');
   assert.equal(mixed.resolve(['use-theirs', 'keep-mine']), 'A\n\nMy edit\n\nMoved.\n');
+  // A blank block before a moved one is skipped: the anchor is the block the person sees.
+  const blank = compareBlocks('\n\nIntro\n\nMoved.\n\nA\n\nB\n', 'Intro\n\nA\n\nB\n\nMoved.\n', 'markdown');
+  const movedItem = blank.items.find(item => item.moved);
+  assert.ok(movedItem);
+  assert.equal(movedItem!.moved!.mineAfter, 'Intro');
   // The same block added twice on their side: only one is the move; the other stays a choice of its own.
   const twice = compareBlocks('X\n\nA\n', 'A\n\nX\n\nX\n', 'markdown');
   assert.equal(twice.items.filter(item => item.moved).length, 1);

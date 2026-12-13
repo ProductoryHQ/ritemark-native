@@ -156,11 +156,52 @@ function SideBySideLink({ onClick }: { onClick: () => void }) {
   )
 }
 
-/** "After “…”" for a moved paragraph's place: the start of the block it follows. */
-function placeAfter(block: string): string {
-  if (!block) return 'At the start'
-  const line = block.split('\n')[0]
-  return `After “${line.length > 80 ? `${line.slice(0, 79)}…` : line}”`
+/** Inline Markdown as the editor shows it: no emphasis marks, code ticks, or link and picture syntax. */
+function plainInline(text: string): string {
+  return text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
+    .replace(/([*_])(.+?)\1/g, '$2')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, '$1')
+    .trim()
+}
+
+/**
+ * #768 (the Experience lead): where a moved paragraph sits, as the person sees it in the editor: "After the heading
+ * “Plan”", never "After “# Plan”". A plain paragraph is "After “…”".
+ */
+export function placeAfter(block: string): string {
+  if (!block.trim()) return 'At the start'
+  const lines = block.split('\n')
+  const first = lines[0]
+  const quoted = (kind: string, text: string) => {
+    const plain = plainInline(text)
+    const short = plain.length > 80 ? `${plain.slice(0, 79)}…` : plain
+    return short ? `After ${kind}“${short}”` : `After ${kind.trim()}`
+  }
+  if (/^ {0,3}(`{3,}|~{3,})/.test(first)) return 'After the code block'
+  const heading = /^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(first)
+  if (heading) return quoted('the heading ', heading[1])
+  if (lines.length > 1 && /^ {0,3}(=+|-+)\s*$/.test(lines[1])) return quoted('the heading ', first)
+  const item = /^ {0,3}(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/.exec(first)
+  if (item) return quoted('the list item ', item[1])
+  if (/^ {0,3}>/.test(first)) return quoted('the quote ', first.replace(/^ {0,3}>\s?/, ''))
+  if (/^\s*\|/.test(first) || (lines.length > 1 && /^\s*\|?\s*:?-{3,}/.test(lines[1]))) {
+    const cells = first.split('|').map(cell => plainInline(cell)).filter(Boolean)
+    return quoted('the table ', cells.join(', '))
+  }
+  return quoted('', lines.join(' '))
+}
+
+/** #768 (the Experience lead): the Apply step says what was chosen. */
+export function applyChoicesLine(choices: readonly DocumentParagraphAction[]): string {
+  const yours = choices.filter(choice => choice === 'keep-mine').length
+  const theirs = choices.length - yours
+  const places = (count: number) => `${count} ${count === 1 ? 'place' : 'places'}`
+  if (yours && theirs) return `Apply your choices: yours in ${places(yours)}, theirs in ${theirs}.`
+  return yours ? `Apply your choices: yours in ${places(yours)}.` : `Apply your choices: theirs in ${places(theirs)}.`
 }
 
 /**
@@ -283,7 +324,7 @@ export function ParagraphConflictDialog(props: ParagraphConflictReviewProps) {
                 </>
               ) : (
                 <p className="m-0">
-                  {comparison?.applying ? 'Applying your choices…' : total ? 'Apply your choices to the document.' : 'Both versions have the same text.'}
+                  {comparison?.applying ? 'Applying your choices…' : total ? applyChoicesLine(choices) : 'Both versions have the same text.'}
                 </p>
               )}
             </div>

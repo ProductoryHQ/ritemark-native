@@ -15,7 +15,7 @@ Object.assign(globalThis, {
 })
 const { createRoot } = await import('react-dom/client')
 const { flushSync } = await import('react-dom')
-const { DocumentConflictDialog } = await import('./DocumentConflictDialog')
+const { DocumentConflictDialog, placeAfter, applyChoicesLine } = await import('./DocumentConflictDialog')
 const root = createRoot(document.getElementById('root')!)
 
 function click(label: string) {
@@ -135,10 +135,11 @@ test('#768: a moved paragraph is one choice of where it goes; both versions side
   state.comparison = [{ id: 1, mine: 'Goals first.', theirs: 'Goals first.', moved: { mineAfter: '# Plan', theirsAfter: '' } }]
   draw()
   assert.match(text(), /This paragraph moved\. Choose where it goes\./)
-  assert.deepEqual(quotes(), ['Goals first.', 'After “# Plan”', 'At the start'])
+  assert.deepEqual(quotes(), ['Goals first.', 'After the heading “Plan”', 'At the start'])
   click('Show both versions side by side')
   assert.equal(state.sideBySide, 1)
   click('Use theirs')
+  assert.match(text(), /Apply your choices: theirs in 1 place\./)
   click('Apply choices')
   assert.deepEqual(state.applied, [['use-theirs']])
 })
@@ -160,6 +161,42 @@ test('#768: past MAX_COMPARISON_ITEMS differences there is no walk-through, only
   state.comparison = state.comparison.slice(0, MAX_COMPARISON_ITEMS)
   draw()
   assert.match(text(), /1 of 200/)
+  click('Back')
+})
+
+test('#768: a moved paragraph\'s place reads as the editor shows it, never as Markdown', () => {
+  assert.equal(placeAfter(''), 'At the start')
+  assert.equal(placeAfter('Risk six.'), 'After “Risk six.”')
+  assert.equal(placeAfter('A paragraph\nwrapped.'), 'After “A paragraph wrapped.”')
+  assert.equal(placeAfter('# Plan'), 'After the heading “Plan”')
+  assert.equal(placeAfter('### Next **steps** ###'), 'After the heading “Next steps”')
+  assert.equal(placeAfter('Plan\n===='), 'After the heading “Plan”')
+  assert.equal(placeAfter('- Buy *milk*\n- Bread'), 'After the list item “Buy milk”')
+  assert.equal(placeAfter('2. Second step'), 'After the list item “Second step”')
+  assert.equal(placeAfter('- [x] Done task'), 'After the list item “Done task”')
+  assert.equal(placeAfter('> A wise `word`\n> more'), 'After the quote “A wise word”')
+  assert.equal(placeAfter('| Name | Role |\n|---|---|\n| Ann | Lead |'), 'After the table “Name, Role”')
+  assert.equal(placeAfter('```js\nconst a = 1\n```'), 'After the code block')
+  assert.equal(placeAfter('See [the site](https://example.com) and ![logo](a.png)'), 'After “See the site and logo”')
+  for (const block of ['# Plan', '- item', '> quote', '| a | b |\n|---|---|', '**bold** text']) {
+    assert.doesNotMatch(placeAfter(block), /[#>|*]|^After “-/, block)
+  }
+  assert.ok(placeAfter('x'.repeat(200)).endsWith('…”'))
+})
+
+test('#768: the Apply step says what was chosen, singular and plural right', () => {
+  assert.equal(applyChoicesLine(['keep-mine', 'use-theirs']), 'Apply your choices: yours in 1 place, theirs in 1.')
+  assert.equal(applyChoicesLine(['keep-mine', 'keep-mine']), 'Apply your choices: yours in 2 places.')
+  assert.equal(applyChoicesLine(['use-theirs']), 'Apply your choices: theirs in 1 place.')
+  assert.equal(applyChoicesLine(['keep-mine', 'use-theirs', 'use-theirs', 'keep-mine', 'keep-mine']), 'Apply your choices: yours in 3 places, theirs in 2.')
+  const { state, draw } = harness()
+  draw()
+  click('Compare changes')
+  state.comparison = items
+  draw()
+  click('Keep mine')
+  click('Use theirs')
+  assert.match(text(), /Apply your choices: yours in 1 place, theirs in 1\./)
   click('Back')
 })
 

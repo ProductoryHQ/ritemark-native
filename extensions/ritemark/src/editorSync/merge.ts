@@ -323,16 +323,21 @@ export interface ComparisonItem {
 /**
  * #768: align two copies directly when there is no shared base. Only matching blocks are anchors. A block one copy
  * has in one place and the other in another (it moved) is one item, so no pair of choices can drop or duplicate it.
- * `resolve` keeps the file's trailing newline as the disk copy (`theirs`) has it.
+ * `resolve` ends the file as the copy that supplied its last block ends (a final newline or none).
  */
 export function compareBlocks(mine: string, theirs: string, kind: BlockKind): { items: ComparisonItem[]; resolve(choices: readonly ('keep-mine' | 'use-theirs')[]): string } {
   const local = splitBlocks(mine, kind);
   const disk = splitBlocks(theirs, kind);
   const match = alignBlocks(local.blocks, disk.blocks);
   const joiner = kind === 'csv' ? '\n' : '\n\n';
-  type Part = Array<{ block: string; separator: string; last: boolean }>;
+  type Part = Array<{ block: string; separator: string; last: boolean; ending: string }>;
   const part = (source: Blocks, start: number, end: number): Part => source.blocks.slice(start, end)
-    .map((block, offset) => ({ block, separator: source.separators[start + offset], last: start + offset === source.blocks.length - 1 }));
+    .map((block, offset) => ({
+      block,
+      separator: source.separators[start + offset],
+      last: start + offset === source.blocks.length - 1,
+      ending: source.separators[source.blocks.length - 1] ?? '',
+    }));
   // A copy's last block ends with the file's ending, not a separator: compare it as a paragraph break (`resolve`
   // writes the disk copy's ending once, after whatever block comes last).
   const raw = (blocks: Part) => blocks.map(({ block, separator, last }) => block + (last ? joiner : separator)).join('');
@@ -410,6 +415,11 @@ export function compareBlocks(mine: string, theirs: string, kind: BlockKind): { 
     sections[other].partner = index;
   });
 
+  // The block a moved one follows, skipping blank ones; '' at the start.
+  const before = (source: Blocks, at: number) => {
+    for (let index = at - 1; index >= 0; index -= 1) if (source.blocks[index].trim() !== '') return source.blocks[index];
+    return '';
+  };
   const items: ComparisonItem[] = [];
   sections.forEach((section, index) => {
     if (!section.differs) return;
@@ -428,7 +438,7 @@ export function compareBlocks(mine: string, theirs: string, kind: BlockKind): { 
       id: items.length + 1,
       mine: block,
       theirs: block,
-      moved: { mineAfter: local.blocks[from.localAt - 1] ?? '', theirsAfter: disk.blocks[to.diskAt - 1] ?? '' },
+      moved: { mineAfter: before(local, from.localAt), theirsAfter: before(disk, to.diskAt) },
     });
   });
 
@@ -438,9 +448,8 @@ export function compareBlocks(mine: string, theirs: string, kind: BlockKind): { 
       const blocks = sections.flatMap(section =>
         section.choice !== undefined && choices[section.choice] === 'use-theirs' ? section.disk : section.local);
       // Between blocks: each block's own separator, unless it ended its copy (a final newline, or nothing).
-      // After the last block: the disk copy's ending, so the file's trailing newline stays as on disk.
-      const ending = disk.blocks.length ? disk.separators[disk.blocks.length - 1] : local.separators[local.blocks.length - 1] ?? '';
-      return blocks.map(({ block, separator, last }, index) =>
+      // After the last block: the ending of the copy it came from, so keeping all of mine keeps my final newline.
+      return blocks.map(({ block, separator, last, ending }, index) =>
         block + (index < blocks.length - 1 ? (last || !separator ? joiner : separator) : ending)).join('');
     },
   };
