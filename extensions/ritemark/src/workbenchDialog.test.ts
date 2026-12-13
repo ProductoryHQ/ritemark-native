@@ -11,7 +11,8 @@ assert.ok(dialog, 'the shell patch includes the shared dialog');
 
 const css = stylesheet.split('\n').filter(line => line.startsWith('+')).map(line => line.slice(1)).join('\n');
 const row = '.monaco-workbench .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons';
-const cancelButton = `${row} :is(.monaco-button.ritemark-dialog-cancel, .ritemark-dialog-cancel > .monaco-button)`;
+const horizontalRow = '.monaco-workbench .monaco-dialog-box:not(.align-vertical) > .dialog-buttons-row > .dialog-buttons';
+const cancelButton = `${horizontalRow} :is(.monaco-button.ritemark-dialog-cancel, .ritemark-dialog-cancel > .monaco-button)`;
 
 function rule(selector: string): string {
   const start = css.indexOf(`${selector} {`);
@@ -19,7 +20,9 @@ function rule(selector: string): string {
   return css.slice(start, css.indexOf('}', start));
 }
 
-assert.match(rule(row), /flex-wrap: nowrap;/, 'the button row does not wrap');
+assert.match(rule(row), /min-width: calc-size\(max-content, min\(size, calc\(90vw - 40px\)\)\);/, 'the sheet widens so the buttons fit on one row');
+assert.match(rule(row), /flex-wrap: wrap;/, 'a window too narrow for one row wraps rather than cutting a button');
+assert.match(rule(`${row} > .monaco-button`), /flex-shrink: 0;/, 'buttons never shrink below their words');
 assert.match(rule(`${row} > .monaco-button`), /white-space: nowrap;/, 'button labels stay on one line');
 assert.match(
   rule('.monaco-workbench .monaco-dialog-box:not(.align-vertical) > .dialog-buttons-row > .dialog-buttons > .ritemark-dialog-cancel'),
