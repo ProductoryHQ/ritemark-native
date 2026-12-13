@@ -4,27 +4,28 @@ import test from 'node:test';
 import * as vm from 'node:vm';
 // @ts-expect-error: domino has no types of its own here
 import domino from '@mixmark-io/domino';
+import { deckVersionAssets } from '../../publish/deckVersion';
 import { BUILT_IN_THEME } from '../deckTheme';
-import { DECK_VERSION_META, DECK_VERSION_PATH, PAGE_FOLLOWER } from './pageFollower';
+import { DECK_VERSION_PATH, PAGE_FOLLOWER } from './pageFollower';
 import { pageHtml } from './pageHtml';
 import { PAGE_SCRIPT } from './pageScript';
 import { publicDeck } from './publicDeck';
 
-type Slide = [title: string, text?: string];
+type Slide = [title: string, text?: string, id?: string];
+type VersionInfo = { v: number; slides: { key: string; followKey?: string; title: string }[] };
 
 function page(v: number, slides: Slide[]) {
-  const input = slides.map(([title, text]) => [
-    '```slide title', 'title: ' + title, '```', '', text ?? 'Read this.', '',
+  const input = slides.map(([title, text, id]) => [
+    '```slide title', ...(id ? ['id: ' + id] : []), 'title: ' + title, '```', '', text ?? 'Read this.', '',
   ].join('\n')).join('\n');
   const deck = publicDeck(input, { folderName: 'Harbour', theme: BUILT_IN_THEME });
-  const html = pageHtml(deck, { fonts: [], slideCss: '' }, { digest: 'a'.repeat(64), pictureUrl: () => null })
-    .replace(`name="${DECK_VERSION_META}" content="0"`, `name="${DECK_VERSION_META}" content="${v}"`);
-  const doc = domino.createDocument(html) as Document;
+  const html = pageHtml(deck, { fonts: [], slideCss: '' }, { digest: 'a'.repeat(64), pictureUrl: () => null });
+  if (!v) return { html, info: null };
+  const upload = { pageUrlPath: '/training/', contentHash: 'a'.repeat(64), files: [{ urlPath: '/training/', bytes: Buffer.from(html) }] };
+  const assets = deckVersionAssets(upload, v)!;
   return {
-    html,
-    info: { v, slides: Array.from(doc.querySelectorAll('#frame > .layer')).map(layer => ({
-      key: layer.getAttribute('data-key')!, title: layer.getAttribute('data-slide-title')!,
-    })) },
+    html: Buffer.from(assets.find(asset => asset.urlPath === upload.pageUrlPath)!.bytes).toString(),
+    info: JSON.parse(Buffer.from(assets.find(asset => asset.urlPath === DECK_VERSION_PATH)!.bytes).toString()) as VersionInfo,
   };
 }
 
@@ -168,6 +169,43 @@ test('S11: keep the removed slide and offer the next surviving slide, or the las
   await last.focus(noCoffee.info, noCoffee.html);
   await last.advance(1000);
   assert.equal(last.doc.getElementById('deck-onward')!.textContent, 'Go on to Closed yard');
+});
+
+test('a renamed slide follows its ID through a move and only its removal shows the notice', async () => {
+  const briefing: Slide = ['Briefing', undefined, 'b001'];
+  const late: Slide = ['Late trucks', undefined, 't001'];
+  const other: Slide = ['Late trucks', undefined, 't002'];
+  const first = page(105, [briefing, late, other]);
+  const edited = page(106, [briefing, other, ['Delivery delays', undefined, 't001']]);
+  const r = reader(first);
+  await r.focus(edited.info, edited.html);
+  await r.advance(1000);
+  assert.equal(r.doc.getElementById('deck-removed')!.hidden, true);
+  assert.equal(r.reloads(), 1);
+  const arrived = reader(edited, r.hash(), r.storage);
+  assert.equal(arrived.position.textContent, '3 / 3');
+  assert.match(arrived.doc.querySelector('.layer.on')!.textContent!, /Delivery delays/);
+  assert.equal(arrived.doc.getElementById('deck-updated')!.textContent, 'Updated just now');
+  assert.ok(Array.from(arrived.doc.querySelectorAll('.deck-changed-block')).some(node => node.textContent === 'Delivery delays'));
+
+  const removed = page(107, [briefing, ['Delivery delays', undefined, 't002']]);
+  await arrived.focus(removed.info, removed.html);
+  await arrived.advance(1000);
+  assert.equal(arrived.reloads(), 0);
+  assert.equal(arrived.position.textContent, '– / 2');
+  assert.match(arrived.doc.getElementById('deck-removed')!.textContent!, /This slide was taken out of the deck/);
+  assert.equal(arrived.doc.getElementById('deck-removed')!.hidden, false);
+  arrived.doc.getElementById('deck-onward')!.click();
+  assert.equal(reader(removed, arrived.hash(), arrived.storage).position.textContent, '2 / 2');
+});
+
+test('a page upgraded from title keys restores the same slide after a move', () => {
+  const upgraded = page(106, [['Late trucks', undefined, 't001'], ['Briefing', undefined, 'b001']]);
+  // The old follower saved the title-based key before reloading into the upgraded page.
+  const storage = new Map([['ritemark-follow:/training/', JSON.stringify({
+    v: 106, key: original.info!.slides[1].key, at: 1000, announce: false,
+  })]]);
+  assert.equal(reader(upgraded, '#2', storage).position.textContent, '1 / 2');
 });
 
 test('the removed slide note stays after the update message expires', async () => {

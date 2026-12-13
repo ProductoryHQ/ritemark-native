@@ -68,6 +68,20 @@ function settingPath(): string | undefined {
   return vscode.workspace.getConfiguration('ritemark.gemini').get<string>('agentPath');
 }
 
+/**
+ * #1286: Gemini is asked again when the person presses Re-check on the first-run screen or changes the path to agy in
+ * Settings. Before, it was asked only when the sidebar opened, so an agy installed or pointed at later stayed
+ * "Not installed" until the window was reloaded.
+ */
+export function askGeminiAgain(auth: Pick<GeminiAuth, 'recheck'> = geminiAuth()): void {
+  void auth.recheck().catch(() => { /* its state says why */ });
+}
+
+/** #1286: whether a settings change moved the path to agy, so Gemini is asked again. */
+export function geminiPathChanged(event: { affectsConfiguration(section: string): boolean }): boolean {
+  return event.affectsConfiguration('ritemark.gemini.agentPath');
+}
+
 let sharedAuth: GeminiAuth | null = null;
 const restarts = new Set<() => void>();
 
