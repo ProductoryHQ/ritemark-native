@@ -1,10 +1,10 @@
 # Parakeet TDT v3 against Whisper large-v3-turbo (#1221, Sprint 188 PR 3)
 
-A test only, run on 13 December 2026. No product code was changed. Scratch folder with every script, clip and raw result: `/private/tmp/claude-501/s/421549438356/scratchpad/parakeet/` (`results/whisper.json`, `results/parakeet.json`, `results/scores.txt`).
+A test only, run on 13 December 2026. No product code was changed. The scripts, clips and raw results (per-clip transcripts and scores) were kept on the test machine only; they are not in the repository.
 
 ## Setup
 
-- **Machine.** Apple M6 MacBook, 24 GB, macOS 27.2.1. Both engines ran on the GPU (Metal).
+- **Machine.** Apple M6 Mac mini (the team's development computer), 24 GB, macOS 27.2.1. Both engines ran on the GPU (Metal).
 - **Whisper, as Ritemark ships it.** Ritemark's own bundled `whisper-cli` (whisper.cpp v1.8.3, `extensions/ritemark/binaries/darwin-arm64`, sha256 matches the manifest), the model Ritemark downloads (`ggml-large-v3-turbo.bin`, 1.62 GB, already in `~/.ritemark/models`) and exactly the arguments of `dictationArgs()` in `whisperCpp.ts`: language named (`et` or `en`), 4 threads, beam 8, no fallback, Silero VAD v5.1.2 with 500 ms padding. One process per clip, as in a dictation, so each clip's time includes the model load (about 0.33 s).
 - **Parakeet.** `parakeet-mlx` 0.8.1 (Apache-2.0) on MLX 0.32.5 in a Python venv, model `mlx-community/parakeet-tdt-0.6b-v3` (the MLX conversion of NVIDIA's `nvidia/parakeet-tdt-0.6b-v3`, revision `ed2b7e8`, 2.5 GB in fp32). Default greedy decoding; Parakeet has no language setting, it hears the language itself. The model is loaded once (0.33 s) and kept, as an app would keep it.
 - **Both** got the same 16 kHz 16-bit mono WAV files, and one warm-up clip was run first so start-up costs were not counted against the first clip.
