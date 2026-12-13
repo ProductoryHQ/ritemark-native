@@ -17,6 +17,7 @@
  *   research/first-fill-audit.md
  */
 
+import { CloudFileError, readLocalText } from '../utils/cloudFiles';
 import { promises as fsp } from 'fs';
 import * as path from 'path';
 import type { ProjectFoundBy } from './ProjectList';
@@ -134,7 +135,7 @@ export async function readChatFolders(globalStoragePath: string): Promise<{ uri:
   const newest = new Map<string, { ids: { id: string; at: string }[] }>();
   let fromIndex = true;
   try {
-    const index = JSON.parse(await fsp.readFile(path.join(base, 'index.json'), 'utf8')) as { entries?: unknown };
+    const index = JSON.parse(await readLocalText(path.join(base, 'index.json'))) as { entries?: unknown };
     if (!Array.isArray(index.entries)) throw new Error('no entries');
     for (const raw of index.entries) {
       const entry = raw as { conversationId?: unknown; scopeId?: unknown; lastActivityAt?: unknown; integrity?: unknown };
@@ -144,18 +145,23 @@ export async function readChatFolders(globalStoragePath: string): Promise<{ uri:
       scope.ids.push({ id: entry.conversationId, at: entry.lastActivityAt });
       newest.set(entry.scopeId, scope);
     }
-  } catch {
+  } catch (error) {
+    // An online-only index does not trigger a scan of conversation contents.
+    if (error instanceof CloudFileError) return [];
     fromIndex = false;
   }
   const out: { uri: string; lastActivityAt: string }[] = [];
-  const readScope = async (file: string): Promise<{ scopeId: string; uri: string | null; at: string } | null> => {
+  const onlineOnly = Symbol('online-only record');
+  const readScope = async (file: string): Promise<{ scopeId: string; uri: string | null; at: string } | typeof onlineOnly | null> => {
     try {
-      const record = JSON.parse(await fsp.readFile(file, 'utf8')) as { scopeId?: unknown; lastActivityAt?: unknown; scope?: { kind?: unknown; folderUris?: unknown } };
+      const record = JSON.parse(await readLocalText(file)) as { scopeId?: unknown; lastActivityAt?: unknown; scope?: { kind?: unknown; folderUris?: unknown } };
       if (typeof record.scopeId !== 'string' || typeof record.lastActivityAt !== 'string') return null;
       const folders = record.scope?.folderUris;
       const uri = record.scope?.kind === 'single-root' && Array.isArray(folders) && typeof folders[0] === 'string' ? folders[0] : null;
       return { scopeId: record.scopeId, uri, at: record.lastActivityAt };
-    } catch {
+    } catch (error) {
+      // Preserve the position of an online-only record in the index, with no known folder.
+      if (error instanceof CloudFileError) return onlineOnly;
       return null;
     }
   };
@@ -165,6 +171,7 @@ export async function readChatFolders(globalStoragePath: string): Promise<{ uri:
       // The newest record that can still be read tells the scope's folder.
       for (const { id, at } of ids) {
         const scope = await readScope(path.join(base, 'records', `${id}.json`));
+        if (scope === onlineOnly) break;
         if (!scope) continue;
         if (scope.uri) out.push({ uri: scope.uri, lastActivityAt: at });
         break;
@@ -182,7 +189,7 @@ export async function readChatFolders(globalStoragePath: string): Promise<{ uri:
   for (const name of names) {
     if (!name.endsWith('.json') || name.includes('.tmp-')) continue;
     const scope = await readScope(path.join(base, 'records', name));
-    if (!scope?.uri) continue;
+    if (scope === onlineOnly || !scope?.uri) continue;
     const known = byScope.get(scope.scopeId);
     if (!known || known.at < scope.at) byScope.set(scope.scopeId, { uri: scope.uri, at: scope.at });
   }
@@ -211,7 +218,7 @@ export async function lastOpenTimes(
   }
   await Promise.all(entries.map(async (entry) => {
     try {
-      const meta = JSON.parse(await fsp.readFile(path.join(root, entry, 'workspace.json'), 'utf8')) as { folder?: unknown };
+      const meta = JSON.parse(await readLocalText(path.join(root, entry, 'workspace.json'))) as { folder?: unknown };
       if (typeof meta.folder !== 'string') return;
       const stat = await fsp.stat(path.join(root, entry, 'state.vscdb'));
       const key = folderKey(pathOfUri(meta.folder), platform);

@@ -450,7 +450,7 @@ export class SlideLibraryViewProvider implements vscode.WebviewViewProvider, vsc
    * changed. Not now's file broken: no offer, and a notice once.
    */
   private async offerFor(library: DeckLibrary, indexed: IndexedDeck[], same: SameSlides, active: string | null): Promise<OfferedSlide[]> {
-    const text = await library.files.read(NOT_NOW_PATH).catch(() => null);
+    const text = await library.files.read(NOT_NOW_PATH, true).catch(() => null);
     const memo = this.offerMemo;
     if (memo && memo.same === same && memo.active === active && memo.notNow === text) return memo.offer;
     // The text just read, as `readNotNow` reads it (one read for the memo and the offer).
@@ -492,10 +492,10 @@ async function looksOf(webview: vscode.Webview, decks: DeckSummary[]): Promise<{
   if (!root) return { assets, themes };
   for (const deck of decks) {
     const images = [...new Set(deck.slides.flatMap(slide => slidePicturePaths(slide.data)))];
-    if (images.length) assets[deck.path] = resolveAssetsIn(path.join(root, ...folderOf(deck.path).split('/').filter(Boolean)), webview, images);
+    if (images.length) assets[deck.path] = resolveAssetsIn(path.join(root, ...folderOf(deck.path).split('/').filter(Boolean)), webview, images, true);
     // Sprint 162: a deck naming no theme, or a missing one, draws the project's own Evening file when it has one.
     const key = themePathOf(deck.theme);
-    if (!Object.prototype.hasOwnProperty.call(themes, key)) themes[key] = await readThemeOrEvening(root, key);
+    if (!Object.prototype.hasOwnProperty.call(themes, key)) themes[key] = await readThemeOrEvening(root, key, true);
   }
   return { assets, themes };
 }

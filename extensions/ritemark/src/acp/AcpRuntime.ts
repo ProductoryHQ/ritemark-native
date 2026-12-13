@@ -17,6 +17,7 @@ import { acpReach } from '../runtime/reach';
 import { listProjectSkillNames } from '../agent/discovery';
 import * as crypto from 'crypto';
 import { AcpManager } from './acpManager';
+import type { AcpPromptImage } from './acpClient';
 import { traceAcp } from './acpTrace';
 import { findBundledAgentRuntime, readBundledRuntimeVersion } from '../utils/bundledAgentRuntime';
 import { RitemarkIpcServer } from '../runtime/RitemarkIpcServer';
@@ -112,35 +113,60 @@ const ACP_TURN_CEILING_MS = 15 * 60_000;
 const ACP_CANCEL_WRITE_MS = 1_000;
 
 /**
- * Compose the text sent to OpenCode for one turn. Pure — no I/O — so the
+ * Compose what is sent to the ACP agent for one turn. Pure — no I/O — so the
  * injection order and once-per-session capability-context behaviour are
  * unit-testable without a live process (Sprint 101 S6.2).
  *
  * Order (top → bottom): capability context (first turn only) · attachments ·
  * `[Currently editing: …]` · the user's prompt.
+ *
+ * Pictures (Sprint 192, #1233): when the agent takes pictures (`takesImages`), each image attachment goes as an ACP
+ * image block and the text carries only its name. When it doesn't, the text carries only the picture's name, never its
+ * data, and `nameOnlyImageCount` counts them for the turn's line (the Experience lead, 13 December 2026).
  */
 export function buildAcpPromptText(
   turn: RuntimeTurnConfig,
-  opts: { capabilityContext?: string } = {},
-): { text: string; imageAttachmentCount: number } {
+  opts: { capabilityContext?: string; takesImages?: boolean } = {},
+): { text: string; images: AcpPromptImage[]; nameOnlyImageCount: number } {
   let promptText = turn.prompt;
   // Active file context — same `[Currently editing: …]` preamble Claude Code and
   // Codex inject, so "edit this file" prompts know the target.
   if (turn.activeFile) {
     promptText = `${activeFileLines(turn.activeFile).join('\n')}\n\n${promptText}`;
   }
-  let imageAttachmentCount = 0;
+  const images: AcpPromptImage[] = [];
+  let nameOnlyImageCount = 0;
   if (turn.attachments && turn.attachments.length > 0) {
-    const blocks = turn.attachments.map(a => `**Attachment: ${a.name}**\n\`\`\`\n${a.data}\n\`\`\``);
+    const blocks = turn.attachments.map((a) => {
+      if (a.kind !== 'image') return `**Attachment: ${a.name}**\n\`\`\`\n${a.data}\n\`\`\``;
+      if (opts.takesImages) images.push({ data: a.data, mimeType: a.mediaType });
+      else nameOnlyImageCount += 1;
+      return `**Attachment: ${a.name}**`;
+    });
     promptText = `${blocks.join('\n\n')}\n\n${promptText}`;
-    imageAttachmentCount = turn.attachments.filter(a => a.kind === 'image').length;
   }
   // Capability context (Sprint 101 #154): ACP has no system prompt, so the shared
   // context rides in as a standing preamble on the first turn of the session.
   if (opts.capabilityContext && opts.capabilityContext.trim()) {
     promptText = `${opts.capabilityContext}\n\n${promptText}`;
   }
-  return { text: promptText, imageAttachmentCount };
+  return { text: promptText, images, nameOnlyImageCount };
+}
+
+/** Whether pictures go as image blocks: the agent says it takes them and its profile sends them (#1233). */
+export function picturesAccepted(profile: AcpAgentProfile, agentTakesImages: boolean | undefined): boolean | undefined {
+  return agentTakesImages === undefined ? undefined : agentTakesImages && profile.sendsPictures === true;
+}
+
+/**
+ * The turn's line when the model got only the pictures' names. `model`: the agent said its model can't see pictures
+ * (the Experience lead's words, 13 December 2026). `ritemark`: Ritemark doesn't send this agent pictures yet (OpenCode).
+ */
+export function nameOnlyImagesLine(agentName: string, count: number, why: 'model' | 'ritemark' = 'model'): string {
+  const got = count === 1 ? "it got the picture's name instead." : "it got the pictures' names instead.";
+  return why === 'ritemark'
+    ? `${agentName} doesn't get pictures in Ritemark, so ${got}`
+    : `${agentName} can't see pictures with this model, so ${got}`;
 }
 
 /**
@@ -283,15 +309,18 @@ export class AcpSession implements RuntimeSession {
       // prompt). config.extraSystemPrompt is set by UnifiedViewProvider to the
       // ACP-flavoured render of src/ai/capabilityContext.ts.
       const capabilityContext = this._capabilityContextInjected ? undefined : config.extraSystemPrompt;
-      const { text: rawPromptText, imageAttachmentCount } = buildAcpPromptText(turn, { capabilityContext });
+      const imageCapability = picturesAccepted(this._runtime.profile, manager.takesImages?.());
+      const takesImages = imageCapability === true;
+      const { text: rawPromptText, images, nameOnlyImageCount } = buildAcpPromptText(turn, { capabilityContext, takesImages });
       const continuationContext = this._continuationContext;
       this._continuationContext = undefined;
       const promptText = frameRuntimePrompt(rawPromptText, continuationContext);
       if (capabilityContext && capabilityContext.trim()) {
         this._capabilityContextInjected = true;
       }
-      if (imageAttachmentCount > 0) {
-        config.onProgress({ type: 'text', message: `Note: ${imageAttachmentCount} image attachment(s) converted to text (${this.agentName === 'OpenCode' ? 'OpenCode BYOK does not support inline multimodal in this version' : `${this.agentName} does not take pictures in Ritemark in this version`}).`, timestamp: Date.now() });
+      if (nameOnlyImageCount > 0) {
+        const why = this._runtime.profile.sendsPictures === true ? 'model' : 'ritemark';
+        config.onProgress({ type: 'text', message: nameOnlyImagesLine(this.agentName, nameOnlyImageCount, why), timestamp: Date.now() });
       }
 
       // Apply model for this turn (strip 'opencode:' composite prefix if present).
@@ -359,7 +388,7 @@ export class AcpSession implements RuntimeSession {
           toolsRunning = running;
           onActivity();
         },
-      }, abort.signal);
+      }, abort.signal, images);
       try {
         const result = await Promise.race([prompted, failed]);
         this.markDispatchAccepted();

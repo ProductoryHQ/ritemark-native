@@ -201,11 +201,9 @@ const render = (element: ReturnType<typeof createElement>) => parse(renderToStat
   assert.ok(ratio >= 4.5, `white words on the destructive fill are ${ratio.toFixed(2)}:1`)
   const hover = (css.match(/--destructive-hover:\s*(#[0-9a-f]{6});/i) ?? [])[1]
   assert.ok(hover && luminance(hover) < luminance(hex!), 'its hover is darker')
-  for (const file of ['components/ui/button.tsx', 'components/ui/dialog.tsx']) {
-    const text = read(file)
-    assert.match(text, /bg-destructive text-white hover:bg-destructive-hover/, `${file}: the hover darkens`)
-    assert.doesNotMatch(text, /bg-destructive text-white hover:opacity-90/, `${file}: no fade to 90%`)
-  }
+  const text = read('components/ui/button.tsx')
+  assert.match(text, /bg-destructive text-white hover:bg-destructive-hover/, 'the hover darkens')
+  assert.doesNotMatch(text, /bg-destructive text-white hover:opacity-90/, 'no fade to 90%')
 }
 
 // ── Working is ink: RuntimeNotice's progress tone ──

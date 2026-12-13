@@ -7,6 +7,7 @@ import type { AgentId } from '../agent/types';
 export interface TeamRoleV1 {
   id: string;
   name: string;
+  cloudOnly?: true;
   serves: string;
   face: string;
   runsOn?: { runtime: AgentId; model?: string };

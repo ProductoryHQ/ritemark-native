@@ -21,7 +21,7 @@ import { deckFolderCheck, deckFolderNames, ritemarkFileInDeckFolder } from '../.
 import ignore, { type Ignore } from 'ignore';
 import * as nodePath from 'node:path';
 import type { DocumentFormat } from '../protocol';
-import { cloudState, inOneDriveFolder, type CloudState } from './cloudFiles';
+import { cloudState, inOneDriveFolder, type CloudState } from '../../utils/cloudFiles';
 import { documentName, formatOf } from './readers';
 
 export interface WalkDirent {

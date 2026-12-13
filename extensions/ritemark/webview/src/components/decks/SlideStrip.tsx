@@ -21,8 +21,8 @@
  *    replacing PR 4's amber dot): quiet, and amber when it was changed here or the library has a newer version.
  */
 import { clockMinutes, explicitMinutes, sessionLengthFromEnd, type SessionTimeField, type Timetable } from '../../../../src/decks/timetable'
-import { nextMinutesRow, slideMinutesText, timetableFoot, timetableRows } from '../../../../src/decks/timetableDisplay'
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { nextMinutesRow, slideMinutesText, timetableFoot, timetableRows, timetableTime } from '../../../../src/decks/timetableDisplay'
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { isBlockSlide, type SlideData } from '../../../../src/decks/deckFormat'
 import { slideCommentCount } from '../../../../src/decks/blocks/slideComments'
 import type { DeckTheme } from '../../../../src/decks/deckTheme'
@@ -317,9 +317,9 @@ interface SlideStripProps {
 }
 
 const sessionFields = {
-  start: { placeholder: 'Start', tip: "Set the session's start. The rows then show clock times." },
-  length: { placeholder: 'Length', tip: "The session's length in minutes. The presenter view uses it too." },
-  end: { placeholder: 'End', tip: "Set the session's end. Ritemark keeps it as the session's length." },
+  start: { placeholder: 'Start', tip: "Set the session's start. The rows then show clock times.", error: 'Enter a time like 9:30.' },
+  length: { placeholder: 'Length', tip: "The session's length in minutes. The presenter view uses it too.", error: 'Enter 1 to 1440 minutes.' },
+  end: { placeholder: 'End', tip: "Set the session's end. Ritemark keeps it as the session's length.", error: 'Enter a time after the start.' },
 }
 
 function SessionTime({ field, value, display, start, onSave }: {
@@ -330,6 +330,8 @@ function SessionTime({ field, value, display, start, onSave }: {
   onSave: (field: SessionTimeField, value: string) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
+  const [rejectedDraft, setRejectedDraft] = useState<string | null>(null)
+  const errorId = useId()
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
@@ -346,45 +348,61 @@ function SessionTime({ field, value, display, start, onSave }: {
     }
   }, [editing])
   useDismissOnOutside(input, () => input.current?.blur(), { enabled: editing })
+  // A new saved value replaces an old rejected draft, so reopening shows what is saved.
+  useEffect(() => setRejectedDraft(null), [value])
 
   const label = `Session ${field}`
-  const { placeholder, tip } = sessionFields[field]
-  if (draft === null) return (
-    <Tooltip label={tip}>
-      <Button ref={trigger} variant="ghost" size="compact" className="deck-session-time" aria-label={`${label}${value ? ` ${value}` : ''}`} onClick={() => setDraft(value ?? '')}>
-        {display ?? value ?? placeholder}
-      </Button>
-    </Tooltip>
-  )
-
+  const { placeholder, tip, error } = sessionFields[field]
   const minutes = clockMinutes(draft)
   const valid = field === 'length' ? draft === '' || lengthMinutesOf(draft) !== null
     : field === 'start' ? draft === '' || minutes !== null
     : minutes !== null && sessionLengthFromEnd(start ?? null, minutes) !== null
-  const close = (save: boolean) => {
-    if (closing.current) return
+  const finish = (save: boolean, byKeyboard: boolean) => {
+    if (closing.current || draft === null) return
+    const rejected = save && !valid
+    setRejectedDraft(rejected ? draft : null)
+    if (rejected && byKeyboard) return
     closing.current = true
+    returnFocus.current = byKeyboard
     setDraft(null)
-    if (save && valid && draft !== value) onSave(field, draft)
+    if (!save || rejected) return
+    const next = minutes === null || field === 'length' ? draft : timetableTime(minutes, true)
+    if (next !== (value ?? '')) onSave(field, next)
   }
+  const description = rejectedDraft === null ? undefined : errorId
   return (
-    <>
-      <Tooltip label={tip} hoverOnly>
-        <Input ref={input} className="deck-session-input" aria-label={label} aria-invalid={!valid}
-          inputMode={field === 'length' ? 'numeric' : undefined} placeholder={field === 'length' ? placeholder : 'HH:MM'}
-          value={draft} onChange={event => setDraft(event.target.value)} onBlur={() => close(true)}
-          onKeyDown={event => {
-            if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
-            event.preventDefault()
-            event.stopPropagation()
-            if (event.key === 'Enter' && !valid) return
-            returnFocus.current = true
-            close(event.key === 'Enter')
-          }}
-        />
-      </Tooltip>
-      {field === 'length' && <span>min</span>}
-    </>
+    <span className="deck-session-field">
+      {draft === null ? (
+        <Tooltip label={tip}>
+          <Button ref={trigger} variant="ghost" size="compact" className="deck-session-time" aria-label={`${label}${value ? ` ${value}` : ''}`}
+            aria-describedby={description} onClick={() => setDraft(rejectedDraft ?? value ?? '')}>
+            {display ?? value ?? placeholder}
+          </Button>
+        </Tooltip>
+      ) : (
+        <span className="deck-session-entry">
+          <Tooltip label={tip} hoverOnly>
+            <Input ref={input} className="deck-session-input" aria-label={label} aria-invalid={description !== undefined}
+              aria-describedby={description} inputMode={field === 'length' ? 'numeric' : undefined}
+              placeholder={field === 'length' ? placeholder : 'HH:MM'} value={draft}
+              onChange={event => {
+                setDraft(event.target.value)
+                setRejectedDraft(null)
+              }}
+              onBlur={() => finish(true, false)}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
+                event.preventDefault()
+                event.stopPropagation()
+                finish(event.key === 'Enter', true)
+              }}
+            />
+          </Tooltip>
+          {field === 'length' && <span>min</span>}
+        </span>
+      )}
+      {description && <span id={errorId} role="alert" className="deck-session-error">{error}</span>}
+    </span>
   )
 }
 
@@ -453,6 +471,15 @@ function TimedRows({ slides, timing, current, onPickTimedSlide, onMinutes, onSes
 
   return (
     <>
+      <div className="deck-list-session">
+        <span>Session</span>
+        <SessionTime field="start" value={foot.start} onSave={onSession} />
+        {foot.start === null
+          ? <SessionTime field="length" display={foot.length}
+              value={timing.sessionMinutes === null ? null : String(timing.sessionMinutes)} onSave={onSession} />
+          : <><span>to</span><SessionTime field="end" value={foot.end} start={timing.sessionStart} onSave={onSession} /></>}
+      </div>
+      <div className="deck-list-columns"><span>Starts</span><span>Min</span></div>
       <div ref={rowsRef} className="deck-list-rows" aria-label="Slide timings" role="group">
         {rows.map(row => {
           const entry = slides[row.index]
@@ -478,15 +505,8 @@ function TimedRows({ slides, timing, current, onPickTimedSlide, onMinutes, onSes
         })}
       </div>
       <div className="deck-list-foot">
-        <div className="deck-list-total">{foot.count} · {foot.total}</div>
-        <div className="deck-list-session">
-          <span className="deck-list-times">
-            Session{' '}
-            {foot.start === null && <SessionTime field="length" display={foot.length}
-              value={timing.sessionMinutes === null ? null : String(timing.sessionMinutes)} onSave={onSession} />}
-            <SessionTime field="start" value={foot.start} onSave={onSession} />
-            {foot.start !== null && <> to <SessionTime field="end" value={foot.end} start={timing.sessionStart} onSave={onSession} /></>}
-          </span>
+        <div className="deck-list-summary">
+          <div className="deck-list-total">{foot.count} · {foot.total}{foot.start !== null && timing.totalMinutes > 0 && ` · ends ${timetableTime(timing.sessionStart! + timing.totalMinutes, true)}`}</div>
           {foot.comparison && <span className={foot.over ? 'is-over' : undefined}>{foot.comparison}</span>}
         </div>
         {foot.untimed && <div>{foot.untimed}</div>}
@@ -514,7 +534,6 @@ export function SlideStrip(props: SlideStripProps) {
             </Tooltip>
           ))}
         </div>
-        {mode === 'list' && <><span>Starts</span><span>Min</span></>}
       </div>
       {mode === 'list' ? <TimedRows {...props} /> : <Thumbnails {...props} />}
     </div>

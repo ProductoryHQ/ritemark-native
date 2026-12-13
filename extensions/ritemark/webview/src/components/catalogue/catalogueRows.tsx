@@ -356,7 +356,7 @@ function dialog(): ReactNode {
         <DialogHeader onClose={() => {}}><DialogTitle>Remove this card?</DialogTitle></DialogHeader>
         <DialogBody><DialogDescription>Its file moves to the Trash. Its conversation stays.</DialogDescription></DialogBody>
         <DialogFooter>
-          <DialogButton variant="secondary" data-dialog-button="secondary">Cancel</DialogButton>
+          <DialogButton variant="cancel" data-dialog-button="secondary">Cancel</DialogButton>
           <DialogButton variant="danger" data-dialog-button="danger">Remove</DialogButton>
           <DialogButton variant="primary" data-dialog-button="primary">Keep it</DialogButton>
         </DialogFooter>

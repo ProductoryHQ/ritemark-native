@@ -47,6 +47,8 @@ export interface PublicSlide {
   kind: string;
   /** Only what the slide's layout draws. Private header fields such as `time` stay in the deck. */
   data: SlideData;
+  /** Opaque identity for the published follower, when the deck has a unique ID for this slide. */
+  followKey?: string;
   /** The handout under it, as Markdown, with its notes fences and comments taken out. */
   handout: string;
   /** The deck view's fit for it (0–3), when the open view measured one. Not part of the digest. */
@@ -427,11 +429,16 @@ export function publicDeck(input: string, options: PublicDeckOptions): PublicDec
   // holds nothing, and is no part of the text before the first slide.
   const text = input.replace(/^\uFEFF/, '').replace(/^---[ \t]*\r?\n---[ \t]*(?:\r?\n|$)/, '');
   const parsed = parseDeck(text);
+  const slideData = parsed.slides.map(block => slideDataOf(block.kind, block.body));
+  const idCounts = new Map<string, number>();
+  for (const { id } of slideData) {
+    if (id) idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+  }
   const slides: PublicSlide[] = [];
   // The kind each shown slide was written as: a v1 Title slide goes out as blocks (PR 2), and still names the page.
   const writtenKinds: string[] = [];
   parsed.slides.forEach((block, index) => {
-    const data = slideDataOf(block.kind, block.body);
+    const data = slideData[index];
     if (data.skip) return;
     const shown = publicSlide(block.kind, data);
     writtenKinds.push(block.kind);
@@ -439,6 +446,9 @@ export function publicDeck(input: string, options: PublicDeckOptions): PublicDec
       ...(block.kind === 'section' ? { section: (data.number ?? '').trim() } : {}),
       kind: shown.kind,
       data: shown.data,
+      ...(data.id && idCounts.get(data.id) === 1
+        ? { followKey: createHash('sha256').update(`slide\u0000${data.id}`).digest('hex').slice(0, 12) }
+        : {}),
       handout: publicMarkdown(text.slice(block.handoutStart, block.handoutEnd)),
       // A v1 slide of the nine kinds is drawn as blocks too (PR 2), so its fit is the block fit's.
       step: stepOf(options.steps, index, isBlockSlide(block.kind) || isSlideKind(block.kind) ? BLOCK_MAX_STEP : MAX_STEP),
@@ -501,7 +511,7 @@ function canonical(value: unknown): unknown {
 
 /**
  * The page's digest: a sha256 of what `publicDeck` returns, without the fit steps (a measurement, not the deck). It
- * changes with a public edit and never with an edit to notes, a comment or a skipped slide.
+ * changes with a public edit or a change to the follower's slide identity. Notes and comments stay private.
  */
 export function deckDigest(deck: PublicDeck): string {
   const withoutSteps = { ...deck, slides: deck.slides.map(({ step: _step, ...slide }) => slide) };

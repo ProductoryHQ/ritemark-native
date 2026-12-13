@@ -243,6 +243,16 @@ test('every install registers the deck file type, .rtms, with its icon (Sprint 1
     assert.match(line, /Tasks: associatewithfiles$/, line);
   }
 
+  // #1076: .md and .markdown list Ritemark.md in OpenWithProgids, so Ritemark stays in
+  // Open with after another app takes the default; uninstall removes only that value.
+  const markdownLines = registry.split('\n').filter((line) => /\\\.(md|markdown)(\\|")/.test(line) && line.startsWith('Root:'));
+  assert.deepEqual(markdownLines, [
+    'Root: HKCU; Subkey: "Software\\Classes\\.md"; ValueType: string; ValueName: ""; ValueData: "Ritemark.md"; Flags: uninsdeletekeyifempty; Tasks: associatewithfiles',
+    'Root: HKCU; Subkey: "Software\\Classes\\.md\\OpenWithProgids"; ValueType: string; ValueName: "Ritemark.md"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: associatewithfiles',
+    'Root: HKCU; Subkey: "Software\\Classes\\.markdown"; ValueType: string; ValueName: ""; ValueData: "Ritemark.md"; Flags: uninsdeletekeyifempty; Tasks: associatewithfiles',
+    'Root: HKCU; Subkey: "Software\\Classes\\.markdown\\OpenWithProgids"; ValueType: string; ValueName: "Ritemark.md"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: associatewithfiles',
+  ]);
+
   // One icon with the Experience lead's six drawn sizes; 256 px as PNG, the rest as 32-bit bitmaps.
   const icon = await readFile(path.join(projectRoot, 'branding', 'win32', 'deck.ico'));
   assert.equal(icon.readUInt16LE(0), 0);
@@ -286,6 +296,13 @@ test('the install round trip checks the deck file type both ways (Sprint 172, #9
     registryProbe,
     /if \(\$mode -eq 'verify-installed' -and -not \$deckFileTypeRequired -and -not \$written\) \{\n\s+Write-Host "The deck file type is not checked/,
   );
+
+  // #1076: the association round trip checks Ritemark.md in .md/.markdown Open with.
+  assert.match(registryProbe, /\$markdownOpenWith = @\('\.md', '\.markdown'\)/);
+  assert.match(registryProbe, /\$markdownOpenWithSince = \[version\]'2\.6\.0'/);
+  assert.match(registryProbe, /Test-OpenWithProgId "HKCU:\\Software\\Classes\\\$extension" 'Ritemark\.md'/);
+  assert.match(registryProbe, /throw "OpenWithProgids lists Ritemark\.md for/);
+  assert.match(registryProbe, /throw "Uninstall left Ritemark\.md in OpenWithProgids/);
 
   assert.match(registryProbe, /\$deckFileType\.ProgId -ne 'Ritemark\.rtms'/);
   assert.match(registryProbe, /-not \$deckFileType\.InOpenWith/);

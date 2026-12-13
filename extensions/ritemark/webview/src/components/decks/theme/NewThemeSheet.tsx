@@ -13,7 +13,7 @@ import type { SlideData } from '../../../../../src/decks/deckFormat'
 import { newThemeNameProblem, nextThemeName, START_WORDS, startTheme, type ThemeStart } from '../../../../../src/decks/themeFile'
 import { onMessage, sendToExtension } from '../../../bridge'
 import { Button } from '../../ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DIALOG_TEXT_CANCEL } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Tooltip } from '../../ui/tooltip'
 import { SlideCanvas } from '../slide/SlideCanvas'
@@ -119,9 +119,9 @@ export function NewThemeSheet({ deckTheme, deckName, slide, assets, borderless, 
             </span>
           </label>
         </DialogBody>
-        <DialogFooter>
+        <DialogFooter className="justify-between">
           <Tooltip label="Close without making a theme">
-            <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+            <Button variant="ghost" size="sm" className={DIALOG_TEXT_CANCEL} onClick={onClose}>Cancel</Button>
           </Tooltip>
           <Tooltip label={local ?? `Write ${name.trim()} in Slide library › Themes and open it`}>
             <Button size="sm" disabled={!!local || busy} onClick={make}>Make the theme</Button>
