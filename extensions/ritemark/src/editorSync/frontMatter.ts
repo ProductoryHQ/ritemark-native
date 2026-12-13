@@ -13,7 +13,7 @@
  * Pure: no `vscode`, so the corpus test drives the same split and join as the
  * editor provider.
  */
-import matter from 'gray-matter';
+import { safeMatter, stringifyFrontMatter } from '../utils/safeMatter';
 import { isThemeId } from '../decks/deckTheme';
 import { frontMatterField } from '../decks/deckFormat';
 import { splitCardText } from '../taskBoard/cardFile';
@@ -39,7 +39,7 @@ function deckProperties(data: DocumentProperties, text: string): DocumentPropert
 /** Split front matter (YAML) from a Markdown document's text. */
 export function splitFrontMatter(rawContent: string): SplitMarkdown {
   try {
-    const parsed = matter(rawContent);
+    const parsed = safeMatter(rawContent);
     return {
       content: parsed.content,
       properties: deckProperties(parsed.data, rawContent),
@@ -84,7 +84,7 @@ export function joinFrontMatter(
     if (split) {
       let currentProperties: unknown = null;
       try {
-        currentProperties = deckProperties(matter(current).data, current);
+        currentProperties = deckProperties(safeMatter(current).data, current);
       } catch {
         currentProperties = null;
       }
@@ -110,7 +110,7 @@ export function joinFrontMatter(
   }
 
   // Use gray-matter to stringify with YAML front-matter
-  const written = matter.stringify(content, properties as Record<string, unknown>);
+  const written = stringifyFrontMatter(content, properties as Record<string, unknown>);
   // YAML may quote a numeric or boolean-looking theme id. The deck reads the spelling as its reference.
   if (properties?.deck !== undefined && isThemeId(properties.theme)) {
     return written.replace(/^theme: [^\r\n]*$/m, `theme: ${properties.theme}`);
@@ -186,7 +186,7 @@ export function headWithPlainKeyChanges(head: string, current: Record<string, un
   // Read back, the head must hold exactly `next`: anything else is gray-matter's to write.
   try {
     // With options, gray-matter keeps no copy of the text in its cache.
-    if (canonicalJson(asTheViewHoldsThem(deckProperties(matter(`${written}\n`, {}).data, written))) !== canonicalJson(asTheViewHoldsThem(next))) return null;
+    if (canonicalJson(asTheViewHoldsThem(deckProperties(safeMatter(`${written}\n`).data, written))) !== canonicalJson(asTheViewHoldsThem(next))) return null;
   } catch {
     return null;
   }
