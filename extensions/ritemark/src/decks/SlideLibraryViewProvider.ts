@@ -1,8 +1,8 @@
 /**
  * The Slide library place (Sprint 157, README frame 3): a place in the left column, after Tasks, like Documents and
  * Tasks (Jarmo, 14 November; the Experience lead's answer 3). Its topics are the decks in `Slide library`, each
- * opening to its slides; below, Other decks lists every other deck. A slide is clicked for "Insert after slide N",
- * which copies it into the deck that is open, after its current slide.
+ * shown as covers above Other decks. A slide thumbnail opens its deck at that slide. Add to this deck copies it
+ * after the current slide in the active deck.
  *
  * The webview is the shared React bundle (`data-editor-type="slide-library"`); the library's work is `DeckLibrary`'s,
  * the same operations the deck view and the AI's tools use.
@@ -18,7 +18,7 @@ import { isEnabled } from '../features';
 import type { DeckLibrary, DeckSummary, TopicWrite } from './DeckLibrary';
 import { readThemeOrEvening, resolveAssetsIn, type DeckPages } from './deckPages';
 import { themePathOf } from './deckTheme';
-import { folderOf, normalizePath, slidesOfText } from './deckLibraryFormat';
+import { folderOf, isRelativeTarget, normalizePath } from './deckLibraryFormat';
 import { projectRelative, projectRoot, workspaceDeckFiles } from './deckDocuments';
 import { decodeLibraryRequest } from './deckProtocol';
 import { DeckIndex, hitDecks, inOpenDeck, MAX_HITS, MAX_NAMED_DECKS, namedDecks, searchLibrary, type IndexedDeck } from './librarySearch';
@@ -271,14 +271,19 @@ export class SlideLibraryViewProvider implements vscode.WebviewViewProvider, vsc
       case 'library/insert-section':
         await this.insert(request.path, request.ids);
         return;
-      case 'library/open': {
-        const library = this.library();
-        if (!library) return;
+      case 'library/open':
+      case 'library/open-slide': {
+        if (!this.library() || !isRelativeTarget(request.path)) return;
         const root = vscode.workspace.workspaceFolders?.find(folder => folder.uri.scheme === 'file');
         // Only a deck inside the project: a path that climbs out of it is refused.
         const relative = normalizePath(request.path);
         if (!root || !relative) return;
-        await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.joinPath(root.uri, ...relative.split('/')), 'ritemark.editor');
+        try {
+          await this.pages.openLibraryDeck(vscode.Uri.joinPath(root.uri, ...relative.split('/')),
+            request.type === 'library/open-slide' ? { index: request.index, ...(request.id ? { id: request.id } : {}) } : undefined);
+        } catch {
+          await this.post({ type: 'library/notice', text: 'The deck could not be opened.' });
+        }
         return;
       }
       case 'library/offer-add':
@@ -384,20 +389,8 @@ export class SlideLibraryViewProvider implements vscode.WebviewViewProvider, vsc
    * (Sprint 165 PR 2, Take section) a section's slides in their order: the same copies, one edit.
    */
   private async insert(path: string, ids: string[]): Promise<void> {
-    const library = this.library();
-    const active = this.pages.activeDeck();
-    const document = this.pages.activeDocument();
-    if (!library || !active || !document) {
-      await this.post({ type: 'library/notice', text: 'Open a deck to insert slides into it.' });
-      return;
-    }
     try {
-      const taken = slidesOfText(document.getText()).map(slide => slide.data.id).filter((value): value is string => !!value);
-      const parts = await library.copies(path, ids, active.path, taken);
-      // A section goes through the view's confirmed insert: the view answers, and the document must gain every slide.
-      const view = ids.length > 1 ? this.pages.viewOf(document.uri.fsPath) : null;
-      const done = view ? await view.insert(parts, active.current) : await this.pages.insertIntoActive(parts);
-      if (!done) await this.post({ type: 'library/notice', text: ids.length > 1 ? 'The deck could not take the section.' : 'The deck could not take the slide.' });
+      await this.pages.copyFromLibrary(path, ids);
     } catch (error) {
       await this.post({ type: 'library/notice', text: error instanceof Error ? error.message : 'The slide could not be inserted.' });
     }
@@ -435,7 +428,7 @@ export class SlideLibraryViewProvider implements vscode.WebviewViewProvider, vsc
     // the slides whose copy is already in the open deck, in the search and in the decks alike.
     const found = same && query.trim() ? searchLibrary(indexed, same, query, { active: active?.path, limit: MAX_HITS }) : null;
     const decks = found ? hitDecks(indexed, found.hits) : indexed.map(entry => entry.summary);
-    // #877 (the Experience lead): the decks whose folder or name has the words, as closed rows above the slides.
+    // #877 (the Experience lead): the decks whose folder or name has the words, as cards above the slides.
     const named = found ? namedDecks(indexed, query, { active: active?.path, limit: MAX_NAMED_DECKS }) : null;
     const here = same ? inOpenDeck(indexed, same, active?.path) : [];
     // Sprint 165 PR 4: the offer, only while browsing (a search shows none).

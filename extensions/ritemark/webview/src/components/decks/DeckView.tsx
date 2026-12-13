@@ -90,7 +90,8 @@ import { computeResults } from '../../extensions/SearchExtension'
 import { DeckViewSwitch, deckViewState, foldOfView, foldedSides, foldForFind, keepDeckViewState, OPENING_FOLD, type DeckFold, type DeckViewMode } from './DeckFolds'
 import { ABOVE_PANE_MIN, STAGE_MARGIN, aboveLineFor, clampAboveRatio, fullSlideWidthFor, initialAboveRatio, orientationFor, rowsUnder, slideSettingsPlacement, slideWidthWithSettings, slideWidthFor, type DeckOrientation } from './deckLayout'
 import { isStageScrollbarPress, stageSettingsAnchor } from './slideSettingsGeometry'
-import { NO_GESTURE, slideKeyOf, slideKeyTarget, stageScrollAfter, stageWheelOf, wheelPixels, wheelRoute, wheelTaker, type KeyTargetElement } from './slideNav'
+import { decodeLibraryRequest, LIBRARY_SLIDE_MIME } from '../../../../src/decks/deckProtocol'
+import { librarySlideIndex, NO_GESTURE, slideKeyOf, slideKeyTarget, stageScrollAfter, stageWheelOf, wheelPixels, wheelRoute, wheelTaker, type KeyTargetElement } from './slideNav'
 import { slideOrderKeyOf } from './stripKeys'
 import { isMac } from '../../hooks/usePlatform'
 import './decks.css'
@@ -1945,9 +1946,18 @@ export function DeckView({
   // host says so once this view has told it which slide it shows; the slides may not be read yet, so it waits for them.
   useEffect(() => onMessage(message => {
     if (message.type === 'deck/select-title') setSelectTitle(true)
+    else if (message.type === 'deck/show-slide' && typeof message.index === 'number') {
+      const index = librarySlideIndex(slidesRef.current, {
+        index: message.index,
+        id: typeof message.id === 'string' ? message.id : undefined,
+      })
+      if (index === null) return
+      if (!slideShown) chooseView('slide')
+      pick(index)
+    }
     // The start card's line: "This deck is now a copy of <name>.", or why it couldn't be
     else if (message.type === 'deck/notice' && typeof message.text === 'string') hostNotice(message.text, message.kind, message.operation)
-  }), [hostNotice])
+  }), [hostNotice, chooseView, pick, slideShown])
   useEffect(() => {
     if (!selectTitle || slides.length === 0) return
     setSelectTitle(false)
@@ -2303,7 +2313,26 @@ export function DeckView({
     <AgendaContext.Provider value={agendaDrawing}>
     <DeckIconsContext.Provider value={iconsInUse}>
     <DeckOpenInContext.Provider value={openIn}>
-    <div className="deck-view h-screen bg-surface flex flex-col">
+    <div
+      className="deck-view h-screen bg-surface flex flex-col"
+      onDragOverCapture={(event) => {
+        if (!event.dataTransfer.types.includes(LIBRARY_SLIDE_MIME)) return
+        event.preventDefault()
+        event.stopPropagation()
+        event.dataTransfer.dropEffect = 'copy'
+      }}
+      onDropCapture={(event) => {
+        if (!event.dataTransfer.types.includes(LIBRARY_SLIDE_MIME)) return
+        event.preventDefault()
+        event.stopPropagation()
+        try {
+          const request = decodeLibraryRequest(JSON.parse(event.dataTransfer.getData(LIBRARY_SLIDE_MIME)))
+          if (request?.type === 'library/insert') sendToExtension('deck/library-drop', { path: request.path, id: request.id })
+        } catch {
+          // A malformed drag has no slide to copy.
+        }
+      }}
+    >
       <header className="deck-bar" ref={barRef}>
         <Tooltip label={stripShown ? 'Hide the slides' : 'Show the slides'}>
           <Button

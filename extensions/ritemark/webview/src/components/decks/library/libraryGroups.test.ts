@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  addAllLabel, addChosenLabel, alsoLine, deckDate, deckExpanded, deckMeta, deckPlace, decksCount, folderHeading, folderOfDeck, groupByFolder, hitMeta, hitsCount, inDecksLine,
+  addAllLabel, addChosenLabel, alsoLine, deckDate, deckMeta, deckPlace, decksCount, folderHeading, folderOfDeck, groupByFolder, hitMeta, hitsCount, inDecksLine,
   offerHeadline, offerHint, placeLine, sectionIds, sectionsOf, slideCount, takeSectionTip,
 } from './libraryGroups'
 import { parseDeck, slideDataOf } from '../../../../../src/decks/deckFormat'
@@ -53,16 +53,6 @@ assert.equal(deckMeta(0, 4, now), '4 slides')
 assert.equal(slideCount(1), '1 slide')
 assert.equal(slideCount(41), '41 slides')
 assert.equal(slideCount(0), '0 slides')
-
-// ---- Every deck starts closed; "From another deck…" opens the newest; a search opens all; a hand's choice wins.
-const newest = groups[0].decks[0].path
-const closed = { searching: false, open: {}, openNewest: false, newest }
-assert.equal(decks.some(deck => deckExpanded(deck.path, closed)), false, 'every deck starts closed')
-const fromAnother = { ...closed, openNewest: true }
-assert.deepEqual(decks.filter(deck => deckExpanded(deck.path, fromAnother)).map(deck => deck.path), ['Fernhollow/Bank intro.deck.md'])
-assert.equal(deckExpanded(newest, { ...fromAnother, open: { [newest]: false } }), false, 'closed by hand stays closed')
-assert.equal(deckExpanded('Notes.deck.md', { ...closed, open: { 'Notes.deck.md': true } }), true)
-assert.equal(deckExpanded('Notes.deck.md', { ...closed, searching: true }), true)
 
 console.log('libraryGroups: ok')
 
@@ -175,7 +165,7 @@ console.log('libraryGroups: ok')
   assert.equal(addChosenLabel(0), 'Add')
   const css = readFileSync(new URL('../decks.css', import.meta.url), 'utf8')
   const rule = (selector: string) => {
-    const found = css.indexOf(`${selector} {`)
+    const found = css.indexOf(`\n${selector} {`)
     return found < 0 ? '' : css.slice(found, css.indexOf('}', found))
   }
   assert.match(rule('.deck-lib-here'), /position: absolute/, 'the tick sits on the thumbnail')
@@ -184,33 +174,4 @@ console.log('libraryGroups: ok')
   // #877: the foot note has room under it at the end of the scroll.
   const foot = /padding: 4px 8px (\d+)px/.exec(rule('.deck-lib'))
   assert.ok(foot && Number(foot[1]) >= 32, 'the list ends 32 px under its foot note')
-}
-
-// #920: all deck rows reserve the same room for a separate, focusable open action.
-{
-  const panel = readFileSync(new URL('./SlideLibraryPanel.tsx', import.meta.url), 'utf8')
-  const css = readFileSync(new URL('../decks.css', import.meta.url), 'utf8')
-  const tooltip = readFileSync(new URL('../../ui/tooltip.tsx', import.meta.url), 'utf8')
-  const button = readFileSync(new URL('../../ui/button.tsx', import.meta.url), 'utf8')
-  const rows = panel.slice(panel.indexOf('const deckRows ='), panel.indexOf('const searchResults ='))
-  assert.match(panel, /topics\.map\(\(deck\) => deckRows\(deck, false\)\)/)
-  assert.match(panel, /group\.decks\.map\(\(deck\) => deckRows\(deck, true\)\)/)
-  assert.match(panel, /decks\.map\(\(deck\) => deckRows\(deck, true, true\)\)/)
-  assert.match(rows, /className="deck-lib-row-actions">\s*\{deck\.topic && !named \? \(\s*<DeckRow name=\{deck\.name\} count=\{deck\.slides\.length\}[^>]*\/>\s*\) : \(\s*<DeckRow[\s\S]*?\/>\s*\)\}\s*<Tooltip label=\{deck\.topic \? 'Open topic' : 'Open deck'\} asChild>\s*<Button/)
-  const deckRow = panel.slice(panel.indexOf('function DeckRow('), panel.indexOf('function TickTip('))
-  assert.match(deckRow, /<Tooltip label=\{name\} side="bottom" hoverOnly suppressed=\{!cut\} asChild>\s*<button/)
-  assert.match(deckRow, /setCut\(singleLine\s*\? element\.scrollWidth > element\.clientWidth\s*:\s*element\.scrollHeight > element\.clientHeight \+ 1\)/)
-  assert.match(deckRow, /<span ref=\{nameRef\} className="deck-lib-name">\{name\}<\/span>/)
-  assert.match(deckRow, /<span ref=\{nameRef\} className="deck-lib-deck-name">\{name\}<\/span>/)
-  assert.doesNotMatch(deckRow, /\btitle=/)
-  assert.match(tooltip, /\{asChild \? children : <span/)
-  assert.match(rows, /variant="toolbar"\s+size="icon-2xs"\s+className="deck-lib-open"/)
-  assert.match(button, /"icon-2xs": "size-6 [^"]*size-3\.5"/)
-  assert.match(rows, /aria-label=\{`\$\{deck\.topic \? 'Open topic' : 'Open deck'\} \$\{deck\.name\}`\}/)
-  assert.match(rows, /onClick=\{\(\) => sendToExtension\('library\/open', \{ path: deck\.path \}\)\}/)
-  assert.match(rows, /<Icon name="arrow-square-out" size=\{14\} tone="inherit" \/>/)
-  assert.match(css, /\.deck-lib-row-actions > \.deck-lib-row \{ padding-right: 40px; \}/)
-  assert.match(css, /\.deck-lib-row-actions:hover > \.deck-lib-row,\s*[^\n]*\.deck-lib-row-actions:has\(> \.deck-lib-open:focus-visible\) > \.deck-lib-row \{ background:/)
-  assert.match(css, /\.deck-lib-row-actions > \.deck-lib-open \{ position: absolute; right: 8px; top: 50%; translate: 0 -50%; opacity: 0; pointer-events: none; \}/)
-  assert.match(css, /\.deck-lib-row-actions:hover > \.deck-lib-open,\s*[^\n]*\.deck-lib-row-actions:has\(> :focus-visible\) > \.deck-lib-open \{ opacity: 1; pointer-events: auto; \}/)
 }
