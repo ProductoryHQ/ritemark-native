@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { toolStepResult, type ToolStep } from '../../../../src/runtime/toolStep';
-import { readSummary, stepLabel, thinkingText, updateStep, visibleStepActivities } from './stepLabel';
+import { readSummary, stepLabel, stepMark, thinkingText, updateStep, visibleStepActivities } from './stepLabel';
 import type { AgentProgress } from './types';
 
 function progress(step: ToolStep, tool = 'read_document'): AgentProgress {
@@ -203,5 +203,29 @@ const emptyThought: AgentProgress = { type: 'thinking', message: 'Thinking...', 
 const narration: AgentProgress = { ...emptyThought, message: 'I will check the appendix.' };
 const assistantStart: AgentProgress = { ...emptyThought, type: 'tool_use', tool: 'agentMessage' };
 assert.deepEqual(visibleStepActivities([emptyThought, narration, assistantStart], undefined, true), [narration]);
+
+// #1230: a call the person said no to reads as a no: no warning mark, no fix to try.
+for (const [step, tool, label] of [
+  [{ id: 'no-folder', kind: 'folder', path: 'CONTENT/articles', status: 'declined' }, 'Glob', 'You said no · look in articles'],
+  [{ id: 'no-root', kind: 'folder', path: '.', status: 'declined' }, 'Glob', 'You said no · look in the project folder'],
+  [{ id: 'no-shell', kind: 'shell', command: 'ls -la "CONTENT/articles"', status: 'declined' }, 'Bash', 'You said no · run a command'],
+  [{ id: 'no-read', kind: 'read', path: 'Notes/notes.md', status: 'declined' }, 'Read', 'You said no · read notes.md'],
+] as Array<[ToolStep, string, string]>) {
+  const shown = stepLabel(progress(step, tool));
+  assert.equal(shown?.label, label);
+  assert.equal(shown?.warning, false, `${label} has no warning mark`);
+}
+assert.equal(stepMark('declined', false), 'minus', 'a declined row is finished: never the running mark');
+assert.equal(stepMark('completed', false), 'check');
+assert.equal(stepMark(undefined, false), 'circle-notch');
+assert.equal(stepMark('failed', true), 'warning');
+// The no stays on the record: a later run of the same listing shows next to it, the no isn't hidden as a retried failure.
+{
+  const no = progress({ id: 'ls-no', kind: 'folder', path: 'CONTENT/articles', status: 'declined' }, 'Glob');
+  const again = progress({ id: 'ls-yes', kind: 'folder', path: 'CONTENT/articles', status: 'completed', listing: [] }, 'Glob');
+  assert.deepEqual(visibleStepActivities([no, again]).map((a) => a.step?.id), ['ls-no', 'ls-yes']);
+}
+assert.equal(stepLabel(progress({ id: 'still-failed', kind: 'folder', path: 'Missing', status: 'failed' }, 'Glob'))?.label,
+  "Couldn't look in Missing · check that the folder exists and you can open it");
 
 console.log('stepLabel tests passed.');
