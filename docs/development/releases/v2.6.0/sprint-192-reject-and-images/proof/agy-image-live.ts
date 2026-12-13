@@ -28,11 +28,7 @@ Module._resolveFilename = function (request: string, ...rest: [unknown, boolean]
   children: [], paths: [], exports: vscodeMod,
 };
 
-// ── Now safe to import vscode-dependent modules ──────────────────────────────
-import * as assert from 'assert';
-import { setTimeout as delay } from 'node:timers/promises';
-import { AcpManager } from './acpManager';
-import { ACP_QUIET_STREAM_ERROR, presentRuntimeError } from '../runtime/runtimeErrorPresentation';
+// ── Now safe to load vscode-dependent modules ────────────────────────────────
 
 const { AcpManager } = require('../../../../../../extensions/ritemark/src/acp/acpManager');
 const { buildAcpPromptText, picturesAccepted } = require('../../../../../../extensions/ritemark/src/acp/AcpRuntime');
