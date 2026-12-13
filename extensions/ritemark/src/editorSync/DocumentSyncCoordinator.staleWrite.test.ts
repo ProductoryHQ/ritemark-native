@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import Module from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import type { DocumentParagraphAction } from './protocol';
 
 type Listener<T> = (event: T) => void;
 const listeners = {
@@ -315,10 +316,17 @@ async function main(): Promise<void> {
         await settle();
       },
       conflicts: () => messages.filter(message => message.type === 'document:conflict'),
-      async answer(action: 'keep-local' | 'use-disk' | 'compare'): Promise<void> {
+      async answer(action: 'keep-local' | 'use-disk' | 'compare' | 'side-by-side'): Promise<void> {
         const last = env.conflicts().pop()!;
         coordinator.handle(document as never, webview as never, {
           type: 'document:conflict-action', ...identity, conflictRevision: last.conflictRevision, diskHash: last.diskHash, action,
+        });
+        await settle();
+      },
+      async applyComparison(choices: DocumentParagraphAction[], compared = env.conflicts().pop()!): Promise<void> {
+        coordinator.handle(document as never, webview as never, {
+          type: 'document:conflict-action', ...identity, conflictRevision: compared.conflictRevision, diskHash: compared.diskHash,
+          action: 'apply-comparison', choices,
         });
         await settle();
       },
@@ -599,10 +607,72 @@ async function main(): Promise<void> {
       await env.answer(action);
       if (action === 'keep-local') assert.ok(has(env.disk(), A, B) && env.record()!.conflict === undefined);
       if (action === 'use-disk') assert.ok(env.disk() === rewriteAll() && env.record()!.conflict === undefined);
-      if (action === 'compare') assert.ok(executed.some(entry => entry.id === 'vscode.diff'));
+      if (action === 'compare') {
+        const compared = env.conflicts().pop()!;
+        assert.deepEqual(compared.comparison, [
+          { id: 1, mine: '# Stale write', theirs: '# Something else entirely' },
+          { id: 2, mine: 'The second line.', theirs: 'Rewritten from scratch.' },
+          { id: 3, mine: 'The third line.' + A + B, theirs: 'Nothing in common.' },
+        ]);
+        assert.ok(!executed.some(entry => entry.id === 'vscode.diff'));
+        const before = env.disk();
+        const asked = env.conflicts().length;
+        await env.applyComparison(['use-theirs']);
+        assert.equal(env.disk(), before, 'an incomplete review preserves both versions');
+        assert.equal(merged(env), before);
+        assert.equal(env.conflicts().length, asked + 1, 'choices that could not be applied: the question comes back');
+        assert.equal(env.conflicts().pop()!.comparison, undefined);
+        const updatesBefore = env.messages.filter(message => message.type === 'document:update').length;
+        await env.applyComparison(['keep-mine', 'use-theirs', 'keep-mine']);
+        assert.equal(merged(env), before.replace('The second line.', 'Rewritten from scratch.'));
+        assert.equal(env.disk(), before, 'Apply uses the ordinary save path');
+        assert.equal(env.record()!.conflict, undefined);
+        assert.deepEqual(env.messages.filter(message => message.type === 'document:update').slice(updatesBefore).map(update => update.reason), ['merge']);
+        assert.equal(await env.autoSave(), 'saved');
+        assert.equal(env.disk(), merged(env));
+      }
       env.dispose();
     }
   });
+
+  await scenario('#768: choices for a changed disk or document cannot resolve a stale comparison', async () => {
+    const { env } = await s1('compare-stale.md', md('Stale write'), rewriteAll, 'reload-first');
+    await env.autoSave();
+    await env.answer('compare');
+    const beforeEdit = env.conflicts().pop()!;
+    await env.type(addToEnd(merged(env), ' Another edit.'));
+    await env.applyComparison(['use-theirs', 'use-theirs', 'use-theirs'], beforeEdit);
+    assert.ok(merged(env).includes('Another edit.'));
+    await env.answer('compare');
+    const beforeWrite = env.conflicts().pop()!;
+    const changedDisk = rewriteAll().replace('Rewritten from scratch.', 'A newer rewrite.');
+    fs.writeFileSync(env.document.file, changedDisk);
+    await env.applyComparison(['use-theirs', 'use-theirs', 'use-theirs'], beforeWrite);
+    assert.equal(env.disk(), changedDisk);
+    assert.ok(!merged(env).includes('Rewritten from scratch.'));
+    // The person is never left waiting: the view hears the question as it is now, after the dropped choices.
+    const latest = env.conflicts().pop()!;
+    assert.ok(latest.conflictRevision > beforeWrite.conflictRevision, 'a new question, for the copies as they are now');
+    assert.equal(latest.comparison, undefined);
+    env.dispose();
+  });
+
+  await scenario('#768: Show both versions side by side opens VS Code\'s text diff of the two preserved copies, as Compare did before', async () => {
+    const { env } = await s1('compare-side.md', md('Stale write'), rewriteAll, 'reload-first');
+    await env.autoSave();
+    const before = merged(env);
+    await env.answer('side-by-side');
+    const diff = executed.filter(entry => entry.id === 'vscode.diff').pop();
+    assert.ok(diff, 'the diff editor opens');
+    const [left, right, title] = diff!.args as [{ fsPath: string }, { fsPath: string }, string];
+    assert.match(left.fsPath, /^ritemark-sync:\/.*\/local-\d+\.txt$/);
+    assert.match(right.fsPath, /^ritemark-sync:\/.*\/disk-\d+\.txt$/);
+    assert.match(title, /compare-side\.md — My version ↔ Disk version$/);
+    assert.equal(merged(env), before, 'nothing changes in the document');
+    assert.ok(env.record()!.conflict, 'the question still waits');
+    env.dispose();
+  });
+
 
   await scenario('S8: a copy that is exactly an earlier save (a Discard) asks within 30 s, and a second one keeps the words', async () => {
     const { env, read } = await s1('discard.md', md('Stale write'), (text: string) => text, 'reload-first');
