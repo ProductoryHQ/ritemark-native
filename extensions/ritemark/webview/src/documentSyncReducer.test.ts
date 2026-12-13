@@ -142,3 +142,15 @@ test('paragraphs to review show Review changes, survive state changes, and clear
   assert.equal(answered.paragraphs, undefined)
   assert.equal(selectDocumentSyncAction(answered), undefined)
 })
+
+test('comparison belongs only to the current conflict snapshot', () => {
+  const compared: DocumentHostMessage = {
+    type: 'document:conflict', ...identity, revision: 5, conflictRevision: 2, diskHash: sha, filename: 'example.md',
+    comparison: [{ id: 1, mine: 'Mine', theirs: 'Theirs' }],
+  }
+  const inReview = reduceDocumentViewSync(initialDocumentViewSyncState, compared)
+  assert.deepEqual(inReview.conflict?.comparison, compared.comparison)
+  const refreshed = reduceDocumentViewSync(inReview, { ...compared, revision: 6, conflictRevision: 3, comparison: undefined })
+  assert.equal(refreshed.conflict?.comparison, undefined)
+  assert.equal(reduceDocumentViewSync(refreshed, compared), refreshed)
+})

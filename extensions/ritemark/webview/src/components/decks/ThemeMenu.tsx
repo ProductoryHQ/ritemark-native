@@ -109,7 +109,7 @@ interface ThemeMenuProps extends ThemeStatus {
 export function takenThemeNames(entries: readonly ThemeEntry[]): { names: string[]; files: string[] } {
   return {
     names: entries.map(entry => themeOfEntry(entry).name),
-    files: entries.filter(entry => entry.text !== null).map(entry => entry.path.slice(entry.path.lastIndexOf('/') + 1)),
+    files: entries.filter(entry => entry.text !== null || entry.cloudOnly).map(entry => entry.path.slice(entry.path.lastIndexOf('/') + 1)),
   }
 }
 
@@ -243,7 +243,7 @@ export function ThemeMenuBody({ entries, replace, yours = [], named, missing, ne
   // Each theme file read once per list, not at every render of the open menu.
   const themes = useMemo(() => new Map((entries ?? []).map(entry => [entry.path, themeOfEntry(entry)])), [entries])
   const currentEntry = entries?.find(entry => entry.path === current) ?? null
-  const editable = currentEntry && currentEntry.text !== null ? currentEntry : null
+  const editable = currentEntry && (currentEntry.text !== null || currentEntry.cloudOnly) ? currentEntry : null
   const editAction = editable && onYourTheme ? themeEditAction(editable, themes.get(editable.path)!.name, newer) : null
   if (replace && onYourTheme) return (
     <>
@@ -256,10 +256,10 @@ export function ThemeMenuBody({ entries, replace, yours = [], named, missing, ne
       </Tooltip>
     </>
   )
-  const themeRow = (key: string, theme: DeckTheme, name: string, chosen: boolean, pick: () => void, decks?: number) => (
+  const themeRow = (key: string, theme: DeckTheme | null, name: string, chosen: boolean, pick: () => void, decks?: number) => (
     <Tooltip key={key} label={chosen ? `This deck uses ${name}` : `Use ${name} in this deck`} className="flex w-full">
       <Button variant="ghost" className="deck-theme-row" aria-pressed={chosen} onClick={pick}>
-        <ThemeSwatch theme={theme} />
+        {theme && <ThemeSwatch theme={theme} />}
         <span className="deck-theme-row-name">{name}</span>
         {decks !== undefined ? <span className="deck-theme-row-count">{deckCountLabel(decks)}</span> : null}
         <span className="deck-theme-row-check">{chosen ? <Icon name="check" size={14} tone="inherit" /> : null}</span>
@@ -287,10 +287,10 @@ export function ThemeMenuBody({ entries, replace, yours = [], named, missing, ne
           <div className="deck-theme-wait">Reading the project's themes…</div>
         ) : entries.map(entry => {
           const entryTheme = themes.get(entry.path) ?? themeOfEntry(entry)
-          const reference = entry.sharedIdPath ? entry.path : entry.id ?? entry.path
+          const reference = entry.sharedIdPath || entry.cloudOnly ? entry.path : entry.id ?? entry.path
           const chosen = entry.path === current
           const pick = chosen && !(entry.sharedIdPath && named === entry.id) ? onCurrent : () => onPick(reference, entryTheme.name)
-          return themeRow(entry.path, entryTheme, entryTheme.name, chosen, pick, entry.decks)
+          return themeRow(entry.path, entry.cloudOnly ? null : entryTheme, entryTheme.name, chosen, pick, entry.cloudOnly ? undefined : entry.decks)
         })}
         {entries && yours.length > 0 && onYourTheme ? (
           <div role="group" aria-labelledby="deck-theme-yours">

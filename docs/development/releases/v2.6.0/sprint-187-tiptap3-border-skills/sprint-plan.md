@@ -115,7 +115,7 @@ Five skills in `extensions/ritemark/starter-pack/skills/`, each a `SKILL.md` wit
 
 1. **One rule, one place.** `cloudState` moves from the search worker to a shared module (`src/utils/cloudFiles.ts`), and the search worker imports it from there.
 2. **Audit A4 on Windows.** The builder finds a check that tells an online-only OneDrive file without opening it (the file's attributes: `RECALL_ON_DATA_ACCESS`, `RECALL_ON_OPEN`, `OFFLINE`). It must work without a new native binary, or else name the binary and its tier (a binary is shell-tier). The proof is a OneDrive folder on the Windows test machine with one file kept online only: its bytes stay online after Ritemark opens the project, searches and counts. If no safe check exists, the Windows rule stays as today.
-3. **Every reader asks the rule** before it reads a file's content. A file kept only online still shows by name everywhere it is listed; only its content is not read.
+3. Ritemark leaves online-only files in the cloud while it scans your project. They still show by name in lists. When you open, copy, or publish a file, your system can fetch it as usual.
 
 ### Done means
 

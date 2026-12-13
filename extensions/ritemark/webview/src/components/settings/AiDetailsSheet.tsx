@@ -8,7 +8,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog'
+import { Dialog, DialogBody, DialogButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog'
 import { Icon } from '../ui/Icon'
 import { PLAN_LINES } from '../welcome/welcomeCopy'
 import { vscode } from '../../lib/vscode'
@@ -43,11 +43,11 @@ const GEMINI_LEARN_MORE = 'https://antigravity.google/docs'
 
 function DetailRow({ label, children, action, row }: { label: string; children: ReactNode; action?: ReactNode; row?: string }) {
   return (
-    <div data-settings-row={row} className="flex items-center gap-4 border-t border-hairline py-3 first:border-t-0">
+    <div data-settings-row={row} className="flex items-center gap-4 border-t border-hairline py-3 first:border-t-0 max-[360px]:flex-col max-[360px]:items-start max-[360px]:gap-1">
       <div className="w-[84px] shrink-0 text-[12px] leading-4 text-ink-muted">{label}</div>
       {/* When the words and the actions don't fit side by side, the actions go on their own line under the words (the Experience lead, #645) */}
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="grid min-w-0 flex-[1_1_180px] text-[13px] leading-[18px] text-ink-strong">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 max-[360px]:w-full">
+        <div className="grid min-w-0 flex-[1_1_180px] grid-cols-1 text-[13px] leading-[18px] text-ink-strong [overflow-wrap:anywhere] max-[360px]:basis-full">{children}</div>
         {action ? <div data-detail-actions className="flex min-w-0 max-w-full flex-wrap items-center gap-1">{action}</div> : null}
       </div>
     </div>
@@ -60,12 +60,12 @@ function Technical({ lines, children }: { lines: string[]; children?: ReactNode 
   if (!lines.length && !children) return null
   return (
     <details data-settings-row="I18" className="group border-t border-hairline py-3">
-      <summary className="rm-focus-ring flex list-none items-center gap-1.5 rounded text-[13px] text-ink-strong [&::-webkit-details-marker]:hidden">
-        <Icon name="caret-right" size={12} className="transition-transform group-open:rotate-90" />
+      <summary className="rm-focus-ring flex list-none items-center gap-1.5 rounded text-[13px] text-ink-strong max-[360px]:grid max-[360px]:grid-cols-[1fr_auto] [&::-webkit-details-marker]:hidden">
+        <Icon name="caret-right" size={12} className="shrink-0 transition-transform group-open:rotate-90 max-[360px]:col-start-2 max-[360px]:row-start-1" />
         <span className="font-medium">Technical details</span>
-        <span className="text-[12px] text-ink-muted">where it runs from, and what Ritemark found</span>
+        <span className="text-[12px] text-ink-muted max-[360px]:col-span-2">where it runs from, and what Ritemark found</span>
       </summary>
-      <div className="mt-2 grid gap-1 pl-[18px] text-[12px] leading-4 text-ink-muted">
+      <div className="mt-2 grid gap-1 pl-[18px] text-[12px] leading-4 text-ink-muted max-[360px]:pl-0">
         {lines.map((line, i) => <div key={`${i}-${line}`} className="break-words [overflow-wrap:anywhere]">{line}</div>)}
         {children}
       </div>
@@ -74,7 +74,7 @@ function Technical({ lines, children }: { lines: string[]; children?: ReactNode 
 }
 
 function sourceWords(source: 'bundled' | 'system' | 'unknown'): string {
-  return source === 'system' ? "This computer's" : source === 'bundled' ? "Ritemark's own" : 'Where it runs from is not known yet'
+  return source === 'system' ? "This computer's copy" : source === 'bundled' ? "Ritemark's own copy" : 'Where it runs from is not known yet'
 }
 
 function ClaudeDetails({ settings, onClaude }: Pick<AiDetailsProps, 'settings' | 'onClaude'>) {
@@ -122,7 +122,7 @@ function ClaudeDetails({ settings, onClaude }: Pick<AiDetailsProps, 'settings' |
   return (
     <>
       {signedIn}
-      <DetailRow row="I14 I17" label="Version" action={<TipButton tip="Asks Claude for its state again" variant="ghost" size="sm" onClick={() => onClaude('claude:refreshStatus')}>Check again</TipButton>}>
+      <DetailRow row="I14 I17" label="Version" action={<TipButton tip="Asks Claude for its state again" variant="ghost" size="sm" className="-ml-3" onClick={() => onClaude('claude:refreshStatus')}>Check again</TipButton>}>
         {claude.version ? `Claude ${claude.version}` : 'Claude'}
         <Sub>{sourceWords(claude.runtimeStatus.source)}{ready ? ', ready' : ''}</Sub>
       </DetailRow>
@@ -177,7 +177,7 @@ function ChatgptDetails({ settings, codexAuth, codexSigningIn, onCodex }: Pick<A
   return (
     <>
       {signedIn}
-      <DetailRow label="Version" action={<TipButton tip="Asks ChatGPT for its state again" variant="ghost" size="sm" onClick={() => onCodex('codex:refreshStatus')}>Check again</TipButton>}>
+      <DetailRow label="Version" action={<TipButton tip="Asks ChatGPT for its state again" variant="ghost" size="sm" className="-ml-3" onClick={() => onCodex('codex:refreshStatus')}>Check again</TipButton>}>
         {codex.version ? `ChatGPT ${codex.version}` : 'ChatGPT'}
         <Sub>{sourceWords(codex.runtimeStatus.source)}{codexAuth.authenticated ? ', ready' : ''}</Sub>
       </DetailRow>
@@ -224,7 +224,7 @@ function GeminiDetails({ gemini, onGemini, onReadNotice }: Pick<AiDetailsProps, 
       {signedIn}
       <DetailRow row="G7" label="Version" action={
         <>
-          <TipButton tip="Asks Google's agent for its state again" variant="ghost" size="sm" onClick={() => send('gemini:refreshStatus')}>Check again</TipButton>
+          <TipButton tip="Asks Google's agent for its state again" variant="ghost" size="sm" className="-ml-3" onClick={() => send('gemini:refreshStatus')}>Check again</TipButton>
           {install?.state === 'installed' && install.update ? <TipButton tip={`Gets Google's agent ${install.update} from Google, and checks it`} variant="ghost" size="sm" onClick={() => send('gemini:getAgent')}>Update</TipButton> : null}
         </>
       }>
@@ -292,26 +292,26 @@ export function AiDetailsRows(props: AiDetailsProps) {
 export function AiDetailsFoot({ ai, settings, codexAuth, onClaude, onCodex, onDone, gemini, onGemini }: AiDetailsProps) {
   const claude = settings.componentStatus.claudeCode
   const signOut = ai === 'claude' && claude.state === 'ready' && claude.authMethod === 'claude-oauth'
-    ? <TipButton tip="Signs Claude out of your Claude.ai account here" variant="ghost" size="sm" onClick={() => onClaude('claude:logout')}>Sign out</TipButton>
+    ? <DialogButton tip="Signs Claude out of your Claude.ai account here" variant="ghost" onClick={() => onClaude('claude:logout')}>Sign out</DialogButton>
     : ai === 'chatgpt' && codexAuth.authenticated
-      ? <TipButton tip="Signs ChatGPT out here" variant="ghost" size="sm" onClick={() => onCodex('codex:logout')}>Sign out</TipButton>
+      ? <DialogButton tip="Signs ChatGPT out here" variant="ghost" onClick={() => onCodex('codex:logout')}>Sign out</DialogButton>
       : ai === 'gemini' && gemini?.sign.state === 'signed-in' && gemini.canSignOut === true
-        ? <TipButton tip="Signs Gemini out of your Google account here" variant="ghost" size="sm" onClick={() => onGemini?.('gemini:signOut')}>Sign out</TipButton>
+        ? <DialogButton tip="Signs Gemini out of your Google account here" variant="ghost" onClick={() => onGemini?.('gemini:signOut')}>Sign out</DialogButton>
         : null
   const repair = ai === 'claude'
-    ? <TipButton tip="Repairs Claude's runtime" variant="ghost" size="sm" onClick={() => onClaude('claude:repair')}>Repair Claude</TipButton>
+    ? <DialogButton tip="Repairs Claude's runtime" variant="ghost" onClick={() => onClaude('claude:repair')}>Repair Claude</DialogButton>
     : ai === 'chatgpt'
-      ? <TipButton tip="Repairs ChatGPT's runtime" variant="ghost" size="sm" onClick={() => onCodex('codex:repair')}>Repair ChatGPT</TipButton>
+      ? <DialogButton tip="Repairs ChatGPT's runtime" variant="ghost" onClick={() => onCodex('codex:repair')}>Repair ChatGPT</DialogButton>
       : null
   const reload = ai === 'chatgpt' && (codexAuth.binaryMissing || codexAuth.binaryBroken)
-    ? <TipButton tip="Reloads this window; your work stays as it is" variant="ghost" size="sm" onClick={() => vscode.postMessage({ type: 'updates:reload' })}>Reload window</TipButton>
+    ? <DialogButton tip="Reloads this window; your work stays as it is" variant="ghost" onClick={() => vscode.postMessage({ type: 'updates:reload' })}>Reload window</DialogButton>
     : null
   return (
-    <div data-settings-row="I15 I26" className="flex w-full items-center gap-2">
-      <div className="mr-auto">{signOut}</div>
+    <div data-settings-row="I15 I26" className="flex w-full min-w-0 flex-nowrap items-center gap-2 max-[320px]:gap-1">
+      <div className="mr-auto flex min-w-0">{signOut}</div>
       {reload}
       {repair}
-      <TipButton tip="Closes this sheet" size="sm" onClick={onDone}>Done</TipButton>
+      <DialogButton tip="Closes this sheet" onClick={onDone}>Done</DialogButton>
     </div>
   )
 }

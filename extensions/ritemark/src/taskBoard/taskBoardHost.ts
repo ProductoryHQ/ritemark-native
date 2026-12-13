@@ -12,7 +12,8 @@
  */
 
 import * as path from 'path';
-import { listRoles } from '../roles/roleFiles';
+import { readRole } from '../roles/roleFiles';
+import { listRoleChoices, roleChoice } from '../roles/rolesProtocol';
 import { promises as fsp } from 'fs';
 import * as vscode from 'vscode';
 import type { AgentId } from '../agent/types';
@@ -154,9 +155,8 @@ export function registerTaskBoard(deps: TaskBoardHostDependencies): TaskBoardHos
         return fsp.stat(path.join(root, inside)).then(() => true, () => false);
       },
       // Sprint 186 R8: the team, read again for each snapshot (a few small files); unreadable roles are left out.
-      roles: () => listRoles(root).flatMap((entry) => (entry.ok
-        ? [{ id: entry.role.id, name: entry.role.name, face: entry.role.face, ...(entry.role.runsOn ? { runtimeId: entry.role.runsOn.runtime } : {}) }]
-        : [])),
+      roles: () => listRoleChoices(root),
+      roleForAction: id => roleChoice(readRole(root, id)),
       setBadge,
       // Review with {Agent} (W6): a one-shot runtime with the AI sidebar's
       // model and keys for that agent; it creates no conversation.

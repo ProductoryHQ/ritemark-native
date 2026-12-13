@@ -41,7 +41,9 @@ const { AcpRuntime, AcpSession } = require('../acp/AcpRuntime') as typeof import
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { AcpManager } = require('../acp/acpManager') as typeof import('../acp/acpManager');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { GeminiRuntime, readinessOfGemini } = require('./GeminiRuntime') as typeof import('./GeminiRuntime');
+const { GeminiRuntime, readinessOfGemini, askGeminiAgain, geminiPathChanged } = require('./GeminiRuntime') as typeof import('./GeminiRuntime');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { GeminiAuth } = require('./geminiAuth') as typeof import('./geminiAuth');
 import { lastGeminiModels, noteGeminiModels } from './geminiModels';
 type AcpRuntimeT = import('../acp/AcpRuntime').AcpRuntime;
 
@@ -70,13 +72,14 @@ function withSession(runtime: AcpRuntimeT, approvalMode: 'auto' | 'ask' | 'plan'
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const r = runtime as any;
-  r._manager = { dispose: () => {} };
+  const declined: string[] = [];
+  r._manager = { dispose: () => {}, markDeclined: (sessionId: string, toolCallId?: string) => { declined.push(`${sessionId}:${toolCallId}`); } };
   const session = new AcpSession('conv', 'ses-g', config, runtime);
   r._sessions.set('conv', session);
   r._sessionsByAcpId.set('ses-g', session);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handle = (toolCall: Record<string, unknown>) => r._handlePermission(permission('ses-g', toolCall)) as Promise<{ outcome: { outcome: string; optionId?: string } }>;
-  return { asked, handle };
+  return { asked, handle, declined };
 }
 
 const RUN_06 = { title: '../../../../../../../../private/tmp/agy-outside-check.md', kind: 'edit', rawInput: { Path: '/private/tmp/agy-outside-check.md' } };
@@ -113,16 +116,18 @@ async function permissions(): Promise<void> {
   }
   {
     const runtime = gemini();
-    const { handle } = withSession(runtime, 'ask', false);
-    assert.deepEqual((await handle(RUN_08)).outcome, REJECT, 'a refused command does not run');
+    const { handle, declined } = withSession(runtime, 'ask', false);
+    assert.deepEqual((await handle({ ...RUN_08, toolCallId: 'ls-no' })).outcome, REJECT, 'a refused command does not run');
+    assert.deepEqual(declined, ['ses-g:ls-no'], '#1230: the call the person said no to is marked declined');
     assert.deepEqual((await handle({ title: 'x', kind: 'other', name: 'run_command', rawInput: { CommandLine: 'make' } })).outcome, REJECT, 'run_command by name');
     runtime.dispose();
   }
   // Outside the project: refused in Auto and in Ask, and nobody is asked (run 06).
   for (const mode of ['auto', 'ask'] as const) {
     const runtime = gemini();
-    const { asked, handle } = withSession(runtime, mode, true);
-    assert.deepEqual((await handle(RUN_06)).outcome, REJECT, `${mode}: run 06's write is refused`);
+    const { asked, handle, declined } = withSession(runtime, mode, true);
+    assert.deepEqual((await handle({ ...RUN_06, toolCallId: 'out' })).outcome, REJECT, `${mode}: run 06's write is refused`);
+    assert.deepEqual(declined, [], `${mode}: Ritemark's own refusal is not the person's no`);
     assert.deepEqual((await handle({ ...RUN_08, rawInput: { CommandLine: 'ls', Cwd: '/private/tmp' } })).outcome, REJECT, `${mode}: a command outside is refused`);
     assert.deepEqual(asked, [], `${mode}: no card for a call Ritemark refuses`);
     runtime.dispose();
@@ -460,7 +465,48 @@ async function restartWhileStarting(): Promise<void> {
   console.log('✓ a restart while a session starts stops it with a plain sentence');
 }
 
+// #1286: Re-check and a new path to agy ask Gemini again; a "not installed" answer is never kept.
+async function askAgain(): Promise<void> {
+  let looks = 0;
+  const auth = new GeminiAuth({
+    locate: async () => { looks++; return { ok: false, message: "Google's agent isn't on this computer yet." }; },
+    acceptedNotice: () => null,
+    clientInfo: { name: 'Ritemark', version: 'test' },
+    onSignInChange: () => {},
+  } as ConstructorParameters<typeof GeminiAuth>[0]);
+  await auth.check();
+  assert.equal(auth.state().state, 'not-installed');
+  askGeminiAgain(auth);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(looks, 2, 'Re-check looks for agy again, after a "not installed" answer');
+  // A check under way may have read an old path: asking again starts a new one rather than joining it.
+  let release: () => void = () => {};
+  let slowLooks = 0;
+  const slow = new GeminiAuth({
+    locate: async () => {
+      slowLooks++;
+      if (slowLooks === 1) await new Promise<void>((resolve) => { release = resolve; });
+      return { ok: false, message: "Google's agent isn't at the path set in Settings." };
+    },
+    acceptedNotice: () => null,
+    clientInfo: { name: 'Ritemark', version: 'test' },
+    onSignInChange: () => {},
+  } as ConstructorParameters<typeof GeminiAuth>[0]);
+  const first = slow.check();
+  await new Promise((resolve) => setImmediate(resolve));
+  askGeminiAgain(slow);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(slowLooks, 2, 'a new path is looked at now, not after the old check ends');
+  release();
+  await first;
+  const event = (section: string) => ({ affectsConfiguration: (s: string) => s === section });
+  assert.equal(geminiPathChanged(event('ritemark.gemini.agentPath')), true, 'a new path to agy asks again');
+  assert.equal(geminiPathChanged(event('ritemark.chat.fontSize')), false, 'another setting does not');
+  console.log('✓ #1286: Re-check and a new agy path ask Gemini again');
+}
+
 void (async () => {
+  await askAgain();
   await restartWhileStarting();
   await permissions();
   await readiness();

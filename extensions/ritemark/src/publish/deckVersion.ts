@@ -4,7 +4,7 @@ import { PublishError, type UploadFile, type VerifiedUpload } from './host';
 
 const unstamped = `<meta name="${DECK_VERSION_META}" content="0">`;
 
-/** Stamp verified deck HTML and derive the only extra asset from its already-scanned titles. */
+/** Stamp verified deck HTML and derive the version file from its already-scanned slide keys and titles. */
 export function deckVersionAssets(upload: VerifiedUpload, v: number): readonly UploadFile[] | undefined {
   const page = upload.files.find(file => file.urlPath === upload.pageUrlPath);
   if (!page) return undefined;
@@ -17,6 +17,7 @@ export function deckVersionAssets(upload: VerifiedUpload, v: number): readonly U
   }
   const slides = document.querySelectorAll('#frame > .layer[data-slide-title]').map(layer => ({
     key: layer.getAttribute('data-key'),
+    followKey: layer.getAttribute('data-follow-key'),
     title: layer.getAttribute('data-slide-title'),
   }));
   const stamped = html.replace(unstamped, `<meta name="${DECK_VERSION_META}" content="${v}">`);

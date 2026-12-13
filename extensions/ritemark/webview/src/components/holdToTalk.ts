@@ -17,7 +17,16 @@ export interface HoldKeyEvent {
  * shortcut in the keys' own names, Option on a Mac and Alt on Windows.
  */
 export function speakPromptTooltip(platform: 'darwin' | 'win32' | 'linux'): string {
-  return `Speak your prompt (hold Ctrl+${platform === 'darwin' ? 'Option' : 'Alt'})`;
+  return `Speak your prompt (${holdToTalkHint(platform)})`;
+}
+
+/** The comment box's microphone tooltip (#1232): the composer's shortcut, written the same way. */
+export function dictateCommentTooltip(platform: 'darwin' | 'win32' | 'linux'): string {
+  return `Dictate comment (${holdToTalkHint(platform)})`;
+}
+
+function holdToTalkHint(platform: 'darwin' | 'win32' | 'linux'): string {
+  return `hold Ctrl+${platform === 'darwin' ? 'Option' : 'Alt'}`;
 }
 
 export function startsHoldToTalk(event: HoldKeyEvent): boolean {

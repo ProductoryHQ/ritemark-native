@@ -30,8 +30,6 @@ export interface DeleteTarget {
 // dialog shifted and shrank to dodge it. The dialog now sits at z-80, so only
 // the max-width remains — and below 640px DialogContent goes full bleed anyway.
 const CONVERSATION_DIALOG_LAYOUT = 'max-w-[320px]';
-const CONVERSATION_DIALOG_FOOTER_LAYOUT = 'flex-col gap-2 px-4 min-[280px]:flex-row min-[280px]:gap-2.5 min-[280px]:px-5';
-const CONVERSATION_DIALOG_ACTION_LAYOUT = 'w-full min-[280px]:w-auto';
 
 function RenameConversationDialog({
   target,
@@ -63,9 +61,9 @@ function RenameConversationDialog({
               className="mt-1.5 w-full rounded-[6px] border border-[var(--r-hairline-strong)] bg-[var(--r-surface)] px-3 py-2 text-[13px] text-[var(--r-ink-strong)] outline-none focus:border-[var(--r-accent)] focus:ring-4 focus:ring-[var(--r-ring-color)]"
             />
           </DialogBody>
-          <DialogFooter className={CONVERSATION_DIALOG_FOOTER_LAYOUT}>
-            <DialogButton type="button" variant="secondary" className={CONVERSATION_DIALOG_ACTION_LAYOUT} onClick={onClose}>Cancel</DialogButton>
-            <DialogButton type="submit" className={CONVERSATION_DIALOG_ACTION_LAYOUT} disabled={!title.trim()}>Save</DialogButton>
+          <DialogFooter>
+            <DialogButton type="button" variant="cancel" onClick={onClose}>Cancel</DialogButton>
+            <DialogButton type="submit" disabled={!title.trim()}>Save</DialogButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -96,9 +94,9 @@ function DeleteConversationDialog({
             {backgroundCount > 0 && ` Its ${backgroundCount === 1 ? 'running background task ends' : `${backgroundCount} running background tasks end`} too.`}
           </DialogDescription>
         </DialogBody>
-        <DialogFooter className={CONVERSATION_DIALOG_FOOTER_LAYOUT}>
-          <DialogButton type="button" variant="secondary" className={CONVERSATION_DIALOG_ACTION_LAYOUT} onClick={onClose}>Cancel</DialogButton>
-          <DialogButton type="button" variant="danger" className={CONVERSATION_DIALOG_ACTION_LAYOUT} onClick={onConfirm}>{target ? deleteConfirmLabel(target.summary) : 'Delete'}</DialogButton>
+        <DialogFooter>
+          <DialogButton type="button" variant="cancel" onClick={onClose}>Cancel</DialogButton>
+          <DialogButton type="button" variant="danger" onClick={onConfirm}>{target ? deleteConfirmLabel(target.summary) : 'Delete'}</DialogButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -126,11 +124,11 @@ export function BackgroundSwitchDialog() {
             Switching to this {switchingRuntime ? 'agent' : 'model'} ends {tasks}. Switch anyway?
           </DialogDescription>
         </DialogBody>
-        <DialogFooter className={CONVERSATION_DIALOG_FOOTER_LAYOUT}>
-          <DialogButton type="button" variant="secondary" className={CONVERSATION_DIALOG_ACTION_LAYOUT} onClick={cancel}>
+        <DialogFooter>
+          <DialogButton type="button" variant="cancel" onClick={cancel}>
             {switchingRuntime ? 'Keep Claude' : 'Keep current model'}
           </DialogButton>
-          <DialogButton type="button" className={CONVERSATION_DIALOG_ACTION_LAYOUT} onClick={confirm}>Switch</DialogButton>
+          <DialogButton type="button" onClick={confirm}>Switch</DialogButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

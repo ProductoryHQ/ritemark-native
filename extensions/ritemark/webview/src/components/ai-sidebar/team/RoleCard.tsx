@@ -87,14 +87,14 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
           </Tooltip>
         </span>
       )}
-      <Tooltip label="Change face" side="top">
+      {role.cloudOnly ? <FaceAvatar faceId={role.face} size={52} /> : <Tooltip label="Change face" side="top">
         <Button type="button" variant="ghost" aria-label={`Change ${role.name}'s face`} onClick={nextFace} className="h-auto rounded-full p-0">
           <FaceAvatar faceId={role.face} size={52} />
         </Button>
-      </Tooltip>
+      </Tooltip>}
       <h3 className="m-0 text-[14px] font-semibold text-[var(--r-ink-strong)]">{role.name}</h3>
       <p className="m-0 max-w-[36ch] text-[12px] leading-[1.45] text-[var(--r-ink-body)]">
-        {role.serves ? `Serves ${role.serves}. ` : ''}{roleMemoryLine(role)}
+        {role.serves ? `Serves ${role.serves}. ` : ''}{role.cloudOnly ? 'Online only.' : roleMemoryLine(role)}
       </p>
       {role.startsWithSkills.length > 0 && (
         <ul aria-label="Starts with skills" className="m-0 flex list-none flex-wrap justify-center gap-1 p-0">
@@ -103,7 +103,7 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
           ))}
         </ul>
       )}
-      <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[var(--r-ink-muted)]">
+      {!role.cloudOnly && <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[var(--r-ink-muted)]">
         <label htmlFor={`runs-on-${role.id}`}>Runs on</label>
         <Tooltip label="The AI this role works on" side="top">
           <Select value={role.runsOn?.runtime ?? CHAT_AI} onValueChange={(v) => changeAI(v === CHAT_AI ? '' : v)}>
@@ -114,7 +114,7 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
             </SelectContent>
           </Select>
         </Tooltip>
-      </div>
+      </div>}
       {save?.error && !sheetOpen && <p role="alert" className="m-0 text-[12px] text-[var(--r-error)]">{save.error}</p>}
       <div className="mt-1 flex flex-wrap justify-center gap-1">
         <Tooltip label={`Start a new conversation with ${role.name}`} side="top">

@@ -16,6 +16,7 @@
  * board.
  */
 
+import { readLocalText } from '../utils/cloudFiles';
 import { promises as fsp } from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -908,7 +909,7 @@ async function sampleCardWaits(folderPath: string): Promise<boolean> {
     const dir = path.join(folderPath, '.ritemark', 'tasks');
     const name = (await fsp.readdir(dir)).find((entry) => entry === `${SAMPLE_CARD_ID}.md` || entry.startsWith(`${SAMPLE_CARD_ID}-`));
     if (!name) return false;
-    const head = (await fsp.readFile(path.join(dir, name), 'utf8')).slice(0, 2048);
+    const head = (await readLocalText(path.join(dir, name))).slice(0, 2048);
     return /^stage:\s*['"]?todo['"]?\s*$/m.test(head);
   } catch {
     return false;

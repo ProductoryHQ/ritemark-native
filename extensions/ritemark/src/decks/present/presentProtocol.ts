@@ -8,7 +8,8 @@
  * new reaches the wall by accident.
  */
 import { clockMinutes, sessionLengthFromEnd, SESSION_LENGTH, SESSION_START, type SessionTimeField } from '../timetable';
-import type { SlideData, SlideItem } from '../deckFormat';
+import { writeScalar, type SlideData, type SlideItem } from '../deckFormat';
+import { timetableTime } from '../timetableDisplay';
 import { publicSlide } from '../page/publicDeck';
 import { slidePicturePaths } from '../blocks/slideRenderer';
 import { partComments, type PartComment } from './partComments';
@@ -575,9 +576,10 @@ export function sessionTimeEdit(text: string, field: SessionTimeField, value: st
       ? sessionLengthFromEnd(clockMinutes(frontMatterValue(body, SESSION_START)), minutes)
       : minutes;
     if (length === null) return null;
-    const next = field === 'start' ? value : String(length);
+    const next = field === 'start' ? timetableTime(minutes, true) : String(length);
     if (frontMatterValue(body, key) === next) return null;
-    edit = frontMatterEdit(body, key, next);
+    // YAML 1.1 reads an unquoted time such as 10:00 as the number 600.
+    edit = frontMatterEdit(body, key, field === 'start' ? writeScalar(next) : next);
   }
   return edit && { ...edit, start: edit.start + offset, end: edit.end + offset };
 }

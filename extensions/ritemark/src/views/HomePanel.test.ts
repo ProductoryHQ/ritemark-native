@@ -8,6 +8,8 @@
 
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import { test } from 'node:test';
+import { mockCloudFiles } from '../testing/cloudFile';
 import Module from 'node:module';
 import * as path from 'node:path';
 import { makeTempDir } from '../testing/tempDir';
@@ -319,4 +321,25 @@ async function main(): Promise<void> {
 main().catch((error) => {
   console.error(error);
   process.exit(1);
+});
+
+test('Home keeps a cloud-only CLAUDE.md in Last changed without reading it as a pointer', async t => {
+  const { HomeHost } = await import('./HomePanel');
+  const root = makeTempDir('cloud-home-');
+  const file = path.join(root, 'CLAUDE.md');
+  fs.writeFileSync(file, '@AGENTS.md\n');
+  t.mock.method(vscodeStub.workspace, 'findFiles', async () => [vscodeStub.Uri.file(file)]);
+  const workspace = vscodeStub.workspace as unknown as { fs?: { stat(uri: { fsPath: string }): Promise<{ mtime: number }> } };
+  workspace.fs = { stat: async uri => ({ mtime: (await fs.promises.stat(uri.fsPath)).mtimeMs }) };
+  t.after(() => { delete workspace.fs; });
+  mockCloudFiles(t, 'darwin', [file]);
+
+  const home = Object.create(HomeHost.prototype) as {
+    deps: { folder: { uri: { fsPath: string } } };
+    recentFiles(): Promise<{ items: Array<{ name: string; extension: string }>; pointers: Set<string> }>;
+  };
+  home.deps = { folder: { uri: vscodeStub.Uri.file(root) } };
+  const recent = await home.recentFiles();
+  assert.deepEqual(recent.items.map(item => item.name + item.extension), ['CLAUDE.md']);
+  assert.equal(recent.pointers.size, 0);
 });

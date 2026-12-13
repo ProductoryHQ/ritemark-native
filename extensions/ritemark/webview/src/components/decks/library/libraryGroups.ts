@@ -67,16 +67,6 @@ export function slideCount(count: number): string {
   return count === 1 ? '1 slide' : `${count} slides`
 }
 
-/**
- * Whether a deck shows its slides. Every deck starts closed; a search opens every deck it found; "From another deck…"
- * (`openNewest`) opens the newest other deck until it is closed by hand.
- */
-export function deckExpanded(path: string, options: { searching: boolean; open: Record<string, boolean>; openNewest: boolean; newest: string | undefined }): boolean {
-  if (options.searching) return true
-  if (options.open[path] !== undefined) return options.open[path]
-  return options.openNewest && path === options.newest
-}
-
 /** A deck row's second line: "18 Nov · 9 slides", or only the count when the date is unknown. */
 export function deckMeta(modified: number, count: number, now: number = Date.now()): string {
   const date = deckDate(modified, now)

@@ -12,6 +12,7 @@
  *   folders are the `OneDrive*` environment variables' and any folder named
  *   "OneDrive" or "OneDrive - <organisation>".
  */
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 export type CloudState = 'online-only' | 'cloud-folder' | null;
@@ -41,12 +42,53 @@ export function inOneDriveFolder(filePath: string, oneDriveRoots: readonly strin
 
 export interface StatShape {
   size: number;
-  blocks: number;
+  blocks?: number;
 }
 
 /** Whether a file may be read without downloading it. */
-export function cloudState(filePath: string, stat: StatShape, platform: string, oneDriveRoots: readonly string[]): CloudState {
-  if (platform === 'win32') return inOneDriveFolder(filePath, oneDriveRoots) ? 'cloud-folder' : null;
+export function cloudState(filePath: string, stat: StatShape, platform: string = process.platform, oneDriveRoots?: readonly string[]): CloudState {
+  if (platform === 'win32') return inOneDriveFolder(filePath, oneDriveRoots ?? oneDriveRootsFromEnv(process.env)) ? 'cloud-folder' : null;
   if (platform === 'darwin' && stat.size > 0 && stat.blocks === 0) return 'online-only';
   return null;
 }
+
+/** Probe allocation on the Mac. Windows skips by path before opening the file. */
+export async function fileCloudState(file: string, stat?: fs.Stats): Promise<CloudState> {
+  if (process.platform !== 'darwin') return cloudState(file, WINDOWS_STAT);
+  const info = stat ?? await fs.promises.stat(file);
+  return info.isFile() ? cloudState(file, info) : null;
+}
+
+export function fileCloudStateSync(file: string, stat?: fs.Stats): CloudState {
+  if (process.platform !== 'darwin') return cloudState(file, WINDOWS_STAT);
+  const info = stat ?? fs.statSync(file);
+  return info.isFile() ? cloudState(file, info) : null;
+}
+
+// Windows uses the folder rule, independent of file size or allocation.
+const WINDOWS_STAT = { size: 0 };
+
+export class CloudFileError extends Error {
+  constructor() {
+    super('This file cannot be read without risking a download.');
+  }
+}
+
+export async function requireLocalFile(file: string, stat?: fs.Stats): Promise<void> {
+  const state = await fileCloudState(file, stat);
+  if (!state) return;
+  // F_OK preserves missing-file handling for callers that may create a file at this path.
+  if (state === 'cloud-folder') await fs.promises.access(file);
+  throw new CloudFileError();
+}
+
+export function requireLocalFileSync(file: string, stat?: fs.Stats): void {
+  if (fileCloudStateSync(file, stat)) throw new CloudFileError();
+}
+
+/** The same text read a caller already makes, after the metadata check. */
+export async function readLocalText(file: string, signal?: AbortSignal): Promise<string> {
+  await requireLocalFile(file);
+  return fs.promises.readFile(file, { encoding: 'utf8', signal });
+}
+

@@ -232,6 +232,8 @@ const assets: PageAssets = {
   assert.match(deckView, /<AgendaContext\.Provider value=\{agendaDrawing\}>/);
   for (const name of ['Stage', 'SlideStrip', 'DeckPublish', 'TransitionPreview', 'ThemeMenu']) assert.match(deckView, new RegExp(`<${name}\\b`), `${name} is drawn in the deck view`);
   assert.match(fs.readFileSync(path.join(web, 'ThemeMenu.tsx'), 'utf8'), /<NewThemeSheet\b/);
+  const library = fs.readFileSync(path.join(web, 'library', 'SlideLibraryPanel.tsx'), 'utf8');
+  assert.match(library, /<LibraryThumbnail[^>]*agenda=\{agendaOfDeck\.get\(deck\.path\) \?\? null\}/);
 }
 
 console.log('agenda and print: passed');

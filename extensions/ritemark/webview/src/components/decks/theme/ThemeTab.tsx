@@ -22,7 +22,7 @@ import type { ThemeDeck, ThemeLogoState, ThemePreview } from '../../../../../src
 import type { DocumentApplyTarget } from '../../../types/documentSync'
 import { onMessage, sendToExtension } from '../../../bridge'
 import { Button } from '../../ui/button'
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, DIALOG_TEXT_CANCEL } from '../../ui/dialog'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../ui/dropdown-menu'
 import { Icon } from '../../ui/Icon'
 import { Input } from '../../ui/input'
@@ -628,9 +628,9 @@ function SaveAsSheet({ from, count, useIn, taken, onClose }: { from: string; cou
             </label>
           ) : null}
         </DialogBody>
-        <DialogFooter>
+        <DialogFooter className="justify-between">
           <Tooltip label={`Keep the changes in ${from}'s tab`}>
-            <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+            <Button variant="ghost" size="sm" className={DIALOG_TEXT_CANCEL} onClick={onClose}>Cancel</Button>
           </Tooltip>
           <Tooltip label={local ?? `Write the new theme; ${from} stays as it was`}>
             <Button size="sm" disabled={!!local || busy} onClick={go}>Save as new theme</Button>

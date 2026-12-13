@@ -367,3 +367,30 @@ test('a merge is an update reason, and Review changes\' paragraphs and answers a
   assert.throws(() => parseDocumentViewMessage({ type: 'document:paragraph-action', ...identity, id: 1, action: 'merge' }), DocumentProtocolError);
   assert.throws(() => parseDocumentViewMessage({ type: 'document:paragraph-action', ...identity, id: 1, action: 'keep-mine', extra: true }), DocumentProtocolError);
 });
+
+test('conflict comparison carries both snapshots and accepts only known paragraph choices', () => {
+  const conflict = {
+    type: 'document:conflict', ...identity, conflictRevision: 1, diskHash: sha, revision: 3, filename: 'example.md',
+    comparison: [{ id: 1, mine: 'Mine', theirs: '' }],
+  };
+  assert.deepEqual(parseDocumentHostMessage(conflict), conflict);
+  assert.throws(() => parseDocumentHostMessage({ ...conflict, comparison: [{ id: 1, mine: 'Mine' }] }), DocumentProtocolError);
+  const apply = {
+    type: 'document:conflict-action', ...identity, conflictRevision: 1, diskHash: sha,
+    action: 'apply-comparison', choices: ['keep-mine', 'use-theirs'],
+  };
+  assert.deepEqual(parseDocumentViewMessage(apply), apply);
+  assert.throws(() => parseDocumentViewMessage({ ...apply, choices: ['keep-both'] }), DocumentProtocolError);
+});
+
+test('#768: a moved paragraph names where it sits in each version; Show side by side is a conflict action', () => {
+  const conflict = {
+    type: 'document:conflict', ...identity, conflictRevision: 1, diskHash: sha, revision: 3, filename: 'example.md',
+    comparison: [{ id: 1, mine: 'Goals.', theirs: 'Goals.', moved: { mineAfter: '# Plan', theirsAfter: '' } }],
+  };
+  assert.deepEqual(parseDocumentHostMessage(conflict), conflict);
+  assert.throws(() => parseDocumentHostMessage({ ...conflict, comparison: [{ id: 1, mine: 'G', theirs: 'G', moved: { mineAfter: '' } }] }), DocumentProtocolError);
+  assert.throws(() => parseDocumentHostMessage({ ...conflict, comparison: [{ id: 1, mine: 'G', theirs: 'G', moved: { mineAfter: '', theirsAfter: '', extra: 1 } }] }), DocumentProtocolError);
+  const sideBySide = { type: 'document:conflict-action', ...identity, conflictRevision: 1, diskHash: sha, action: 'side-by-side' };
+  assert.deepEqual(parseDocumentViewMessage(sideBySide), sideBySide);
+});

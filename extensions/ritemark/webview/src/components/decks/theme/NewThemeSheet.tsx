@@ -13,7 +13,7 @@ import type { SlideData } from '../../../../../src/decks/deckFormat'
 import { newThemeNameProblem, nextThemeName, START_WORDS, startTheme, type ThemeStart } from '../../../../../src/decks/themeFile'
 import { onMessage, sendToExtension } from '../../../bridge'
 import { Button } from '../../ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DIALOG_TEXT_CANCEL } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Tooltip } from '../../ui/tooltip'
 import { SlideCanvas } from '../slide/SlideCanvas'
@@ -79,19 +79,19 @@ export function NewThemeSheet({ deckTheme, deckName, slide, assets, borderless, 
           <DialogDescription className="theme-sheet-lede">
             A theme is a file in Slide library › Themes: its colours and its shape. Every deck that uses it changes when it changes.
           </DialogDescription>
-          <label className="theme-sheet-row">
+          <label className="theme-sheet-row theme-stack-row">
             <span className="theme-sheet-k">Name</span>
             <Input value={name} maxLength={80} onChange={event => { setName(event.target.value); setProblem(null) }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); make() } }} aria-invalid={!!shown} aria-label="The theme's name" />
           </label>
-          {shown ? <p className="theme-sheet-problem" role="alert">{shown}</p> : null}
-          <div className="theme-sheet-row" style={{ alignItems: 'start' }}>
+          {shown ? <p className="theme-sheet-problem theme-stack-problem" role="alert">{shown}</p> : null}
+          <div className="theme-sheet-row theme-stack-row theme-start-row">
             <span className="theme-sheet-k">Start from</span>
             <div className="theme-starts" role="radiogroup" aria-label="Start from">
               {themeStarts(deckTheme).map(entry => (
-                <Tooltip key={entry.start} label={entry.start === 'copy' ? `Start from ${deckTheme.name}, the theme this deck uses` : `Start from ${entry.name}: ${entry.note.toLowerCase()}`}>
+                <Tooltip asChild key={entry.start} label={entry.start === 'copy' ? `Start from ${deckTheme.name}, the theme this deck uses` : `Start from ${entry.name}: ${entry.note.toLowerCase()}`}>
                   <Button
                     variant="ghost"
-                    className="theme-start h-auto items-start justify-start whitespace-normal p-0 has-[>svg]:px-0 hover:bg-transparent"
+                    className="theme-start h-auto min-w-0 items-start justify-start p-0 has-[>svg]:px-0 hover:bg-transparent"
                     role="radio"
                     aria-checked={start === entry.start}
                     aria-pressed={start === entry.start}
@@ -104,14 +104,14 @@ export function NewThemeSheet({ deckTheme, deckName, slide, assets, borderless, 
                         <span style={{ display: 'block', width: START_WIDTH, height: Math.round(START_WIDTH * 9 / 16), background: startTheme(entry.start, deckTheme).bg }} />
                       )}
                     </span>
-                    {entry.name}
+                    <span className="theme-start-name">{entry.name}</span>
                     <span className="theme-start-note">{entry.note}</span>
                   </Button>
                 </Tooltip>
               ))}
             </div>
           </div>
-          <label className="theme-sheet-row theme-sheet-check">
+          <label className="theme-sheet-row theme-stack-row theme-sheet-check">
             <span className="theme-sheet-k">This deck</span>
             <span className="theme-sheet-use">
               <input type="checkbox" className="rm-check" checked={use} onChange={event => setUse(event.target.checked)} />
@@ -119,9 +119,9 @@ export function NewThemeSheet({ deckTheme, deckName, slide, assets, borderless, 
             </span>
           </label>
         </DialogBody>
-        <DialogFooter>
+        <DialogFooter className="justify-between">
           <Tooltip label="Close without making a theme">
-            <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+            <Button variant="ghost" size="sm" className={DIALOG_TEXT_CANCEL} onClick={onClose}>Cancel</Button>
           </Tooltip>
           <Tooltip label={local ?? `Write ${name.trim()} in Slide library › Themes and open it`}>
             <Button size="sm" disabled={!!local || busy} onClick={make}>Make the theme</Button>

@@ -3,6 +3,10 @@
  * Run: npx tsx src/projects/aboutFile.test.ts
  */
 
+import nodeFs from 'node:fs';
+import { test } from 'node:test';
+import { mockCloudFiles } from '../testing/cloudFile';
+import { makeTempDir } from '../testing/tempDir';
 import assert from 'node:assert/strict';
 import * as path from 'path';
 import {
@@ -13,6 +17,7 @@ import {
   isPointerOnly,
   isRootClaudeFile,
   needsNote,
+  nodeAboutFileFs,
   readAboutState,
   type AboutFileFs,
 } from './aboutFile';
@@ -162,4 +167,15 @@ async function main(): Promise<void> {
 main().catch((error) => {
   console.error(error);
   process.exit(1);
+});
+
+test('About keeps both project names and treats an evicted CLAUDE.md as the person’s file', async t => {
+  const folder = makeTempDir('cloud-about-');
+  const claudePath = path.join(folder, 'CLAUDE.md');
+  const aboutPath = path.join(folder, 'AGENTS.md');
+  nodeFs.writeFileSync(claudePath, '@AGENTS.md\n');
+  nodeFs.writeFileSync(aboutPath, '# About');
+  mockCloudFiles(t, 'darwin', [claudePath, aboutPath]);
+  const fs = nodeAboutFileFs();
+  assert.deepEqual(await readAboutState(fs, folder), { claudePath, aboutPath, claude: 'own' });
 });

@@ -14,6 +14,8 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Module from 'node:module';
+import { test as nodeTest, type TestContext } from 'node:test';
+import { mockCloudFiles } from '../testing/cloudFile';
 import { makeTempDir } from '../testing/tempDir';
 
 // ── A small vscode for the host module: a project folder on disk, documents the test opens ──
@@ -26,7 +28,8 @@ class EventEmitter<T> {
   fire(value: T): void { for (const listener of [...this.listeners]) listener(value); }
   dispose(): void { this.listeners = []; }
 }
-const root = makeTempDir('ritemark-theme-ai-');
+const temp = fs.realpathSync(makeTempDir('ritemark-theme-ai-'));
+let root = temp;
 const textDocuments: Array<{ uri: { scheme: string; fsPath: string }; getText(): string; isDirty: boolean }> = [];
 const none = () => ({ dispose() {} });
 const vscodeStub = {
@@ -161,7 +164,7 @@ function savedThemeFixture(name: string) {
   return { host, store, file, source, base, trashed };
 }
 
-async function main() {
+async function main(t: TestContext) {
   await test('an AI write is scoped to its document through overlapping writes and failure', async () => {
     const { duringAiDocumentWrite, isAiDocumentWrite } = require('./themeWriteOrigin') as typeof import('./themeWriteOrigin');
     const a = {} as import('vscode').TextDocument;
@@ -633,12 +636,33 @@ async function main() {
     assert.deepEqual(await store.list(), [saved]);
   });
 
-  fs.rmSync(root, { recursive: true, force: true });
+  for (const platform of ['darwin', 'win32'] as const) {
+    await t.test(`AI edits the existing online-only theme and keeps its ID on ${platform}`, async test => {
+      root = path.join(temp, platform, 'OneDrive - Example');
+      const themeFile = 'Slide library/Themes/Existing file.theme.md';
+      const themeText = '---\nname: Fern\nid: fern-original\n---\n';
+      write(themeFile, themeText);
+      const file = path.join(root, themeFile);
+      const reads = mockCloudFiles(test, platform, [file], { allowReads: true });
+
+      const result = await ai.setDeckTheme('cloud-edit', { name: 'Fern', fields: { boxes: 'outline' }, decks: [] });
+      assert.equal(result.isError, undefined, result.text);
+      assert.match(result.text, /^Changed /);
+      assert.ok(reads.includes(file));
+      assert.deepEqual(fs.readdirSync(path.dirname(file)), ['Existing file.theme.md']);
+      const theme = parseTheme(read(themeFile));
+      assert.equal(theme.id, 'fern-original');
+      assert.equal(theme.boxes, 'outline');
+
+      const created = await ai.setDeckTheme('cloud-collision', { name: 'Fern original', fields: FERN, decks: [] });
+      assert.equal(created.isError, undefined, created.text);
+      assert.equal(parseTheme(read('Slide library/Themes/Fern original.theme.md')).id, 'fern-original-2');
+    });
+  }
   console.log(`themeAi: ${passed} passed`);
 }
 
-void main().catch(error => {
-  fs.rmSync(root, { recursive: true, force: true });
-  console.error(error);
-  process.exit(1);
+nodeTest('theme AI', async t => {
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  await main(t);
 });

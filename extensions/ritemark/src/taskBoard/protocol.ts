@@ -161,6 +161,7 @@ export interface BoardSnapshot {
    *  picks the row's buttons (Try again for `read`, Open to fix it for `format`, Remove for all). A build that
    *  doesn't send `reason` gets today's row. */
   unreadable: Array<{ fileName: string; message: string; reason?: UnreadableReason }>;
+  online?: Array<{ fileName: string; title: string }>;
   calls: BoardCall[];
   attention: { count: number; oldestSince: string | null; blocked: number };
   doing: { count: number; limit: number | null };

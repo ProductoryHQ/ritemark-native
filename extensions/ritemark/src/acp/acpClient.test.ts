@@ -46,6 +46,7 @@ rl.on('line', async (line) => {
   if (msg.method === 'initialize') {
     const caps = process.env.AGENT_SUPPORT_RESUME === '1' ? { sessionCapabilities: { resume: {} } } : {};
     if (process.env.AGENT_AUTH === '1') caps.auth = { logout: {} };
+    if (process.env.AGENT_IMAGES === '1') caps.promptCapabilities = { image: true };
     result(msg.id, {
       protocolVersion: 1,
       agentCapabilities: caps,
@@ -226,6 +227,35 @@ async function run() {
     assert.strictEqual(supported.supportsSessionResume(), true);
     await supported.resumeSession('ses_existing', os.tmpdir());
     supported.dispose();
+  }
+
+  // ── Sprint 192 (#1233): pictures are read from initialize and sent as image blocks ──
+  {
+    const record = path.join(os.tmpdir(), `acp-img-${process.pid}.jsonl`);
+    try { fs.unlinkSync(record); } catch { /* none */ }
+    const plain = new AcpClient({ command: nodeBin, args: [agentScript], cwd: os.tmpdir(), handlers: noopHandlers() });
+    assert.strictEqual(plain.supportsImages(), undefined, 'unknown before initialize');
+    await plain.initialize();
+    assert.strictEqual(plain.supportsImages(), false, 'no promptCapabilities.image means no pictures');
+    plain.dispose();
+
+    const seeing = new AcpClient({
+      command: nodeBin, args: [agentScript], cwd: os.tmpdir(),
+      env: { ...process.env, AGENT_IMAGES: '1', AGENT_RECORD: record },
+      handlers: noopHandlers(),
+    });
+    await seeing.initialize();
+    assert.strictEqual(seeing.supportsImages(), true);
+    const { sessionId } = await seeing.newSession(os.tmpdir());
+    await seeing.prompt(sessionId, 'what does it say', [{ data: 'PIXELS', mimeType: 'image/png' }]);
+    seeing.dispose();
+    const sent = fs.readFileSync(record, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find((m) => m.method === 'session/prompt');
+    assert.deepStrictEqual(sent.params.prompt, [
+      { type: 'image', data: 'PIXELS', mimeType: 'image/png' },
+      { type: 'text', text: 'what does it say' },
+    ], 'the picture goes as an image block before the text');
+    fs.unlinkSync(record);
+    console.log('✓ Sprint 192: pictures read from initialize and sent as image blocks');
   }
 
   // ── malformed JSON resilience: client survives a garbage line ──

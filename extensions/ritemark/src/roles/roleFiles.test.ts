@@ -1,4 +1,8 @@
+import { makeTempDir } from '../testing/tempDir';
+import { test } from 'node:test';
 /** Sprint 186 R1, R3, R4: role files in `.agents/roles/`, their notes and the role context. */
+import { commentRoles, listRoleChoices, rolesListMessage } from './rolesProtocol';
+import { mockCloudFiles } from '../testing/cloudFile';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -302,3 +306,21 @@ try {
 }
 
 console.log('roleFiles: ok');
+
+test('online-only roles stay in the team and board lists and reserve their names', t => {
+  const root = fs.realpathSync(makeTempDir('cloud-role-'));
+  const id = saveRole(root, { ...STARTERS.writer, extra: {} });
+  const other = saveRole(root, { ...STARTERS.writer, name: 'Other', extra: {} });
+  const file = path.join(root, '.agents', 'roles', id, 'role.md');
+  const notes = path.join(path.dirname(file), 'notes.md');
+  fs.writeFileSync(notes, 'private notes');
+  mockCloudFiles(t, 'darwin', [file, notes]);
+  assert.equal(readNotes(root, id, true).text, '');
+  const team = rolesListMessage(root);
+  assert.equal(team.roles.find(role => role.id === id)?.name, id);
+  assert.deepEqual(team.unreadable, []);
+  const online = { id, name: id, face: '' };
+  assert.deepEqual(listRoleChoices(root).find(role => role.id === id), online, 'the board uses the same role choices');
+  assert.deepEqual(commentRoles(root).find(role => role.id === id), online);
+  assert.throws(() => saveRole(root, { ...STARTERS.writer, id: other, name: 'WRITER', extra: {} }), /already on the team/);
+});
