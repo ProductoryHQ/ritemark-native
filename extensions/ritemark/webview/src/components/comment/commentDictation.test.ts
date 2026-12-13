@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict'
+import { act, createElement, Fragment } from 'react'
+import * as domino from '@mixmark-io/domino'
+
+const { createWindow } = domino as unknown as { createWindow(): Window & typeof globalThis }
+const window = createWindow()
+const { document } = window
+const outgoing: string[] = []
+let stopped = 0
+const node = { connect() {}, disconnect() {} }
+Object.assign(globalThis, {
+  window,
+  document,
+  HTMLElement: window.HTMLElement,
+  Element: window.Element,
+  Node: window.Node,
+  CustomEvent: window.CustomEvent,
+  IS_REACT_ACT_ENVIRONMENT: true,
+  acquireVsCodeApi: () => ({ postMessage: (message: { type: string }) => outgoing.push(message.type) }),
+  requestAnimationFrame: (run: FrameRequestCallback) => setTimeout(() => run(0), 0),
+  cancelAnimationFrame: clearTimeout,
+  AudioContext: class {
+    sampleRate = 16000
+    state = 'running'
+    createMediaStreamSource() { return node }
+    createScriptProcessor() { return { ...node } }
+    createGain() { return { ...node, gain: { value: 1 } } }
+    async close() {}
+  },
+})
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: { userAgent: 'Macintosh', mediaDevices: {
+    getUserMedia: async () => ({ getTracks: () => [{ stop: () => { stopped++ } }] }),
+  } },
+})
+
+// Domino supplies the DOM but has no browser caret or focus implementation.
+let focused: Element | null = null
+Object.defineProperties(document, {
+  activeElement: { get: () => focused ?? document.body },
+  hasFocus: { value: () => true },
+  oninput: { value: null },
+})
+const create = document.createElement.bind(document)
+Object.defineProperty(document, 'createElement', {
+  value(name: string) {
+    const element = create(name)
+    if (name === 'button' || name === 'textarea') {
+      Object.defineProperties(element, {
+        focus: { value: () => { focused = element } },
+        getClientRects: { value: () => ({ length: 1 }) },
+      })
+    }
+    return element
+  },
+})
+Object.defineProperty(Object.getPrototypeOf(document.createElement('textarea')), 'setSelectionRange', {
+  value(this: HTMLTextAreaElement, start: number, end: number) {
+    this.selectionStart = start
+    this.selectionEnd = end
+  },
+})
+
+const { createRoot } = await import('react-dom/client')
+const { ComposeBubble } = await import('../MarginCommentRail')
+const { VoiceDictationButton } = await import('../VoiceDictationButton')
+const { dictationTargetsDocument } = await import('../../hooks/dictationOwner')
+const container = document.createElement('div')
+document.body.appendChild(container)
+const root = createRoot(container)
+const saved: Array<[string, boolean]> = []
+let closed = 0
+const props = {
+  initial: 'Please',
+  width: 260,
+  offset: 0,
+  onSave: (text: string, sendNow: boolean) => { saved.push([text, sendNow]) },
+  onCancel: () => { closed++ },
+  onDirtyChange: () => {},
+  handleRef: { current: null },
+}
+
+const render = (available: boolean, comment = true) => act(async () => {
+  root.render(createElement(Fragment, null,
+    createElement(VoiceDictationButton),
+    comment ? createElement(ComposeBubble, { ...props, voiceDictation: available }) : null,
+  ))
+})
+const mic = () => container.querySelector<HTMLButtonElement>('button[aria-label^="Dictate comment"]')
+const editorMic = () => container.querySelector<HTMLButtonElement>('.dictation-primary')!
+const field = () => container.querySelector('textarea')!
+const lastRequest = () => outgoing[outgoing.length - 1]
+const click = (button: HTMLButtonElement) => act(async () => {
+  button.focus()
+  button.dispatchEvent(new window.Event('click', { bubbles: true }))
+})
+const key = (key: string) => act(async () => {
+  const event = new window.Event('keydown', { bubbles: true, cancelable: true })
+  Object.assign(event, { key, keyCode: key === 'Enter' ? 13 : 27 })
+  field().dispatchEvent(event)
+})
+const receive = (type: string, data = {}) => {
+  const event = new window.Event('message')
+  Object.assign(event, { data: { type: `dictation:${type}`, ...data } })
+  window.dispatchEvent(event)
+}
+const host = (type: string, data = {}) => act(async () => receive(type, data))
+const start = async () => {
+  await click(mic()!)
+  assert.equal(lastRequest(), 'dictation:prepare')
+  await host('ready')
+  assert.equal(lastRequest(), 'dictation:start')
+  assert.ok(container.querySelector('[data-record-bar="recording"]'))
+  assert.equal(document.activeElement, field(), 'mouse start returns focus to the comment')
+  assert.equal(dictationTargetsDocument(), false)
+}
+
+try {
+  await render(false)
+  assert.ok(!mic())
+  await render(true)
+  assert.ok(mic(), 'the available comment has the composer microphone')
+
+  await start()
+  await host('transcription', { text: ' review this' })
+  assert.equal(field().value, 'Please review this')
+  await key('Escape')
+  assert.equal(lastRequest(), 'dictation:cancel')
+  assert.equal(field().value, 'Please')
+  assert.equal(closed, 0)
+  await host('transcription', { text: 'late words' })
+  assert.equal(field().value, 'Please')
+  await host('status', { status: 'idle' })
+
+  await start()
+  await key('Enter')
+  assert.equal(lastRequest(), 'dictation:stop')
+  assert.deepEqual(saved, [], 'Send waits for the final words')
+  await act(async () => {
+    receive('transcription', { text: 'read' })
+    receive('transcription', { text: 'this' })
+    receive('status', { status: 'idle' })
+  })
+  assert.equal(field().value, 'Please read this')
+  assert.deepEqual(saved, [['Please read this', false]])
+
+  await start()
+  await click(container.querySelector<HTMLButtonElement>('button[aria-label="Stop"]')!)
+  await host('transcription', { text: ' first' })
+  await host('status', { status: 'idle' })
+  assert.equal(field().value, 'Please read this first')
+  assert.equal(saved.length, 1, 'Stop leaves the comment open for editing')
+
+  await start()
+  await render(true, false)
+  assert.equal(lastRequest(), 'dictation:cancel')
+  assert.equal(stopped, 4)
+  await click(editorMic())
+  assert.equal(lastRequest(), 'dictation:cancel', 'the toolbar waits for the closed comment to finish cancelling')
+  await host('transcription', { text: 'from the closed comment' })
+  assert.equal(dictationTargetsDocument(), false, 'late text stays out of the document')
+  await host('status', { status: 'idle' })
+  await click(editorMic())
+  assert.equal(dictationTargetsDocument(), true, 'the toolbar can record after the comment closes')
+  await host('cancelled')
+} finally {
+  await act(async () => root.unmount())
+}
+
+console.log('comment dictation passed')

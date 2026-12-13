@@ -7,6 +7,7 @@ import { DictationSettingsModal } from './DictationSettingsModal'
 import { DictationProblemDialog } from './DictationProblemDialog'
 import { dictationProblemCopy, dictationStateCopy, type DictationAction } from './dictationProblems'
 import { Tooltip } from './ui/tooltip'
+import { Button } from './ui/button'
 import { webviewPlatform } from '../hooks/usePlatform'
 import { sendToExtension } from '../bridge'
 import { defaultDictationLanguage, defaultRecentLanguages, dictationStartLanguage, hasLanguagePicker } from './dictationLanguage'
@@ -75,6 +76,7 @@ function saveRecentLanguage(code: string): void {
 interface VoiceDictationButtonProps {
   onText?: (text: string) => void
   focusRef?: React.RefObject<HTMLTextAreaElement>
+  idleTooltip?: string
   /** Sprint 182 PR 2b: tells the prompt box when dictation starts and stops, so Send waits (the Experience lead) */
   onActiveChange?: (active: boolean) => void
 }
@@ -88,7 +90,7 @@ export function VoiceDictationButton(props: VoiceDictationButtonProps = {}) {
  * #1217: the button itself, around a dictation its owner holds. The prompt box holds its own (its record bar stops,
  * cancels and sends it), so the button, its hold-to-talk keys and its problem dialog stay mounted while the bar shows.
  */
-export function VoiceDictationControl({ onText, focusRef, onActiveChange, dictation }: VoiceDictationButtonProps & { dictation: VoiceDictationHook }) {
+export function VoiceDictationControl({ onText, focusRef, idleTooltip, onActiveChange, dictation }: VoiceDictationButtonProps & { dictation: VoiceDictationHook }) {
   const { state, mode, problem, dismissProblem, currentLanguage, startDictation, stopDictation, cancelStart } = dictation
   const [showDropdown, setShowDropdown] = useState(false)
   const [showFullPicker, setShowFullPicker] = useState(false)
@@ -155,6 +157,7 @@ export function VoiceDictationControl({ onText, focusRef, onActiveChange, dictat
     } else if (state === 'idle' || state === 'error') {
       // The editor starts with its last used language; the prompt box lets Whisper hear it
       startDictation(startLanguage)
+      focusRef?.current?.focus()
     }
     // finishing: the button is disabled until the text is in
   }
@@ -255,7 +258,7 @@ export function VoiceDictationControl({ onText, focusRef, onActiveChange, dictat
   const { icon, color, title: stateTitle } = getStateStyles(state)
   // The prompt box names its shortcut while it waits; once listening, it says what a click does, as the editor's button
   // does ("Recording in Estonian. Click to stop and get your text."; Sprint 182 PR 2's point 1)
-  const title = onText && state === 'idle' ? speakPromptTooltip(webviewPlatform) : stateTitle
+  const title = onText && state === 'idle' ? idleTooltip ?? speakPromptTooltip(webviewPlatform) : stateTitle
   const stateLabel = isActive ? dictationStateCopy(state, mode, '').label : null
   const shownLanguage = isActive ? (currentLanguage || lastLanguage) : lastLanguage
 
@@ -275,7 +278,10 @@ export function VoiceDictationControl({ onText, focusRef, onActiveChange, dictat
     >
       {/* Primary button - start/stop dictation */}
       <Tooltip label={title}>
-        <button
+        <Button
+          type="button"
+          variant="ghost"
+          size="compact"
           className="dictation-primary rm-focus-ring"
           onClick={handlePrimaryClick}
           disabled={finishing}
@@ -284,7 +290,7 @@ export function VoiceDictationControl({ onText, focusRef, onActiveChange, dictat
         >
           {icon}
           {stateLabel ? <span className="dictation-label">{stateLabel}</span> : null}
-        </button>
+        </Button>
       </Tooltip>
 
       {/* The editor's language picker: its caret and menu. The prompt box has none (Sprint 182 PR 2c). */}
@@ -375,7 +381,6 @@ export function VoiceDictationControl({ onText, focusRef, onActiveChange, dictat
           background: transparent;
           border: none;
           border-radius: 6px 0 0 6px;
-          cursor: pointer;
           font-size: 13px;
           font-family: var(--ritemark-ui-font-family);
           transition: background-color 0.15s ease;

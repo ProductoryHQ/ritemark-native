@@ -70,6 +70,10 @@ import {
   mentionOptionId,
 } from './comment/AgentMentionPicker'
 import { ResizableComposer } from './comment/ResizableComposer'
+import { useCommentDictation } from './comment/useCommentDictation'
+import { VoiceDictationControl } from './VoiceDictationButton'
+import { PromptRecordBar } from './ai-sidebar/PromptRecordBar'
+import { webviewPlatform } from '../hooks/usePlatform'
 import { Button } from './ui/button'
 import { sendToExtension } from '../bridge'
 import type { CommentTaskError } from '../../../src/commentTasks/protocol'
@@ -531,6 +535,7 @@ export function ComposeBubble({
   onDirtyChange,
   on,
   sendable = true,
+  voiceDictation = false,
 }: {
   initial?: string
   width: number
@@ -546,6 +551,7 @@ export function ComposeBubble({
   on?: string
   /** False for a note whose task has already run: an edit never sends it again, so the box doesn't show (Sprint 185). */
   sendable?: boolean
+  voiceDictation?: boolean
 }) {
   const [text, setText] = useState(initial)
   const [caret, setCaret] = useState(initial.length)
@@ -584,7 +590,6 @@ export function ComposeBubble({
   const roles = useCommentRoles()
   // Sprint 186 R8: the team first, then the AIs
   const options = useMemo(() => (mention ? filterAgentOptions(mention.query, [...roleMentionOptions(roles), ...AGENT_MENTION_OPTIONS]) : []), [mention, roles])
-  const pickerOpen = !!mention && options.length > 0 && mention.start !== dismissedStart
 
   const aliasSignature = options.map((o) => o.alias).join(',')
   useEffect(() => {
@@ -605,10 +610,14 @@ export function ComposeBubble({
   const sendAtOnce = useSendAtOnce()
   const offersSend = sendable && !!alias
   const sendAtOnceId = useId()
-  const save = () => {
+  const save = useCallback(() => {
     if (terminator) return
     onSave(text, offersSend && sendAtOnce)
-  }
+  }, [terminator, onSave, text, offersSend, sendAtOnce])
+  const voice = useCommentDictation({
+    enabled: voiceDictation, text, setText, setCaret, fieldRef: ref, boxRef, save,
+  })
+  const pickerOpen = !voice.active && !!mention && options.length > 0 && mention.start !== dismissedStart
 
   const choose = (written: string) => {
     if (!mention) return
@@ -636,6 +645,7 @@ export function ComposeBubble({
         inputRef={ref}
         placeholder="Comment, or @claude to assign"
         onChange={(value) => {
+          voice.markTyped()
           setText(value)
           const el = ref.current
           setCaret(el ? el.selectionStart ?? value.length : value.length)
@@ -653,10 +663,12 @@ export function ComposeBubble({
           }
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()
-            save()
+            if (voice.view === 'recording' && !terminator) voice.finish('send')
+            else if (!voice.active) save()
           } else if (e.key === 'Escape') {
             e.preventDefault()
-            onCancel()
+            if (voice.active) voice.finish('cancel')
+            else onCancel()
           }
         }}
         inputProps={{
@@ -685,14 +697,43 @@ export function ComposeBubble({
         error={terminator ? <div className="rm-compose-err">A comment can’t contain “--&gt;”.</div> : null}
         footer={
           <>
-            {alias && <span className="rm-agent-pill">{who}</span>}
-            <span className="rm-grow" />
-            <Button variant="ghost" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button size="sm" onMouseDown={(e) => e.preventDefault()} onClick={save} disabled={terminator}>
-              Comment
-            </Button>
+            {voiceDictation && (
+              <div className={voice.view ? 'hidden' : 'contents'}>
+                <VoiceDictationControl
+                  dictation={voice.dictation}
+                  onText={voice.insertText}
+                  focusRef={ref}
+                  idleTooltip={`Dictate comment (hold Ctrl+${webviewPlatform === 'darwin' ? 'Option' : 'Alt'})`}
+                />
+              </div>
+            )}
+            {voice.view ? (
+              <PromptRecordBar
+                view={voice.view}
+                subscribeLevel={voice.dictation.subscribeLevel}
+                onCancel={() => voice.finish('cancel')}
+                onStop={() => voice.finish('stop')}
+                onSend={() => voice.finish('send')}
+                sending={voice.sending}
+                sendBlocked={terminator ? 'Remove the invalid text to comment' : null}
+                buttonClassName=""
+              />
+            ) : (
+              <>
+                {alias && <span className="rm-agent-pill">{who}</span>}
+                <span className="rm-grow" />
+                <Tooltip label="Discard changes">
+                  <Button variant="ghost" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={onCancel}>
+                    Cancel
+                  </Button>
+                </Tooltip>
+                <Tooltip label="Save comment">
+                  <Button size="sm" onMouseDown={(e) => e.preventDefault()} onClick={save} disabled={terminator || voice.active}>
+                    Comment
+                  </Button>
+                </Tooltip>
+              </>
+            )}
           </>
         }
       />
@@ -904,6 +945,7 @@ function RailItem({
   open,
   pinned,
   composing,
+  voiceDictation,
   sendState,
   onOpen,
   onClose,
@@ -927,6 +969,7 @@ function RailItem({
   pinned: boolean
   /** This marker is the rail's one open box (#687). */
   composing: boolean
+  voiceDictation: boolean
   sendState: SendState | undefined
   onOpen: () => void
   onClose: () => void
@@ -1013,6 +1056,7 @@ function RailItem({
           handleRef={boxHandle}
           onDirtyChange={onDirtyChange}
           sendable={!projection}
+          voiceDictation={voiceDictation}
         />
       ) : (
         <>
@@ -1057,9 +1101,11 @@ function RailItem({
 export function MarginCommentRail({
   editor,
   container,
+  voiceDictation,
 }: {
   editor: TipTapEditor | null
   container: HTMLElement | null
+  voiceDictation: boolean
 }) {
   const [markers, setMarkers] = useState<RailMarker[]>([])
   const [openKey, setOpenKey] = useState<string | null>(null)
@@ -1434,6 +1480,7 @@ export function MarginCommentRail({
             open={composing || openKey === m.key || pinnedKey === m.key}
             pinned={pinnedKey === m.key}
             composing={composing}
+            voiceDictation={voiceDictation}
             sendState={sendStates[m.key]}
             onOpen={() => {
               // Hover and focus open nothing while a box is open (#687).
