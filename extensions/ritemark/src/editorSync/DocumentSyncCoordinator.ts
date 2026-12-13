@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import {
   isDocumentViewMessage,
+  MAX_COMPARISON_ITEMS,
   parseDocumentViewMessage,
   type DocumentEditPayload,
   type DocumentConflictReason,
@@ -259,6 +260,7 @@ export function isEditablePath(fsPath: string): boolean {
 
 export class DocumentSyncCoordinator implements vscode.Disposable {
   private readonly records = new Map<string, DocumentRecord>();
+  private readonly virtualDocuments = new Map<string, string>();
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
@@ -286,6 +288,9 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
         // content change (the document turning clean or dirty) adds no state; it marks the last one dirty.
         this.rememberModelText(record);
         this.enqueue(record, () => this.reconcile(record, 'model-change'));
+      }),
+      vscode.workspace.registerTextDocumentContentProvider('ritemark-sync', {
+        provideTextDocumentContent: uri => this.virtualDocuments.get(uri.toString()) ?? '',
       }),
       vscode.commands.registerCommand(ANSWER_SAVE_CONFLICT_COMMAND, (uri: unknown) => this.answerSaveConflict(uri)),
       vscode.commands.registerCommand(ANSWER_RELOAD_COMMAND, (uri: unknown, diskText: unknown) => this.answerReload(uri, diskText)),
@@ -368,6 +373,7 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
     for (const disposable of this.disposables) disposable.dispose();
     for (const record of this.records.values()) this.disposeRecord(record);
     this.records.clear();
+    this.virtualDocuments.clear();
   }
 
   private ensureRecord(document: vscode.TextDocument): DocumentRecord {
@@ -630,8 +636,20 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
       return;
     }
     const conflict = record.conflict;
-    if (!conflict || record.resolutionRevision !== undefined
-      || conflict.revision !== message.conflictRevision || conflict.diskValidator !== message.diskHash) return;
+    if (!conflict || conflict.revision !== message.conflictRevision || conflict.diskValidator !== message.diskHash) {
+      // #768: the person's choices were for a question that has moved on: show them the question as it is now.
+      if (conflict && message.action === 'apply-comparison') this.sendConflict(record, view);
+      return;
+    }
+    if (message.action === 'side-by-side') {
+      // #768: the two versions as text, side by side, as Compare changes opened them before.
+      await this.openDiff(record, conflict);
+      return;
+    }
+    if (record.resolutionRevision !== undefined) {
+      if (message.action === 'apply-comparison') this.sendConflict(record, view);
+      return;
+    }
 
     const held = conflict.reason === 'held-import';
     const currentDisk = await this.readDisk(record.document);
@@ -641,8 +659,13 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
       currentDisk.validator === conflict.diskValidator
       || (held && (currentDisk.logicalHash === logicalHash(record.document.getText()) || this.isOwnSave(record, currentDisk.logicalHash)))
     );
+    // #768: choices made for copies that have changed since are not applied; the person sees the question as it is now.
+    const askAgain = () => {
+      if (message.action === 'apply-comparison' && record.conflict && record.conflict.revision === conflict.revision) this.sendConflict(record, view);
+    };
     if (!currentDisk || !diskKnown) {
       await this.reconcile(record, 'stale-resolution');
+      askAgain();
       return;
     }
     const modelHash = logicalHash(record.document.getText());
@@ -654,15 +677,21 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
         this.sendAllStates(record);
       } else {
         await this.reconcile(record, 'stale-resolution');
+        askAgain();
       }
       return;
     }
     if (message.action === 'compare' || message.action === 'apply-comparison') {
       const comparison = compareBlocks(conflict.localContent, conflict.diskContent, this.blockKind(record.document));
       if (message.action === 'compare') {
-        this.sendConflict(record, view, false, comparison.items);
-      } else if (message.action === 'apply-comparison' && comparison.items.length && message.choices.length === comparison.items.length) {
+        // Past the cap the view offers only the whole-document choices: it needs no more than one item over it.
+        this.sendConflict(record, view, false, comparison.items.slice(0, MAX_COMPARISON_ITEMS + 1));
+      } else if (message.action === 'apply-comparison' && comparison.items.length && comparison.items.length <= MAX_COMPARISON_ITEMS
+        && message.choices.length === comparison.items.length) {
         await this.applyComparison(record, view, currentDisk, comparison.resolve(message.choices), modelHash, conflict.diskContent);
+      } else {
+        // Choices that don't fit this comparison: nothing is applied, and the person sees the question again.
+        this.sendConflict(record, view);
       }
       return;
     }
@@ -741,7 +770,8 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
         return;
       }
       // The revert command operates on the active editor. The conflict action
-      // originates from this panel, but focus may have moved during the write.
+      // originates from this panel, but an intervening focus change (for
+      // example after Compare) may have activated the diff editor instead.
       view.panel.reveal(view.panel.viewColumn, false);
       record.resolving = true;
       try {
@@ -1734,6 +1764,22 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
     this.log(record, `paragraph:${message.action}`);
   }
 
+  private async openDiff(record: DocumentRecord, conflict: ConflictSnapshot): Promise<void> {
+    const authority = encodeURIComponent(record.sessionId);
+    // Keep a non-custom-editor suffix: `.md`/`.csv` would recursively activate
+    // Ritemark for each side instead of VS Code's read-only text diff editor.
+    const localUri = vscode.Uri.parse(`ritemark-sync:/${authority}/local-${conflict.revision}.txt`);
+    const diskUri = vscode.Uri.parse(`ritemark-sync:/${authority}/disk-${conflict.revision}.txt`);
+    this.virtualDocuments.set(localUri.toString(), conflict.localContent);
+    this.virtualDocuments.set(diskUri.toString(), conflict.diskContent);
+    await vscode.commands.executeCommand(
+      'vscode.diff',
+      localUri,
+      diskUri,
+      `${path.basename(record.document.uri.fsPath)} — My version ↔ Disk version`,
+      { preview: true },
+    );
+  }
   private async applyComparison(record: DocumentRecord, view: ViewLease, disk: DiskSnapshot, text: string, modelHash: string, copy: string): Promise<void> {
     const resolvedHash = logicalHash(text);
     if (resolvedHash !== modelHash) {
@@ -1748,6 +1794,7 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
       }
       if (applied === 'rejected') {
         this.fail(record, view, 'Could not apply your choices.');
+        this.sendConflict(record, view);
         return;
       }
     }
@@ -1785,6 +1832,9 @@ export class DocumentSyncCoordinator implements vscode.Disposable {
     record.views.clear();
     record.panels.clear();
     this.records.delete(record.uri);
+    for (const key of [...this.virtualDocuments.keys()]) {
+      if (key.includes(encodeURIComponent(record.sessionId))) this.virtualDocuments.delete(key);
+    }
   }
 
   private enqueue(record: DocumentRecord, task: () => Promise<void> | void): void {

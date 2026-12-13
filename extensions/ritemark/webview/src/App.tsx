@@ -659,7 +659,7 @@ function App() {
   )
 
   const sendConflictAction = useCallback((
-    answer: { action: 'compare' | 'keep-local' | 'use-disk' }
+    answer: { action: 'compare' | 'keep-local' | 'use-disk' | 'side-by-side' }
       | { action: 'apply-comparison'; choices: DocumentParagraphAction[] },
   ) => {
     if (!documentSync || !documentViewSync.conflict) return
@@ -670,19 +670,21 @@ function App() {
       diskHash: documentViewSync.conflict.diskHash,
       ...answer,
     })
-    if (answer.action !== 'compare') setShowConflictDialog(false)
+    // #768: Compare and its choices stay in the dialog until the host answers; the others close it, as before.
+    if (answer.action !== 'compare' && answer.action !== 'apply-comparison') setShowConflictDialog(false)
   }, [documentSync, documentViewSync.conflict])
 
   const conflictDialog = (
     <DocumentConflictDialog
-      key={documentViewSync.conflict?.conflictRevision}
       isOpen={showConflictDialog && !!documentViewSync.conflict}
       filename={documentViewSync.conflict?.filename || filename}
       reason={documentViewSync.conflict?.reason}
+      conflictRevision={documentViewSync.conflict?.conflictRevision}
       comparison={documentViewSync.conflict?.comparison}
       onClose={() => setShowConflictDialog(false)}
       onCompare={() => sendConflictAction({ action: 'compare' })}
       onApplyComparison={(choices) => sendConflictAction({ action: 'apply-comparison', choices })}
+      onSideBySide={() => sendConflictAction({ action: 'side-by-side' })}
       onKeepLocal={() => sendConflictAction({ action: 'keep-local' })}
       onUseDisk={() => sendConflictAction({ action: 'use-disk' })}
     />

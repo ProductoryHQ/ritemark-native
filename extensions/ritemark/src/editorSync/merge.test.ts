@@ -212,9 +212,52 @@ test('two-way comparison preserves each full version and supports mixed choices'
     { id: 1, mine: 'My paragraph', theirs: 'Their paragraph' },
     { id: 2, mine: 'My ending', theirs: 'Their ending' },
   ]);
-  assert.equal(compare.resolve(['keep-mine', 'keep-mine']), mine);
+  // The file's trailing newline stays as on disk (theirs ends with one, mine doesn't).
+  assert.equal(compare.resolve(['keep-mine', 'keep-mine']), `${mine}\n`);
   assert.equal(compare.resolve(['use-theirs', 'use-theirs']), theirs);
-  assert.equal(compare.resolve(['use-theirs', 'keep-mine']), mine.replace('My paragraph', 'Their paragraph'));
+  assert.equal(compare.resolve(['use-theirs', 'keep-mine']), `${mine.replace('My paragraph', 'Their paragraph')}\n`);
+});
+
+test('#768: a comparison keeps the disk copy\'s ending, and a block that ended its copy is joined as a paragraph mid-document', () => {
+  const noNewline = compareBlocks('A\n\nMine\n', 'A\n\nTheirs', 'markdown');
+  assert.equal(noNewline.resolve(['keep-mine']), 'A\n\nMine', 'no trailing newline on disk: none after the choice');
+  const withNewline = compareBlocks('A\n\nMine', 'A\n\nTheirs\n', 'markdown');
+  assert.equal(withNewline.resolve(['keep-mine']), 'A\n\nMine\n', 'a trailing newline on disk: kept after the choice');
+  // My last block ("Tail\n") goes mid-document when their extra block follows it: a blank line between, not one newline.
+  const tail = compareBlocks('A\n\nTail\n', 'A\n\nOther\n\nMore\n', 'markdown');
+  assert.equal(tail.items.length, 1);
+  assert.equal(tail.resolve(['keep-mine']), 'A\n\nTail\n');
+  const appended = compareBlocks('A\n\nTail\n', 'A\n\nTail\n\nMore\n', 'markdown');
+  assert.equal(appended.resolve(['use-theirs']), 'A\n\nTail\n\nMore\n');
+  const moved = compareBlocks('A\n\nB\n\nTail\n', 'B\n\nA\n\nTail\n', 'markdown');
+  assert.equal(moved.resolve(['use-theirs']), 'B\n\nA\n\nTail\n');
+});
+
+test('#768: a moved paragraph is one item: either choice keeps it exactly once, in the chosen place', () => {
+  const mine = '# Plan\n\nGoals first.\n\nThe budget.\n\nThe dates.\n';
+  const theirs = '# Plan\n\nThe budget.\n\nThe dates.\n\nGoals first.\n';
+  const compare = compareBlocks(mine, theirs, 'markdown');
+  assert.equal(compare.items.length, 1, 'not "mine, no text" plus "no text, theirs"');
+  assert.deepEqual(compare.items[0], {
+    id: 1, mine: 'Goals first.', theirs: 'Goals first.', moved: { mineAfter: '# Plan', theirsAfter: 'The dates.' },
+  });
+  assert.equal(compare.resolve(['keep-mine']), mine, 'Keep mine: where I had it, once');
+  assert.equal(compare.resolve(['use-theirs']), theirs, 'Use theirs: where they have it, once');
+  // A move next to a real change: each has its own choice, in both orders.
+  const mixedMine = 'Moved.\n\nA\n\nMy edit\n';
+  const mixedTheirs = 'A\n\nTheir edit\n\nMoved.\n';
+  const mixed = compareBlocks(mixedMine, mixedTheirs, 'markdown');
+  assert.deepEqual(mixed.items.map(item => !!item.moved), [true, false]);
+  const count = (text: string) => text.split('Moved.').length - 1;
+  for (const choices of [['keep-mine', 'keep-mine'], ['keep-mine', 'use-theirs'], ['use-theirs', 'keep-mine'], ['use-theirs', 'use-theirs']] as const) {
+    assert.equal(count(mixed.resolve(choices)), 1, choices.join(' + '));
+  }
+  assert.equal(mixed.resolve(['keep-mine', 'use-theirs']), 'Moved.\n\nA\n\nTheir edit\n');
+  assert.equal(mixed.resolve(['use-theirs', 'keep-mine']), 'A\n\nMy edit\n\nMoved.\n');
+  // The same block added twice on their side: only one is the move; the other stays a choice of its own.
+  const twice = compareBlocks('X\n\nA\n', 'A\n\nX\n\nX\n', 'markdown');
+  assert.equal(twice.items.filter(item => item.moved).length, 1);
+  assert.equal(twice.items.length, 2);
 });
 
 test('two-way comparison handles inserted and deleted blocks and multiline CSV rows', () => {

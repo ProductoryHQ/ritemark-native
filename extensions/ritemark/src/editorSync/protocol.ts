@@ -133,7 +133,15 @@ export interface DocumentParagraphConflict {
   id: number;
   mine: string;
   theirs: string;
+  /**
+   * #768: Compare changes only. The same paragraph sits in a different place in each version (`mine` and `theirs`
+   * are that paragraph); the choice is where it goes. Each side names the block it follows, or '' at the start.
+   */
+  moved?: { mineAfter: string; theirsAfter: string };
 }
+
+/** #768: above this many differences, Compare changes offers only the whole-document choices, not a walk-through. */
+export const MAX_COMPARISON_ITEMS = 200;
 
 export type DocumentParagraphAction = 'keep-mine' | 'use-theirs';
 
@@ -168,7 +176,7 @@ export type DocumentViewMessage =
       type: 'document:conflict-action';
       conflictRevision: number;
       diskHash: string;
-      action: 'compare' | 'keep-local' | 'use-disk';
+      action: 'compare' | 'keep-local' | 'use-disk' | 'side-by-side';
     })
   | (DocumentIdentity & {
       type: 'document:conflict-action';
@@ -215,7 +223,7 @@ const SYNC_STATES = new Set<DocumentSyncState>([
   'synced', 'local-only', 'applying', 'conflict', 'apply-error', 'failed',
 ]);
 
-const CONFLICT_ACTIONS = new Set(['compare', 'keep-local', 'use-disk', 'retry-apply', 'apply-comparison']);
+const CONFLICT_ACTIONS = new Set(['compare', 'keep-local', 'use-disk', 'retry-apply', 'apply-comparison', 'side-by-side']);
 const EDIT_RESULTS = new Set(['accepted', 'stale', 'rejected']);
 const MAX_CONTENT_LENGTH = 25 * 1024 * 1024;
 
@@ -283,7 +291,7 @@ export function parseDocumentViewMessage(value: unknown): DocumentViewMessage {
     type,
     ...identity,
     ...conflictIdentity,
-    action: action as 'compare' | 'keep-local' | 'use-disk',
+    action: action as 'compare' | 'keep-local' | 'use-disk' | 'side-by-side',
   };
 }
 
@@ -494,8 +502,14 @@ function parseParagraphChoice(action: unknown): DocumentParagraphAction {
 function parseParagraphs(value: unknown, key: string): DocumentParagraphConflict[] {
   return array(value, key).map(item => {
     const entry = object(item);
-    exactKeys(entry, ['id', 'mine', 'theirs']);
-    return { id: integer(entry, 'id'), mine: requiredString(entry, 'mine', MAX_CONTENT_LENGTH, true), theirs: requiredString(entry, 'theirs', MAX_CONTENT_LENGTH, true) };
+    exactKeys(entry, ['id', 'mine', 'theirs', 'moved']);
+    const parsed: DocumentParagraphConflict = { id: integer(entry, 'id'), mine: requiredString(entry, 'mine', MAX_CONTENT_LENGTH, true), theirs: requiredString(entry, 'theirs', MAX_CONTENT_LENGTH, true) };
+    if (entry.moved !== undefined) {
+      const moved = object(entry.moved);
+      exactKeys(moved, ['mineAfter', 'theirsAfter']);
+      parsed.moved = { mineAfter: requiredString(moved, 'mineAfter', MAX_CONTENT_LENGTH, true), theirsAfter: requiredString(moved, 'theirsAfter', MAX_CONTENT_LENGTH, true) };
+    }
+    return parsed;
   });
 }
 

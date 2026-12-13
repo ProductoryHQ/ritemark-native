@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createWindow } from '@mixmark-io/domino'
 import * as React from 'react'
-import type { DocumentParagraphAction } from '../../../../src/editorSync/protocol'
+import { MAX_COMPARISON_ITEMS, type DocumentParagraphAction, type DocumentParagraphConflict } from '../../../../src/editorSync/protocol'
 
 const window = createWindow('<div id="root"></div>')
 const { document } = window
@@ -28,60 +28,139 @@ function click(label: string) {
 
 const quotes = () => Array.from(document.querySelectorAll('figure p'), node => node.textContent)
 
-test('Compare shows both versions, discards choices on Back or Escape, and applies a complete review once', () => {
-  let requested = 0
-  let open = true
-  const applied: DocumentParagraphAction[][] = []
-  const items = [{ id: 1, mine: 'My first paragraph', theirs: 'Their first paragraph' }, { id: 2, mine: 'My second paragraph', theirs: '' }]
-  let comparison: typeof items | undefined
-  function draw() {
-    flushSync(() => root.render(React.createElement(DocumentConflictDialog, {
-      isOpen: open, filename: 'Notes.md', comparison,
-      onClose: () => { open = false },
-      onCompare: () => { requested += 1 },
-      onApplyComparison: choices => applied.push(choices),
-      onKeepLocal: () => assert.fail('whole document action'),
-      onUseDisk: () => assert.fail('whole document action'),
-    })))
-  }
+const text = () => document.body.textContent ?? ''
 
+function harness() {
+  const state = {
+    requested: 0, sideBySide: 0, open: true, revision: 1,
+    applied: [] as DocumentParagraphAction[][],
+    comparison: undefined as DocumentParagraphConflict[] | undefined,
+  }
+  const draw = () => flushSync(() => root.render(React.createElement(DocumentConflictDialog, {
+    isOpen: state.open, filename: 'Notes.md', comparison: state.comparison, conflictRevision: state.revision,
+    onClose: () => { state.open = false },
+    onCompare: () => { state.requested += 1 },
+    onApplyComparison: choices => { state.applied.push(choices) },
+    onSideBySide: () => { state.sideBySide += 1 },
+    onKeepLocal: () => assert.fail('whole document action'),
+    onUseDisk: () => assert.fail('whole document action'),
+  })))
+  return { state, draw }
+}
+
+const items: DocumentParagraphConflict[] = [{ id: 1, mine: 'My first paragraph', theirs: 'Their first paragraph' }, { id: 2, mine: 'My second paragraph', theirs: '' }]
+
+test('Compare shows both versions, discards choices on Back or Escape, and applies a complete review once', () => {
+  const { state, draw } = harness()
   draw()
   click('Compare changes')
-  assert.equal(requested, 1)
-  comparison = items
+  assert.equal(state.requested, 1)
+  state.comparison = items
   draw()
   assert.deepEqual(quotes(), ['My first paragraph', 'Their first paragraph'])
-  assert.match(document.body.textContent ?? '', /1 of 2/)
+  assert.match(text(), /1 of 2/)
   click('Use theirs')
   assert.deepEqual(quotes(), ['My second paragraph', 'No text'])
-  assert.match(document.body.textContent ?? '', /2 of 2/)
+  assert.match(text(), /2 of 2/)
   click('Back')
-  assert.match(document.body.textContent ?? '', /Document changed in two places/)
-  assert.deepEqual(applied, [])
+  assert.match(text(), /Document changed in two places/)
+  assert.deepEqual(state.applied, [])
 
   click('Compare changes')
-  assert.equal(requested, 2)
-  comparison = [...items]
+  assert.equal(state.requested, 2)
+  state.comparison = [...items]
   draw()
   assert.deepEqual(quotes(), ['My first paragraph', 'Their first paragraph'])
   click('Keep mine')
   click('Use theirs')
-  assert.deepEqual(applied, [])
+  assert.deepEqual(state.applied, [])
   click('Apply choices')
-  assert.deepEqual(applied, [['keep-mine', 'use-theirs']])
+  assert.deepEqual(state.applied, [['keep-mine', 'use-theirs']])
+  // The review waits for the host's answer: no second apply.
+  assert.match(text(), /Applying your choices/)
+  click('Apply choices')
+  assert.equal(state.applied.length, 1)
+  // Applied: the host clears the conflict and the dialog closes.
+  state.open = false
+  state.comparison = undefined
+  draw()
+  assert.doesNotMatch(text(), /Compare changes|Document changed/)
+
+  state.open = true
+  state.revision = 2
+  draw()
   click('Compare changes')
-  comparison = [...items]
+  state.comparison = [...items]
   draw()
   click('Keep mine')
   const escape = document.createEvent('Event')
   escape.initEvent('keydown', true, true)
   Object.assign(escape, { key: 'Escape' })
   flushSync(() => document.dispatchEvent(escape))
-  assert.equal(open, false)
+  assert.equal(state.open, false)
   draw()
-  open = true
+  state.open = true
   draw()
-  assert.match(document.body.textContent ?? '', /Document changed in two places/)
+  assert.match(text(), /Document changed in two places/)
   assert.deepEqual(quotes(), [])
 })
+
+test('#768: choices the host could not apply bring the question back, saying so', () => {
+  const { state, draw } = harness()
+  draw()
+  click('Compare changes')
+  state.comparison = items
+  draw()
+  click('Keep mine')
+  click('Keep mine')
+  click('Apply choices')
+  assert.equal(state.applied.length, 1)
+  // The host dropped them (the file changed meanwhile) and sent the question again, without a comparison.
+  state.comparison = undefined
+  draw()
+  assert.match(text(), /Document changed in two places/)
+  assert.match(text(), /your choices were not applied/)
+  // A new question (another revision) after a refusal says the same.
+  state.revision = 3
+  draw()
+  assert.match(text(), /your choices were not applied/)
+  click('Compare changes')
+  assert.doesNotMatch(text(), /not applied/)
+})
+
+test('#768: a moved paragraph is one choice of where it goes; both versions side by side stay one click away', () => {
+  const { state, draw } = harness()
+  draw()
+  click('Compare changes')
+  state.comparison = [{ id: 1, mine: 'Goals first.', theirs: 'Goals first.', moved: { mineAfter: '# Plan', theirsAfter: '' } }]
+  draw()
+  assert.match(text(), /This paragraph moved\. Choose where it goes\./)
+  assert.deepEqual(quotes(), ['Goals first.', 'After “# Plan”', 'At the start'])
+  click('Show both versions side by side')
+  assert.equal(state.sideBySide, 1)
+  click('Use theirs')
+  click('Apply choices')
+  assert.deepEqual(state.applied, [['use-theirs']])
+})
+
+test('#768: past MAX_COMPARISON_ITEMS differences there is no walk-through, only the whole-document choices', () => {
+  const { state, draw } = harness()
+  draw()
+  click('Compare changes')
+  state.comparison = Array.from({ length: MAX_COMPARISON_ITEMS + 1 }, (_, index) => ({ id: index + 1, mine: `Mine ${index}`, theirs: `Theirs ${index}` }))
+  draw()
+  assert.equal(MAX_COMPARISON_ITEMS, 200)
+  assert.match(text(), /Document changed in two places/)
+  assert.match(text(), /too many differences to go through one by one/)
+  assert.deepEqual(quotes(), [])
+  click('Show both versions side by side')
+  assert.equal(state.sideBySide, 1)
+  // Exactly at the cap, the walk-through is offered.
+  click('Compare changes')
+  state.comparison = state.comparison.slice(0, MAX_COMPARISON_ITEMS)
+  draw()
+  assert.match(text(), /1 of 200/)
+  click('Back')
+})
+
 test.after(() => root.unmount())

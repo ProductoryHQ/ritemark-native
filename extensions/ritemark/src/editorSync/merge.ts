@@ -311,62 +311,137 @@ export interface BlockConflict {
   length: number;
 }
 
-/** Align two copies directly when there is no shared base. Only matching blocks are anchors. */
-export function compareBlocks(mine: string, theirs: string, kind: BlockKind) {
+/** #768: one difference between two copies, for Compare changes (`DocumentParagraphConflict` in protocol.ts). */
+export interface ComparisonItem {
+  id: number;
+  mine: string;
+  theirs: string;
+  /** The same block in a different place in each copy; one choice says where it goes. Each side names the block before it. */
+  moved?: { mineAfter: string; theirsAfter: string };
+}
+
+/**
+ * #768: align two copies directly when there is no shared base. Only matching blocks are anchors. A block one copy
+ * has in one place and the other in another (it moved) is one item, so no pair of choices can drop or duplicate it.
+ * `resolve` keeps the file's trailing newline as the disk copy (`theirs`) has it.
+ */
+export function compareBlocks(mine: string, theirs: string, kind: BlockKind): { items: ComparisonItem[]; resolve(choices: readonly ('keep-mine' | 'use-theirs')[]): string } {
   const local = splitBlocks(mine, kind);
   const disk = splitBlocks(theirs, kind);
   const match = alignBlocks(local.blocks, disk.blocks);
   const joiner = kind === 'csv' ? '\n' : '\n\n';
-  type Part = Array<{ block: string; separator: string }>;
+  type Part = Array<{ block: string; separator: string; last: boolean }>;
   const part = (source: Blocks, start: number, end: number): Part => source.blocks.slice(start, end)
-    .map((block, offset) => ({ block, separator: source.separators[start + offset] }));
-  const items: Array<{ id: number; mine: string; theirs: string }> = [];
-  const sections: Array<{ local: Part; disk: Part; choice?: number }> = [];
-  const append = (left: Part, right: Part) => {
-    const raw = (blocks: Part) => blocks.map(({ block, separator }) => block + separator).join('');
-    const section: (typeof sections)[number] = { local: left, disk: right };
-    if (left.length !== right.length || raw(left) !== raw(right)) {
-      section.choice = items.length;
-      const quote = (blocks: Part) => blocks.map(({ block, separator }, index) =>
-        block + (index < blocks.length - 1 ? separator : '')).join('');
-      items.push({ id: section.choice + 1, mine: quote(left), theirs: quote(right) });
+    .map((block, offset) => ({ block, separator: source.separators[start + offset], last: start + offset === source.blocks.length - 1 }));
+  // A copy's last block ends with the file's ending, not a separator: compare it as a paragraph break (`resolve`
+  // writes the disk copy's ending once, after whatever block comes last).
+  const raw = (blocks: Part) => blocks.map(({ block, separator, last }) => block + (last ? joiner : separator)).join('');
+  const quote = (blocks: Part) => blocks.map(({ block, separator }, index) => block + (index < blocks.length - 1 ? separator : '')).join('');
+  interface Section { local: Part; disk: Part; localAt: number; diskAt: number; differs: boolean; choice?: number; partner?: number }
+  const sections: Section[] = [];
+  const append = (localAt: number, localEnd: number, diskAt: number, diskEnd: number) => {
+    const left = part(local, localAt, localEnd);
+    const right = part(disk, diskAt, diskEnd);
+    sections.push({ local: left, disk: right, localAt, diskAt, differs: left.length !== right.length || raw(left) !== raw(right) });
+  };
+  // Blocks neither copy keeps in place but both have, word for word: moved. They stand alone, so they pair below.
+  const movedLocal = new Set<number>();
+  const movedDisk = new Set<number>();
+  const kept = new Set(match.filter(index => index >= 0));
+  match.forEach((diskIndex, localIndex) => {
+    const block = local.blocks[localIndex];
+    if (diskIndex >= 0 || block.trim() === '') return;
+    const other = disk.blocks.findIndex((candidate, at) => candidate === block && !kept.has(at) && !movedDisk.has(at));
+    if (other < 0) return;
+    movedLocal.add(localIndex);
+    movedDisk.add(other);
+  });
+  // One-sided changes and one-for-one rewrites each get a choice. Keep unequal rewrites together because
+  // there is no shared base to say which paragraphs replace one another.
+  const plain = (localStart: number, localEnd: number, diskStart: number, diskEnd: number) => {
+    const localCount = localEnd - localStart;
+    const diskCount = diskEnd - diskStart;
+    if (!localCount || !diskCount || localCount === diskCount) {
+      for (let offset = 0; offset < Math.max(localCount, diskCount); offset += 1) {
+        append(
+          Math.min(localStart + offset, localEnd), Math.min(localStart + offset + 1, localEnd),
+          Math.min(diskStart + offset, diskEnd), Math.min(diskStart + offset + 1, diskEnd),
+        );
+      }
+    } else {
+      append(localStart, localEnd, diskStart, diskEnd);
     }
-    sections.push(section);
   };
   let localAt = 0;
   let diskAt = 0;
   const gap = (localEnd: number, diskEnd: number) => {
-    const localCount = localEnd - localAt;
-    const diskCount = diskEnd - diskAt;
-    // One-sided changes and one-for-one rewrites each get a choice. Keep unequal rewrites together because
-    // there is no shared base to say which paragraphs replace one another.
-    if (!localCount || !diskCount || localCount === diskCount) {
-      for (let offset = 0; offset < Math.max(localCount, diskCount); offset += 1) {
-        append(
-          part(local, localAt + offset, Math.min(localAt + offset + 1, localEnd)),
-          part(disk, diskAt + offset, Math.min(diskAt + offset + 1, diskEnd)),
-        );
-      }
-    } else {
-      append(part(local, localAt, localEnd), part(disk, diskAt, diskEnd));
+    for (;;) {
+      let localNext = localAt;
+      let diskNext = diskAt;
+      while (localNext < localEnd && !movedLocal.has(localNext)) localNext += 1;
+      while (diskNext < diskEnd && !movedDisk.has(diskNext)) diskNext += 1;
+      plain(localAt, localNext, diskAt, diskNext);
+      if (localNext < localEnd) append(localNext, localNext + 1, diskNext, diskNext);
+      if (diskNext < diskEnd) append(localNext + (localNext < localEnd ? 1 : 0), localNext + (localNext < localEnd ? 1 : 0), diskNext, diskNext + 1);
+      localAt = Math.min(localNext + 1, localEnd);
+      diskAt = Math.min(diskNext + 1, diskEnd);
+      if (localNext >= localEnd && diskNext >= diskEnd) return;
     }
   };
   match.forEach((diskIndex, localIndex) => {
     if (diskIndex < 0) return;
     gap(localIndex, diskIndex);
-    append(part(local, localIndex, localIndex + 1), part(disk, diskIndex, diskIndex + 1));
+    append(localIndex, localIndex + 1, diskIndex, diskIndex + 1);
     localAt = localIndex + 1;
     diskAt = diskIndex + 1;
   });
   gap(local.blocks.length, disk.blocks.length);
+
+  // A block only my copy has here and the same block only theirs has elsewhere: it moved. Both places share one
+  // choice: Keep mine keeps it where I had it, Use theirs puts it where they have it.
+  const removed = (section: Section) => section.local.length === 1 && section.disk.length === 0 && section.local[0].block.trim() !== '';
+  const added = (section: Section) => section.local.length === 0 && section.disk.length === 1;
+  sections.forEach((section, index) => {
+    if (!removed(section) || section.partner !== undefined) return;
+    const other = sections.findIndex((candidate, at) => at !== index && candidate.partner === undefined && added(candidate)
+      && candidate.disk[0].block === section.local[0].block);
+    if (other < 0) return;
+    section.partner = other;
+    sections[other].partner = index;
+  });
+
+  const items: ComparisonItem[] = [];
+  sections.forEach((section, index) => {
+    if (!section.differs) return;
+    if (section.partner !== undefined && section.partner < index) {
+      section.choice = sections[section.partner].choice;
+      return;
+    }
+    section.choice = items.length;
+    if (section.partner === undefined) {
+      items.push({ id: items.length + 1, mine: quote(section.local), theirs: quote(section.disk) });
+      return;
+    }
+    const [from, to] = removed(section) ? [section, sections[section.partner]] : [sections[section.partner], section];
+    const block = from.local[0].block;
+    items.push({
+      id: items.length + 1,
+      mine: block,
+      theirs: block,
+      moved: { mineAfter: local.blocks[from.localAt - 1] ?? '', theirsAfter: disk.blocks[to.diskAt - 1] ?? '' },
+    });
+  });
 
   return {
     items,
     resolve(choices: readonly ('keep-mine' | 'use-theirs')[]): string {
       const blocks = sections.flatMap(section =>
         section.choice !== undefined && choices[section.choice] === 'use-theirs' ? section.disk : section.local);
-      return blocks.map(({ block, separator }, index) =>
-        block + (index < blocks.length - 1 ? separator || joiner : separator)).join('');
+      // Between blocks: each block's own separator, unless it ended its copy (a final newline, or nothing).
+      // After the last block: the disk copy's ending, so the file's trailing newline stays as on disk.
+      const ending = disk.blocks.length ? disk.separators[disk.blocks.length - 1] : local.separators[local.blocks.length - 1] ?? '';
+      return blocks.map(({ block, separator, last }, index) =>
+        block + (index < blocks.length - 1 ? (last || !separator ? joiner : separator) : ending)).join('');
     },
   };
 }
