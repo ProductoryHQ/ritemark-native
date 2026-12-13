@@ -67,7 +67,13 @@ async function main(): Promise<void> {
   assert.deepEqual(await createProjectFolder(fs, parent, 'Board report 2026', 'darwin', extensionPath), { ok: true, value: project });
   assert.deepEqual(await fs.readdir(project), ['.agents']);
   const skills = path.join(project, '.agents', 'skills');
-  assert.deepEqual((await fs.readdir(skills)).sort(), ['compare-returned-word-file', 'transcript-to-memo']);
+  assert.deepEqual((await fs.readdir(skills)).sort(), [
+    'compare-returned-word-file',
+    'on-client-word-template',
+    'on-powerpoint-template',
+    'second-opinion',
+    'transcript-to-memo',
+  ]);
   for (const name of await fs.readdir(skills)) {
     assert.deepEqual(
       await fs.readFile(path.join(skills, name, 'SKILL.md')),

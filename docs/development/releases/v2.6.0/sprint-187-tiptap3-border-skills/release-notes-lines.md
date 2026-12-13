@@ -1,6 +1,9 @@
 ## New
 
 - **Summarize meetings and compare Word files.** In new projects, you can ask AI to turn a meeting transcript into a memo with decisions and next steps. You can also see what text a client changed in a returned Word file.
+- **Use your client's Word template.** In new projects, you can ask AI to make a Word copy of your document using the client's styles.
+- **Use your client's PowerPoint template.** In new projects, you can ask AI to make a PowerPoint copy or apply the template's colours and fonts in Ritemark.
+- **Get a second opinion.** In new projects, you can ask another maker's AI to check your claims. You approve the text before it goes.
 
 ## Fixes
 
