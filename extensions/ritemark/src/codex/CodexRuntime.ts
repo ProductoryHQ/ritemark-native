@@ -222,6 +222,7 @@ export class CodexSession implements RuntimeSession {
     this._clearThread();
     this._threadApprovalKey = '';
     this._runtime._clearRequestsFor(this.conversationId, this._openRequestIds, false);
+    this._approvalItems.clear();
   }
 
   async prompt(turn: RuntimeTurnConfig): Promise<void> {
@@ -447,6 +448,7 @@ export class CodexSession implements RuntimeSession {
     // dangling for the rest of the process's life. dispose() and resetThread()
     // already did this; cancel() did not.
     this._runtime._clearRequestsFor(this.conversationId, this._openRequestIds, true);
+    this._approvalItems.clear();
   }
 
   respondToApproval(requestId: string, approved: boolean, _alwaysAllow: boolean): void {
@@ -475,6 +477,7 @@ export class CodexSession implements RuntimeSession {
     // Outstanding approvals this conversation raised must be declined, not left
     // dangling on the shared app-server.
     this._runtime._clearRequestsFor(this.conversationId, this._openRequestIds, true);
+    this._approvalItems.clear();
     this._clearThread();
     this._threadApprovalKey = '';
   }
@@ -508,6 +511,8 @@ export class CodexSession implements RuntimeSession {
   _trackRequest(requestId: string): void { this._openRequestIds.add(requestId); }
   /** @internal — the app-server died; drop this conversation's thread state. */
   _onServerExit(): void {
+    this._approvalItems.clear();
+    this._declinedItems.clear();
     this._clearThread();
     this._threadApprovalKey = '';
     this._openRequestIds.clear();
@@ -1060,13 +1065,15 @@ export class CodexRuntime implements AgentRuntime {
       if (itemType === 'agentMessage' && typeof params.item.text === 'string' && params.item.text.trim()) {
         session._lastAgentMessage = { itemId: params.item.id ?? null, text: params.item.text };
       }
+      // #1230: taken for every finished item, a command or a declined patch, so the set keeps no id.
+      const declined = session._declinedItems.delete(params.item?.id);
       if (itemType && itemType !== 'userMessage' && itemType !== 'reasoning' && itemType !== 'agentMessage' && !isDocumentReadTool(params.item.tool)) {
         const item = params.item;
         const command = itemType === 'commandExecution'
           ? commandStep({ id: item.id, kind: 'shell', command: item.command },
             item.commandActions ?? item.parsed_cmd, item.cwd, config.workspacePath)
           : undefined;
-        const step = command && (session._declinedItems.delete(item.id) ? declinedStep(command) : toolStepResult(command,
+        const step = command && (declined ? declinedStep(command) : toolStepResult(command,
           // Only rg --files and find emit one path per line.
           command.kind === 'folder' && /^(?:rg\s+--files\b|find\s)/.test(item.command ?? '')
             ? item.aggregatedOutput : undefined,

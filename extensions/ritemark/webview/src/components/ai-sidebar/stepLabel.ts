@@ -44,6 +44,14 @@ function stepOf(activity: AgentProgress): Omit<ToolStep, 'id'> | undefined {
   if (activity.tool === 'Glob' || activity.tool === 'LS') return { kind: 'folder', path: activity.file, command: activity.message };
 }
 
+/** The mark before a step's row. A declined step is finished, not running (#1230): a neutral dash, not the spinner. */
+export function stepMark(status: ToolStep['status'], warning: boolean): 'warning' | 'check' | 'minus' | 'circle-notch' {
+  if (warning) return 'warning';
+  if (status === 'completed') return 'check';
+  if (status === 'declined') return 'minus';
+  return 'circle-notch';
+}
+
 export function stepLabel(activity: AgentProgress) {
   const step = stepOf(activity);
   if (!step) return;

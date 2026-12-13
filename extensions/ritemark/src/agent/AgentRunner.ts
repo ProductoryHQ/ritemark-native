@@ -1942,13 +1942,16 @@ function pendingChangesOf(filesModified: string[]): Map<string, string> {
 export function processToolResultMessage(message: SDKMessage, filesModified: string[], emitProgress?: ExtendedProgressEmitter): void {
   const content = (message.message as { content?: unknown } | undefined)?.content;
   if (!Array.isArray(content)) return;
+  const blocks = content as Array<{ type?: string; tool_use_id?: string; is_error?: boolean; content?: unknown; _meta?: unknown }>;
+  // Taken for every result, a step or not (a declined edit has none), before any early return, so the set keeps no id.
+  const declinedIds = new Set(blocks.flatMap((block) =>
+    block.type === 'tool_result' && block.tool_use_id && declinedToolUses.delete(block.tool_use_id) ? [block.tool_use_id] : []));
   const pending = pendingChanges.get(filesModified);
   const steps = pendingSteps.get(filesModified);
   if (!pending && !steps) return;
-  for (const block of content as Array<{ type?: string; tool_use_id?: string; is_error?: boolean; content?: unknown; _meta?: unknown }>) {
+  for (const block of blocks) {
     if (block.type !== 'tool_result' || !block.tool_use_id) continue;
-    // Taken for every result, a step or not (a declined edit has none), so the set never keeps an id.
-    const declined = declinedToolUses.delete(block.tool_use_id);
+    const declined = declinedIds.has(block.tool_use_id);
     const activity = steps?.get(block.tool_use_id);
     if (activity) {
       steps?.delete(block.tool_use_id);

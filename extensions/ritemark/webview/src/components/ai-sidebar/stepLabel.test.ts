@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { toolStepResult, type ToolStep } from '../../../../src/runtime/toolStep';
-import { readSummary, stepLabel, thinkingText, updateStep, visibleStepActivities } from './stepLabel';
+import { readSummary, stepLabel, stepMark, thinkingText, updateStep, visibleStepActivities } from './stepLabel';
 import type { AgentProgress } from './types';
 
 function progress(step: ToolStep, tool = 'read_document'): AgentProgress {
@@ -214,6 +214,16 @@ for (const [step, tool, label] of [
   const shown = stepLabel(progress(step, tool));
   assert.equal(shown?.label, label);
   assert.equal(shown?.warning, false, `${label} has no warning mark`);
+}
+assert.equal(stepMark('declined', false), 'minus', 'a declined row is finished: never the running mark');
+assert.equal(stepMark('completed', false), 'check');
+assert.equal(stepMark(undefined, false), 'circle-notch');
+assert.equal(stepMark('failed', true), 'warning');
+// The no stays on the record: a later run of the same listing shows next to it, the no isn't hidden as a retried failure.
+{
+  const no = progress({ id: 'ls-no', kind: 'folder', path: 'CONTENT/articles', status: 'declined' }, 'Glob');
+  const again = progress({ id: 'ls-yes', kind: 'folder', path: 'CONTENT/articles', status: 'completed', listing: [] }, 'Glob');
+  assert.deepEqual(visibleStepActivities([no, again]).map((a) => a.step?.id), ['ls-no', 'ls-yes']);
 }
 assert.equal(stepLabel(progress({ id: 'still-failed', kind: 'folder', path: 'Missing', status: 'failed' }, 'Glob'))?.label,
   "Couldn't look in Missing · check that the folder exists and you can open it");

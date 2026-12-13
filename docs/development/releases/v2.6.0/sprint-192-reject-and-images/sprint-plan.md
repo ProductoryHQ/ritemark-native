@@ -26,9 +26,10 @@
   - ACP (Gemini, OpenCode): `toolCall.toolCallId` in the permission request; a reject comes out as `reject_once`/`reject_always`, or `cancelled` (`AcpRuntime.ts:1009–1022`).
   - Claude Code: the tool-use id that `canUseTool` denied (`AgentRunner.ts`).
   - Codex: the approval item's call id (`codexApproval.ts`).
-  - A file write the person rejects through the ACP file proxy (`acpFsProxy.ts:128`) is declined too.
 - `stepLabel.ts`: a declined step has a neutral label, no warning mark, no fix note, and no "Try the request again". A failure that follows a declined step stays as it is today.
-- **Wording (the Experience lead, 13 December 2026: "keep"):** "You said no · look in articles", "You said no · run a command", "You said no · change notes.md". When the folder has no usable name: "You said no · look in the project folder", the same rule as `stepLabel.ts:68`.
+- **Wording (the Experience lead, 13 December 2026: "keep"):** "You said no · look in articles", "You said no · run a command". When the folder has no usable name: "You said no · look in the project folder", the same rule as `stepLabel.ts:68`. A file the AI wanted to read: "You said no · read notes.md" (the same verb as "Read notes.md"; sent to the Experience lead to confirm).
+- **Edits are out of PR 1 (review, 13 December 2026).** A file change has no step row in the sidebar today (a step is a read, a folder or a command), so a rejected edit shows no "You said no · change …" row, and the ACP file proxy's refusal is left as it is. The row for a rejected change belongs with the changed-files view, not this PR.
+- **The mark.** A declined row is finished: a neutral dash, not the running spinner and not the warning mark (`stepMark`).
 - The row is the same for all four AIs, because the gate is one (CLAUDE.md, Unified approval gate).
 
 **Tests.** For each of the four runtimes, a rejected call becomes a declined step, and an approved call that then fails stays failed. `stepLabel`: declined has no warning and no note. A declined step followed by a successful retry of the same call reads as done.
