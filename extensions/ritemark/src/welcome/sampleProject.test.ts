@@ -69,8 +69,13 @@ async function main(): Promise<void> {
     // ── The first copy (S50) ──
     const first = await copySampleProject({ fs: nodeFs, source: shipped, extensionPath, parent, now });
     assert.deepEqual(first, { ok: true, folder: path.join(parent, 'Leadership programme') });
-    const skillFiles = ['compare-returned-word-file', 'transcript-to-memo']
-      .map((name) => path.join('skills', name, 'SKILL.md'));
+    const skillFiles = [
+      'compare-returned-word-file',
+      'on-client-word-template',
+      'on-powerpoint-template',
+      'second-opinion',
+      'transcript-to-memo',
+    ].map((name) => path.join('skills', name, 'SKILL.md'));
     assert.deepEqual(listFiles(path.join(parent, 'Leadership programme')), [
       ...listFiles(shipped),
       ...skillFiles.map((file) => path.join('.agents', file)),

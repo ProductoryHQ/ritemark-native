@@ -24,9 +24,9 @@ const font = 'fonts/Inter-4.001-latin.woff2';
 const logo = pageLogoFile(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'), 'svg');
 
 for (const { name, pictures, withLogo, sha256 } of [
-  { name: 'a', pictures: [newPicture], withLogo: false, sha256: '1f68cb98ef41782e290e8ff88dd542826781a45f89f2201730be052b586f68c9' },
-  { name: 'b', pictures: [oldPicture], withLogo: true, sha256: '6fd86a74f34b340236fab927a878c9d7adf9ac9d826a113e8df56c23e87a4437' },
-  { name: 'c', pictures: [oldPicture, newPicture], withLogo: true, sha256: 'f1055e310b1edabd4b0cedd4a7b2494c000607e8f927fae6e94dd6ba33c85678' },
+  { name: 'a', pictures: [newPicture], withLogo: false, sha256: '32c9a98a2ad028baf2d118b1830b67abde5c6484d6d761be434a87e96798af16' },
+  { name: 'b', pictures: [oldPicture], withLogo: true, sha256: '382126ca83248a28690953c8339ed60033c93c4548a3fb687ce08daf0ac88d4c' },
+  { name: 'c', pictures: [oldPicture, newPicture], withLogo: true, sha256: 'fb67ec286daf7b92ff0ff60344584ab129ae7134474e00704f986c85fbcc016e' },
 ]) {
   test(`deck ${name} keeps its hosted URLs, bytes and Copy link`, async t => {
     const project = await testProject({});

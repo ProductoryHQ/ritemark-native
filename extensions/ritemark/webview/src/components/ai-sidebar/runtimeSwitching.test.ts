@@ -31,6 +31,27 @@ function seedActiveConversation(partial: Partial<ConversationState> = {}): strin
   return conversation.id;
 }
 
+test('editing an online role loads its real fields before opening the sheet', () => {
+  const posted: Array<{ type: string; requestId: string; roleId: string }> = [];
+  const originalPostMessage = vscode.postMessage;
+  vscode.postMessage = message => { posted.push(message as typeof posted[number]); };
+  try {
+    const role = { id: 'writer', name: 'writer', serves: '', face: '', startsWithSkills: [], never: '', body: '', notesCount: 0, notesTruncated: false };
+    const state = useAISidebarStore.getState();
+    state.handleExtensionMessage({ type: 'roles/list', roles: [{ ...role, cloudOnly: true }], unreadable: [] });
+    state.openRoleSheet({ mode: 'edit', roleId: role.id });
+    assert.equal(useAISidebarStore.getState().roleSheet, null);
+    assert.deepEqual(posted.map(({ type, roleId }) => [type, roleId]), [['roles/load', role.id]]);
+    const loaded = { ...role, name: 'Writer', body: 'Write the actual brief.' };
+    state.handleExtensionMessage({ type: 'roles/loaded', requestId: posted[0].requestId, role: loaded });
+    assert.deepEqual(useAISidebarStore.getState().roleSheet, { mode: 'edit', roleId: role.id });
+    assert.deepEqual(useAISidebarStore.getState().teamRoles, [loaded]);
+  } finally {
+    vscode.postMessage = originalPostMessage;
+    resetStore();
+  }
+});
+
 function makeCodexTurn(overrides: Partial<CodexConversationTurn> = {}): CodexConversationTurn {
   return {
     id: 'codex-turn-1',

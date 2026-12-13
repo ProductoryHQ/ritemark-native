@@ -31,7 +31,8 @@
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import Module from 'node:module';
-import { mock } from 'node:test';
+import { mock, test, type TestContext } from 'node:test';
+import { mockCloudFiles } from '../testing/cloudFile';
 import * as path from 'path';
 import { makeTempDir } from '../testing/tempDir';
 import type { AcceptedTurn, ChatOrigin, ChatStartRequest } from '../views/UnifiedViewProvider';
@@ -108,7 +109,7 @@ const finished = (provider: string, from: string) => ({ event: 'ai_signin_finish
 type Ai = 'claude-code' | 'codex' | 'opencode' | 'gemini';
 const flush = async () => { for (let i = 0; i < 12; i++) await new Promise((resolve) => setImmediate(resolve)); };
 
-async function main(): Promise<void> {
+async function main(t: TestContext): Promise<void> {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 });
   const { GuidanceHost } = await import('./GuidanceHost');
   const { GuidanceStore } = await import('./guidanceStore');
@@ -457,6 +458,12 @@ async function main(): Promise<void> {
   emitClaudeStatusInvalidated('login-finished');
   await flush();
   assert.equal((await sampleCard()).problem, null, 'the sign-in\'s start cleared it');
+  await t.test('the sample keeps its card name when its contents are only online', async cloudTest => {
+    const file = path.join(sample, '.ritemark', 'tasks', 'm4d7r2.md');
+    mockCloudFiles(cloudTest, 'darwin', [file]);
+    assert.equal(await host.homeGuidance(sampleInput), null, 'the online-only card cannot supply its To do stage');
+    assert.ok(fs.readdirSync(path.dirname(file)).includes('m4d7r2.md'));
+  });
   fs.rmSync(sample, { recursive: true, force: true });
 
   // ── Round 2, N3: with two sign-ins running, Cancel acts on the AI the card names ──
@@ -810,7 +817,4 @@ async function main(): Promise<void> {
   console.log('GuidanceHost.test.ts: all assertions passed');
 }
 
-main().then(() => process.exit(0), (error) => {
-  console.error(error);
-  process.exit(1);
-});
+test('Home guidance uses the current project and AI state', main);

@@ -182,6 +182,23 @@ for (const [name, element] of surfaces) {
   assert.deepEqual(deadControls(markup), [], `${name}: every control is clickable, none falls through to the card underneath`)
 }
 
+// A file kept online is still an openable task in the board and side bar.
+for (const Surface of [BoardColumns, TasksList]) {
+  const onlineOnly: BoardSnapshot = {
+    ...snapshot, cards: [], archived: [], online: [{ fileName: 'write-the-brief.md', title: 'Write the brief' }],
+  }
+  clicks = []
+  const markup = renderToStaticMarkup(createElement(Surface, { snapshot: onlineOnly }))
+  const open = clicks.find(button => button.label === 'Write the brief')
+  clicks = null
+  assert.ok(open && !open.disabled)
+  assert.match(markup, />Online only</)
+  assert.doesNotMatch(markup, /Couldn’t read|Open to fix it|>Remove</)
+  posted.length = 0
+  open.onClick({})
+  assert.deepEqual(posted, [{ type: 'board/open-card', fileName: 'write-the-brief.md' }])
+}
+
 // The board's To do tiles do carry their tick circle, the control that was dead.
 const board = parse(renderToStaticMarkup(createElement(BoardColumns, { snapshot })))
 const tick = board.querySelector('[aria-label="Mark Card todo02 done"]')

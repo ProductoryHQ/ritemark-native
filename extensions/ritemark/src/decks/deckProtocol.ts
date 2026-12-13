@@ -293,7 +293,7 @@ export function decodeDeckRequest(value: unknown): DeckRequest {
       if (input.field === 'length') {
         if (input.value !== '' && lengthMinutesOf(input.value) === null) throw new DeckProtocolError('value must be whole session minutes');
       } else if (!(input.field === 'start' && input.value === '') && clockMinutes(input.value) === null) {
-        throw new DeckProtocolError('value must be an HH:MM clock time');
+        throw new DeckProtocolError('value must be a valid clock time');
       }
       return { type: input.type, field: input.field, value: input.value };
     }

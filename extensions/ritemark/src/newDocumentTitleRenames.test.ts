@@ -184,12 +184,13 @@ test('the link scan is aborted when its time runs out, and no read continues', a
 
 test('the scan reads only files changed since the file was made, and never a macOS cloud placeholder', () => {
   const madeAt = 1_000_000;
-  assert.equal(worthReading({ size: 10, blocks: 8, mtimeMs: madeAt + 1 }, madeAt, 'darwin'), true);
-  assert.equal(worthReading({ size: 10, blocks: 8, mtimeMs: madeAt - 60_000 }, madeAt, 'darwin'), false);
-  assert.equal(worthReading({ size: 10, blocks: 0, mtimeMs: madeAt + 1 }, madeAt, 'darwin'), false);
-  assert.equal(worthReading({ size: 0, blocks: 0, mtimeMs: madeAt + 1 }, madeAt, 'darwin'), true);
-  assert.equal(worthReading({ size: 10, mtimeMs: madeAt + 1 }, madeAt, 'win32'), true);
-  assert.equal(worthReading({ size: 10, mtimeMs: madeAt - 60_000 }, madeAt, 'win32'), false);
+  assert.equal(worthReading('/p/other.md', { size: 10, blocks: 8, mtimeMs: madeAt + 1 }, madeAt, 'darwin'), true);
+  assert.equal(worthReading('/p/other.md', { size: 10, blocks: 8, mtimeMs: madeAt - 60_000 }, madeAt, 'darwin'), false);
+  assert.equal(worthReading('/p/other.md', { size: 10, blocks: 0, mtimeMs: madeAt + 1 }, madeAt, 'darwin'), false);
+  assert.equal(worthReading('/p/other.md', { size: 0, blocks: 0, mtimeMs: madeAt + 1 }, madeAt, 'darwin'), true);
+  assert.equal(worthReading('/p/other.md', { size: 10, mtimeMs: madeAt + 1 }, madeAt, 'win32'), true);
+  assert.equal(worthReading('C:/Users/me/OneDrive/other.md', { size: 10, mtimeMs: madeAt + 1 }, madeAt, 'win32'), false);
+  assert.equal(worthReading('/p/other.md', { size: 10, mtimeMs: madeAt - 60_000 }, madeAt, 'win32'), false);
 });
 
 test('a second window does not rename a file the first made and still has open', async () => {

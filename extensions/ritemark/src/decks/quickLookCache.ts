@@ -1,3 +1,4 @@
+import { fileCloudStateSync, requireLocalFile } from '../utils/cloudFiles';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
@@ -242,6 +243,7 @@ export class QuickLookCache {
       if (!original?.isDirectory()) return;
       const entry = await manifest(folder);
       if (!entry || entry.source !== source || (inputs !== undefined && entry.inputs !== inputs)) return;
+      await requireLocalFile(realPath);
       if (sha256(await fs.promises.readFile(realPath)) !== entry.sourceSha256) return;
       if (!sameDirectory(folder, original)) return;
       const pdf = await readLimited(path.join(folder, 'slides.pdf'), this.pdfLimit);
@@ -289,6 +291,7 @@ export class QuickLookCache {
         if (!active() || !await current()) return false;
         await this.pruneLocked(encoded.length + pdf.length, identity.key);
         if (!active() || !sameDirectory(folder, original) || sourceIdentity(file).source !== identity.source
+          || fileCloudStateSync(identity.realPath)
           || sha256(fs.readFileSync(identity.realPath)) !== details.sourceSha256) return false;
         fs.renameSync(pdfTemp, path.join(folder, 'slides.pdf'));
         fs.renameSync(jsonTemp, path.join(folder, 'entry.json'));

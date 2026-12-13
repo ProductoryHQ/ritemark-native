@@ -128,10 +128,12 @@ assert.match(source, /model\.deck\?\.themeNotice && [\s\S]*?\{model\.deck\.theme
 assert.ok(!/<button\b/.test(source), 'no hand-rolled <button>')
 assert.ok(!/\stitle=/.test(source), 'no native title')
 assert.equal((source.match(/<Tooltip\b[^>]*>\s*<Button\b/g) ?? []).length, (source.match(/<Button\b/g) ?? []).length, 'every Button sits in a Tooltip')
+assert.match(source, /const cancel = \(\s*<Tooltip label=\{buttons\.cancelTip\}>\s*<Button\s+variant="ghost"/)
+assert.match(source, /<DialogFooter className="justify-between[^"]*">\s*\{cancel\}\s*\{publish\}/)
 // The lead's sheet behaviour: the default button is ringed while the sheet holds the focus, and Enter presses it
 assert.ok(source.includes('group/sheet') && /const ringed = ringedButton\(buttons\)/.test(source), 'the ring follows the buttons as the sheet shows them, waiting Publish included')
 for (const which of ['publish', 'cancel']) {
-  assert.ok(new RegExp(`className=\\{ringed === '${which}' \\? DEFAULT_RING`).test(source), `${which}: ringed only when ringedButton says so`)
+  assert.ok(new RegExp(`className=\\{(?:cn\\(DIALOG_TEXT_CANCEL, )?ringed === '${which}' \\? DEFAULT_RING`).test(source), `${which}: ringed only when ringedButton says so`)
   assert.ok(new RegExp(`data-default=\\{ringed === '${which}' \\? ''`).test(source), `${which}: data-default follows the ring`)
 }
 assert.ok(!/buttons\.main === '(?:publish|cancel)' \? DEFAULT_RING/.test(source), 'never ringed by the main button alone')
