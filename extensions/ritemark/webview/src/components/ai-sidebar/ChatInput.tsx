@@ -1,3 +1,4 @@
+import { pastedImage } from './composerPaste';
 import { VoiceDictationControl, getLanguageName } from '../VoiceDictationButton';
 import { useVoiceDictation, type DictationState } from '../../hooks/useVoiceDictation';
 import { onMessage, sendToExtension } from '../../bridge';
@@ -1003,24 +1004,14 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   // Sprint 192 (#1233): every AI takes a pasted picture, as the picker and drop already do. An agent that can't get
   // pictures gets the name, and its turn says so.
   const handlePaste = useCallback(async (e: React.ClipboardEvent) => {
-
-    const items = e.clipboardData?.items;
-    if (!items) return;
-
-    for (const item of items) {
-      if (item.type.startsWith('image/')) {
-        e.preventDefault();
-        const file = item.getAsFile();
-        if (!file) continue;
-
-        try {
-          const att = await processFile(file);
-          if (att) setAttachments((prev) => [...prev, att]);
-        } catch (err) {
-          console.error('Failed to read pasted image:', err);
-        }
-        break;
-      }
+    const file = pastedImage(e.clipboardData?.items);
+    if (!file) return;
+    e.preventDefault();
+    try {
+      const att = await processFile(file);
+      if (att) setAttachments((prev) => [...prev, att]);
+    } catch (err) {
+      console.error('Failed to read pasted image:', err);
     }
   }, [processFile]);
 
