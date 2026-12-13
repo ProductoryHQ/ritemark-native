@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useRef, useEffect, useSyncExternalStore } from 'react'
 import { sendToExtension, onMessage, emitInternalEvent } from '../bridge'
 import { DICTATION_SETTINGS_KEY, DEFAULT_DICTATION_SETTINGS } from '../components/DictationSettingsModal'
 import { classifyCaptureError } from '../components/transcribe/recording/capture'
@@ -11,6 +11,7 @@ import {
   type ProblemStage,
 } from '../components/dictationProblems'
 import { levelOf, MUTED_SECONDS, reachesLiveLevel } from './dictationLevel'
+import { claimDictation, heldElsewhere, ownsDictation, releaseDictation, releaseDictationAfter, subscribeDictationOwner } from './dictationOwner'
 
 /**
  * preparing: the host checks the engine and model, the microphone starts.
@@ -68,6 +69,8 @@ export interface VoiceDictationHook {
   cancelDictation: () => void
   /** #1217: the microphone's level, 0 to 1, about twelve times a second while it records (the record bar's waveform). */
   subscribeLevel: (listener: (level: number) => void) => () => void
+  /** #1232: another control in this webview holds the one dictation, so this one cannot start now. */
+  busyElsewhere: boolean
 }
 
 /**
@@ -193,7 +196,10 @@ async function countAudioInputs(): Promise<number> {
  *
  * Audio format: 16kHz, mono, 16-bit PCM (WAV)
  */
-export function useVoiceDictation(languageName: (code: string) => string = code => code, onText?: (text: string) => void, enabled = true): VoiceDictationHook {
+export function useVoiceDictation(languageName: (code: string) => string = code => code, onText?: (text: string) => void, enabled = true,
+  /** #1232: the comment box drops its recording when it closes; the document and the composer keep their words. */
+  { cancelOnUnmount = false }: { cancelOnUnmount?: boolean } = {},
+): VoiceDictationHook {
   const onTextRef = useRef(onText)
   onTextRef.current = onText
   const [state, setState] = useState<DictationState>('idle')
@@ -215,6 +221,9 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
   /** True from microphone start to Stop, whatever the button shows meanwhile. */
   const recordingRef = useRef<boolean>(false)
   const startCancelledRef = useRef<boolean>(false)
+  const owner = useRef({ document: !onText, discarding: false }).current
+  const preparePendingRef = useRef(false)
+  const hostCapturingRef = useRef(false)
   /** Samples seen so far, and whether any reached a live microphone's level (dictationLevel.ts). */
   const silenceRef = useRef({ samples: 0, heard: false })
   const stopRef = useRef<() => void>(() => undefined)
@@ -263,6 +272,7 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
    * Start dictation - first checks model, then starts capture
    */
   const startDictation = useCallback(async (language: string) => {
+    if (!enabled || (ownsDictation(owner) && !discardingRef.current) || !claimDictation(owner)) return
     try {
       startCancelledRef.current = false
       setState('preparing')
@@ -277,15 +287,19 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
       }
 
       // First, tell extension to prepare (check model, download if needed)
+      owner.discarding = false
+      preparePendingRef.current = true
       sendToExtension('dictation:prepare', { language })
 
       // Wait for 'dictation:ready' message before starting mic capture
     } catch (err) {
+      preparePendingRef.current = false
+      releaseDictation(owner)
       console.error('[Dictation] Failed to prepare dictation:', err)
       setProblem({ code: 'engine-failed' })
       setState('error')
     }
-  }, [])
+  }, [enabled, owner])
 
   /**
    * Actually start microphone capture (called after model is ready)
@@ -304,6 +318,7 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
       })
       if (startCancelledRef.current) {
         stream.getTracks().forEach(track => track.stop())
+        releaseDictation(owner)
         return
       }
       streamRef.current = stream
@@ -323,8 +338,9 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
       if (startCancelledRef.current) {
         stream.getTracks().forEach(track => track.stop())
         streamRef.current = null
-        void audioContext.close()
+        if (audioContext.state !== 'closed') void audioContext.close()
         audioContextRef.current = null
+        releaseDictation(owner)
         return
       }
 
@@ -397,6 +413,7 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
       }, chunkDuration)
 
       // Notify extension that dictation has started with selected language
+      hostCapturingRef.current = true
       sendToExtension('dictation:start', { language: selectedLanguageRef.current })
 
       recordingRef.current = true
@@ -410,6 +427,15 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
       const name = err instanceof Error ? err.name : undefined
       const delegated = isMicrophoneDelegated()
       const audioInputs = name === 'NotFoundError' || name === 'DevicesNotFoundError' ? await countAudioInputs() : 1
+      if (startCancelledRef.current) {
+        releaseDictation(owner)
+        return
+      }
+      streamRef.current?.getTracks().forEach(track => track.stop())
+      streamRef.current = null
+      void audioContextRef.current?.close()
+      audioContextRef.current = null
+      releaseDictation(owner)
       const code = classifyCaptureError(name, { delegated, audioInputs })
       if (code === 'internal-config') {
         console.error('[Dictation] Microphone is not delegated to the webview iframe (Permissions Policy). This is a Ritemark packaging bug — see GH #116.')
@@ -417,7 +443,7 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
       setProblem({ code: problemFromCapture(code) })
       setState('error')
     }
-  }, [])
+  }, [owner])
 
   /**
    * Stop microphone capture and cleanup
@@ -489,7 +515,7 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
       setWaitSeconds(undefined)
       setState('finishing')
       setProblem(null)
-    } else {
+    } else if (!hostCapturingRef.current) {
       setState('idle')
       setProblem(null)
     }
@@ -528,12 +554,13 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
     releaseCapture()
     // The host stops, drops what it still holds and answers "idle"; until then its words are not this box's
     discardingRef.current = true
+    owner.discarding = true
     sendToExtension('dictation:cancel', {})
     setOverdue(false)
     setWaitSeconds(undefined)
     setProblem(null)
     setState('idle')
-  }, [state, cancelStart, releaseCapture])
+  }, [state, cancelStart, releaseCapture, owner])
 
   const subscribeLevel = useCallback((listener: (level: number) => void) => {
     levelListenersRef.current.add(listener)
@@ -552,29 +579,40 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
    * Listen for messages from extension
    */
   useEffect(() => {
+    if (!enabled) return
     const handleMessage = (message: { type: string; [key: string]: unknown }) => {
+      if (!ownsDictation(owner)) return
       // #1217: a cancelled recording's last words, its "finishing" and any problem it would report are dropped; the
       // host's "idle" ends the cancel, and a start asked for meanwhile goes then
       if (discardingRef.current && message.type.startsWith('dictation:')) {
         if (message.type === 'dictation:status' && message.status === 'idle') {
           discardingRef.current = false
+          hostCapturingRef.current = false
           const language = pendingStartRef.current
           pendingStartRef.current = null
-          if (language !== null) sendToExtension('dictation:prepare', { language })
+          if (language === null) releaseDictation(owner)
+          else {
+            owner.discarding = false
+            preparePendingRef.current = true
+            sendToExtension('dictation:prepare', { language })
+          }
         }
         if (message.type !== 'dictation:mode') return
       }
       switch (message.type) {
         case 'dictation:ready':
+          preparePendingRef.current = false
           // A click while preparing cancelled the start: leave the microphone off.
           if (startCancelledRef.current) {
-            startCancelledRef.current = false
+            releaseDictation(owner)
             break
           }
           startMicCapture()
           break
 
         case 'dictation:cancelled':
+          preparePendingRef.current = false
+          releaseDictation(owner)
           setState(current => current === 'preparing' ? 'idle' : current)
           break
 
@@ -586,7 +624,11 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
           } else if (status === 'finishing') {
             setWaitSeconds(typeof message.waitSeconds === 'number' ? message.waitSeconds : message.waitSeconds === null ? null : undefined)
             setState(current => current === 'error' ? current : 'finishing')
-          } else if (status === 'idle') {
+          } else if (status === 'idle' && hostCapturingRef.current) {
+            if (!recordingRef.current) {
+              hostCapturingRef.current = false
+              releaseDictation(owner)
+            }
             setOverdue(false)
             setWaitSeconds(undefined)
             setState(current => current === 'error' || recordingRef.current ? current : 'idle')
@@ -595,6 +637,9 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
         }
 
         case 'dictation:problem': {
+          preparePendingRef.current = false
+          if (!hostCapturingRef.current) releaseDictation(owner)
+          if (startCancelledRef.current) break
           // Sprint 129 R6: the engine cannot run, or the model is missing.
           const code = message.problem as DictationProblem
           const detail = typeof message.detail === 'string' ? message.detail : undefined
@@ -605,6 +650,9 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
         }
 
         case 'dictation:error':
+          preparePendingRef.current = false
+          if (!hostCapturingRef.current) releaseDictation(owner)
+          if (startCancelledRef.current) break
           setProblem({ code: 'generic', detail: (message.error as string) || undefined })
           stopDictation({ keepProblem: true })
           break
@@ -625,24 +673,43 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
 
     const unsubscribe = onMessage(handleMessage)
     return unsubscribe
-  }, [stopDictation, startMicCapture])
+  }, [enabled, owner, stopDictation, startMicCapture])
 
   /**
-   * Cleanup on unmount only
-   * NOTE: We use recordingRef instead of state to avoid the cleanup
-   * running on every state change (which was causing recording to stop
-   * when transitioning from 'listening' to 'processing')
+   * Unmount. The document's button (header and card strip) and the composer stop and keep the words, as before #1232:
+   * the host still turns the last speech into text and the document takes it. The comment box cancels: the box that
+   * would take the words is gone. Either way the owner is held until the host settles (or a timeout).
    */
   useEffect(() => {
     return () => {
+      if (!ownsDictation(owner)) return
       // A pending permission request must not start capture after the view goes.
       startCancelledRef.current = true
-      // Only cleanup on actual unmount; recording, whatever the button shows
-      if (recordingRef.current) {
-        stopDictation()
+      const preparing = preparePendingRef.current
+      const settledPrepare = (message: { type: string }) => [
+        'dictation:ready', 'dictation:cancelled', 'dictation:problem', 'dictation:error',
+      ].includes(message.type)
+      const settledIdle = (message: { type: string; status?: unknown }) => message.type === 'dictation:status' && message.status === 'idle'
+      if (!cancelOnUnmount) {
+        if (recordingRef.current) stopDictation()
+        if (preparing) releaseDictationAfter(owner, settledPrepare, { discard: false })
+        else if (hostCapturingRef.current) releaseDictationAfter(owner, settledIdle, { discard: owner.discarding })
+        else releaseDictation(owner)
+        return
+      }
+      releaseCapture()
+      if (preparing) {
+        releaseDictationAfter(owner, settledPrepare)
+      } else if (hostCapturingRef.current) {
+        releaseDictationAfter(owner, settledIdle)
+        if (!discardingRef.current) sendToExtension('dictation:cancel', {})
+      } else {
+        releaseDictation(owner)
       }
     }
-  }, [stopDictation]) // Removed 'state' from deps - only run cleanup on unmount
+  }, [enabled, owner, releaseCapture, stopDictation, cancelOnUnmount])
+
+  const busyElsewhere = useSyncExternalStore(subscribeDictationOwner, () => heldElsewhere(owner), () => false)
 
   return {
     state,
@@ -656,5 +723,6 @@ export function useVoiceDictation(languageName: (code: string) => string = code 
     cancelStart,
     cancelDictation,
     subscribeLevel,
+    busyElsewhere,
   }
 }
