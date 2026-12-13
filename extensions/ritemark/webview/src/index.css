@@ -162,8 +162,9 @@
   --r-surface: var(--vscode-ritemark-desk, var(--ritemark-surface)); /* Ritemark 2.0: the desk's colour comes from the theme */
   --r-surface-muted: var(--ritemark-surface-muted);
   --r-surface-soft: var(--ritemark-surface-soft);
-  /* The document and slide bubbles share the document's light active fill and its ink in both themes. */
-  --r-formatting-active-fill: var(--ritemark-surface-soft);
+  /* The document and slide bubbles share one active chip and its ink. Light uses the indigo-soft fill the slash
+     and + menus give their chosen row, so the chip stands apart from hover's grey (the Experience lead, 13 Dec). */
+  --r-formatting-active-fill: var(--ritemark-indigo-soft);
   --r-formatting-active-ink: var(--ritemark-ink-strong);
   --r-formatting-hover-fill: var(--ritemark-surface-muted);
   /* A done check's chip (RuntimeNotice's success tone). Soft, not muted, in Light: on a white card the muted fill
@@ -260,6 +261,7 @@ body.ritemark-dark,
 body[data-vscode-theme-kind='vscode-dark'],
 .dark {
   --r-formatting-hover-fill: rgba(255, 255, 255, 0.10);
+  --r-formatting-active-fill: var(--ritemark-surface-soft);
   --r-surface: var(--vscode-ritemark-desk, var(--ritemark-dark-surface)); /* Ritemark 2.0: the desk's colour comes from the theme */
   --r-surface-muted: var(--ritemark-dark-surface-muted);
   --r-surface-soft: var(--ritemark-dark-surface-soft);
