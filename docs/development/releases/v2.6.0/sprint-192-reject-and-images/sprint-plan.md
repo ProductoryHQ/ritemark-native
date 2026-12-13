@@ -3,7 +3,7 @@
 **Planned 13 December 2026 by the Agents team.** Lightweight track: two PRs, one per issue group, so neither holds the other.<br>
 **Release:** v2.6.0. The 2.6 RC is cut on Fri 18 Dec, so both PRs land on `main` by Thu 17 Dec. If #1233's live check (PR 2) isn't done by the evening of Wed 16 Dec, PR 2 moves to 2.7 whole, never half landed, and the Agents team tells the Chief of Staff that evening.<br>
 **Issues:** #1230, with #1229 closed as its duplicate (PR 1), and #1233 (PR 2). All three are in the v2.6.0 milestone. The Development manager gave #1230 to the Agents team on 13 Dec, and Team A drops it from Sprint 190.<br>
-**Approval:** a small sprint plan, approved by the Development manager (`ritemark-dev/governance/dev-manager.md` §4), with the Experience lead's two wordings (given 13 December, written in below). Not yet approved.<br>
+**Approval:** a small sprint plan, approved by the Development manager (`ritemark-dev/governance/dev-manager.md` §4), with the Experience lead's two wordings (given 13 December, written in below). **Approved 13 December 2026** by the Development manager ("approved", plan at 4ad775ee). The RC is cut when the work lands, not on a date (Jarmo, 13 December, through the Chief of Staff: "ega te ei ole inimtiim").<br>
 **Branch:** `sprint-192-reject-and-images` for this plan. PR 1 is built on `sprint-192-pr1`, and PR 2 on `sprint-192-pr2`.
 
 ## Goal
