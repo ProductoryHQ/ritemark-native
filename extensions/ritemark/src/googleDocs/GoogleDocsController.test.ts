@@ -279,12 +279,16 @@ async function main(): Promise<void> {
     t.publisher.script = async (_i, prompts) => {
       answers.push(await prompts.confirmRemoteChanged(binding()));
       answers.push(await prompts.confirmRemoteChanged(binding()));
+      answers.push(await prompts.confirmRemoteChanged(binding()));
       return { kind: 'cancelled' };
     };
-    t.ui.answers = ['Open Google Doc', 'Overwrite with Ritemark'];
+    t.ui.answers = ['Open', 'Overwrite', undefined];
     await t.controller.handleEditorMessage(DOC, { type: 'google-docs/publish', html: '' });
-    assert.deepEqual(answers, [false, true], 'opening the Doc to look does not overwrite it');
-    assert.deepEqual(t.ui.calls[0].actions, ['Overwrite with Ritemark', 'Open Google Doc']);
+    assert.deepEqual(answers, [false, true, false], 'only Overwrite allows the write');
+    assert.deepEqual(t.ui.calls[0].actions, ['Overwrite', 'Open'], 'the conflict dialog uses short labels');
+    assert.equal(t.ui.calls[0].message, 'The Google Doc was edited after your last sync', 'sync is a plain word here, not a button name');
+    assert.match(t.ui.calls[0].detail ?? '', /Overwrite replaces the Google Doc with your Ritemark version/);
+    assert.match(t.ui.calls[0].detail ?? '', /Open shows the Google Doc without changing it/);
     assert.deepEqual(t.ui.opened, [DOC_URL]);
   }
 
