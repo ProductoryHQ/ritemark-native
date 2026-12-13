@@ -931,11 +931,12 @@ async function run() {
   }
 
   // ── Sprint 192 (#1233): prompt() sends pictures as image blocks only when the agent takes them ──
-  for (const takes of [true, false, undefined] as const) {
-    const runtime = new AcpRuntime();
+  // An agent whose profile sends pictures (Gemini), each answer; then OpenCode, which says yes but keeps the name only.
+  for (const [takes, sends] of [[true, true], [false, true], [undefined, true], [true, false]] as const) {
+    const runtime = new AcpRuntime({ ...OPENCODE_PROFILE, sendsPictures: sends });
     const progress: string[] = [];
     const capability: boolean[] = [];
-    const session = addSession(runtime, `conv-img-${String(takes)}`, {
+    const session = addSession(runtime, `conv-img-${String(takes)}-${sends}`, {
       ...dummyConfig,
       onProgress: (p: { message?: string }) => { if (p.message) progress.push(p.message); },
       onImageCapability: (value: boolean) => { capability.push(value); },
@@ -953,7 +954,7 @@ async function run() {
       },
     };
     await session.prompt({ prompt: 'what does it say', attachments: [{ id: 'a', kind: 'image', name: 'shot.png', data: 'PIXELS', mediaType: 'image/png' }] } as any);
-    if (takes === true) {
+    if (takes === true && sends) {
       assert.deepStrictEqual(sentImages[0], [{ data: 'PIXELS', mimeType: 'image/png' }], 'the picture reaches the agent as an image');
       assert.ok(!progress.some((m) => m.includes("can't see pictures")), 'no name-only line when it sees pictures');
       assert.deepStrictEqual(capability, [true]);
@@ -962,7 +963,7 @@ async function run() {
       assert.ok(!sentText[0].includes('PIXELS'), "the picture's data never goes as text");
       assert.ok(progress.some((m) => m.endsWith("so it got the picture's name instead.")), 'the turn says the agent got the name');
       assert.ok(!progress.some((m) => m.includes('converted to text') || m.includes('multimodal')), 'the old note is gone');
-      assert.deepStrictEqual(capability, takes === false ? [false] : [], 'an unknown capability is not reported');
+      assert.deepStrictEqual(capability, takes === undefined ? [] : [false], 'an unknown capability is not reported; OpenCode reports no');
     }
   }
   console.log('✓ Sprint 192: prompt() sends a picture as an image block only to an agent that takes pictures');

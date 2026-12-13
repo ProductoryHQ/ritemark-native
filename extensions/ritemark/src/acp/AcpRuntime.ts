@@ -153,6 +153,11 @@ export function buildAcpPromptText(
   return { text: promptText, images, nameOnlyImageCount };
 }
 
+/** Whether pictures go as image blocks: the agent says it takes them and its profile sends them (#1233). */
+export function picturesAccepted(profile: AcpAgentProfile, agentTakesImages: boolean | undefined): boolean | undefined {
+  return agentTakesImages === undefined ? undefined : agentTakesImages && profile.sendsPictures === true;
+}
+
 /** The turn's line when the model got only the pictures' names (the Experience lead's words, 13 December 2026). */
 export function nameOnlyImagesLine(agentName: string, count: number): string {
   return count === 1
@@ -300,7 +305,7 @@ export class AcpSession implements RuntimeSession {
       // prompt). config.extraSystemPrompt is set by UnifiedViewProvider to the
       // ACP-flavoured render of src/ai/capabilityContext.ts.
       const capabilityContext = this._capabilityContextInjected ? undefined : config.extraSystemPrompt;
-      const imageCapability = manager.takesImages?.();
+      const imageCapability = picturesAccepted(this._runtime.profile, manager.takesImages?.());
       if (imageCapability !== undefined) config.onImageCapability?.(imageCapability);
       const takesImages = imageCapability === true;
       const { text: rawPromptText, images, nameOnlyImageCount } = buildAcpPromptText(turn, { capabilityContext, takesImages });
@@ -611,7 +616,7 @@ export class AcpRuntime implements AgentRuntime {
     if (early) config.onReach?.(acpReach(early, listProjectSkillNames(config.workspacePath)));
     config.onThinkingEffortCapability?.(manager.getThinkingEffortCapability(acpSessionId));
     // Sprint 192 (#1233): the composer opens paste for pictures once the agent says it takes them.
-    const takesImages = manager.takesImages?.();
+    const takesImages = picturesAccepted(this.profile, manager.takesImages?.());
     if (takesImages !== undefined) config.onImageCapability?.(takesImages);
     const compatibility = config.continuation?.compatibility;
     if (compatibility) {

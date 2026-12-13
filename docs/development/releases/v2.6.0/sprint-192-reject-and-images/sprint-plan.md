@@ -47,6 +47,8 @@
   - more than one: "{Agent} can't see pictures with this model, so it got the pictures' names instead."
   - OpenCode's separate "BYOK … inline multimodal" text goes.
 
+**Build decision (13 December 2026): OpenCode keeps the name only in 2.6.** ACP says once, for the whole agent, whether it takes pictures, and OpenCode says yes whatever model the person picked. A picture sent to a model that can't see it could fail the turn, so image blocks go only to an agent whose profile sends them (`sendsPictures`, Gemini only). OpenCode gets the picture's name and the Experience lead's line until its models can be told apart. Paste opens for Gemini; for OpenCode it stays as today.
+
 **Tests.** `buildAcpPromptText` with and without the capability: an image block, or the name only, never the picture's data as text. The one-picture and many-pictures lines. The composer gate with `takesImages` true, false and unknown. The protocol carries the flag.
 
 **Live check.** Gemini through `agy` in a test window on Jarmo's own sign-in, as in #1227's run (there are no Gemini test keys). Paste a screenshot of a short line of text, ask what it says, and the answer quotes the line. OpenCode: run the same check with a model that takes pictures and needs no key, if OpenCode offers one; otherwise the unit tests cover it, and the PR says so.
