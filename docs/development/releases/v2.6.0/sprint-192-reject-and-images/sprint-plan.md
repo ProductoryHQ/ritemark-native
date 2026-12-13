@@ -27,7 +27,7 @@
   - Claude Code: the tool-use id that `canUseTool` denied (`AgentRunner.ts`).
   - Codex: the approval item's call id (`codexApproval.ts`).
 - `stepLabel.ts`: a declined step has a neutral label, no warning mark, no fix note, and no "Try the request again". A failure that follows a declined step stays as it is today.
-- **Wording (the Experience lead, 13 December 2026: "keep"):** "You said no · look in articles", "You said no · run a command". When the folder has no usable name: "You said no · look in the project folder", the same rule as `stepLabel.ts:68`. A file the AI wanted to read: "You said no · read notes.md" (the same verb as "Read notes.md"; sent to the Experience lead to confirm).
+- **Wording (the Experience lead, 13 December 2026: "keep"):** "You said no · look in articles", "You said no · run a command". When the folder has no usable name: "You said no · look in the project folder", the same rule as `stepLabel.ts:68`. A file the AI wanted to read: "You said no · read notes.md" (the same verb as "Read notes.md"; the Experience lead, 13 December 2026: "Keep").
 - **Edits are out of PR 1 (review, 13 December 2026).** A file change has no step row in the sidebar today (a step is a read, a folder or a command), so a rejected edit shows no "You said no · change …" row, and the ACP file proxy's refusal is left as it is. The row for a rejected change belongs with the changed-files view, not this PR.
 - **The mark.** A declined row is finished: a neutral dash, not the running spinner and not the warning mark (`stepMark`).
 - The row is the same for all four AIs, because the gate is one (CLAUDE.md, Unified approval gate).
