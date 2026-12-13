@@ -32,6 +32,18 @@ async function main(): Promise<void> {
   for (const [name, bytes] of Object.entries(ownFiles)) assert.deepEqual(fs.readFileSync(path.join(mine, name)), bytes);
   assert.ok(fs.existsSync(path.join(skills, 'compare-returned-word-file', 'SKILL.md')));
 
+  // Never seed through a link: a project whose .agents, or .agents/skills, points somewhere else
+  // gets nothing written there (a junction on Windows reads as a link too).
+  for (const linked of ['.agents', path.join('.agents', 'skills')]) {
+    const outside = makeTempDir('rm-skills-outside-');
+    const linkedProject = makeTempDir('rm-project-linked-');
+    const link = path.join(linkedProject, linked);
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    fs.symlinkSync(outside, link, process.platform === 'win32' ? 'junction' : 'dir');
+    await seedProjectSkills(extensionPath, linkedProject);
+    assert.deepEqual(fs.readdirSync(outside), [], `nothing written through a linked ${linked}`);
+  }
+
   const home = makeTempDir('rm-home-starter-pack-');
   seedStarterPackOnFirstRun(extensionPath, home);
   const claude = path.join(home, '.claude');
