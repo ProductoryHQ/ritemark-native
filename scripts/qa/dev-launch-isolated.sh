@@ -37,6 +37,12 @@
 #
 # Jarmo's rule (2 and 3 Nov): no test window while he is at the keyboard. From 08:00 to 18:00 Tallinn time
 # `start` refuses unless RITEMARK_LAUNCH_DAYTIME_OK=1, which a run sets only after he has said yes in chat.
+# A standalone development computer is exempt: one with the marker file ~/.ritemark/standalone-dev. Jarmo,
+# 13 Dec 2026, for the Mac mini: "Jah, mõlemat" (to "Kas tohin selles Mac minis avada testaknaid ka päeval ja
+# eemaldada skriptist päevase keelu Mac minil jäädavalt? MacBook jääb keelu alla."), and through the Chief of
+# Staff: "jah, eemalda päevane keeld Mac minil". This replaces the 2–3 Nov rule on the Mac mini only; the MacBook he
+# works on has no marker and keeps the rule. Create the marker only on the Mac mini: on any other computer it would
+# lift the rule without his yes.
 # What a launch may not change: see "What is guarded" in start_run.
 # Test keys: this script loads none. A run that needs one uses scripts/qa/with-test-keys.sh around the launch, which
 # wants the profile on the command line it runs: give it here as --user-data-dir=$RITEMARK_TEST_PROFILE (a new or empty
@@ -280,7 +286,7 @@ start_run() {
 
 	local hour
 	hour=$(TZ=Europe/Tallinn date +%H)
-	if (( 10#$hour >= 8 && 10#$hour < 18 )) && [[ ${RITEMARK_LAUNCH_DAYTIME_OK:-} != 1 ]] && (( ! dry_run )); then
+	if (( ! dry_run )) && daytime_refused "$hour"; then
 		die "it is ${hour}:xx in Tallinn: a test window in the day needs Jarmo's yes in chat (then RITEMARK_LAUNCH_DAYTIME_OK=1)"
 	fi
 
@@ -459,8 +465,18 @@ sys.exit(0 if any(ready(x) for x in targets) else 1)' "$(basename "$folder")" <<
 	echo "READY=1"
 }
 
+# The daytime rule (see the header): true when a test window at this Tallinn hour must be refused.
+daytime_refused() {
+	local hour=$1
+	(( 10#$hour >= 8 && 10#$hour < 18 )) && [[ ${RITEMARK_LAUNCH_DAYTIME_OK:-} != 1 ]] \
+		&& [[ ! -f $HOME/.ritemark/standalone-dev ]]
+}
+
 case ${1:-} in
 	start) shift; start_run "$@" ;;
 	stop) shift; stop_run "${1:-}" ;;
+	# Read-only: says whether `start` would refuse at the given hour (default: now). Launches nothing; for the tests.
+	daytime-check) h=${2:-$(TZ=Europe/Tallinn date +%H)}; [[ $h =~ ^[0-9]{1,2}$ ]] || die "daytime-check: hour 0-23"
+		if daytime_refused "$h"; then echo refused; else echo allowed; fi ;;
 	*) die "usage: $0 start --name <run> [--folder <dir>] [--port <n>] [--env KEY=VALUE]... [--runtime-trace] [--dry-run] [-- args] | stop <run-dir>" ;;
 esac
