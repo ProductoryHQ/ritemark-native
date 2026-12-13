@@ -974,7 +974,7 @@ class WelcomeController implements vscode.Disposable {
   private async createProject(name: string): Promise<void> {
     const documents = await this.documentsFolder();
     const parent = this.projectsParent ?? defaultProjectsParent(documents);
-    const created = await createProjectFolder(fsp, parent, name, process.platform);
+    const created = await createProjectFolder(fsp, parent, name, process.platform, this.context.extensionPath);
     if (!created.ok) {
       this.newProjectError = created.message;
       this.push();
@@ -997,6 +997,7 @@ class WelcomeController implements vscode.Disposable {
         exists: async (target) => fs.existsSync(target),
       },
       source: path.join(this.context.extensionPath, SAMPLE_PROJECT_SOURCE),
+      extensionPath: this.context.extensionPath,
       parent: defaultProjectsParent(documents),
       now: new Date(),
     });

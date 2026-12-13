@@ -1,3 +1,7 @@
+## New
+
+- **Summarize meetings and compare Word files.** In new projects, you can ask AI to turn a meeting transcript into a memo with decisions and next steps. You can also see what text a client changed in a returned Word file.
+
 ## Fixes
 
 - **A file name you type stays text.** Before, typing a name like report.md turned it into a link to a website that doesn't exist. Web addresses still become links.
