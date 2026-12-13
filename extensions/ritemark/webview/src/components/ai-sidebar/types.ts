@@ -7,7 +7,7 @@ import type { AnswerFeedbackResult, AnswerReactionResult, AnswerReactionsMessage
  */
 
 import type { AgentId } from '../../../../src/agent/types';
-import type { RoleTurnContextMessageV1, RolesListMessageV1 } from '../../../../src/roles/teamTypes';
+import type { RoleTurnContextMessageV1, RolesListMessageV1, TeamRoleV1 } from '../../../../src/roles/teamTypes';
 import type { ReachSnapshotV1 } from '../../../../src/runtime/reach';
 import type { StartingPlacesByAgent, StartingReadyRequest } from '../../../../src/guidance/startingPlace';
 import type { ToolStep } from '../../../../src/runtime/toolStep';
@@ -611,6 +611,7 @@ export type ExtensionMessage =
   | { type: 'gemini:models'; models: Array<{ value: string; name: string }> }
   /** Sprint 186 (R6): who is on the team. */
   | RolesListMessageV1
+  | { type: 'roles/loaded'; requestId: string; role: TeamRoleV1 | null }
   | { type: 'roles/saved'; requestId: string; roleId: string }
   | { type: 'roles/save-failed'; requestId: string; message: string }
   | { type: 'roles/remove-failed'; roleId: string; message: string }

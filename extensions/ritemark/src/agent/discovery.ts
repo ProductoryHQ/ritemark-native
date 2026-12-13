@@ -5,6 +5,7 @@
  * to dynamically discover available sub-agents and custom slash commands.
  */
 
+import { fileCloudStateSync } from '../utils/cloudFiles';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -51,6 +52,11 @@ export interface DiscoveredCommand {
   icon: IconName;
   color: ColorName;
   provenance?: 'claude' | 'codex' | 'shared'; // only set for source: 'skills'
+}
+
+// A cloud file can still supply its name, while its optional front matter stays unread.
+function discoveryText(file: string): string {
+  return fileCloudStateSync(file) ? '' : fs.readFileSync(file, 'utf-8');
 }
 
 function safeMtime(filePath: string): number {
@@ -225,7 +231,7 @@ function discoverAgentsInRoot(claudeRoot: string, scope: ItemScope): DiscoveredA
     const mdPath = path.join(parentDir, fileName);
     if (!fs.existsSync(mdPath)) continue;
     try {
-      const content = fs.readFileSync(mdPath, 'utf-8');
+      const content = discoveryText(mdPath);
       const fm = parseFrontmatter(content);
       const id = fileName.replace('.md', '');
       const description = fmStr(fm, 'description') || 'Instructions loaded into every session';
@@ -255,7 +261,7 @@ function discoverAgentsInRoot(claudeRoot: string, scope: ItemScope): DiscoveredA
     for (const file of files) {
       try {
         const filePath = path.join(agentsDir, file);
-        const content = fs.readFileSync(filePath, 'utf-8');
+        const content = discoveryText(filePath);
         const hasFm = hasFrontmatterBlock(content);
         const fm = parseFrontmatter(content);
         const slug = path.basename(file, '.md');
@@ -378,7 +384,7 @@ function discoverCommandsInRoot(
         for (const file of files) {
           try {
             const filePath = path.join(commandsDir, file);
-            const content = fs.readFileSync(filePath, 'utf-8');
+            const content = discoveryText(filePath);
             const hasFm = hasFrontmatterBlock(content);
             const fm = parseFrontmatter(content);
             const slug = path.basename(file, '.md');
@@ -426,7 +432,7 @@ function discoverCommandsInRoot(
           const skillFile = path.join(skillsDir, dir, 'SKILL.md');
           if (!fs.existsSync(skillFile)) continue;
 
-          const content = fs.readFileSync(skillFile, 'utf-8');
+          const content = discoveryText(skillFile);
           const hasFm = hasFrontmatterBlock(content);
           const fm = parseFrontmatter(content);
           const id = fmStr(fm, 'name') || dir;

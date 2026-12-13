@@ -1,3 +1,4 @@
+import { fileCloudStateSync } from '../utils/cloudFiles';
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -227,8 +228,9 @@ export class Scheduler {
 
   private reloadFile(filePath: string): void {
     try {
-      const content = fs.readFileSync(filePath, 'utf-8');
-      const config = parseScheduleFromFrontmatter(content);
+      const config = fileCloudStateSync(filePath)
+        ? undefined
+        : parseScheduleFromFrontmatter(fs.readFileSync(filePath, 'utf-8'));
       if (!config) {
         this.unregister(filePath);
         return;

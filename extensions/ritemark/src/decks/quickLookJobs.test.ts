@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { fitFlow, fitValue, WORD_BOXES } from '../../webview/src/components/decks/blocks/slideFit';
+import { mockCloudFiles } from '../testing/cloudFile';
 import { makeTempDir } from '../testing/tempDir';
 import { DeckPdfSaver, type PdfDeps } from './deckPdf';
 import { BUILT_IN_THEME } from './deckTheme';
@@ -255,4 +256,22 @@ test('the print page matches the webview fit and measures again before printing'
   paddingRight = '12px';
   beforePrint();
   assertFit(0.84, 'word reaches into box padding');
+});
+
+test('a Quick Look job never reads or renders a dataless deck', async t => {
+  const { file, job, pages, cache } = fixture();
+  mockCloudFiles(t, 'darwin', [file, job.realPath]);
+  await cacheSavedSlides(job);
+  assert.ok(fs.readdirSync(path.dirname(file)).includes('Deck.rtms'));
+  assert.deepEqual(pages, []);
+  assert.equal(await cache.metadata(file), undefined);
+});
+
+test('a Quick Look render uses the empty picture place for an online-only picture', async t => {
+  const { file, picture, job, pages, cache } = fixture();
+  mockCloudFiles(t, 'darwin', [picture]);
+  await cacheSavedSlides(job);
+  assert.equal(pages.length, 1);
+  assert.doesNotMatch(pages[0], /print-pictures\/1\.png/);
+  assert.ok(await cache.metadata(file));
 });

@@ -237,6 +237,11 @@ export class CardPages implements vscode.Disposable {
    * plain text, where the broken front matter can be fixed.
    */
   async open(target: { cardId?: string; fileName?: string; focus?: boolean; preserveFocus?: boolean }): Promise<void> {
+    if (target.fileName && this.store.isOnline(target.fileName)) {
+      await this.store.invalidate(target.fileName, { fresh: true });
+      const cardId = this.store.cardIdOfFile(target.fileName);
+      if (cardId) target = { ...target, cardId };
+    }
     if (!target.cardId && target.fileName) {
       const file = path.join(this.store.tasksDir, path.basename(target.fileName));
       await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(file), 'default', { preview: false });
