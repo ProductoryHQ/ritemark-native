@@ -9,7 +9,7 @@ export const SESSION_LENGTH = 'ritemark-length';
 
 export function clockMinutes(value: unknown): number | null {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{1,2})(?:[:.]?([0-5]\d))?$/.exec(value.trim());
+  const match = /^(\d{1,2})(?:[:.,]?([0-5]\d))?$/.exec(value.trim());
   if (!match) return null;
   const hours = Number(match[1]);
   return hours < 24 ? hours * 60 + Number(match[2] ?? '0') : null;

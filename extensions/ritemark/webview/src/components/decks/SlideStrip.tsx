@@ -348,6 +348,8 @@ function SessionTime({ field, value, display, start, onSave }: {
     }
   }, [editing])
   useDismissOnOutside(input, () => input.current?.blur(), { enabled: editing })
+  // A new saved value replaces an old rejected draft, so reopening shows what is saved.
+  useEffect(() => setRejectedDraft(null), [value])
 
   const label = `Session ${field}`
   const { placeholder, tip, error } = sessionFields[field]
@@ -504,7 +506,7 @@ function TimedRows({ slides, timing, current, onPickTimedSlide, onMinutes, onSes
       </div>
       <div className="deck-list-foot">
         <div className="deck-list-summary">
-          <div className="deck-list-total">{foot.count} · {foot.total}</div>
+          <div className="deck-list-total">{foot.count} · {foot.total}{foot.start !== null && timing.totalMinutes > 0 && ` · ends ${timetableTime(timing.sessionStart! + timing.totalMinutes, true)}`}</div>
           {foot.comparison && <span className={foot.over ? 'is-over' : undefined}>{foot.comparison}</span>}
         </div>
         {foot.untimed && <div>{foot.untimed}</div>}

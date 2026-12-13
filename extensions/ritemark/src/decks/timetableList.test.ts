@@ -107,6 +107,9 @@ assert.deepEqual(timetableFoot(clock), {
 assert.equal(timetableFoot({ ...clock, sessionMinutes: 30 }).comparison, 'fits');
 assert.equal(timetableFoot({ ...clock, sessionMinutes: 45 }).comparison, '15 min under');
 assert.equal(clockMinutes('24:00'), null);
+assert.equal(clockMinutes('9,30'), 570);
+assert.equal(clockMinutes('123'), 83);
+assert.match(source, /useEffect\(\(\) => setRejectedDraft\(null\), \[value\]\)/);
 assert.equal(sessionLengthFromEnd(clockMinutes('23:45'), clockMinutes('00:15')!), null);
 assert.equal(timetableFoot({ ...clock, sessionStart: clockMinutes('23:45') }).end, '00:05');
 assert.equal(sessionLengthFromEnd(clockMinutes('09:00'), clockMinutes('09:00')!), null);
@@ -123,11 +126,14 @@ assert.match(source, /setRejectedDraft\(rejected \? draft : null\)\s*if \(reject
 assert.match(source, /role="alert"[^>]+>\{error\}/);
 assert.match(source, /field === 'length' \? draft === '' \|\| lengthMinutesOf\(draft\) !== null/);
 assert.match(source, /\{foot\.count\} · \{foot\.total\}/);
+assert.match(source, /foot\.start !== null && timing\.totalMinutes > 0 && ` · ends \$\{timetableTime\(timing\.sessionStart! \+ timing\.totalMinutes, true\)\}`/);
 
 // The host saves canonical text. The editor's YAML projection also feeds that start to the rows on reopen.
 for (const [draft, start, next] of [
   ['9:30', '09:30', '09:35'],
   ['9.30', '09:30', '09:35'],
+  ['9,30', '09:30', '09:35'],
+  ['123', '01:23', '01:28'],
   ['10', '10:00', '10:05'],
   ['1000', '10:00', '10:05'],
   [' 930 ', '09:30', '09:35'],
