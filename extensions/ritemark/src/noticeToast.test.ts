@@ -19,4 +19,14 @@ assert.deepEqual(wrapRule[1].split(',').map(selector => selector.trim()), [
 const emptyDetails = `${toastList} .notification-list-item > .notification-list-item-details-row:not(:has(.notification-list-item-source:not(:empty), .notification-list-item-buttons-container:not(:empty)))`;
 assert.ok(css.includes(`${emptyDetails} {\n\tdisplay: none;\n}`), 'the toast hides its details row only when it has neither source text nor buttons');
 
+// The height helper measures a collapsed toast's message at the width the CSS draws it in: keep the numbers in step.
+const viewer = patch.split('\ndiff --git ').find(section =>
+  section.startsWith('a/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts '));
+assert.ok(viewer, 'the shell patch changes the notifications viewer');
+const inset = viewer.match(/TOAST_MESSAGE_INSET = 5 \+ 5 \+ 4 \+ 18 \+ 4;/);
+assert.ok(inset, 'the helper subtracts the row padding (5 + 5) and the icon with its margins (4 + 18 + 4)');
+assert.ok(css.includes(`${toastList} .notification-list-item .notification-list-item-icon {\n\tflex-basis: 18px;\n}`), 'the toast icon is 18 wide, as the helper counts it');
+const toolbar = `${toastList} .notification-list-item:not(.expanded) .notification-list-item-toolbar-container {`;
+assert.ok(css.includes(`${toolbar}\n\tposition: absolute;`), 'a collapsed toast\'s toolbar sits over the message instead of narrowing it');
+
 console.log('noticeToast: all assertions passed');
