@@ -78,4 +78,4 @@ The comment box gets the same microphone as the agent composer: the same control
 
 ## PR 3: the Parakeet test (#1221)
 
-**Planned and approved by the Development manager on 13 December 2026.** A test only, no product change: Parakeet TDT v3 against Whisper large-v3-turbo on the same FLEURS clips (Estonian and English) on this Mac, for word error rate and time. The result is a research note in this folder (`research/parakeet-test.md`). If the model or its runtime can't be obtained without a new paid service or a native binary in the app, the note says so and stops there.
+**Planned and approved by the Development manager on 13 December 2026.** Docs and research only, no product change: Parakeet TDT v3 against Whisper large-v3-turbo on the same FLEURS clips (Estonian and English) on this Mac, for word error rate and time. The result is a research note in this folder (`research/parakeet-test.md`). If the model or its runtime can't be obtained without a new paid service or a native binary in the app, the note says so and stops there.
