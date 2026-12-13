@@ -37,6 +37,10 @@
 #
 # Jarmo's rule (2 and 3 Nov): no test window while he is at the keyboard. From 08:00 to 18:00 Tallinn time
 # `start` refuses unless RITEMARK_LAUNCH_DAYTIME_OK=1, which a run sets only after he has said yes in chat.
+# A standalone development computer is exempt: one with the marker file ~/.ritemark/standalone-dev. Jarmo,
+# 13 Dec 2026, for the Mac mini: "Jah, mõlemat" (to "Kas tohin selles Mac minis avada testaknaid ka päeval ja
+# eemaldada skriptist päevase keelu Mac minil jäädavalt? MacBook jääb keelu alla."), and through the Chief of
+# Staff: "jah, eemalda päevane keeld Mac minil". The MacBook he works on has no marker and keeps the rule.
 # What a launch may not change: see "What is guarded" in start_run.
 # Test keys: this script loads none. A run that needs one uses scripts/qa/with-test-keys.sh around the launch, which
 # wants the profile on the command line it runs: give it here as --user-data-dir=$RITEMARK_TEST_PROFILE (a new or empty
@@ -280,7 +284,8 @@ start_run() {
 
 	local hour
 	hour=$(TZ=Europe/Tallinn date +%H)
-	if (( 10#$hour >= 8 && 10#$hour < 18 )) && [[ ${RITEMARK_LAUNCH_DAYTIME_OK:-} != 1 ]] && (( ! dry_run )); then
+	if (( 10#$hour >= 8 && 10#$hour < 18 )) && [[ ${RITEMARK_LAUNCH_DAYTIME_OK:-} != 1 ]] && (( ! dry_run )) \
+		&& [[ ! -f $HOME/.ritemark/standalone-dev ]]; then
 		die "it is ${hour}:xx in Tallinn: a test window in the day needs Jarmo's yes in chat (then RITEMARK_LAUNCH_DAYTIME_OK=1)"
 	fi
 
