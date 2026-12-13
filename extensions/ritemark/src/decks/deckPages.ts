@@ -168,8 +168,14 @@ export class DeckPages implements vscode.Disposable {
     if (pending) this.slideToShow.set(key, pending);
     try {
       await vscode.commands.executeCommand('vscode.openWith', uri, 'ritemark.editor', { preview: false });
-      const view = [...this.views].find(view => view.panel.active && view.document.uri.toString() === uri.toString());
-      if (view) this.showLibrarySlide(view);
+      const view = [...this.views].find(view => view.document.uri.toString() === uri.toString());
+      // A deck that opened behind another tab never jumps later: its slide is forgotten at once.
+      if (view && !view.panel.active) {
+        if (pending && this.slideToShow.get(key) === pending) {
+          clearTimeout(pending.timer);
+          this.slideToShow.delete(key);
+        }
+      } else if (view) this.showLibrarySlide(view);
     } catch (error) {
       if (pending && this.slideToShow.get(key) === pending) {
         clearTimeout(pending.timer);

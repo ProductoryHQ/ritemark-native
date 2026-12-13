@@ -437,7 +437,8 @@ body:has(.deck-view) .block-plus-btn { display: none !important; }
 .deck-lib-detail-head { margin: 4px 8px 10px; }
 .deck-lib-detail-head h2 { overflow-wrap: anywhere; font: 600 14px/18px var(--ritemark-ui-font-family); }
 .deck-lib-detail-head .deck-lib-count-action { margin-top: 4px; color: var(--r-accent); }
-.deck-lib-slide-number { position: absolute; left: 4px; bottom: 4px; min-width: 14px; padding: 0 3px; border-radius: 3px; text-align: center; background: var(--r-surface); color: var(--r-ink-strong); font: 600 10px/13px var(--ritemark-ui-font-family); pointer-events: none; }
+/* Top-left: every title sits bottom-left, and the + is top-right only on hover. */
+.deck-lib-slide-number { position: absolute; left: 4px; top: 4px; min-width: 14px; padding: 0 3px; border-radius: 3px; text-align: center; background: var(--r-slide-chip); color: var(--r-slide-chip-ink); font: 600 10px/13px var(--ritemark-ui-font-family); pointer-events: none; }
 .deck-lib-card .deck-lib-here { top: auto; bottom: 4px; pointer-events: none; }
 .deck-lib-card .deck-lib-add-slide { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; opacity: 0; pointer-events: none; color: var(--r-accent); }
 .deck-lib-card:hover .deck-lib-add-slide,

@@ -1944,6 +1944,10 @@ export function DeckView({
 
   // Sprint 159 (PR 7): a deck New just made opens with its title slide's title selected, ready to be typed over. The
   // host says so once this view has told it which slide it shows; the slides may not be read yet, so it waits for them.
+  // A slide clicked in the Slides panel (#1223). Read through a ref, so the subscription stays put as slides change
+  // and no message falls between an unsubscribe and the next subscribe.
+  const showSlideRef = useRef({ chooseView, pick })
+  showSlideRef.current = { chooseView, pick }
   useEffect(() => onMessage(message => {
     if (message.type === 'deck/select-title') setSelectTitle(true)
     else if (message.type === 'deck/show-slide' && typeof message.index === 'number') {
@@ -1952,12 +1956,12 @@ export function DeckView({
         id: typeof message.id === 'string' ? message.id : undefined,
       })
       if (index === null) return
-      if (!slideShown) chooseView('slide')
-      pick(index)
+      if (!slideShownRef.current) showSlideRef.current.chooseView('slide')
+      showSlideRef.current.pick(index)
     }
     // The start card's line: "This deck is now a copy of <name>.", or why it couldn't be
     else if (message.type === 'deck/notice' && typeof message.text === 'string') hostNotice(message.text, message.kind, message.operation)
-  }), [hostNotice, chooseView, pick, slideShown])
+  }), [hostNotice])
   useEffect(() => {
     if (!selectTitle || slides.length === 0) return
     setSelectTitle(false)
