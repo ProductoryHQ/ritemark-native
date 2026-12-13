@@ -62,7 +62,10 @@ for (const file of ['../ai-sidebar/team/RoleSheet.tsx', '../ai-sidebar/team/Remo
 }
 // The conflict dialogs' buttons say what they do beyond their labels
 const conflict = fsMod.readFileSync(new URL('../dialogs/DocumentConflictDialog.tsx', import.meta.url), 'utf8')
-assert.equal((conflict.match(/<DialogButton\b[^>]*\btip="/g) ?? []).length, 5)
+for (const tip of ['Drops your edits and loads the file as it is now', 'Saves your version over the file as it is now', 'Opens both versions side by side', 'Puts the other version of this paragraph in place of yours']) {
+  assert.ok(conflict.includes(`tip="${tip}"`), `the lead's words: ${tip}`)
+}
+assert.equal((conflict.match(/<DialogButton\b[^>]*\btip="/g) ?? []).length, 4, 'Keep mine has none: its label says it')
 
 const danger = parse(renderToStaticMarkup(createElement(DialogButton, { variant: 'danger' }, 'Delete'))).querySelector('button')!
 assert.ok(danger.classList.contains('bg-destructive'))
