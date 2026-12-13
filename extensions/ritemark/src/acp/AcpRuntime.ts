@@ -165,7 +165,7 @@ export function picturesAccepted(profile: AcpAgentProfile, agentTakesImages: boo
 export function nameOnlyImagesLine(agentName: string, count: number, why: 'model' | 'ritemark' = 'model'): string {
   const got = count === 1 ? "it got the picture's name instead." : "it got the pictures' names instead.";
   return why === 'ritemark'
-    ? `${agentName} doesn't get pictures in Ritemark yet, so ${got}`
+    ? `${agentName} doesn't get pictures in Ritemark, so ${got}`
     : `${agentName} can't see pictures with this model, so ${got}`;
 }
 

@@ -958,7 +958,7 @@ async function run() {
     } else {
       assert.deepStrictEqual(sentImages[0], [], 'no image block');
       assert.ok(!sentText[0].includes('PIXELS'), "the picture's data never goes as text");
-      const line = sends ? "can't see pictures with this model, so it got the picture's name instead." : "doesn't get pictures in Ritemark yet, so it got the picture's name instead.";
+      const line = sends ? "can't see pictures with this model, so it got the picture's name instead." : "doesn't get pictures in Ritemark, so it got the picture's name instead.";
       assert.ok(progress.some((m) => m.endsWith(line)), `the turn says why the agent got the name: ${JSON.stringify(progress)}`);
       assert.ok(!progress.some((m) => m.includes('converted to text') || m.includes('multimodal')), 'the old note is gone');
     }

@@ -45,7 +45,7 @@
   - more than one: "{Agent} can't see pictures with this model, so it got the pictures' names instead."
   - OpenCode's separate "BYOK … inline multimodal" text goes.
 
-**Build decision (13 December 2026): OpenCode keeps the name only in 2.6.** ACP says once, for the whole agent, whether it takes pictures, and OpenCode says yes whatever model the person picked. A picture sent to a model that can't see it could fail the turn, so image blocks go only to an agent whose profile sends them (`sendsPictures`, Gemini only). OpenCode gets the picture's name, and its turn says "OpenCode doesn't get pictures in Ritemark yet, so it got the picture's name instead." (proposed to the Experience lead), because the model isn't the reason.
+**Build decision (13 December 2026): OpenCode keeps the name only in 2.6.** ACP says once, for the whole agent, whether it takes pictures, and OpenCode says yes whatever model the person picked. A picture sent to a model that can't see it could fail the turn, so image blocks go only to an agent whose profile sends them (`sendsPictures`, Gemini only). OpenCode gets the picture's name, and its turn says "OpenCode doesn't get pictures in Ritemark, so it got the picture's name instead." (the Experience lead, 13 December 2026), because the model isn't the reason.
 
 **Tests.** `buildAcpPromptText` with and without the capability: an image block, or the name only, never the picture's data as text. The one-picture and many-pictures lines. The composer gate with `takesImages` true, false and unknown. The protocol carries the flag.
 
