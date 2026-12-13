@@ -25,8 +25,13 @@ const viewer = patch.split('\ndiff --git ').find(section =>
 assert.ok(viewer, 'the shell patch changes the notifications viewer');
 const inset = viewer.match(/TOAST_MESSAGE_INSET = 5 \+ 5 \+ 4 \+ 18 \+ 4;/);
 assert.ok(inset, 'the helper subtracts the row padding (5 + 5) and the icon with its margins (4 + 18 + 4)');
-assert.ok(css.includes(`${toastList} .notification-list-item .notification-list-item-icon {\n\tflex-basis: 18px;\n}`), 'the toast icon is 18 wide, as the helper counts it');
-const toolbar = `${toastList} .notification-list-item:not(.expanded) .notification-list-item-toolbar-container {`;
-assert.ok(css.includes(`${toolbar}\n\tposition: absolute;`), 'a collapsed toast\'s toolbar sits over the message instead of narrowing it');
+const collapsed = `${toastList} .notification-list-item:not(.expanded)`;
+assert.ok(css.includes(`${collapsed} .notification-list-item-icon {\n\tflex-basis: 18px;\n}`), 'a collapsed toast\'s icon is 18 wide, as the helper counts it');
+assert.ok(viewer.includes('return buttons > 0 ? 4 + 26 * buttons : 0;'), 'the buttons\' box is 4, then 26 for each 22 button and its 4 margin');
+assert.ok(css.includes(`${collapsed} .notification-list-item-message > span:first-child::before,\n${toastList} .notification-offset-helper.ritemark-toast-tools::before {\n\tcontent: '';\n\tfloat: right;\n\twidth: var(--ritemark-toast-tools);\n\theight: 20px;\n}`),
+  'the message and the height helper keep the same box on their first line');
+const toolbar = `${collapsed} .notification-list-item-toolbar-container {`;
+assert.ok(css.includes(`${toolbar}\n\tdisplay: block;\n\tposition: absolute;`), 'a collapsed toast\'s toolbar sits in its box and never narrows the message');
+assert.ok(!/mask-image/.test(css.slice(css.indexOf(toolbar) - 2000, css.indexOf(toolbar) + 2000)), 'no fade: nothing covers the text');
 
 console.log('noticeToast: all assertions passed');
