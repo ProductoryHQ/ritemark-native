@@ -10,7 +10,7 @@
  * With the flag off nothing here applies: a `.rtms` or `.deck.md` opens as an ordinary document, its slide blocks as code.
  */
 
-import { fileCloudStateSync, requireLocalFile } from '../utils/cloudFiles';
+import { CloudFileError, fileCloudStateSync, requireLocalFile } from '../utils/cloudFiles';
 import { FEEDBACK_OPEN_COMMAND } from '../feedback/feedbackSheet';
 import { DECK_FAILURE_FEEDBACK_MESSAGE, decodeFailureFeedbackOpen, PUBLISH_FAILURE_TITLE } from '../feedback/feedbackQuoteSafety';
 import { openInBrowser } from './openInLink';
@@ -621,13 +621,14 @@ export class DeckPages implements vscode.Disposable {
   private async themesFor(document: vscode.TextDocument): Promise<DeckThemeMenu> {
     const named = deckThemeName(document);
     const root = themeRootOf(document.uri.fsPath, named);
-    const [files, stored] = await Promise.all([
-      projectThemeFiles(root, Infinity),
+    const [listing, stored] = await Promise.all([
+      projectThemeListing(root),
       this.store.list().catch(error => {
         console.warn('[Decks] Could not list your themes:', error);
         return [];
       }),
     ]);
+    const files = listing.filter(file => file.text !== null);
     const own = [named];
     const library = this.library();
     const project = projectRoot();
@@ -657,7 +658,7 @@ export class DeckPages implements vscode.Disposable {
       const file = references.get(named);
       return file ? [file] : [];
     });
-    const themes = themeEntries(files, projectDecks, MAX_THEMES).map(entry => {
+    const themes = themeEntries(listing, projectDecks, MAX_THEMES).map(entry => {
       const yourId = savedIds.get(entry.path);
       return yourId ? { ...entry, yourId } : entry;
     });
@@ -976,8 +977,9 @@ export async function lookupTheme(
     return { file };
   };
 
+  let skippedCloudFile = false;
   if (isThemePath(key)) {
-    const bytes = await readProjectThemeBytes(root, key, background);
+    const bytes = await readProjectThemeBytes(root, key, background, () => { skippedCloudFile = true; });
     if (bytes) return projectFile({ root, path: key, bytes, text: bytes.toString('utf8'), source: 'project' });
   } else {
     // The menu already read the project files for its rows and counts.
@@ -988,6 +990,10 @@ export async function lookupTheme(
       // By its id; else the copy that came from it under another id (`from-id:`), as picking from your themes finds it.
       let copy: ResolvedThemeFile | null = null;
       for await (const file of projectThemeFileReads(root, Infinity, background)) {
+        if ('cloudOnly' in file) {
+          skippedCloudFile = true;
+          continue;
+        }
         const theme = parseTheme(file.text);
         if (theme.id === key) return projectFile(file);
         if (!copy && theme.fromId === key) copy = file;
@@ -1004,7 +1010,7 @@ export async function lookupTheme(
   return {
     file: evening && { root, path: BUILT_IN_THEME_PATH, bytes: evening, text: evening.toString('utf8'), source: 'project' },
     // Named as people read it (#1177): an id as words, a path (every deck before 2.4) by its file's name (R5, #1152).
-    ...((isThemeId(key) && key !== 'evening') || (isThemePath(key) && pathKey(key) !== pathKey(BUILT_IN_THEME_PATH))
+    ...(!skippedCloudFile && ((isThemeId(key) && key !== 'evening') || (isThemePath(key) && pathKey(key) !== pathKey(BUILT_IN_THEME_PATH)))
       ? { missing: { name: missingThemeName(key) } } : {}),
   };
 }
@@ -1161,14 +1167,26 @@ export function deckThemeName(document: Pick<vscode.TextDocument, 'getText'>): s
  * Sprint 162: the theme files in `Slide library/Themes` of the project at `root`, each read by `readProjectTheme`'s
  * rule (inside the project once links are followed, small enough to be a theme). None when the folder isn't there.
  */
-export async function projectThemeFiles(root: string, limit = MAX_THEMES): Promise<Array<{ path: string; text: string }>> {
+export async function projectThemeFiles(root: string, limit = MAX_THEMES, background = false): Promise<Array<{ path: string; text: string }>> {
   const files: Array<{ path: string; text: string }> = [];
-  for await (const file of projectThemeFileReads(root, limit, true)) files.push({ path: file.path, text: file.text });
+  for await (const file of projectThemeFileReads(root, limit, background)) {
+    if (!('cloudOnly' in file)) files.push({ path: file.path, text: file.text });
+  }
+  return files;
+}
+
+type CloudThemeFile = { path: string; text: null; cloudOnly: true };
+
+export async function projectThemeListing(root: string): Promise<Array<{ path: string; text: string } | CloudThemeFile>> {
+  const files: Array<{ path: string; text: string } | CloudThemeFile> = [];
+  for await (const file of projectThemeFileReads(root, Infinity, true)) {
+    files.push('cloudOnly' in file ? file : { path: file.path, text: file.text });
+  }
   return files;
 }
 
 /** A bare id can belong to any file, including one beyond the menu size limit. Bound concurrent reads. */
-async function* projectThemeFileReads(root: string, limit: number, background: boolean): AsyncGenerator<ResolvedThemeFile> {
+async function* projectThemeFileReads(root: string, limit: number, background: boolean): AsyncGenerator<ResolvedThemeFile | CloudThemeFile> {
   let names: string[];
   try {
     const [realRoot, folder] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(path.join(root, THEMES_FOLDER))]);
@@ -1180,7 +1198,9 @@ async function* projectThemeFileReads(root: string, limit: number, background: b
   for (let start = 0; start < names.length; start += 32) {
     const files = await Promise.all(names.slice(start, start + 32).map(async name => {
       const relative = `${THEMES_FOLDER}/${name}`;
-      const bytes = await readProjectThemeBytes(root, relative, background);
+      let online = false;
+      const bytes = await readProjectThemeBytes(root, relative, background, () => { online = true; });
+      if (online) return { path: relative, text: null, cloudOnly: true } as const;
       return bytes && { root, path: relative, text: bytes.toString('utf8'), bytes, source: 'project' as const };
     }));
     for (const file of files) if (file) yield file;
@@ -1192,7 +1212,7 @@ export async function readProjectTheme(root: string, themePath: string): Promise
   return (await readProjectThemeBytes(root, themePath))?.toString('utf8') ?? null;
 }
 
-async function readProjectThemeBytes(root: string, themePath: string, background = false): Promise<Buffer | null> {
+async function readProjectThemeBytes(root: string, themePath: string, background = false, onCloudFile?: () => void): Promise<Buffer | null> {
   if (!isThemePath(themePath)) return null;
   const absolute = path.resolve(root, themePath);
   const relative = path.relative(root, absolute);
@@ -1206,7 +1226,8 @@ async function readProjectThemeBytes(root: string, themePath: string, background
     if (!stat.isFile() || stat.size > MAX_THEME_BYTES) return null;
     if (background) await requireLocalFile(realFile, stat);
     return await fs.promises.readFile(realFile);
-  } catch {
+  } catch (error) {
+    if (error instanceof CloudFileError) onCloudFile?.();
     return null;
   }
 }

@@ -101,23 +101,29 @@ main().catch((error) => {
   process.exit(1);
 });
 
-test('the flow list keeps the filename and provides no schedule for an online-only flow', async t => {
-  const { root } = tempProject();
-  const storage = new FlowStorage(root);
-  const local = storage.createNewFlow('Local');
-  const online = storage.createNewFlow('Online');
-  await storage.saveFlow(local);
-  await storage.saveFlow(online);
-  const file = storage.getFlowPath(online.id);
-  const reads = mockCloudFiles(t, 'darwin', [file], { allowReads: true });
-  assert.ok(fs.readdirSync(flowsDir(root)).includes(path.basename(file)));
-  const flows = await storage.listFlows();
-  assert.equal(flows.find(flow => flow.id === local.id)?.name, 'Local');
-  const listed = flows.find(flow => flow.id === online.id);
-  assert.equal(listed?.name, online.id);
-  assert.deepEqual(listed?.nodes, []);
-  assert.equal(listed?.schedule, undefined);
-  assert.deepEqual(reads, []);
-  assert.deepEqual(await storage.loadFlow(online.id), online);
-  assert.deepEqual(reads, [file]);
-});
+for (const platform of ['darwin', 'win32'] as const) {
+  test(`an online-only flow is listed by name and its placeholder cannot be saved on ${platform}`, async t => {
+    const { root } = tempProject();
+    const workspace = path.join(root, 'OneDrive - Example');
+    fs.mkdirSync(workspace);
+    const storage = new FlowStorage(workspace);
+    const online = storage.createNewFlow('Weekly digest');
+    online.schedule = { enabled: true, type: 'weekly', time: '09:00', days: [1] };
+    await storage.saveFlow(online);
+    const file = storage.getFlowPath(online.id);
+    const original = fs.readFileSync(file, 'utf8');
+    const reads = mockCloudFiles(t, platform, [file], { allowReads: true });
+
+    const [listed] = await storage.listFlows();
+    assert.equal(listed.id, online.id);
+    assert.equal(listed.name, 'Weekly digest');
+    assert.equal(listed.cloudOnly, true);
+    assert.deepEqual(listed.nodes, []);
+    assert.equal(listed.schedule, undefined);
+    await assert.rejects(storage.saveFlow({ ...listed }), /Open the flow before saving it/);
+    assert.deepEqual(reads, []);
+    assert.deepEqual(await storage.loadFlow(online.id), online);
+    assert.deepEqual(reads, [file]);
+    assert.equal(fs.readFileSync(file, 'utf8'), original);
+  });
+}

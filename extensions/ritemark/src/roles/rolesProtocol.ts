@@ -14,6 +14,13 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
   const roles: TeamRoleV1[] = [];
   const unreadable: UnreadableRoleV1[] = [];
   for (const entry of list) {
+    if ('cloudOnly' in entry) {
+      roles.push({
+        id: entry.id, name: entry.id, cloudOnly: true, serves: '', face: '', startsWithSkills: [],
+        never: '', body: '', notesCount: 0, notesTruncated: false,
+      });
+      continue;
+    }
     if (!entry.ok) {
       unreadable.push({ id: entry.id, unreadable: entry.reason });
       continue;
@@ -87,11 +94,21 @@ export function commentRoles(projectRoot: string | undefined): CommentRoleV1[] {
   const key = projectRoot;
   const cached = commentRolesCache.get(key);
   if (cached) return cached;
-  const roles = listRoles(projectRoot).flatMap((entry) => (entry.ok
-    ? [{ id: entry.role.id, name: entry.role.name, face: entry.role.face, ...(entry.role.runsOn ? { runtimeId: entry.role.runsOn.runtime } : {}) }]
-    : entry.cloudOnly ? [{ id: entry.id, name: entry.id, face: '' }] : []));
+  const roles = listRoleChoices(projectRoot);
   commentRolesCache.set(key, roles);
   return roles;
+}
+
+export function roleChoice(entry: RoleEntry): CommentRoleV1 | undefined {
+  if (entry.ok) {
+    const { id, name, face, runsOn } = entry.role;
+    return { id, name, face, ...(runsOn ? { runtimeId: runsOn.runtime } : {}) };
+  }
+  return 'cloudOnly' in entry ? { id: entry.id, name: entry.id, face: '' } : undefined;
+}
+
+export function listRoleChoices(projectRoot: string): CommentRoleV1[] {
+  return listRoles(projectRoot).flatMap(entry => roleChoice(entry) ?? []);
 }
 
 export function invalidateCommentRoles(): void {

@@ -25,7 +25,7 @@
  */
 
 import { readdir } from 'node:fs/promises';
-import { requireLocalFile } from '../utils/cloudFiles';
+import { CloudFileError, requireLocalFile } from '../utils/cloudFiles';
 import * as path from 'path';
 import { createHash, randomInt, randomUUID } from 'crypto';
 import {
@@ -116,6 +116,7 @@ export type BoardEntry =
        *  is shown under a fresh id, which the next write puts in the file. */
       copiedFrom?: string;
     }
+  | { kind: 'online'; fileName: string; title: string }
   | { kind: 'unreadable'; fileName: string; message: string; reason: UnreadableReason };
 
 export interface NewCard {
@@ -145,11 +146,12 @@ interface CachedEntry {
   hash: string;
   parsed:
     | { kind: 'card'; card: Card }
+    | { kind: 'online' }
     | { kind: 'unreadable'; message: string; reason: UnreadableReason };
 }
 
 /** One file read: its text, gone, or the error that stopped the read. */
-type FileRead = { kind: 'text'; text: string } | { kind: 'missing' } | { kind: 'failed'; error: unknown };
+type FileRead = { kind: 'text'; text: string } | { kind: 'missing' } | { kind: 'online' } | { kind: 'failed'; error: unknown };
 
 /** A re-read made outside the tail, with what it is checked against when it is applied. */
 interface QueuedRead {
@@ -399,7 +401,6 @@ export class BoardStore {
     cardId: string,
     history: { by: string; what: string } | null,
     apply: (card: Card) => Card,
-    background = false,
   ): Promise<Card> {
     return this.serialized(async () => {
       await this.ensureLoaded();
@@ -484,14 +485,26 @@ export class BoardStore {
       }
       const file = path.join(this.tasksDir, fileName);
       try {
+        await this.fs.checkLocal?.(file).catch(error => {
+          if (error instanceof CloudFileError) throw error;
+        });
         await this.fs.trash(file);
       } catch (error) {
+        if (error instanceof CloudFileError) {
+          this.applyRead(fileName, { kind: 'online' });
+          this.emit();
+          return;
+        }
         if (!isMissing(error)) throw new TrashRefusedError(`Couldn't move ${fileName} to the trash: ${messageOf(error)}`, error);
       }
       this.dropEntry(fileName);
       this.resolveIds();
       this.emit();
     });
+  }
+
+  isOnline(fileName: string): boolean {
+    return this.entries.get(fileName)?.parsed.kind === 'online';
   }
 
   /** A file of this board listed as one it couldn't read. From the cache: it waits on nothing. */
@@ -575,15 +588,16 @@ export class BoardStore {
   }
 
   /** Read one card file: its text, gone, or why not. Touches no state, so it may run outside the tail. */
-  private async readFile(fileName: string): Promise<FileRead> {
+  private async readFile(fileName: string, background = true): Promise<FileRead> {
     const file = path.join(this.tasksDir, fileName);
     // Unsaved typing on a card page is what the user sees, so the board shows
     // it too. A saved document is read from disk, which is never older.
     const unsaved = this.documents?.isDirty(file) ? this.documents.openText(file) : undefined;
     try {
-      if (unsaved === undefined) await this.fs.checkLocal?.(file);
+      if (unsaved === undefined && background) await this.fs.checkLocal?.(file);
       return { kind: 'text', text: unsaved ?? (await this.fs.readFile(file)) };
     } catch (error) {
+      if (error instanceof CloudFileError) return { kind: 'online' };
       // A folder whose name ends in .md is no card file: not listed, so Remove never sends a folder to the trash.
       const notAFile = (error as NodeJS.ErrnoException)?.code === 'EISDIR';
       return isMissing(error) || notAFile ? { kind: 'missing' } : { kind: 'failed', error };
@@ -596,6 +610,12 @@ export class BoardStore {
       const had = this.entries.delete(fileName);
       this.provisionalIds.delete(fileName);
       return had;
+    }
+    if (read.kind === 'online') {
+      if (this.entries.get(fileName)?.parsed.kind === 'online') return false;
+      this.entries.set(fileName, { fileName, hash: 'online', parsed: { kind: 'online' } });
+      this.provisionalIds.delete(fileName);
+      return true;
     }
     if (read.kind === 'failed') {
       // A file that can't be read right now (a cloud drive still fetching it, a
@@ -658,14 +678,14 @@ export class BoardStore {
   }
 
   /** One re-read, started now, noting what it is checked against when it is applied. */
-  private async startRead(fileName: string, options: { waitForSlot?: boolean } = {}): Promise<QueuedRead> {
+  private async startRead(fileName: string, options: { waitForSlot?: boolean; userRead?: boolean } = {}): Promise<QueuedRead> {
     const counted = options.waitForSlot !== false;
     if (counted) await this.readSlot();
     try {
       const ticket = ++this.readTicket;
       const epoch = this.epoch;
       const version = this.fileVersions.get(fileName) ?? 0;
-      return { ticket, epoch, version, read: await this.readFile(fileName) };
+      return { ticket, epoch, version, read: await this.readFile(fileName, !options.userRead) };
     } finally {
       if (counted) {
         this.outsideReads -= 1;
@@ -678,7 +698,7 @@ export class BoardStore {
   private freshRead(fileName: string): Promise<QueuedRead> {
     const running = this.freshReads.get(fileName);
     if (running) return running;
-    const read = this.startRead(fileName);
+    const read = this.startRead(fileName, { userRead: true });
     this.freshReads.set(fileName, read);
     const forget = () => {
       if (this.freshReads.get(fileName) === read) this.freshReads.delete(fileName);
@@ -829,14 +849,18 @@ export class BoardStore {
       const stage = CARD_STAGES.indexOf(a.card.stage) - CARD_STAGES.indexOf(b.card.stage);
       return stage || compareCards(a.card, b.card);
     });
-    const unreadable: BoardEntry[] = [];
+    const otherFiles: BoardEntry[] = [];
     for (const entry of this.entries.values()) {
       if (entry.parsed.kind === 'unreadable') {
-        unreadable.push({ kind: 'unreadable', fileName: entry.fileName, message: entry.parsed.message, reason: entry.parsed.reason });
+        otherFiles.push({ kind: 'unreadable', fileName: entry.fileName, message: entry.parsed.message, reason: entry.parsed.reason });
+      } else if (entry.parsed.kind === 'online') {
+        const name = path.basename(entry.fileName, path.extname(entry.fileName)).replace(/-/g, ' ');
+        const title = name.charAt(0).toUpperCase() + name.slice(1);
+        otherFiles.push({ kind: 'online', fileName: entry.fileName, title });
       }
     }
-    unreadable.sort((a, b) => (a.fileName < b.fileName ? -1 : 1));
-    return [...cards, ...unreadable];
+    otherFiles.sort((a, b) => (a.fileName < b.fileName ? -1 : 1));
+    return [...cards, ...otherFiles];
   }
 
   private stageCards(stage: CardStage): Card[] {

@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { mockCloudFiles } from '../testing/cloudFile';
 import { makeTempDir } from '../testing/tempDir';
-import { BUILT_IN_THEME_PATH, deckCountLabel, missingThemeName, themeEntries, themeKeyOf } from './deckTheme';
+import { BUILT_IN_THEME_PATH, deckCountLabel, missingThemeName, themeEntries, themeKeyOf, themeOfEntry } from './deckTheme';
 
 const host = Module as unknown as { _load: (name: string, ...rest: unknown[]) => unknown };
 const load = host._load;
@@ -18,7 +18,7 @@ host._load = (name, ...rest) => name === 'vscode' ? {
   Uri: { file: (fsPath: string) => ({ fsPath }) },
   workspace: { getWorkspaceFolder: () => undefined, workspaceFolders: undefined },
 } : load(name, ...rest);
-const { lookupTheme, projectThemeFiles, projectThemeReferences, resolveAssetsIn } = require('./deckPages') as typeof import('./deckPages');
+const { lookupTheme, projectThemeFiles, projectThemeListing, projectThemeReferences, resolveAssetsIn } = require('./deckPages') as typeof import('./deckPages');
 host._load = load;
 
 const LIB = 'Slide library/Themes';
@@ -91,13 +91,20 @@ test("a project copy that took another id is the decks' theme: drawn, ticked and
   assert.equal(themeKeyOf('productory', themeEntries(sameId, [])), `${LIB}/Other.theme.md`);
 });
 
-test('theme browsing skips an online-only file and choosing it reads its contents', async t => {
+test('the Theme menu lists an online-only theme by filename and choosing it reads its contents', async t => {
   const root = fs.realpathSync(makeTempDir('cloud-theme-'));
   fs.mkdirSync(path.join(root, LIB), { recursive: true });
   const file = path.join(root, FERN);
   fs.writeFileSync(file, FERN_TEXT);
   const reads = mockCloudFiles(t, 'darwin', [file], { allowReads: true });
-  assert.deepEqual(await projectThemeFiles(root, Infinity), []);
+  assert.deepEqual(await projectThemeFiles(root, Infinity, true), []);
+  const row = themeEntries(await projectThemeListing(root), [FERN]).find(entry => entry.path === FERN);
+  assert.ok(row?.cloudOnly);
+  assert.equal(row.text, null);
+  assert.equal(row.decks, 1);
+  assert.equal(themeOfEntry(row).name, 'Fern');
+  assert.equal((await lookupTheme(root, FERN, noYours, undefined, true)).missing, undefined);
+  assert.equal((await lookupTheme(root, 'fern', noYours, undefined, true)).missing, undefined);
   assert.deepEqual(reads, []);
   assert.equal((await lookupTheme(root, FERN, noYours)).file?.text, FERN_TEXT);
   assert.deepEqual(reads, [file]);

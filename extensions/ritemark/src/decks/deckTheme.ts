@@ -424,6 +424,7 @@ export interface ThemeEntry {
   sharedIdPath?: string;
   path: string;
   text: string | null;
+  cloudOnly?: true;
   decks: number;
 }
 
@@ -453,13 +454,13 @@ export function themeKeyOf(named: unknown, entries: ReadonlyArray<ThemeKeyEntry>
   }
   if (isThemePath(path)) {
     const key = pathKey(path);
-    const file = entries.find(entry => entry.text !== null && pathKey(entry.path) === key);
+    const file = entries.find(entry => (entry.text !== null || entry.cloudOnly) && pathKey(entry.path) === key);
     if (file) return file.path;
   }
   return entries.find(entry => pathKey(entry.path) === pathKey(BUILT_IN_THEME_PATH))?.path ?? null;
 }
 
-type ThemeKeyEntry = Pick<ThemeEntry, 'id' | 'fromId' | 'path' | 'text' | 'sharedIdPath'>;
+type ThemeKeyEntry = Pick<ThemeEntry, 'id' | 'fromId' | 'path' | 'text' | 'sharedIdPath' | 'cloudOnly'>;
 
 /**
  * The entry a deck counts under in the Theme menu (#1177): the one it draws, except that a deck whose own theme isn't
@@ -474,7 +475,7 @@ export function countedThemeKeyOf(named: unknown, entries: ReadonlyArray<ThemeKe
   if (isThemeId(value)) return value === 'evening' || entries.some(entry => entry.id === value || entry.fromId === value) ? key : null;
   if (isThemePath(value)) {
     const own = pathKey(value);
-    return own === evening || entries.some(entry => entry.text !== null && pathKey(entry.path) === own) ? key : null;
+    return own === evening || entries.some(entry => (entry.text !== null || entry.cloudOnly) && pathKey(entry.path) === own) ? key : null;
   }
   return key;
 }
@@ -506,15 +507,15 @@ export function themePathOf(named: unknown): string {
  * project has no file at its path; each with the number of decks that draw it (`deckThemes`: each deck's `theme:`
  * value, or null), sorted by name. A deck whose theme is missing counts nowhere (`countedThemeKeyOf`).
  */
-export function themeEntries(files: ReadonlyArray<{ path: string; text: string }>, deckThemes: ReadonlyArray<string | null>, limit = Infinity): ThemeEntry[] {
+export function themeEntries(files: ReadonlyArray<Pick<ThemeEntry, 'path' | 'text' | 'cloudOnly'>>, deckThemes: ReadonlyArray<string | null>, limit = Infinity): ThemeEntry[] {
   const all: ThemeEntry[] = files.filter(file => isThemePath(file.path)).map(file => {
-    const theme = parseTheme(file.text);
-    const id = theme.id ?? (pathKey(file.path) === pathKey(BUILT_IN_THEME_PATH) ? 'evening' : undefined);
+    const theme = file.text === null ? BUILT_IN_THEME : parseTheme(file.text);
+    const id = (file.text === null ? undefined : theme.id) ?? (pathKey(file.path) === pathKey(BUILT_IN_THEME_PATH) ? 'evening' : undefined);
     return { ...file, ...(id ? { id } : {}), ...(theme.fromId ? { fromId: theme.fromId } : {}), decks: 0 };
   });
   const evening = all.find(entry => pathKey(entry.path) === pathKey(BUILT_IN_THEME_PATH))
     ?? { id: 'evening', path: BUILT_IN_THEME_PATH, text: null, decks: 0 };
-  if (evening.text === null) all.push(evening);
+  if (!all.includes(evening)) all.push(evening);
   const firstById = new Map<string, ThemeEntry>();
   for (const entry of all) {
     if (!entry.id) continue;
@@ -539,7 +540,8 @@ export function themeEntries(files: ReadonlyArray<{ path: string; text: string }
 }
 
 /** An entry's theme: its file read, or the built-in theme. */
-export function themeOfEntry(entry: Pick<ThemeEntry, 'text'>): DeckTheme {
+export function themeOfEntry(entry: Pick<ThemeEntry, 'text'> & Partial<Pick<ThemeEntry, 'cloudOnly' | 'path'>>): DeckTheme {
+  if (entry.cloudOnly && entry.path) return { ...BUILT_IN_THEME, name: missingThemeName(entry.path) };
   return entry.text === null ? BUILT_IN_THEME : parseTheme(entry.text);
 }
 

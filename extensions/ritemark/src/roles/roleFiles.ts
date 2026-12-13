@@ -59,9 +59,11 @@ export interface RoleFile {
   extra: Fields;
 }
 
-export type RoleEntry =
+type RoleRead =
   | { ok: true; role: RoleFile; modifiedMs: number }
-  | { ok: false; id: string; reason: string; cloudOnly?: true };
+  | { ok: false; id: string; reason: string };
+
+export type RoleEntry = RoleRead | { ok?: never; id: string; cloudOnly: true };
 
 export interface RoleNotes {
   /** Dated lines read (within the read limit). */
@@ -180,6 +182,8 @@ export function serializeRole(role: RoleFile): string {
 }
 
 /** Read one role. Unreadable files come back as `{ ok: false }`, never dropped. */
+export function readRole(projectRoot: string, id: string): RoleRead;
+export function readRole(projectRoot: string, id: string, background: true): RoleEntry;
 export function readRole(projectRoot: string, id: string, background = false): RoleEntry {
   const dir = roleDir(projectRoot, id);
   if (!dir) return { ok: false, id, reason: 'not inside the roles folder' };
@@ -188,7 +192,7 @@ export function readRole(projectRoot: string, id: string, background = false): R
     const stat = lstatOrNull(file);
     if (!stat?.isFile()) return { ok: false, id, reason: "can't read this role file" };
     if (background && fileCloudStateSync(file, stat)) {
-      return { ok: false, id, reason: 'available online', cloudOnly: true };
+      return { id, cloudOnly: true };
     }
     const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
     try {
@@ -253,7 +257,11 @@ export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?
   const dir = roleDir(projectRoot, id!);
   if (!dir) throw new RoleNameError(LINKED_ROLES_FOLDER);
   if (isNew && fs.existsSync(dir)) throw new RoleNameError('A role with this name is already on the team.');
-  const taken = listRoles(projectRoot).some((e) => e.ok && e.role.id !== id && e.role.name.trim().toLowerCase() === role.name.trim().toLowerCase());
+  const name = role.name.trim().toLowerCase();
+  const taken = listRoles(projectRoot).some(entry => {
+    if (entry.ok) return entry.role.id !== id && entry.role.name.trim().toLowerCase() === name;
+    return 'cloudOnly' in entry && entry.id !== id && entry.id === roleIdFromName(name);
+  });
   if (taken) throw new RoleNameError('A role with this name is already on the team.');
   fs.mkdirSync(dir, { recursive: true });
   // Check again now the folder exists: a link made in between is refused.

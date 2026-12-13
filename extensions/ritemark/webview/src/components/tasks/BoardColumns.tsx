@@ -21,6 +21,7 @@ import { CardMenu } from './CardMenu'
 import { CardGlyph, GivePromptPanel, HeaderIconButton, StateGlyph, TitleField, toneClass, useNow, usePresenter } from './CardParts'
 import { Button } from '../ui/button'
 import { DONE_WINDOW_DAYS, STAGE_NAMES, aiPeopleName, emptyTasksWords, finishedRecently, type CardPresentation } from './taskCopy'
+import { OnlineCards } from './OnlineCards'
 import { UnreadableCards } from './UnreadableCards'
 import { cardRole } from './giveRoles'
 import { FaceAvatar } from '../ai-sidebar/team/FaceAvatar'
@@ -66,7 +67,7 @@ export function BoardColumns({ snapshot, onShowTab }: { snapshot: BoardSnapshot;
   }
 
   // Sprint 140 (R9; experience 29, frame 2): an empty board says what Tasks are for; New task stays on the bar.
-  if (snapshot.cards.length === 0 && snapshot.archived.length === 0 && snapshot.unreadable.length === 0) {
+  if (snapshot.cards.length === 0 && snapshot.archived.length === 0 && snapshot.unreadable.length === 0 && !snapshot.online?.length) {
     return <EmptyBoard ai={aiPeopleName(snapshot.defaultRuntime)} />
   }
 
@@ -175,6 +176,7 @@ export function BoardColumns({ snapshot, onShowTab }: { snapshot: BoardSnapshot;
         })}
       </div>
       <div className="px-2">
+        <OnlineCards files={snapshot.online ?? []} />
         <UnreadableCards snapshot={snapshot} variant="board" />
       </div>
       <div className="tb-foot">Tasks are saved in this folder, so they travel with it.</div>

@@ -19,6 +19,8 @@ import type { Flow } from './types';
 
 const FLOWS_FOLDER = '.ritemark/flows';
 
+type ListedFlow = Flow & { cloudOnly?: true };
+
 /**
  * Sanitize a string for use in a filename
  */
@@ -57,7 +59,7 @@ export class FlowStorage {
   /**
    * List all flows. Creates nothing: no .ritemark/flows means no flows.
    */
-  async listFlows(): Promise<Flow[]> {
+  async listFlows(): Promise<ListedFlow[]> {
     try {
       let files: string[];
       try {
@@ -70,7 +72,7 @@ export class FlowStorage {
       }
       const flowFiles = files.filter((f) => f.endsWith('.flow.json'));
 
-      const flows: Flow[] = [];
+      const flows: ListedFlow[] = [];
       for (const file of flowFiles) {
         const id = path.basename(file, '.flow.json');
         try {
@@ -81,8 +83,10 @@ export class FlowStorage {
             // The listing can open the real flow by ID. There is no schedule to run without reading it.
             const stat = await fs.stat(this.getFlowPath(id)).catch(() => undefined);
             if (!stat?.isFile()) continue;
+            const words = id.replace(/-[a-z0-9]{4}$/, '').replace(/-/g, ' ');
+            const name = words.charAt(0).toUpperCase() + words.slice(1);
             flows.push({
-              id, name: id, description: '', version: 1,
+              id, name, description: '', version: 1, cloudOnly: true,
               created: stat.birthtime.toISOString(), modified: stat.mtime.toISOString(),
               inputs: [], nodes: [], edges: [],
             });
@@ -133,6 +137,9 @@ export class FlowStorage {
    * Save a flow
    */
   async saveFlow(flow: Flow): Promise<void> {
+    if ('cloudOnly' in flow && flow.cloudOnly === true) {
+      throw new Error('Open the flow before saving it.');
+    }
     await this.ensureFlowsDirectory();
 
     const flowPath = path.join(this.flowsDir, `${flow.id}.flow.json`);

@@ -143,7 +143,7 @@ export class ThemePages implements vscode.Disposable {
           return [];
         }));
         if (document.isDirty && !this.undoing.has(key) && !parseTheme(document.getText()).id) {
-          event.waitUntil(serializeThemeWrite(() => this.idForSave(document, save)));
+          event.waitUntil(serializeThemeWrite(() => this.idForSave(document, save, automatic)));
         }
       }),
       vscode.workspace.onDidSaveTextDocument(document => {
@@ -235,10 +235,10 @@ export class ThemePages implements vscode.Disposable {
   }
 
   /** An older theme acquires its id on Save, including Cmd+S and auto-save. Opening the tab only reads it. */
-  private async idForSave(document: vscode.TextDocument, save: SavingTheme): Promise<vscode.TextEdit[]> {
+  private async idForSave(document: vscode.TextDocument, save: SavingTheme, background: boolean): Promise<vscode.TextEdit[]> {
     const root = rootOf(document.uri.fsPath);
     if (!root) return [];
-    const files = await projectThemeFiles(root, Infinity);
+    const files = await projectThemeFiles(root, Infinity, background);
     const text = document.getText();
     const theme = parseTheme(text.replace(/^\uFEFF/, ''));
     if (theme.id) return [];
@@ -746,18 +746,18 @@ export class ThemePages implements vscode.Disposable {
    * What the project holds, read once for each answer: its decks with their `theme:` lines, its theme files, and the
    * file names in the Themes folder (also those that can't be read as themes).
    */
-  private async snapshot(root: string, withDecks = true): Promise<ProjectThemes> {
+  private async snapshot(root: string, withDecks = true, background = false): Promise<ProjectThemes> {
     const library = withDecks ? this.library() : null;
     let decks: ProjectThemes['decks'] = [];
     if (library && path.resolve(projectRoot() ?? '') === path.resolve(root)) {
       try {
-        decks = await library.deckThemeList();
+        decks = await library.deckThemeList(background);
       } catch (error) {
         console.warn('[Themes] Could not read the decks:', error);
       }
     }
     const [files, names] = await Promise.all([
-      projectThemeFiles(root, Infinity),
+      projectThemeFiles(root, Infinity, background),
       fs.promises.readdir(path.join(root, THEMES_FOLDER)).then(all => all.filter(file => /\.theme\.md$/i.test(file)), () => [] as string[]),
     ]);
     const references = await projectThemeReferences(root, decks.map(deck => deck.theme), files);
@@ -830,7 +830,7 @@ export class ThemePages implements vscode.Disposable {
   private async postDecks(view: ThemeView): Promise<void> {
     const document = view.document;
     const root = rootOf(document.uri.fsPath);
-    const project = root ? await this.snapshot(root) : null;
+    const project = root ? await this.snapshot(root, true, true) : null;
     const using = project ? this.decksUsing(document, project) : [];
     const originPath = this.origins.get(keyOf(document.uri.fsPath));
     const library = this.library();
@@ -839,7 +839,7 @@ export class ThemePages implements vscode.Disposable {
     if (originPath && root) {
       const relative = projectRelative(root, originPath);
       const open = vscode.workspace.textDocuments.find(entry => entry.uri.scheme === 'file' && keyOf(entry.uri.fsPath) === keyOf(originPath));
-      const text = open?.getText() ?? (relative && library ? await library.readDeckText(relative) : null);
+      const text = open?.getText() ?? (relative && library ? await library.readDeckText(relative, true) : null);
       if (relative && text !== null) source = { path: relative, text, folder: path.dirname(originPath) };
     }
     if (!source && using.length && root) {

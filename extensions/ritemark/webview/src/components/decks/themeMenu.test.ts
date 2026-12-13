@@ -409,6 +409,11 @@ const SLIDE = '```slide title\nid: t1\ntitle: Harbour\n```\n\nWelcome to the har
   ])
   assert.equal(rows.filter(row => row.querySelector('.deck-theme-row-check svg')).length, 1, 'one tick')
   assert.equal(rows[1].querySelector('.deck-theme-swatch')!.getAttribute('style'), 'background:#0F2A1E', "the row's swatch is its theme's ground")
+  const onlinePath = 'Slide library/Themes/Online Fern.theme.md'
+  const onlineEntries = themeEntries([{ path: onlinePath, text: null, cloudOnly: true }], [])
+  const onlineRow = body(FERN, 'card', onlineEntries).querySelectorAll('button')
+    .find(button => button.querySelector('.deck-theme-row-name')?.textContent === 'Online Fern')
+  assert.ok(onlineRow && !onlineRow.hasAttribute('disabled'), 'an online-only theme is pickable by filename')
   // README item 19: TRANSITION under THEME, Fade · Push · Zoom · None, the deck's own checked (Fade without a line).
   const withTransition = (transition?: 'fade' | 'push' | 'zoom' | 'none') => parse(renderToStaticMarkup(createElement(ThemeMenuBody, {
     entries, named: FERN, look: 'card', transition, onLook: () => {}, onTransition: () => {}, onPick: () => {}, onCurrent: () => {},

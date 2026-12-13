@@ -913,10 +913,12 @@ The extension host and the standalone search worker both bundle `src/utils/cloud
 On macOS, a nonempty file with zero allocated blocks is treated as online-only.
 On Windows, background reads are skipped under OneDrive roots until a
 metadata-only file check is proven. Directory listings and counts still use
-filenames. Task cards and roles use their existing unreadable rows, and decks
-and flows can be listed by filename while their contents stay online. The
-new-document link scan also uses the rule alongside its modification-time
-cutoff. Opening, copying, or exporting a selected file uses the usual read.
+filenames. The task board shows online-only card names and lets the person open
+them. The team and board role lists use folder names until the person opens
+the role. The Theme menu and Flows view use file names. Flow list placeholders
+cannot be saved. Undo keeps a theme if any deck's reference could not be checked.
+The new-document link scan also uses the rule alongside its modification-time
+cutoff. Opening, editing, copying, or exporting a selected file uses the usual read.
 The AI’s `read_document` tool uses the shared module with its existing cloud check.
 
 ## Project document reading (Sprint 173)

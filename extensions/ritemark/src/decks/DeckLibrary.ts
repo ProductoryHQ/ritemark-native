@@ -270,14 +270,16 @@ export class DeckLibrary {
    * Sprint 162 PR 2: each of the project's decks, by path, with its `theme:` value (null for none): which decks a theme's
    * tab says use it, and which deck it previews. Each deck's text with it (an open deck's unsaved text).
    */
-  async deckThemeList(): Promise<Array<{ path: string; theme: string | null; text: string; modified: number }>> {
-    // Read side by side: the menu waits on them each time it opens.
-    const files = await this.files.list();
-    const texts = await Promise.all(files.map(file => this.files.read(file.path, true)));
-    return files.flatMap((file, index) => {
-      const text = texts[index];
-      return text === null ? [] : [{ path: file.path, theme: frontMatterField(text.replace(/^\uFEFF/, ''), 'theme'), text, modified: file.modified }];
-    });
+  async deckThemeList(background = true): Promise<Array<{ path: string; theme: string | null; text: string; modified: number }>> {
+    return (await this.readDeckThemes(background)).flatMap(deck => deck.text === null ? [] : [{ ...deck, text: deck.text }]);
+  }
+
+  private async readDeckThemes(background: boolean, complete = false) {
+    const files = await this.files.list({ complete });
+    return Promise.all(files.map(async file => {
+      const text = await this.files.read(file.path, background);
+      return { path: file.path, theme: text === null ? null : frontMatterField(text.replace(/^\uFEFF/, ''), 'theme'), text, modified: file.modified };
+    }));
   }
 
   /** Count both id and path references, including closed decks. A partial count must never authorize deleting a copy. */
@@ -287,7 +289,7 @@ export class DeckLibrary {
     let count = 0;
     for (const file of files) {
       if (file.path === except) continue;
-      const text = await this.files.read(file.path, true);
+      const text = await this.files.read(file.path);
       if (text === null) throw new Error('The decks using this theme could not all be checked.');
       const named = frontMatterField(text.replace(/^\uFEFF/, ''), 'theme');
       if (named === id || (named && pathKey(named) === key)) count++;
@@ -296,8 +298,8 @@ export class DeckLibrary {
   }
 
   /** Sprint 162 PR 2: a deck's text (an open deck's unsaved text), or null. */
-  readDeckText(path: string): Promise<string | null> {
-    return this.files.read(path);
+  readDeckText(path: string, background = false): Promise<string | null> {
+    return this.files.read(path, background);
   }
 
   /** A deck's slides as written. */
@@ -542,9 +544,12 @@ export class DeckLibrary {
    * topic made meanwhile may), then the folders it made, while they are empty.
    */
   private async removeMade(made: ReadonlyArray<{ path: string; text: string }>, folders: readonly string[] = []): Promise<void> {
-    const named = made.length ? new Set((await this.deckThemeList()).map(deck => deck.theme?.trim()).filter(Boolean)) : new Set<string | undefined>();
+    const decks = made.length ? await this.readDeckThemes(true, true).catch(() => null) : [];
+    // With an unchecked deck, any of these themes could still be in use.
+    if (!decks || decks.some(deck => deck.text === null)) return;
+    const named = new Set(decks.flatMap(deck => deck.theme ? [pathKey(deck.theme)] : []));
     for (const file of made) {
-      if (!this.files.remove || named.has(file.path)) continue;
+      if (!this.files.remove || named.has(pathKey(file.path)) || (file.path === BUILT_IN_THEME_PATH && named.has('evening'))) continue;
       if ((await this.files.read(file.path)) === file.text) await this.files.remove(file.path).catch(() => undefined);
     }
     for (const folder of folders) await this.files.removeEmptyFolder?.(folder).catch(() => undefined);
