@@ -828,6 +828,8 @@ export function Editor({
       plusButton.remove()
       plusButtonRef.current = null
       syncPlusButtonRef.current = null
+      // A recreated editor starts with its menu closed, so its + and bubble aren't held (review nit).
+      blockMenuOpen.current = false
     }
   }, [editor, setBlockMenuOpen])
 

@@ -78,7 +78,13 @@ const light = tokens(css.match(/\n:root \{([^}]+)\}/)?.[1] ?? '')
 const darkRules = css.match(/\n\.dark \{([^}]+)\}/)?.[1]
 assert.ok(darkRules, 'missing Dark theme tokens')
 const dark = { ...light, ...tokens(darkRules) }
-const active = css.match(/\.formatting-bubble-content button:is\(:hover, \[aria-pressed="true"\]\) \{([^}]+)\}/)?.[1] ?? ''
+const active = css.match(/\.formatting-bubble-content button\[aria-pressed="true"\] \{([^}]+)\}/)?.[1] ?? ''
+// Hover never looks chosen: its own quieter fill, and the label keeps its colour (the Experience lead, 13 Dec).
+const hover = css.match(/\.formatting-bubble-content button:not\(\[aria-pressed="true"\]\):not\(:disabled\):hover \{([^}]+)\}/)?.[1] ?? ''
+assert.match(hover, /background-color: var\(--r-formatting-hover-fill\);/, 'hover has its own fill')
+assert.doesNotMatch(hover, /(^|\s)color:/, 'hover keeps the label colour')
+assert.notEqual(light['--r-formatting-hover-fill'], light['--r-formatting-active-fill'], 'Light hover differs from active')
+assert.match(css.match(/\n\.dark \{([^}]+)\}/)?.[1] ?? '', /--r-formatting-hover-fill: rgba\(255, 255, 255, 0\.10\);/, 'Dark hover is a faint light tint')
 
 function luminance(theme: Record<string, string>, property: string): number {
   const name = active.match(new RegExp(`\\s${property}: var\\((--[\\w-]+)\\);`))?.[1]

@@ -40,6 +40,8 @@ export function dragHandleLeft(blockLeft: number, handleWidth: number, containin
 }
 
 const contentProbe = 50
+/** Containers whose blocks keep their own handle column (table cells and tab panes). */
+const nestedContainers = 'td, th, .blk-tabpanes'
 const blockSelector = 'li, p:not(:first-child), pre, blockquote, h1, h2, h3, h4, h5, h6'
 
 // Made from the editor's own document so the event belongs to it.
@@ -76,9 +78,14 @@ export function dragHandlePlugin(options: DragHandleOptions) {
     const parsedLineHeight = parseInt(style.lineHeight, 10)
     const lineHeight = Number.isNaN(parsedLineHeight) ? parseInt(style.fontSize, 10) * 1.2 : parsedLineHeight
     const editorDOM = view.dom
-    // Every block shares the text column, including indented list items.
-    const blockLeft = editorDOM.getBoundingClientRect().left + editorDOM.clientLeft +
-      parseFloat(window.getComputedStyle(editorDOM).paddingLeft || '0')
+    // Every block in the document's flow shares the text column, including indented list items.
+    // A block inside a table cell or a tab pane keeps the handle at its own left edge, beside its
+    // content, as before: the document's column would put it past the neighbouring cells.
+    const nested = node.closest(nestedContainers)
+    const blockLeft = nested && editorDOM.contains(nested)
+      ? node.getBoundingClientRect().left
+      : editorDOM.getBoundingClientRect().left + editorDOM.clientLeft +
+        parseFloat(window.getComputedStyle(editorDOM).paddingLeft || '0')
     let top = node.getBoundingClientRect().top + (lineHeight - 24) / 2 + parseInt(style.paddingTop, 10)
     const dialog = node.closest('[role="dialog"]')
     let containingLeft = 0
