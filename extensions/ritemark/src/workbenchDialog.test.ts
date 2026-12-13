@@ -29,6 +29,7 @@ assert.match(
 assert.match(rule(cancelButton), /background-color: transparent !important;/);
 assert.match(rule(`${cancelButton}:not(:focus)`), /box-shadow: none;/);
 assert.match(rule(`${cancelButton}:hover`), /background-color: var\(--rm-hover\) !important;/);
+assert.match(rule(`${cancelButton}:focus`), /box-shadow: 0 0 0 2px var\(--rm-desk\), 0 0 0 4px var\(--vscode-focusBorder\);/, 'a focused Cancel has a solid 2 px ring');
 assert.match(dialog, /buttonMap\[index\]\.index === this\.options\.cancelId\) \{\n\+\s+button\.element\.classList\.add\('ritemark-dialog-cancel'\)/);
 assert.match(
   dialog,

@@ -236,7 +236,7 @@ export class GoogleDocsController {
 
   private async confirmRemoteChanged(binding: GoogleDocsBindingV1): Promise<boolean> {
     const choice = await this.deps.ui.confirm(
-      'The Google Doc was edited after your last Sync',
+      'The Google Doc was edited after your last sync',
       `Someone edited "${binding.title}" in Google Docs. Overwrite replaces the Google Doc with your Ritemark version. Open shows the Google Doc without changing it.`,
       ['Overwrite', 'Open'],
     );

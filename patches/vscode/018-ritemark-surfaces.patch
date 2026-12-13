@@ -1072,10 +1072,10 @@ index 72cb1c1..a8b8807 100644
  
 diff --git a/src/vs/workbench/browser/media/ritemarkSurfaces.css b/src/vs/workbench/browser/media/ritemarkSurfaces.css
 new file mode 100644
-index 00000000000..73ea3c8d451
+index 00000000000..ffe077fbd3a
 --- /dev/null
 +++ b/src/vs/workbench/browser/media/ritemarkSurfaces.css
-@@ -0,0 +1,2152 @@
+@@ -0,0 +1,2157 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -2930,6 +2930,11 @@ index 00000000000..73ea3c8d451
 +
 +.monaco-workbench .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons :is(.monaco-button.ritemark-dialog-cancel, .ritemark-dialog-cancel > .monaco-button):hover {
 +	background-color: var(--rm-hover) !important; /* the button sets its colours inline */
++}
++
++/* A focused Cancel (the default on the switch question, S33) has no fill, so its ring is solid: 2 px, at least 3:1. */
++.monaco-workbench .monaco-dialog-box > .dialog-buttons-row > .dialog-buttons :is(.monaco-button.ritemark-dialog-cancel, .ritemark-dialog-cancel > .monaco-button):focus {
++	box-shadow: 0 0 0 2px var(--rm-desk), 0 0 0 4px var(--vscode-focusBorder);
 +}
 +
 +/* The palette (VS Code's quick input; the Experience lead's step-1 spec, 18 October): the menus' sheet with radius 10,
