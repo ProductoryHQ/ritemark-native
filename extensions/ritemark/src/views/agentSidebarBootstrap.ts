@@ -25,6 +25,8 @@ export interface AgentSidebarBootstrapInput {
   workspacePath?: string;
   claudeSdkVersion: string | null;
   runtimeCapabilities: Record<AgentId, RuntimeCapabilities>;
+  /** Sprint 192 (#1233): what each ACP agent said about pictures at `initialize`, in this window; absent = not known yet. */
+  takesImages?: Partial<Record<AgentId, boolean>>;
 }
 
 export class AgentSidebarBootstrapError extends Error {
@@ -100,5 +102,6 @@ export function buildAgentSidebarBootstrap(input: AgentSidebarBootstrapInput): A
     workspacePath: input.workspacePath,
     claudeSdkVersion: input.claudeSdkVersion,
     runtimeCapabilities: input.runtimeCapabilities,
+    ...(input.takesImages && Object.keys(input.takesImages).length > 0 ? { takesImages: { ...input.takesImages } } : {}),
   };
 }

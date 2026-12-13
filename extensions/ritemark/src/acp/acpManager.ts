@@ -32,7 +32,7 @@ import type {
   SessionConfigOption,
 } from '@agentclientprotocol/sdk';
 import { AcpClient, type AcpClientHandlers } from './acpClient';
-import type { AcpAdvertisedFs } from './acpClient';
+import type { AcpAdvertisedFs, AcpPromptImage } from './acpClient';
 import { AcpFsProxy, type AcpFsBackend, type AcpWriteApproval } from './acpFsProxy';
 import { traceAcp } from './acpTrace';
 import { AcpTurnChanges } from './acpTurnChanges';
@@ -361,6 +361,11 @@ export class AcpManager {
     }
   }
 
+  /** Sprint 192 (#1233): whether the running agent takes pictures; undefined before it has started and answered. */
+  takesImages(): boolean | undefined {
+    return this.client?.supportsImages();
+  }
+
   private async ensureClient(): Promise<AcpClient> {
     if (this.client) return this.client;
     const fsProxy = new AcpFsProxy({
@@ -508,7 +513,7 @@ export class AcpManager {
     return this.start(signal);
   }
 
-  async prompt(sessionId: string, text: string, observer?: AcpTurnObserver, signal?: AbortSignal): Promise<PromptResponse> {
+  async prompt(sessionId: string, text: string, observer?: AcpTurnObserver, signal?: AbortSignal, images: readonly AcpPromptImage[] = []): Promise<PromptResponse> {
     if (this.sessions.get(sessionId)?.turn?.cancelled) {
       sessionId = await this.preparePrompt(sessionId, signal);
     }
@@ -531,7 +536,7 @@ export class AcpManager {
         state.configOptions = await this.pinRequiredMode(client, sessionId, state.configOptions, true);
         if (turn.cancelled) return { stopReason: 'cancelled' };
       }
-      return client.prompt(sessionId, text);
+      return client.prompt(sessionId, text, images);
     })();
     state.turn = turn;
     let result: PromptResponse;

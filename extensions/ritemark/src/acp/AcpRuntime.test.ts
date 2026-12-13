@@ -49,7 +49,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { renderCapabilityContext, capabilityDescriptorFor } from '../ai/capabilityContext';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { AcpRuntime, AcpSession, buildAcpPromptText, isBoardToolPermission, ENDED_OPENCODE_TURN_ERROR } = require('./AcpRuntime') as typeof import('./AcpRuntime');
+const { AcpRuntime, AcpSession, buildAcpPromptText, nameOnlyImagesLine, isBoardToolPermission, ENDED_OPENCODE_TURN_ERROR } = require('./AcpRuntime') as typeof import('./AcpRuntime');
 type AcpRuntime = import('./AcpRuntime').AcpRuntime;
 const { OPENCODE_PROFILE } = require('./acpProfile') as typeof import('./acpProfile');
 type AcpSession = import('./AcpRuntime').AcpSession;
@@ -865,12 +865,26 @@ async function run() {
     assert.ok(!bare.includes('RITEMARK CONTEXT'), 'omitting context yields no prefix');
     assert.ok(bare.includes('[Currently editing: notes.md]'), 'active-file preamble still present');
 
-    // Image attachments still counted for the BYOK conversion notice.
-    const withImg = buildAcpPromptText(
-      { prompt: 'x', attachments: [{ kind: 'image', name: 'a.png', data: 'zzz' }] } as any,
-      {},
-    );
-    assert.strictEqual(withImg.imageAttachmentCount, 1, 'image attachments counted');
+    // Sprint 192 (#1233): a model that can't see pictures gets only the picture's name, never its data as text.
+    const attachments = [
+      { kind: 'image', name: 'a.png', data: 'IMAGEDATA', mediaType: 'image/png' },
+      { kind: 'text', name: 'n.md', data: 'TEXTDATA', mediaType: 'text/markdown' },
+    ];
+    const nameOnly = buildAcpPromptText({ prompt: 'x', attachments } as any, {});
+    assert.strictEqual(nameOnly.nameOnlyImageCount, 1, 'the name-only picture is counted');
+    assert.deepStrictEqual(nameOnly.images, [], 'no image block without the capability');
+    assert.ok(nameOnly.text.includes('**Attachment: a.png**'), "the picture's name is sent");
+    assert.ok(!nameOnly.text.includes('IMAGEDATA'), "the picture's data is never sent as text");
+    assert.ok(nameOnly.text.includes('TEXTDATA'), 'a text attachment still goes as text');
+    // With the capability: an image block, the name in the text, nothing counted for the line.
+    const withImg = buildAcpPromptText({ prompt: 'x', attachments } as any, { takesImages: true });
+    assert.deepStrictEqual(withImg.images, [{ data: 'IMAGEDATA', mimeType: 'image/png' }], 'the picture goes as an image block');
+    assert.strictEqual(withImg.nameOnlyImageCount, 0);
+    assert.ok(!withImg.text.includes('IMAGEDATA'), 'the image data is not repeated as text');
+    assert.ok(withImg.text.includes('**Attachment: a.png**'));
+    // The Experience lead's lines (13 December 2026).
+    assert.strictEqual(nameOnlyImagesLine('Gemini', 1), "Gemini can't see pictures with this model, so it got the picture's name instead.");
+    assert.strictEqual(nameOnlyImagesLine('OpenCode', 2), "OpenCode can't see pictures with this model, so it got the pictures' names instead.");
     console.log('✓ Test 9: buildAcpPromptText — context prefix, order, image count');
   }
 
@@ -915,6 +929,43 @@ async function run() {
     assert.strictEqual(sent[1], 'now the next page', 'the second turn carries no context (once per session)');
     console.log('✓ Test 10: capability context, browser hint included, reaches OpenCode once per session');
   }
+
+  // ── Sprint 192 (#1233): prompt() sends pictures as image blocks only when the agent takes them ──
+  for (const takes of [true, false, undefined] as const) {
+    const runtime = new AcpRuntime();
+    const progress: string[] = [];
+    const capability: boolean[] = [];
+    const session = addSession(runtime, `conv-img-${String(takes)}`, {
+      ...dummyConfig,
+      onProgress: (p: { message?: string }) => { if (p.message) progress.push(p.message); },
+      onImageCapability: (value: boolean) => { capability.push(value); },
+    });
+    const sentImages: unknown[][] = [];
+    const sentText: string[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (runtime as any)._manager = {
+      ...mockManager,
+      takesImages: () => takes,
+      prompt: async (_sessionId: string, text: string, _observer: unknown, _signal: unknown, images: unknown[] = []) => {
+        sentText.push(text);
+        sentImages.push(images);
+        return { stopReason: 'end_turn' };
+      },
+    };
+    await session.prompt({ prompt: 'what does it say', attachments: [{ id: 'a', kind: 'image', name: 'shot.png', data: 'PIXELS', mediaType: 'image/png' }] } as any);
+    if (takes === true) {
+      assert.deepStrictEqual(sentImages[0], [{ data: 'PIXELS', mimeType: 'image/png' }], 'the picture reaches the agent as an image');
+      assert.ok(!progress.some((m) => m.includes("can't see pictures")), 'no name-only line when it sees pictures');
+      assert.deepStrictEqual(capability, [true]);
+    } else {
+      assert.deepStrictEqual(sentImages[0], [], 'no image block');
+      assert.ok(!sentText[0].includes('PIXELS'), "the picture's data never goes as text");
+      assert.ok(progress.some((m) => m.endsWith("so it got the picture's name instead.")), 'the turn says the agent got the name');
+      assert.ok(!progress.some((m) => m.includes('converted to text') || m.includes('multimodal')), 'the old note is gone');
+      assert.deepStrictEqual(capability, takes === false ? [false] : [], 'an unknown capability is not reported');
+    }
+  }
+  console.log('✓ Sprint 192: prompt() sends a picture as an image block only to an agent that takes pictures');
 
   // First provider progress/tool/final evidence advances dispatch exactly once.
   {

@@ -107,6 +107,14 @@ function main(): void {
     /No Agent Chat runtimes are available/,
   );
 
+  // Sprint 192 (#1233): what the agents said about pictures rides in the bootstrap; nothing known, no field.
+  assert.strictEqual('takesImages' in buildAgentSidebarBootstrap(input()), false);
+  assert.strictEqual('takesImages' in buildAgentSidebarBootstrap({ ...input(), takesImages: {} }), false);
+  assert.deepStrictEqual(
+    buildAgentSidebarBootstrap({ ...input(), takesImages: { gemini: true, opencode: false } }).takesImages,
+    { gemini: true, opencode: false },
+  );
+
   console.log('Agent sidebar bootstrap tests passed.');
 }
 

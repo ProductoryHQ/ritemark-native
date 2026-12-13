@@ -341,6 +341,8 @@ interface AISidebarState {
 
   // ── Sprint 103 R6: per-runtime capability map (APP-GLOBAL, host-provided) ──
   runtimeCapabilities: Record<string, RuntimeCapabilityFlags>;
+  /** Sprint 192 (#1233): whether an ACP agent said it takes pictures; absent = not known yet (paste stays open). */
+  takesImages: Record<string, boolean>;
   /** Default-on host kill-switch; false removes UI and sends Auto. */
   composerThinkingEffortEnabled: boolean;
   /** Live session capabilities keyed by durable conversation and runtime. */
@@ -1339,6 +1341,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     acpProviders: { google: false, openai: false, anthropic: false, openrouter: false },
     byokProviderModels: undefined,
 
+    takesImages: {},
     // Mirrors src/runtime/capabilities.ts until the first agent:config arrives.
     runtimeCapabilities: {
       'claude-code': { planFirst: true, liveModeSwitch: true, structuredPlanSteps: false, thinkingEffortSource: 'model-catalog', browserContext: true, backgroundWork: true, unattendedRun: true, placed: true },
@@ -2979,6 +2982,11 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           break;
         }
 
+        case 'runtime/takes-images': {
+          set({ takesImages: { ...get().takesImages, [message.runtimeId]: message.takesImages } });
+          break;
+        }
+
         case 'thinking-effort/capability': {
           const targetId = routeInbound(message);
           if (!targetId) break;
@@ -3387,6 +3395,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
             byokProviderModels,
             // Sprint 103 R6: capability map from the host registry.
             runtimeCapabilities: message.runtimeCapabilities ?? get().runtimeCapabilities,
+            takesImages: { ...get().takesImages, ...(bootstrap?.takesImages ?? {}) },
             workspacePath: message.workspacePath || undefined,
             conversations,
           });

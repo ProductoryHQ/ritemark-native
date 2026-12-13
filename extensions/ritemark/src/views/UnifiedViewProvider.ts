@@ -377,6 +377,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   private readonly _conversationCheckpointQueues = new Map<string, Promise<void>>();
   private readonly _runtimeSessionLastUsed = new Map<string, number>();
   /** ACP thought_level is discovered only after the existing lazy session opens. */
+  /** Sprint 192 (#1233): what each ACP agent said about pictures at `initialize`, kept for the next bootstrap. */
+  private readonly _takesImages: Partial<Record<AgentId, boolean>> = {};
   private readonly _liveThinkingEffortCapabilities = new Map<string, Partial<Record<AgentId, ThinkingEffortCapability>>>();
   private _selectedConversationId: string | null = null;
   /**
@@ -1629,6 +1631,11 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
                   );
                 }
               : undefined,
+            onImageCapability: (takesImages) => {
+              if (this._takesImages[agentId as AgentId] === takesImages) return;
+              this._takesImages[agentId as AgentId] = takesImages;
+              void this._view?.webview.postMessage({ type: 'runtime/takes-images', runtimeId: agentId, takesImages });
+            },
             onThinkingEffortCapability: (capability) => {
               if (!isCurrentRuntimeTurn()) return;
               const existing = this._liveThinkingEffortCapabilities.get(conversationId) ?? {};
@@ -3577,6 +3584,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
         workspacePath: this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
         claudeSdkVersion: CLAUDE_AGENT_SDK_VERSION,
         runtimeCapabilities: RUNTIME_CAPABILITIES,
+        takesImages: this._takesImages,
       });
       // A cache-versioned current bundle requests `agent:bootstrap`. If an old
       // bundle still reaches the host and sends its legacy `ready` handshake,
