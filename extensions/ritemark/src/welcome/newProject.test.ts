@@ -4,7 +4,9 @@
  */
 
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
 import * as path from 'path';
+import { makeTempDir } from '../testing/tempDir';
 import {
   checkProjectName,
   createProjectFolder,
@@ -12,7 +14,6 @@ import {
   documentsFolder,
   parseRegQueryPersonal,
   placeLine,
-  type ProjectFs,
 } from './newProject';
 
 // ── Names ──
@@ -60,27 +61,28 @@ async function main(): Promise<void> {
   assert.equal(parseRegQueryPersonal('nothing'), null);
 
   // ── Creating the folder ──
-  const existing = new Set(['/docs/Ritemark/Taken']);
-  const made: string[] = [];
-  const fs: ProjectFs = {
-    stat: async (target) => {
-      if (existing.has(target)) return {};
-      throw Object.assign(new Error('nope'), { code: 'ENOENT' });
-    },
-    mkdir: async (target, options) => {
-      if (!options?.recursive && existing.has(target)) throw Object.assign(new Error('exists'), { code: 'EEXIST' });
-      made.push(target);
-      existing.add(target);
-    },
-  };
-  assert.deepEqual(await createProjectFolder(fs, '/docs/Ritemark', 'Board report 2026', 'darwin'), { ok: true, value: '/docs/Ritemark/Board report 2026' });
-  assert.deepEqual(made, ['/docs/Ritemark', '/docs/Ritemark/Board report 2026']);
-  const taken = await createProjectFolder(fs, '/docs/Ritemark', 'Taken', 'darwin');
+  const extensionPath = path.join(__dirname, '..', '..');
+  const parent = path.join(makeTempDir('rm-new-project-'), 'Ritemark');
+  const project = path.join(parent, 'Board report 2026');
+  assert.deepEqual(await createProjectFolder(fs, parent, 'Board report 2026', 'darwin', extensionPath), { ok: true, value: project });
+  assert.deepEqual(await fs.readdir(project), ['.agents']);
+  const skills = path.join(project, '.agents', 'skills');
+  assert.deepEqual((await fs.readdir(skills)).sort(), ['compare-returned-word-file', 'transcript-to-memo']);
+  for (const name of await fs.readdir(skills)) {
+    assert.deepEqual(
+      await fs.readFile(path.join(skills, name, 'SKILL.md')),
+      await fs.readFile(path.join(extensionPath, 'starter-pack', 'skills', name, 'SKILL.md')),
+    );
+  }
+  const existing = path.join(parent, 'Taken');
+  await fs.mkdir(existing);
+  const taken = await createProjectFolder(fs, parent, 'Taken', 'darwin', extensionPath);
   assert.ok(!taken.ok && taken.message.includes('already there'), 'S19: an existing folder is refused, in words');
-  const before = made.length;
-  const bad = await createProjectFolder(fs, '/docs/Ritemark', 'a/b', 'darwin');
+  assert.deepEqual(await fs.readdir(existing), [], 'an existing folder receives no files');
+  const before = await fs.readdir(parent);
+  const bad = await createProjectFolder(fs, parent, 'a/b', 'darwin', extensionPath);
   assert.equal(bad.ok, false);
-  assert.equal(made.length, before, 'nothing is created for a refused name');
+  assert.deepEqual(await fs.readdir(parent), before, 'nothing is created for a refused name');
 
   console.log('✓ newProject tests passed');
 }
