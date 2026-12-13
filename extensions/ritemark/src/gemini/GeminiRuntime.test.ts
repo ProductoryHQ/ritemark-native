@@ -41,7 +41,9 @@ const { AcpRuntime, AcpSession } = require('../acp/AcpRuntime') as typeof import
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { AcpManager } = require('../acp/acpManager') as typeof import('../acp/acpManager');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { GeminiRuntime, readinessOfGemini } = require('./GeminiRuntime') as typeof import('./GeminiRuntime');
+const { GeminiRuntime, readinessOfGemini, askGeminiAgain, geminiPathChanged } = require('./GeminiRuntime') as typeof import('./GeminiRuntime');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { GeminiAuth } = require('./geminiAuth') as typeof import('./geminiAuth');
 import { lastGeminiModels, noteGeminiModels } from './geminiModels';
 type AcpRuntimeT = import('../acp/AcpRuntime').AcpRuntime;
 
@@ -460,7 +462,29 @@ async function restartWhileStarting(): Promise<void> {
   console.log('✓ a restart while a session starts stops it with a plain sentence');
 }
 
+// #1286: Re-check and a new path to agy ask Gemini again; a "not installed" answer is never kept.
+async function askAgain(): Promise<void> {
+  let looks = 0;
+  const auth = new GeminiAuth({
+    locate: async () => { looks++; return { ok: false, message: "Google's agent isn't on this computer yet." }; },
+    acceptedNotice: () => null,
+    clientInfo: { name: 'Ritemark', version: 'test' },
+    onSignInChange: () => {},
+  } as ConstructorParameters<typeof GeminiAuth>[0]);
+  await auth.check();
+  assert.equal(auth.state().state, 'not-installed');
+  askGeminiAgain(auth);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(looks, 2, 'Re-check looks for agy again, after a "not installed" answer');
+  const asked: string[] = [];
+  const event = (section: string) => ({ affectsConfiguration: (s: string) => { asked.push(s); return s === section; } });
+  assert.equal(geminiPathChanged(event('ritemark.gemini.agentPath')), true, 'a new path to agy asks again');
+  assert.equal(geminiPathChanged(event('ritemark.chat.fontSize')), false, 'another setting does not');
+  console.log('✓ #1286: Re-check and a new agy path ask Gemini again');
+}
+
 void (async () => {
+  await askAgain();
   await restartWhileStarting();
   await permissions();
   await readiness();

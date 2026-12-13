@@ -140,7 +140,7 @@ import type { AgentRuntime, RuntimeSession, RuntimeSessionConfig } from '../runt
 import type { OneShotSettings } from '../runtime/oneShotTurn';
 import { presentRuntimeError, type RuntimeErrorHints } from '../runtime/runtimeErrorPresentation';
 import { failureSentence, isGoogleLink, trustedBillingUrl, turnOutcome } from '../runtime/turnFailureCopy';
-import { geminiAuth, readinessOfGemini } from '../gemini/GeminiRuntime';
+import { askGeminiAgain, geminiAuth, geminiPathChanged, readinessOfGemini } from '../gemini/GeminiRuntime';
 import { geminiMenuModels, onGeminiModels } from '../gemini/geminiModels';
 import { appendStreamedText, type ActiveFileContext } from '../agent/types';
 import { RUNTIME_ORDER, isAgentId } from '../runtime/registry';
@@ -2209,6 +2209,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           // The invalidation handler performs one Claude probe and reuses that
           // result when rebuilding onboarding status.
           emitClaudeStatusInvalidated('status-refresh');
+          // #1286: Re-check asks Gemini again too; its card says "Re-check" after "Get Google's agent"
+          askGeminiAgain();
           break;
         }
 
@@ -2308,6 +2310,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       if (e.affectsConfiguration('ritemark.chat.fontSize')) {
         this._sendChatFontSize();
       }
+      // #1286: a new path to agy in Settings is looked at now, not at the next window
+      if (geminiPathChanged(e)) askGeminiAgain();
     });
 
     // Track active tab changes to update context chip in webview

@@ -51,6 +51,10 @@
 
 **Live check.** Gemini through `agy` in a test window on Jarmo's own sign-in, as in #1227's run (there are no Gemini test keys). Paste a screenshot of a short line of text, ask what it says, and the answer quotes the line. OpenCode: run the same check with a model that takes pictures and needs no key, if OpenCode offers one; otherwise the unit tests cover it, and the PR says so.
 
+## PR 3 · Re-check asks Gemini again (#1286, part a)
+
+Added 13 December 2026, approved by the Development manager ("Yes: Sprint 192 PR 3, #1286 part (a), is approved for 2.6"). Found during #1233's live check: on the sidebar's first-run screen, Re-check asked only Claude, and Gemini was asked once, when the sidebar opened. So a person who installed agy or set `ritemark.gemini.agentPath` afterwards still saw "Not installed". Re-check, and a change to that setting, now ask Gemini again (`askGeminiAgain`, `geminiPathChanged` in `GeminiRuntime.ts`), with a test. Homebrew's unsigned `agy` wrapper (part b) is #1288, in 2.7.
+
 ## Review
 
 Standard tier for both PRs, under `REVIEW.md`. Every finding is answered, and each PR gets a Review record.
