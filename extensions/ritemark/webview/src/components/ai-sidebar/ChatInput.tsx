@@ -147,6 +147,8 @@ const COMPOSER_MENU = 'z-[70] max-w-[var(--radix-select-content-available-width)
 // The footer's icon buttons: 28 px, 24 px in the compact footer (the smallest
 // target the composer allows).
 const FOOTER_ICON_BUTTON = 'size-7 rounded p-0 focus-visible:ring-2 max-[531px]:size-6';
+// The webview is one pixel narrower than the sidebar.
+const ROLE_FOOTER_ONE_ROW = '(min-width: 239px)';
 
 interface ChatInputProps {
   /**
@@ -1293,6 +1295,16 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const fixedRoleId = useAISidebarStore((s) => s.teamRoles.find((role) => role.id === activeRoleId && role.runsOn)?.id);
   const openRoleSheet = useAISidebarStore((s) => s.openRoleSheet);
   const roleRuntime = activeRoleId ? pendingRuntime.runtimeId : undefined;
+  const [roleFooterFitsOneRow, setRoleFooterFitsOneRow] = useState(false);
+  useLayoutEffect(() => {
+    if (!roleRuntime) return;
+    const query = window.matchMedia(ROLE_FOOTER_ONE_ROW);
+    const update = () => setRoleFooterFitsOneRow(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, [roleRuntime]);
+  const singleRowRoleFooter = Boolean(roleRuntime) && roleFooterFitsOneRow && !recordBar;
   // The model menu's groups, in the order the picker has always had: Claude, ChatGPT, OpenCode (Sprint 76 R6/R7,
   // flag-gated), Gemini (Sprint 180 PR 6: its models by agy's names)
   const modelMenuGroups: ModelMenuGroup[] = useMemo(() => {
@@ -1372,7 +1384,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         // belongs to the input card, so the container border-top is dropped
         // whenever any notch (selected text / queued prompt) is showing.
         hasSelectedContext || queuedItems.length > 0 ? '' : 'border-t border-[var(--r-hairline)]'
-      } ${isDragOver ? 'bg-[var(--r-surface-soft)]' : ''} ${roleRuntime ? 'max-[531px]:px-1' : ''}`}
+      } ${isDragOver ? 'bg-[var(--r-surface-soft)]' : ''} ${singleRowRoleFooter ? 'max-[531px]:px-1' : ''}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -1712,8 +1724,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             its contents, not at a fixed width: the model's button starts at its least width (--model-min, measured in
             ModelMenu) and grows to its whole name, so the name shortens before anything wraps, and a level is never
             cut in plain chats. When the row can't hold everything, the microphone and Send go to a second row at its
-            right end, then the mode to its left. Role chats keep the controls together and allow the full label to truncate. */}
-        <div className={`flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent gap-y-1 ${roleRuntime && !recordBar ? 'flex-nowrap max-[531px]:gap-0.5 max-[531px]:px-0' : 'flex-wrap max-[531px]:gap-[3px] max-[531px]:px-1'}`}>
+            right end, then the mode to its left. At a 240 px sidebar and wider, role chats keep the controls together
+            and let the full model label truncate. Below that they use the plain chat layout. */}
+        <div className={`flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent gap-y-1 ${singleRowRoleFooter ? 'flex-nowrap max-[531px]:gap-0.5 max-[531px]:px-0' : 'flex-wrap max-[531px]:gap-[3px] max-[531px]:px-1'}`}>
           {/* #1217: while the microphone listens, the record bar takes the row; the model and the mode come back after
               it. The microphone's own button stays mounted (hidden), so holding Ctrl+Option and its problem dialog
               keep working. */}
@@ -1765,11 +1778,11 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               ? { capability: effortCapability, value: composerThinkingEffort, onChange: setThinkingEffort, running: isLoading }
               : null}
             boundary={menuBoundary}
-            allowFullLabelTruncation={Boolean(roleRuntime)}
+            allowFullLabelTruncation={singleRowRoleFooter}
             onEditRoleDefaults={fixedRoleId
               ? () => openRoleSheet({ mode: 'edit', roleId: fixedRoleId, focus: 'model' })
               : undefined}
-            triggerClassName="flex h-6 w-36 max-w-[42vw] shrink min-w-[var(--model-min,2.5rem)] items-center gap-[3px] rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] max-[531px]:w-auto max-[531px]:basis-[var(--model-min,2.5rem)] max-[531px]:grow max-[531px]:max-w-max max-[531px]:px-1"
+            triggerClassName="flex h-6 w-36 max-w-[42vw] shrink min-w-[var(--model-min,2.5rem)] items-center gap-[3px] rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--r-focus-ring)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] max-[531px]:w-auto max-[531px]:basis-[var(--model-min,2.5rem)] max-[531px]:grow max-[531px]:max-w-max max-[531px]:px-1"
           />
 
           {/* Sprint 103 R8 + 2026-08-05 Jarmo: ONE mode select. Sprint 182 (the Experience lead's "⚡ and ✦ in words",
@@ -1787,11 +1800,11 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             }}
           >
             <SelectTrigger
-              className={`h-6 w-auto shrink-0 gap-[3px] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] [&>svg]:ml-0 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:shrink-0 [&>svg]:opacity-70 ${roleRuntime ? 'max-[531px]:px-0.5' : 'max-[531px]:px-1'}`}
+              className={`h-6 w-auto gap-[3px] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] [&>svg]:ml-0 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:shrink-0 [&>svg]:opacity-70 ${singleRowRoleFooter ? 'min-w-0 shrink max-[531px]:px-0.5' : 'shrink-0 max-[531px]:px-1'}`}
               aria-label={`Mode: ${MODE_WORDS[modeValue]}`}
             >
               {/* div, not span — the SelectTrigger base applies [&>span]:line-clamp-1 */}
-              <div className="whitespace-nowrap leading-none">{MODE_WORDS[modeValue]}</div>
+              <div className="truncate leading-none">{MODE_WORDS[modeValue]}</div>
             </SelectTrigger>
             <SelectContent collisionBoundary={menuBoundary} className={COMPOSER_MENU}>
               {(['ask', 'auto', ...(planCapable ? ['plan'] as const : [])] as const).map((mode) => (
@@ -1815,7 +1828,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
 
           {/* While the record bar shows, this group is out of sight but stays mounted (the microphone's keys and dialog) */}
           <div className={recordBar ? 'hidden' : 'contents'}>
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 max-[531px]:gap-[3px]">
+          <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5 max-[531px]:gap-[3px]">
             {voiceAvailable && <VoiceDictationControl dictation={dictation} onText={insertDictation} focusRef={textareaRef} />}
             {isLoading ? (
               <Tooltip label="Stop" side="top">

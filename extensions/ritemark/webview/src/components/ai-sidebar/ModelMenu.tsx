@@ -76,7 +76,7 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
       const style = getComputedStyle(button);
       const px = (value: string) => parseFloat(value) || 0;
       const caret = button.querySelector('svg')?.getBoundingClientRect().width ?? 0;
-      const labelMin = allowFullLabelTruncation ? 0 : 28 + (suffixRef.current?.getBoundingClientRect().width ?? 0);
+      const labelMin = allowFullLabelTruncation ? 16 : 28 + (suffixRef.current?.getBoundingClientRect().width ?? 0);
       const least = labelMin + caret + px(style.columnGap)
         + px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth);
       button.style.setProperty('--model-min', `${Math.ceil(least)}px`);
@@ -123,8 +123,7 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
           <Button
             ref={triggerRef}
             type="button"
-            variant="ghost"
-            size="icon-2xs"
+            unstyled
             className={cn(triggerClassName, allowFullLabelTruncation && 'max-[531px]:px-0.5')}
             aria-label={`Model: ${wideLabel}${suffix ? `, thinking ${EFFORT_LABELS[effort!.value]}` : ''}`}
             data-model-value={value}

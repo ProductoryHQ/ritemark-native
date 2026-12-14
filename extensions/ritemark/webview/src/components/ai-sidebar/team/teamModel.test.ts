@@ -74,7 +74,11 @@ assert.match(card, /<section[^\n]+\bshrink-0\b/, 'The role card keeps its full h
 const runsOnFields = fs.readFileSync(path.join(here, 'RoleRunsOnFields.tsx'), 'utf8');
 assert.ok(runsOnFields.includes("<SelectItem value={DEFAULT}>The chat's AI</SelectItem>"), 'The shared Runs on select names the chat default without an AI suffix');
 const sheet = fs.readFileSync(path.join(here, 'RoleSheet.tsx'), 'utf8');
-assert.match(sheet, /onOpenAutoFocus=\{focusModel \?[\s\S]+?modelRef.current.focus\(\)/, 'The Model focus hint hands focus to the dropdown');
+assert.match(sheet, /onOpenAutoFocus=\{focusModel \?[\s\S]+?const model = modelRef.current;[\s\S]+?model.setAttribute\('data-role-default-focus', ''\);[\s\S]+?model.focus\(\)/,
+  'The Model focus hint hands focus to the dropdown and marks it for a visible ring');
+assert.match(sheet, /model.addEventListener\('blur', \(\) => model.removeAttribute\('data-role-default-focus'\), \{ once: true \}\)/,
+  'The Model trigger returns to normal focus behavior after blur');
+assert.ok(runsOnFields.includes('data-[role-default-focus]:focus:ring-2'), 'The hinted Model ring shows even in pointer mode');
 assert.ok(sheet.includes('id="role-name" autoFocus={!focusModel}'), 'Name autofocus yields to Model only on the hinted path');
 assert.equal(roleHeadLine({ serves: '' }, 'OpenCode', 'Gemini 3.8 Flash'), 'OpenCode · Gemini 3.8 Flash · serves you');
 const head = fs.readFileSync(path.join(here, '..', 'ConversationHeader.tsx'), 'utf8');

@@ -27,7 +27,7 @@ function RoleSelect({ label, tip, value, onChange, children, disabled, displayVa
     <SelectTrigger
       id={id}
       ref={triggerRef}
-      className="mt-1"
+      className="mt-1 data-[role-default-focus]:focus:ring-2 data-[role-default-focus]:focus:ring-[var(--r-focus-ring)]"
     >
       <SelectValue>{displayValue}</SelectValue>
     </SelectTrigger>

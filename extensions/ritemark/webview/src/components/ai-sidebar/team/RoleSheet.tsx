@@ -76,9 +76,13 @@ export function RoleSheet() {
       <DialogContent
         className="max-w-[420px]"
         onOpenAutoFocus={focusModel ? (event) => {
-          if (!modelRef.current) return;
+          const model = modelRef.current;
+          if (!model) return;
           event.preventDefault();
-          modelRef.current.focus();
+          // Show the destination even when the menu action was clicked.
+          model.setAttribute('data-role-default-focus', '');
+          model.addEventListener('blur', () => model.removeAttribute('data-role-default-focus'), { once: true });
+          model.focus();
         } : undefined}
       >
         <form className="flex min-h-0 flex-col" onSubmit={(event) => { event.preventDefault(); if (fields.name.trim() && !save) submit(); }}>

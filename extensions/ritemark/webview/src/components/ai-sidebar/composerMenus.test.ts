@@ -89,6 +89,9 @@ assert.match(chatInput, /onChange: setThinkingEffort/);
 assert.match(chatInput, /const fixedRoleId = .*role\.id === activeRoleId && role\.runsOn/);
 assert.match(chatInput, /onEditRoleDefaults=\{fixedRoleId\s*\? \(\) => openRoleSheet\(\{ mode: 'edit', roleId: fixedRoleId, focus: 'model' \}\)/);
 const { ModelMenu } = await import('./ModelMenu');
+const modelAt = chatInput.indexOf('<ModelMenu');
+const triggerClassName = chatInput.slice(modelAt).match(/triggerClassName="([^"]*)"/)?.[1];
+assert.ok(triggerClassName, 'The composer supplies the model trigger styles');
 let editRoleClick: (() => void) | undefined;
 const recordMenuAction = {
   ...React,
@@ -102,16 +105,27 @@ const recordMenuAction = {
 };
 (globalThis as typeof globalThis & { React: typeof React }).React = recordMenuAction as typeof React;
 try {
-  renderToStaticMarkup(createElement(ModelMenu, {
-    value: 'claude-code:writer-model',
-    groups: [],
-    wideLabel: 'Claude · Writer model',
-    narrowLabel: 'Writer model',
-    triggerClassName: '',
-    effort: null,
-    onSelect: () => { assert.fail('Editing the role must not pick a model'); },
-    onEditRoleDefaults: () => useAISidebarStore.getState().openRoleSheet({ mode: 'edit', roleId: 'writer', focus: 'model' }),
-  }));
+  for (const allowFullLabelTruncation of [false, true]) {
+    const markup = renderToStaticMarkup(createElement(ModelMenu, {
+      value: 'claude-code:writer-model',
+      groups: [],
+      wideLabel: 'Claude · Writer model',
+      narrowLabel: 'Writer model',
+      triggerClassName,
+      allowFullLabelTruncation,
+      effort: null,
+      onSelect: () => { assert.fail('Editing the role must not pick a model'); },
+      onEditRoleDefaults: () => useAISidebarStore.getState().openRoleSheet({ mode: 'edit', roleId: 'writer', focus: 'model' }),
+    }));
+    const trigger = markup.match(/<button[^>]*data-model-value="claude-code:writer-model"[^>]*>/)?.[0];
+    assert.ok(trigger, 'Model renders a button');
+    const classes = trigger.match(/ class="([^"]*)"/)?.[1].split(' ') ?? [];
+    assert.ok(classes.includes('w-36') && classes.includes('max-[531px]:w-auto'), 'Model keeps its labelled and compact widths');
+    assert.deepEqual(classes.filter((name) => name.includes('ring')), [
+      'focus-visible:ring-1', 'focus-visible:ring-[var(--r-focus-ring)]',
+    ], 'Model uses a single keyboard focus ring');
+    assert.doesNotMatch(trigger, /transition|active:scale|size-6/, 'Model keeps its own sizing and does not animate on press');
+  }
   assert.ok(editRoleClick, 'The last row opens the role defaults');
   editRoleClick();
   assert.deepEqual(useAISidebarStore.getState().roleSheet, { mode: 'edit', roleId: 'writer', focus: 'model' });
@@ -127,7 +141,7 @@ const DEFAULT_SIDE_BAR = 300;
 const columnAtDefault = DEFAULT_SIDE_BAR - 1 - railWidth;
 assert.ok(columnAtDefault - 2 * 10 >= 128, 'At the default 300 px side bar a composer menu fits inside the conversation column');
 
-// ── Footer row: labelled and compact, one row at every width ──
+// ── Footer row: labelled, compact and wrapping ──
 //
 // A `max-[N px]` rule holds up to and including an N px webview, and the
 // webview is the side bar's width less 1 px.
@@ -152,26 +166,30 @@ const classesNear = (marker: string, what: string): string[] => {
   return chatInput.slice(at, at + marker.length + 400).match(/className="([^"]*)"/)?.[1].split(' ') ?? [];
 };
 
-// Sprint 182 PR 2d (the Experience lead's decluttered composer, 4 December 2026): nothing folds into a menu, and one
-// row holds down to a 266 px webview (the row needs about 183 px; the box is the webview less 82 px). Below that the
-// microphone and Send take a second row at its right end. (Spelled as suffixes on purpose: Tailwind scans this file.)
+// Plain and narrow role chats wrap by contents. The compact role row is available from a 240 px sidebar.
 const rowStart = chatInput.indexOf('<div className={`flex items-center gap-1.5 px-2 py-1.5 border-t');
-assert.match(chatInput.slice(rowStart, rowStart + 270), /roleRuntime && !recordBar \? 'flex-nowrap [^']+' : 'flex-wrap [^']+'/,
-  'Role chat controls stay on one row, and plain chats and dictation keep content-based wrapping');
+assert.match(chatInput, /ROLE_FOOTER_ONE_ROW = '\(min-width: 239px\)'/);
+assert.match(chatInput, /const query = window.matchMedia\(ROLE_FOOTER_ONE_ROW\);[\s\S]*?setRoleFooterFitsOneRow\(query.matches\)/);
+assert.match(chatInput, /const singleRowRoleFooter = Boolean\(roleRuntime\) && roleFooterFitsOneRow && !recordBar;/);
+assert.match(chatInput.slice(rowStart, rowStart + 270), /singleRowRoleFooter \? 'flex-nowrap [^']+' : 'flex-wrap [^']+'/,
+  'Narrow role chats, plain chats and dictation share the wrapping layout');
 assert.ok(!chatInput.includes('<DropdownMenu'), 'There is no "…" fold menu');
 assert.ok(!chatInput.includes('AIInformationButton'), 'AI information is not a button in the row');
 const attachAt = chatInput.indexOf("label={isLoading ? 'Attach files when the current reply has finished' : 'Attach files'}");
-const modelAt = chatInput.indexOf('<ModelMenu');
 assert.ok(rowStart < attachAt && attachAt < modelAt, 'Attach is the first item of the row, before the model');
 assert.ok(chatInput.slice(attachAt, attachAt + 700).includes('<Icon name="plus"'), 'Attach is a +, not a paperclip');
 assert.equal((chatInput.match(/onClick=\{pickFiles\}/g) ?? []).length, 1, 'One attach button');
 const actionGroup = classesNear('<div className="ml-auto flex', 'the footer action group');
 assert.ok(actionGroup.includes('shrink-0'), 'The microphone and Send never give up their room: the model shortens first');
 assert.ok(actionGroup.includes('ml-auto'), 'On two rows, the microphone and Send fill the second row from its right end, where Send always is');
+assert.ok(['max-w-full', 'flex-wrap', 'justify-end'].every((name) => actionGroup.includes(name)),
+  'When the footer is narrower than both action buttons together, the buttons wrap inside its right edge');
 const modelButton = chatInput.slice(modelAt).match(/triggerClassName="([^"]*)"/)?.[1].split(' ') ?? [];
 assert.ok(modelButton.includes('min-w-[var(--model-min,2.5rem)]'), 'The model trigger uses the minimum width measured from its contents');
-assert.ok(chatInput.includes('allowFullLabelTruncation={Boolean(roleRuntime)}'), 'Only role chats can truncate the full label');
-assert.match(modelMenu, /labelMin = allowFullLabelTruncation \? 0 : 28 \+ /, 'Plain chats keep room for the name and effort, and role chats can give that room to the other controls');
+assert.ok(chatInput.includes('allowFullLabelTruncation={singleRowRoleFooter}'), 'The narrow role layout keeps the plain chat label and effort sizing');
+assert.match(modelMenu, /labelMin = allowFullLabelTruncation \? 16 : 28 \+ /, 'Even the one-row role trigger budgets room to show part of the name beside the chevron');
+assert.match(chatInput, /singleRowRoleFooter \? 'min-w-0 shrink [^']+' : 'shrink-0 [^']+'/,
+  'The compact role mode can yield room before the microphone and Send overflow');
 assert.ok(
   ['max-[531px]:basis-[var(--model-min,2.5rem)]', 'max-[531px]:grow', 'max-[531px]:max-w-max'].every((name) => modelButton.includes(name)),
   'The model starts at its least width and takes the row\'s free room up to the length of its name, so the name shortens before the row wraps',
