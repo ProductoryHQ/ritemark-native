@@ -49,7 +49,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { renderCapabilityContext, capabilityDescriptorFor } from '../ai/capabilityContext';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { AcpRuntime, AcpSession, buildAcpPromptText, nameOnlyImagesLine, isBoardToolPermission, ENDED_OPENCODE_TURN_ERROR } = require('./AcpRuntime') as typeof import('./AcpRuntime');
+const { AcpRuntime, AcpSession, buildAcpPromptText, nameOnlyImagesLine, nameOnlyPdfsLine, isBoardToolPermission, ENDED_OPENCODE_TURN_ERROR } = require('./AcpRuntime') as typeof import('./AcpRuntime');
 type AcpRuntime = import('./AcpRuntime').AcpRuntime;
 const { OPENCODE_PROFILE } = require('./acpProfile') as typeof import('./acpProfile');
 type AcpSession = import('./AcpRuntime').AcpSession;
@@ -886,6 +886,19 @@ async function run() {
     // The Experience lead's lines (13 December 2026).
     assert.strictEqual(nameOnlyImagesLine('Gemini', 1), "Gemini can't see pictures with this model, so it got the picture's name instead.");
     assert.strictEqual(nameOnlyImagesLine('OpenCode', 2), "OpenCode can't see pictures with this model, so it got the pictures' names instead.");
+    // #1283: a PDF's base64 never goes as text; only its name, counted for the turn's line.
+    const withPdf = buildAcpPromptText({ prompt: 'x', attachments: [
+      { kind: 'pdf', name: 'report.pdf', data: 'JVBERiPDFDATA', mediaType: 'application/pdf' },
+      { kind: 'text', name: 'n.md', data: 'TEXTDATA', mediaType: 'text/markdown' },
+    ] } as any, { takesImages: true });
+    assert.ok(withPdf.text.includes('**Attachment: report.pdf**'), "the PDF's name is sent");
+    assert.ok(!withPdf.text.includes('JVBERiPDFDATA'), "the PDF's data is never sent as text");
+    assert.ok(withPdf.text.includes('TEXTDATA'), 'a text attachment still goes as text');
+    assert.strictEqual(withPdf.nameOnlyPdfCount, 1, 'the name-only PDF is counted');
+    assert.deepStrictEqual(withPdf.images, [], 'a PDF never goes as an image block');
+    assert.strictEqual(nameOnly.nameOnlyPdfCount, 0);
+    assert.strictEqual(nameOnlyPdfsLine('Gemini', 1), "Gemini doesn't get PDFs in Ritemark, so it got the PDF's name instead.");
+    assert.strictEqual(nameOnlyPdfsLine('OpenCode', 2), "OpenCode doesn't get PDFs in Ritemark, so it got the PDFs' names instead.");
     console.log('✓ Test 9: buildAcpPromptText — context prefix, order, image count');
   }
 
