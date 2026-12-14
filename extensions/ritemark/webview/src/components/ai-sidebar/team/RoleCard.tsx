@@ -1,18 +1,19 @@
 /**
  * Sprint 186 (R7): the role's card. A new role conversation opens with it,
  * and the head's face or name opens it later. What the role serves, how much
- * it remembers, the skills it starts with; its AI and face are changed here,
- * since the model menu leaves a role's conversation.
+ * it remembers, the skills it starts with, and its AI and face.
  */
+import { useMemo } from 'react';
 import type { TeamRoleV1 } from '../../../../../src/roles/teamTypes';
 import { Alert, AlertDescription } from '../../ui/alert';
 import { Button } from '../../ui/button';
 import { Icon } from '../../ui/Icon';
 import { Tooltip } from '../../ui/tooltip';
 import { useAISidebarStore } from '../store';
-import { RoleRunsOnFields } from './RoleRunsOnFields';
+import { RoleRuntimeSelect, useRoleModelCatalogs } from './RoleRunsOnFields';
 import { FaceAvatar } from './FaceAvatar';
 import { FACES } from './faces';
+import { roleRunsOnSummary } from './roleRunsOn';
 import { roleIdOfConversation, roleMemoryLine } from './teamModel';
 
 /** Sprint 186 (R6): a team action that failed, said where the person is looking (PR 1251 review). */
@@ -55,8 +56,10 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
   // A save from the card (AI, face) shows its failure here, not in the closed sheet (PR 1251 review).
   const save = useAISidebarStore((s) => s.roleSave);
   const sheetOpen = useAISidebarStore((s) => s.roleSheet !== null);
-  // The AI an empty Runs on resolves to: the chat's own (the Experience lead: name it, the chat has no model menu).
+  // An empty Runs on follows this chat's AI.
   const chatAI = useAISidebarStore((s) => (s.activeConversationId ? s.conversations[s.activeConversationId]?.pendingRuntime.runtimeId : undefined) ?? 'claude-code');
+  const catalogs = useRoleModelCatalogs();
+  const summary = useMemo(() => roleRunsOnSummary(role.runsOn, catalogs), [role.runsOn, catalogs]);
   const fields = { name: role.name, serves: role.serves, face: role.face, startsWithSkills: role.startsWithSkills, never: role.never, body: role.body, ...(role.runsOn ? { runsOn: role.runsOn } : {}) };
 
   const nextFace = () => {
@@ -92,13 +95,17 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
         </ul>
       )}
       {!role.cloudOnly && (
-        <RoleRunsOnFields
-          value={role.runsOn}
-          onChange={(runsOn) => saveRole(role.id, { ...fields, runsOn })}
-          chatAI={chatAI}
-          saving={Boolean(save && !save.error)}
-          compact
-        />
+        <>
+          <RoleRuntimeSelect
+            value={role.runsOn}
+            onChange={(runsOn) => saveRole(role.id, { ...fields, runsOn })}
+            catalogs={catalogs}
+            chatAI={chatAI}
+            disabled={Boolean(save && !save.error)}
+            compact
+          />
+          {summary && <p className="m-0 max-w-full truncate text-[12px] text-[var(--r-ink-muted)]">{summary}</p>}
+        </>
       )}
       {save?.error && !sheetOpen && <p role="alert" className="m-0 text-[12px] text-[var(--r-error)]">{save.error}</p>}
       <div className="mt-1 flex flex-wrap justify-center gap-1">

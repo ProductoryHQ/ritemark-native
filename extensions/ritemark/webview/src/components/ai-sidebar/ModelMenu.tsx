@@ -11,6 +11,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode }
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Tooltip } from '../ui/tooltip';
 import { Icon } from '../ui/Icon';
+import { Button } from '../ui/button';
 import type { ThinkingEffort, ThinkingEffortCapability } from './types';
 import { EFFORT_LABELS, effortStops, effortSuffix } from './composerWords';
 
@@ -50,10 +51,13 @@ interface ModelMenuProps {
   /** The conversation column: the menu stays inside the AI's sheet, never over the chat rail */
   boundary?: HTMLElement | null;
   triggerClassName: string;
+  onEditRoleDefaults?: () => void;
 }
 
-export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, effort, boundary, triggerClassName }: ModelMenuProps) {
+export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, effort, boundary, triggerClassName, onEditRoleDefaults }: ModelMenuProps) {
   const [open, setOpen] = useState(false);
+  const openingRoleSheet = useRef(false);
+  const editRoleLabel = "Change the role's default…";
   const listRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const suffixRef = useRef<HTMLSpanElement>(null);
@@ -143,7 +147,13 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           const all = options();
-          (all.find((option) => option.getAttribute('aria-selected') === 'true') ?? all[0])?.focus();
+          (all.find((option) => option.getAttribute('aria-selected') === 'true') ?? all[0]
+            ?? (event.currentTarget as HTMLElement | null)?.querySelector<HTMLButtonElement>('button'))?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!openingRoleSheet.current) return;
+          openingRoleSheet.current = false;
+          event.preventDefault();
         }}
         className="z-[70] flex max-h-[min(72vh,30rem)] w-[min(18rem,var(--radix-popover-content-available-width))] flex-col rounded-md border border-hairline bg-surface p-1 text-ink-strong shadow-md focus:outline-none"
       >
@@ -240,6 +250,25 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
             </div>
           </div>
         ) : null}
+        {onEditRoleDefaults && (
+          <div className="shrink-0 border-t border-[var(--r-hairline)] pt-1">
+            <Tooltip label={editRoleLabel} side="top">
+              <Button
+                type="button"
+                variant="ghost"
+                size="compact"
+                className="w-full justify-start px-2 text-[12px] text-[var(--r-ink-body)]"
+                onClick={() => {
+                  openingRoleSheet.current = true;
+                  setOpen(false);
+                  onEditRoleDefaults();
+                }}
+              >
+                <span className="truncate">{editRoleLabel}</span>
+              </Button>
+            </Tooltip>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

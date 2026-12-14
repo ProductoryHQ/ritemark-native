@@ -81,6 +81,44 @@ assert.ok(
   'The side bar hands the composer the conversation column as its menu boundary',
 );
 
+// A role uses its current AI's model rows and normal chat preference actions.
+assert.match(chatInput, /if \(roleRuntime\) \{[\s\S]*?itemsFor\(roleRuntime\)/);
+assert.match(chatInput, /selectRuntimeModel\(runtime, value\.slice\(separator \+ 1\), roleRuntime \? \{ forRole: true \}/);
+assert.match(chatInput, /groups=\{modelMenuGroups\}/);
+assert.match(chatInput, /onChange: setThinkingEffort/);
+assert.match(chatInput, /onEditRoleDefaults=\{activeRoleId\s*\? \(\) => openRoleSheet\(\{ mode: 'edit', roleId: activeRoleId, focus: 'model' \}\)/);
+const { ModelMenu } = await import('./ModelMenu');
+let editRoleClick: (() => void) | undefined;
+const recordMenuAction = {
+  ...React,
+  createElement: (type: Parameters<typeof createElement>[0], props: { onClick?: () => void } | null, ...children: React.ReactNode[]) => {
+    if (React.isValidElement<{ children: React.ReactNode }>(children[0])
+      && children[0].props.children === "Change the role's default…") {
+      editRoleClick = props?.onClick ?? editRoleClick;
+    }
+    return (createElement as (...args: unknown[]) => unknown)(type, props, ...children);
+  },
+};
+(globalThis as typeof globalThis & { React: typeof React }).React = recordMenuAction as typeof React;
+try {
+  renderToStaticMarkup(createElement(ModelMenu, {
+    value: 'claude-code:writer-model',
+    groups: [],
+    wideLabel: 'Claude · Writer model',
+    narrowLabel: 'Writer model',
+    triggerClassName: '',
+    effort: null,
+    onSelect: () => { assert.fail('Editing the role must not pick a model'); },
+    onEditRoleDefaults: () => useAISidebarStore.getState().openRoleSheet({ mode: 'edit', roleId: 'writer', focus: 'model' }),
+  }));
+  assert.ok(editRoleClick, 'The last row opens the role defaults');
+  editRoleClick();
+  assert.deepEqual(useAISidebarStore.getState().roleSheet, { mode: 'edit', roleId: 'writer', focus: 'model' });
+  useAISidebarStore.getState().closeRoleSheet();
+} finally {
+  (globalThis as typeof globalThis & { React: typeof React }).React = React;
+}
+
 // At the default 300 px side bar the webview is 299 px and the column 243 px:
 // with Radix's 10 px margin on each side a menu has 223 px, which is more than
 // the 8rem a menu is never narrower than — so it is placed inside the column.

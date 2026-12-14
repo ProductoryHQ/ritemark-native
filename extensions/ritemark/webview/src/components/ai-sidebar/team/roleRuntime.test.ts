@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { useAISidebarStore, hydrateConversations } from '../store';
-import { changeRoleRuntime } from './roleRunsOn';
+import { changeRoleRuntime, roleRunsOnSummary } from './roleRunsOn';
 import { createConversationState } from '../conversationState';
 import { vscode } from '../../../lib/vscode';
 import type { TeamRoleV1 } from '../../../../../src/roles/teamTypes';
@@ -75,6 +75,44 @@ assert.equal(active().pendingRuntime.modelId, 'custom-model', 'a card edit waits
 useAISidebarStore.getState().handleExtensionMessage({ type: 'roles/saved', roleId: writer.id, requestId } as never);
 assert.equal(active().pendingRuntime.modelId, 'another-model');
 assert.equal(active().thinkingEffortByRuntime.codex, 'low');
+
+// The role card uses the composer's names, including the version behind a saved alias.
+const catalogs = {
+  claude: [{ id: 'writer-model', aliases: ['writer-alias'], label: 'Opus', description: 'Opus 5.5 · Most capable' }],
+  codex: [], gemini: [],
+  acpProviders: { google: false, openai: false, anthropic: false, openrouter: false },
+};
+assert.equal(roleRunsOnSummary(undefined, catalogs), undefined);
+assert.equal(roleRunsOnSummary({ runtime: 'claude-code' }, catalogs), 'Claude');
+assert.equal(roleRunsOnSummary({ runtime: 'claude-code', effort: 'auto' }, catalogs), 'Claude');
+const claudeDefaults = { runtime: 'claude-code', model: 'writer-alias', effort: 'high' } as const;
+assert.equal(roleRunsOnSummary(claudeDefaults, catalogs), 'Claude · Opus 5.5 · High');
+
+// The model menu's picks only update the current chat, without changing the global Claude model.
+fresh({ teamRoles: [role(claudeDefaults)] });
+useAISidebarStore.getState().openRoleChat('writer');
+const roleChatId = active().id;
+assert.equal(active().pendingRuntime.modelId, 'writer-alias');
+assert.equal(active().thinkingEffortByRuntime['claude-code'], 'high');
+
+posted.length = 0;
+const sidebar = useAISidebarStore.getState();
+sidebar.selectRuntimeModel('claude-code', 'chat-override', { forRole: true });
+sidebar.setThinkingEffort('low');
+assert.equal(active().pendingRuntime.modelId, 'chat-override');
+assert.equal(active().thinkingEffortByRuntime['claude-code'], 'low');
+assert.deepEqual(useAISidebarStore.getState().teamRoles[0].runsOn, claudeDefaults);
+assert.ok(!posted.some((message) => ['roles/save', 'ai-select-model'].includes((message as { type: string }).type)));
+
+const newChat = createConversationState('conv-2');
+hydrateConversations([active(), newChat], newChat.id);
+sidebar.openRoleChat('writer', { fresh: true });
+assert.equal(active().id, newChat.id);
+assert.equal(active().pendingRuntime.modelId, 'writer-alias');
+assert.equal(active().thinkingEffortByRuntime['claude-code'], 'high');
+sidebar.switchConversation(roleChatId);
+assert.equal(active().pendingRuntime.modelId, 'chat-override');
+assert.equal(active().thinkingEffortByRuntime['claude-code'], 'low');
 
 // No Runs on: the chat's AI stays.
 fresh({ teamRoles: [role()] });

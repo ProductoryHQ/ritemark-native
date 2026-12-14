@@ -3,7 +3,7 @@
  * The fields are the role file's; Never says it is an instruction, not a
  * lock; Cancel is a text button on the left.
  */
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { STARTERS } from '../../../../../src/roles/starters';
 import type { RoleFieldsV1 } from '../../../../../src/roles/teamTypes';
 import {
@@ -43,8 +43,11 @@ export function RoleSheet() {
   const [fields, setFields] = useState<RoleFieldsV1>(blank);
   const [skillsText, setSkillsText] = useState('');
 
-  useEffect(() => {
-    if (!sheet) return;
+  const modelRef = useRef<HTMLButtonElement>(null);
+  const [previousSheet, setPreviousSheet] = useState<typeof sheet>(null);
+  // Load the draft before the dialog's autofocus runs. Later role-list updates leave the draft alone.
+  if (sheet !== previousSheet) setPreviousSheet(sheet);
+  if (sheet && sheet !== previousSheet) {
     let next: RoleFieldsV1 = blank;
     if (sheet.mode === 'edit') {
       const role = roles.find((r) => r.id === sheet.roleId);
@@ -55,9 +58,7 @@ export function RoleSheet() {
     }
     setFields(next);
     setSkillsText(next.startsWithSkills.join(', '));
-    // Only when the sheet opens: a roles/list arriving while it is open must not wipe what was typed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheet]);
+  }
 
   const set = <K extends keyof RoleFieldsV1>(key: K, value: RoleFieldsV1[K]) => setFields((f) => ({ ...f, [key]: value }));
   const submit = () => {
@@ -71,7 +72,13 @@ export function RoleSheet() {
 
   return (
     <Dialog open={sheet !== null} onOpenChange={(open) => { if (!open) close(); }}>
-      <DialogContent className="max-w-[420px]">
+      <DialogContent
+        className="max-w-[420px]"
+        onOpenAutoFocus={editing && sheet.focus === 'model' ? (event) => {
+          event.preventDefault();
+          (modelRef.current ?? (event.currentTarget as HTMLElement | null))?.focus();
+        } : undefined}
+      >
         <form className="flex min-h-0 flex-col" onSubmit={(event) => { event.preventDefault(); if (fields.name.trim() && !save) submit(); }}>
           <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
           <DialogBody className="flex flex-col gap-3.5">
@@ -105,7 +112,7 @@ export function RoleSheet() {
               <label className={LABEL} htmlFor="role-serves">Serves</label>
               <Input id="role-serves" placeholder="A client or a purpose, e.g. Northwind, the Q1 proposal" value={fields.serves} onChange={(e) => set('serves', e.target.value)} className={FIELD} />
             </div>
-            <RoleRunsOnFields value={fields.runsOn} onChange={(value) => set('runsOn', value)} />
+            <RoleRunsOnFields value={fields.runsOn} onChange={(value) => set('runsOn', value)} modelRef={modelRef} />
             <div>
               <label className={LABEL} htmlFor="role-skills">Starts with skills</label>
               <Input id="role-skills" placeholder="Skill names, with commas" value={skillsText} onChange={(e) => setSkillsText(e.target.value)} className={FIELD} />

@@ -279,6 +279,16 @@ function stampConversationId<T extends { conversationId?: string }>(turns: T[], 
   return turns.map((t) => (t.conversationId === conversationId ? t : { ...t, conversationId }));
 }
 
+interface RuntimeModelSelectionOptions {
+  confirmed?: boolean;
+  forRole?: boolean;
+  effort?: ThinkingEffort;
+}
+
+type RoleSheetState =
+  | { mode: 'make'; starter?: StarterIdV1 }
+  | { mode: 'edit'; roleId: string; focus?: 'model' };
+
 interface AISidebarState {
   workspacePath?: string;
   // ── Connection state (APP-GLOBAL) ──
@@ -375,7 +385,7 @@ interface AISidebarState {
   teamRoles: TeamRoleV1[];
   teamUnreadable: UnreadableRoleV1[];
   /** The make/edit sheet: a starter or blank to make, or a role to edit. */
-  roleSheet: { mode: 'make'; starter?: StarterIdV1 } | { mode: 'edit'; roleId: string } | null;
+  roleSheet: RoleSheetState | null;
   /** The role card opened from the head. */
   roleCardOpen: boolean;
   /** A save the sheet waits on, and its failure words. */
@@ -406,7 +416,7 @@ interface AISidebarState {
   makeRole: (input: { starter?: StarterIdV1; fields?: RoleFieldsV1 }, then?: { open: boolean; fill?: string }) => void;
   saveRole: (roleId: string, fields: RoleFieldsV1) => void;
   removeRole: (roleId: string) => void;
-  openRoleSheet: (sheet: { mode: 'make'; starter?: StarterIdV1 } | { mode: 'edit'; roleId: string }) => void;
+  openRoleSheet: (sheet: RoleSheetState) => void;
   closeRoleSheet: () => void;
   setRoleCardOpen: (open: boolean) => void;
   /** Put words in the open chat's box, focused, the cursor at `cursor`; `origin` tells the host where they came from. */
@@ -558,12 +568,12 @@ interface AISidebarState {
    * `forRole`: a role's own AI (opening Writer, who runs on OpenCode). It moves this chat only and leaves "the AI
    * last chosen" alone: that is the person's pick for plain chats (the Experience lead, PR 1261 follow-up).
    */
-  selectRuntimeModel: (runtimeId: AgentId, modelId: string, options?: { confirmed?: boolean; forRole?: boolean }) => void;
+  selectRuntimeModel: (runtimeId: AgentId, modelId: string, options?: RuntimeModelSelectionOptions) => void;
   /**
    * Sprint 128 (R9): a model or runtime switch that would end Claude's running
    * background work waits here for the user's answer in a dialog.
    */
-  backgroundSwitch: { conversationId: string; runtimeId: AgentId; modelId: string; taskCount: number } | null;
+  backgroundSwitch: { conversationId: string; runtimeId: AgentId; modelId: string; taskCount: number; options?: RuntimeModelSelectionOptions } | null;
   confirmBackgroundSwitch: () => void;
   cancelBackgroundSwitch: () => void;
   setPendingRuntime: (partial: Partial<PendingRuntimeSelection>) => void;
@@ -1195,9 +1205,13 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       acpProviders: state.acpProviders,
       gemini: state.geminiModels,
     }, state.defaultClaudeModel);
-    if (model) state.selectRuntimeModel(runsOn.runtime, model, { forRole: true });
-    else state.selectRoleRuntime(runsOn.runtime);
-    state.setThinkingEffort(runsOn.effort ?? 'auto');
+    const effort = runsOn.effort ?? 'auto';
+    if (model) {
+      state.selectRuntimeModel(runsOn.runtime, model, { forRole: true, effort });
+    } else {
+      state.selectRoleRuntime(runsOn.runtime);
+      state.setThinkingEffort(effort);
+    }
   }
 
   function restoreCatalogs(): RestoreCatalogs {
@@ -1675,7 +1689,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       const endsClaudeSession = conversation.selectedAgent === 'claude-code'
         && (runtimeId !== 'claude-code' || modelId !== conversation.selectedModel);
       if (taskCount > 0 && endsClaudeSession && !options?.confirmed) {
-        set({ backgroundSwitch: { conversationId: conversation.id, runtimeId, modelId, taskCount } });
+        set({ backgroundSwitch: { conversationId: conversation.id, runtimeId, modelId, taskCount, ...(options ? { options } : {}) } });
         return;
       }
 
@@ -1705,7 +1719,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         if (!options?.forRole) set({ lastChosenAgent: runtimeId });
         vscode.postMessage({ type: 'ai-select-agent', agentId: runtimeId, conversationId: conversation.id, ...(options?.forRole ? { remember: false } : {}) });
       }
-      if (runtimeId === 'claude-code' && conversation.selectedModel !== modelId) {
+      // This message writes the global Claude model. Role selections belong to this conversation.
+      if (!options?.forRole && runtimeId === 'claude-code' && conversation.selectedModel !== modelId) {
         vscode.postMessage({ type: 'ai-select-model', modelId, conversationId: conversation.id });
       }
       // Sprint 139 (#417, R6): a saved chat remembers the pick, even if nothing is sent before a restart.
@@ -1719,6 +1734,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           modelId: pendingModelId,
         });
       }
+      if (options?.effort) get().setThinkingEffort(options.effort);
     },
 
     backgroundSwitch: null,
@@ -1726,7 +1742,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       const pending = get().backgroundSwitch;
       set({ backgroundSwitch: null });
       if (pending && pending.conversationId === get().activeConversationId) {
-        get().selectRuntimeModel(pending.runtimeId, pending.modelId, { confirmed: true });
+        get().selectRuntimeModel(pending.runtimeId, pending.modelId, { ...pending.options, confirmed: true });
       }
     },
     cancelBackgroundSwitch: () => set({ backgroundSwitch: null }),

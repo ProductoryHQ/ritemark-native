@@ -41,7 +41,7 @@ import { ComposerResizeHandle } from './ComposerResizeHandle';
 import { dragCeiling } from './composerResize';
 import { ModelMenu, type ModelMenuGroup } from './ModelMenu';
 import { roleIdOfConversation } from './team/teamModel';
-import { EFFORT_LABELS, MODE_WORDS, effortStops, modeLine, planFirstPlaceholder, type ComposerModeValue } from './composerWords';
+import { EFFORT_LABELS, MODE_WORDS, modeLine, planFirstPlaceholder, type ComposerModeValue } from './composerWords';
 import { isAgentId } from '../../../../src/runtime/registry';
 import { deriveRuntimeAvailabilities, RUNTIME_LABELS } from './runtimeAvailability';
 import { AgentMentionPopup, type AgentMentionPopupHandle } from './AgentMentionPopup';
@@ -1235,8 +1235,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const visibleAgents = agents.filter((a) => !a.experimental || agenticEnabled);
   const canUseClaude = visibleAgents.some((a) => a.id === 'claude-code');
   const canUseCodex = visibleAgents.some((a) => a.id === 'codex');
-  const currentClaudeModel = models.find((m) => m.id === selectedModel) || models[0];
-  const currentCodexModel = codexModels.find((m) => m.id === codexSelectedModel) || codexModels.find((m) => m.id === defaultCodexModelId(codexModels));
+  const currentClaudeModel = models.find((m) => m.id === selectedModel || m.aliases?.includes(selectedModel)) || models[0];
+  const currentCodexModel = codexModels.find((m) => m.id === codexSelectedModel || m.aliases?.includes(codexSelectedModel))
+    || codexModels.find((m) => m.id === defaultCodexModelId(codexModels));
   const modelCatalogs = useMemo<ComposerModelCatalogs>(() => ({
     claude: models, codex: codexModels, opencode: byokProviderModels, acpProviders, gemini: geminiModels,
   }), [models, codexModels, byokProviderModels, acpProviders, geminiModels]);
@@ -1288,28 +1289,41 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       ? modelDisplayName(currentCodexModel) || codexSelectedModel || 'Model'
       : modelDisplayName(currentClaudeModel, true) || selectedModel || 'Model';
   const runtimeFooterLabel = `${isAgentMode ? runtimeLabel : 'Claude'} · ${runtimeModelLabel}`;
+  const activeRoleId = useAISidebarStore((s) => roleIdOfConversation(s.conversations, s.hostConversations, s.activeConversationId));
+  const openRoleSheet = useAISidebarStore((s) => s.openRoleSheet);
+  const roleRuntime = activeRoleId ? pendingRuntime.runtimeId : undefined;
   // The model menu's groups, in the order the picker has always had: Claude, ChatGPT, OpenCode (Sprint 76 R6/R7,
   // flag-gated), Gemini (Sprint 180 PR 6: its models by agy's names)
   const modelMenuGroups: ModelMenuGroup[] = useMemo(() => {
     const itemsFor = (runtime: AgentId) => composerModelItems(runtime, modelCatalogs).map((item) => ({
       ...item, value: `${runtime}:${item.value}`,
     }));
+    const openCodeEmpty = (
+      <div className="flex items-center gap-1.5 px-2 py-1.5">
+        <span className="text-[11px] text-[var(--r-ink-muted)]">Add API keys to use OpenCode</span>
+        <Tooltip label="Open settings" side="top">
+          <Button variant="link" className="h-auto p-0 text-[11px]" onClick={openAgentSettings}>Open settings</Button>
+        </Tooltip>
+      </div>
+    );
+    if (roleRuntime) {
+      return [{
+        label: RUNTIME_LABELS[roleRuntime],
+        items: roleRuntime === 'opencode' && !opencodeEnabled ? [] : itemsFor(roleRuntime),
+        empty: roleRuntime === 'opencode' && opencodeEnabled ? openCodeEmpty : undefined,
+      }];
+    }
     return [
       ...(canUseClaude && modelCatalogs.claude.length > 0 ? [{ label: 'Claude', items: itemsFor('claude-code') }] : []),
       ...(canUseCodex && modelCatalogs.codex.length > 0 ? [{ label: 'ChatGPT', items: itemsFor('codex') }] : []),
       ...(opencodeEnabled ? [{
         label: 'OpenCode',
         items: itemsFor('opencode'),
-        empty: (
-          <div className="flex items-center gap-1.5 px-2 py-1.5">
-            <span className="text-[11px] text-[var(--r-ink-muted)]">Add API keys to use OpenCode</span>
-            <Button variant="link" className="h-auto p-0 text-[11px]" onClick={openAgentSettings}>Open Settings</Button>
-          </div>
-        ),
+        empty: openCodeEmpty,
       }] : []),
       ...(modelCatalogs.gemini.length > 0 ? [{ label: 'Gemini', items: itemsFor('gemini') }] : []),
     ];
-  }, [canUseClaude, canUseCodex, modelCatalogs, opencodeEnabled, openAgentSettings]);
+  }, [canUseClaude, canUseCodex, modelCatalogs, opencodeEnabled, openAgentSettings, roleRuntime]);
   // 2026-08-05 Jarmo: no "N context" here — the context chips above the
   // composer already show exactly what's included; counting them again is noise.
   const contextSummary = [
@@ -1328,26 +1342,16 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     geminiModels,
   });
   const aiInformation = useAIInformationDisclosure();
-  const activeRoleId = useAISidebarStore((s) => roleIdOfConversation(s.conversations, s.hostConversations, s.activeConversationId));
   const setComposerModelLabel = useAISidebarStore((s) => s.setComposerModelLabel);
   useEffect(() => { setComposerModelLabel(runtimeModelLabel); }, [runtimeModelLabel, setComposerModelLabel]);
 
   const applyRuntimeChange = useCallback((value: string) => {
-    if (value.startsWith('claude-code:')) {
-      const modelId = value.slice('claude-code:'.length);
-      selectRuntimeModel('claude-code', modelId);
-    } else if (value.startsWith('codex:')) {
-      const modelId = value.slice('codex:'.length);
-      selectRuntimeModel('codex', modelId);
-    } else if (value.startsWith('opencode:')) {
-      // composite: opencode:<provider>/<model> — host expects bare provider/model
-      const providerModel = value.slice('opencode:'.length);
-      selectRuntimeModel('opencode', providerModel);
-    } else if (value.startsWith('gemini:')) {
-      // Sprint 180 PR 6: gemini:<model>, bare to the host
-      selectRuntimeModel('gemini', value.slice('gemini:'.length));
-    }
-  }, [selectRuntimeModel]);
+    const separator = value.indexOf(':');
+    if (separator < 0) return;
+    const runtime = value.slice(0, separator);
+    if (!isAgentId(runtime) || (roleRuntime && runtime !== roleRuntime)) return;
+    selectRuntimeModel(runtime, value.slice(separator + 1), roleRuntime ? { forRole: true } : undefined);
+  }, [roleRuntime, selectRuntimeModel]);
 
   function handleRuntimeChange(value: string) {
     // Sprint 110 R9: choosing another agent is already explicit intent. Stop
@@ -1750,26 +1754,21 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               </Button>
             </Tooltip>
           )}
-          {/* Sprint 186 (R7): in a role's chat the menu lists no models (the AI is changed in the role's card) but keeps
-              the thinking effort (PR 1251 review); with no effort to choose there is nothing to open, only the name. */}
-          {activeRoleId && !(composerThinkingEffortEnabled && effortStops(effortCapability).length > 0) ? (
-            <Tooltip label="The AI is changed in the role's card" side="top">
-              <span className="flex h-6 max-w-[42vw] shrink items-center truncate px-1.5 text-[11px] font-medium text-[var(--r-ink-muted)]">{runtimeModelLabel}</span>
-            </Tooltip>
-          ) : (
           <ModelMenu
-              value={runtimeSelectValue}
-              onSelect={handleRuntimeChange}
-              groups={activeRoleId ? [] : modelMenuGroups}
-              wideLabel={runtimeFooterLabel}
-              narrowLabel={runtimeModelLabel}
-              effort={composerThinkingEffortEnabled
-                ? { capability: effortCapability, value: composerThinkingEffort, onChange: setThinkingEffort, running: isLoading }
-                : null}
-              boundary={menuBoundary}
-              triggerClassName="flex h-6 w-36 max-w-[42vw] shrink min-w-[var(--model-min,2.5rem)] items-center gap-[3px] rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] max-[531px]:w-auto max-[531px]:basis-[var(--model-min,2.5rem)] max-[531px]:grow max-[531px]:max-w-max max-[531px]:px-1"
-            />
-          )}
+            value={runtimeSelectValue}
+            onSelect={handleRuntimeChange}
+            groups={modelMenuGroups}
+            wideLabel={runtimeFooterLabel}
+            narrowLabel={runtimeModelLabel}
+            effort={composerThinkingEffortEnabled
+              ? { capability: effortCapability, value: composerThinkingEffort, onChange: setThinkingEffort, running: isLoading }
+              : null}
+            boundary={menuBoundary}
+            onEditRoleDefaults={activeRoleId
+              ? () => openRoleSheet({ mode: 'edit', roleId: activeRoleId, focus: 'model' })
+              : undefined}
+            triggerClassName="flex h-6 w-36 max-w-[42vw] shrink min-w-[var(--model-min,2.5rem)] items-center gap-[3px] rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] max-[531px]:w-auto max-[531px]:basis-[var(--model-min,2.5rem)] max-[531px]:grow max-[531px]:max-w-max max-[531px]:px-1"
+          />
 
           {/* Sprint 103 R8 + 2026-08-05 Jarmo: ONE mode select. Sprint 182 (the Experience lead's "⚡ and ✦ in words",
               4 December 2026): the mode is its word, "Asks first" or "Auto", a dropdown like the model's; "Manual" never
