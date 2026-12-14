@@ -4,8 +4,6 @@
  * lock; Cancel is a text button on the left.
  */
 import { useEffect, useState } from 'react';
-import type { AgentId } from '../../../../../src/agent/types';
-import { RUNTIME_ORDER } from '../../../../../src/runtime/registry';
 import { STARTERS } from '../../../../../src/roles/starters';
 import type { RoleFieldsV1 } from '../../../../../src/roles/teamTypes';
 import {
@@ -19,21 +17,18 @@ import {
   DialogTitle,
   DIALOG_TEXT_CANCEL,
 } from '../../ui/dialog';
-import { RUNTIME_LABELS } from '../runtimeAvailability';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Textarea } from '../../ui/textarea';
 import { Tooltip } from '../../ui/tooltip';
 import { useAISidebarStore } from '../store';
+import { RoleRunsOnFields } from './RoleRunsOnFields';
 import { FaceAvatar } from './FaceAvatar';
 import { FACES } from './faces';
 
 export const NEVER_LINE = 'Ritemark tells the AI this; your approval setting still decides what runs.';
 
 const FIELD = 'mt-1';
-/** Radix Select has no empty value: this stands for "the chat's AI". */
-const CHAT_AI = 'chat';
 const LABEL = 'block text-[12px] font-medium text-[var(--r-ink-body)]';
 
 const blank: RoleFieldsV1 = { name: '', serves: '', face: 'aria', startsWithSkills: [], never: '', body: '' };
@@ -110,16 +105,7 @@ export function RoleSheet() {
               <label className={LABEL} htmlFor="role-serves">Serves</label>
               <Input id="role-serves" placeholder="A client or a purpose, e.g. Northwind, the Q1 proposal" value={fields.serves} onChange={(e) => set('serves', e.target.value)} className={FIELD} />
             </div>
-            <div>
-              <label className={LABEL} htmlFor="role-runs-on">Runs on</label>
-              <Select value={fields.runsOn?.runtime ?? CHAT_AI} onValueChange={(v) => set('runsOn', v === CHAT_AI ? undefined : { runtime: v as AgentId })}>
-                <SelectTrigger id="role-runs-on" className={FIELD} aria-label="Runs on"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={CHAT_AI}>The chat's AI</SelectItem>
-                  {RUNTIME_ORDER.map((id) => <SelectItem key={id} value={id}>{RUNTIME_LABELS[id]}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+            <RoleRunsOnFields value={fields.runsOn} onChange={(value) => set('runsOn', value)} />
             <div>
               <label className={LABEL} htmlFor="role-skills">Starts with skills</label>
               <Input id="role-skills" placeholder="Skill names, with commas" value={skillsText} onChange={(e) => setSkillsText(e.target.value)} className={FIELD} />

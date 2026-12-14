@@ -1,7 +1,7 @@
 import { makeTempDir } from '../testing/tempDir';
 import { test } from 'node:test';
 /** Sprint 186 R1, R3, R4: role files in `.agents/roles/`, their notes and the role context. */
-import { commentRoles, listRoleChoices, rolesListMessage } from './rolesProtocol';
+import { commentRoles, listRoleChoices, roleFieldsFrom, rolesListMessage } from './rolesProtocol';
 import { mockCloudFiles } from '../testing/cloudFile';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
@@ -24,6 +24,7 @@ import {
   serializeRole,
 } from './roleFiles';
 import { STARTERS } from './starters';
+import { isAgentId } from '../runtime/registry';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-roles-'));
 const project = (name: string) => {
@@ -121,6 +122,20 @@ try {
     }
   }
   // An unknown runtime is read as "the chat's AI", not an error.
+  const roleWithEffort = (runsOn: string) => parseRole('writer', `---\nname: Writer\nrunsOn:\n  runtime: codex\n${runsOn}---\n`);
+  const modelAndEffort = roleWithEffort('  model: some-model\n  effort: xhigh\n');
+  const expectedRunsOn = { runtime: 'codex', model: 'some-model', effort: 'xhigh' };
+  assert.deepEqual(modelAndEffort.runsOn, expectedRunsOn);
+  assert.deepEqual(parseRole('writer', serializeRole(modelAndEffort)).runsOn, expectedRunsOn);
+  const fields = { name: 'Writer', runsOn: expectedRunsOn };
+  assert.deepEqual(roleFieldsFrom(fields, isAgentId)?.runsOn, expectedRunsOn);
+  const runtimeAndModel = { runtime: 'codex', model: 'some-model' };
+  assert.deepEqual(roleWithEffort('  model: some-model\n  effort: invalid\n').runsOn, runtimeAndModel);
+  assert.deepEqual(roleFieldsFrom({ ...fields, runsOn: { ...expectedRunsOn, effort: false } }, isAgentId)?.runsOn, runtimeAndModel);
+  assert.deepEqual(roleWithEffort('  model: some-model\n').runsOn, runtimeAndModel);
+  assert.deepEqual(roleWithEffort('').runsOn, { runtime: 'codex' });
+  assert.doesNotMatch(serializeRole(roleWithEffort('')), /effort:|model:/);
+
   assert.equal(parseRole('x', '---\nname: X\nrunsOn:\n  runtime: llama\n---\n').runsOn, undefined);
   // Round trip of serialize → parse.
   const rt = parseRole('w', serializeRole({ ...STARTERS.checker, id: 'w', extra: { a: 1 } }));

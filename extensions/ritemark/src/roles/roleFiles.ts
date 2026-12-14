@@ -17,7 +17,9 @@ import { matterEngines, safeMatter } from '../utils/safeMatter';
 import { isRoleId, roleIdFromName } from './roleId';
 
 export { isRoleId, roleIdFromName };
-import type { AgentId } from '../agent/types';
+import type { RoleRunsOn } from './teamTypes';
+import { isThinkingEffort } from '../runtime/thinkingEffort';
+export type { RoleRunsOn } from './teamTypes';
 import { isAgentId } from '../runtime/registry';
 
 export const ROLES_DIR = path.join('.agents', 'roles');
@@ -36,11 +38,6 @@ const yamlEngine = (matterEngines as {
 type Fields = Record<string, unknown>;
 
 const KNOWN_FIELDS = new Set(['name', 'serves', 'runsOn', 'startsWithSkills', 'never', 'getsWorkFrom', 'signedBy', 'face']);
-
-export interface RoleRunsOn {
-  runtime: AgentId;
-  model?: string;
-}
 
 export interface RoleFile {
   id: string;
@@ -137,7 +134,8 @@ function runsOnOf(fm: Fields): RoleRunsOn | undefined {
   const runtime = String(v.runtime ?? '').trim();
   if (!isAgentId(runtime)) return undefined;
   const model = typeof v.model === 'string' && v.model.trim() ? v.model.trim() : undefined;
-  return { runtime, ...(model ? { model } : {}) };
+  const effort = typeof v.effort === 'string' ? v.effort.trim() : undefined;
+  return { runtime, ...(model ? { model } : {}), ...(isThinkingEffort(effort) ? { effort } : {}) };
 }
 
 /** Parse a role.md text. Throws when it has no frontmatter block, its YAML does not parse, or it has no name. */
@@ -169,7 +167,10 @@ export function parseRole(id: string, text: string): RoleFile {
 export function serializeRole(role: RoleFile): string {
   const fm: Fields = { name: role.name };
   if (role.serves) fm.serves = role.serves;
-  if (role.runsOn) fm.runsOn = { runtime: role.runsOn.runtime, ...(role.runsOn.model ? { model: role.runsOn.model } : {}) };
+  if (role.runsOn) {
+    const { runtime, model, effort } = role.runsOn;
+    fm.runsOn = { runtime, ...(model ? { model } : {}), ...(isThinkingEffort(effort) ? { effort } : {}) };
+  }
   if (role.startsWithSkills.length) fm.startsWithSkills = [...role.startsWithSkills];
   if (role.never) fm.never = role.never;
   fm.getsWorkFrom = role.getsWorkFrom || 'you';

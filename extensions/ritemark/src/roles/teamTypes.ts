@@ -3,6 +3,13 @@
  * webview imports them without pulling in `fs`.
  */
 import type { AgentId } from '../agent/types';
+import type { ThinkingEffort } from '../runtime/thinkingEffort';
+
+export interface RoleRunsOn {
+  runtime: AgentId;
+  model?: string;
+  effort?: ThinkingEffort;
+}
 
 export interface TeamRoleV1 {
   id: string;
@@ -10,7 +17,7 @@ export interface TeamRoleV1 {
   cloudOnly?: true;
   serves: string;
   face: string;
-  runsOn?: { runtime: AgentId; model?: string };
+  runsOn?: RoleRunsOn;
   startsWithSkills: string[];
   never: string;
   /** The role's instructions, for the edit sheet. */
@@ -37,7 +44,7 @@ export interface RoleFieldsV1 {
   name: string;
   serves: string;
   face: string;
-  runsOn?: { runtime: AgentId; model?: string };
+  runsOn?: RoleRunsOn;
   startsWithSkills: string[];
   never: string;
   body: string;

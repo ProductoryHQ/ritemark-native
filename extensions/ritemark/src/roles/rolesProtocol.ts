@@ -4,6 +4,7 @@
  */
 import { listRoles, readNotes, type RoleEntry } from './roleFiles';
 import type { AgentId } from '../agent/types';
+import { isThinkingEffort } from '../runtime/thinkingEffort';
 import type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 } from './teamTypes';
 
 export type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 };
@@ -55,8 +56,10 @@ export function roleFieldsFrom(value: unknown, isAgentId: (v: unknown) => v is A
   const name = text(v.name, 80);
   if (!name) return null;
   const runsOnRaw = v.runsOn as Record<string, unknown> | undefined;
+  const model = text(runsOnRaw?.model, 256);
+  const effort = runsOnRaw?.effort;
   const runsOn = runsOnRaw && isAgentId(runsOnRaw.runtime)
-    ? { runtime: runsOnRaw.runtime, ...(text(runsOnRaw.model, 256) ? { model: text(runsOnRaw.model, 256) } : {}) }
+    ? { runtime: runsOnRaw.runtime, ...(model ? { model } : {}), ...(isThinkingEffort(effort) ? { effort } : {}) }
     : undefined;
   return {
     name,

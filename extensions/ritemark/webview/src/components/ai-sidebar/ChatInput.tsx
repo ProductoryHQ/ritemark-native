@@ -31,7 +31,8 @@ import {
   useAIInformationDisclosure,
 } from './AIInformation';
 import { includesBrowserContext, resolveAIIdentity, skipsBrowserContext } from './aiDisclosure';
-import { defaultCodexModelId, modelDisplayName, parseModelDescription } from './modelPresentation';
+import { defaultCodexModelId, modelDisplayName } from './modelPresentation';
+import { composerEffortCapability, composerModelItems, composerOpenCodeModels, type ComposerModelCatalogs } from './composerModels';
 import { shouldQueueInsteadOfSend } from './composerQueue';
 import { queueFor } from './promptQueue';
 import { QueuePanel } from './QueuePanel';
@@ -51,7 +52,7 @@ import type { TeamRoleV1 } from '../../../../src/roles/teamTypes';
 import { SlashCommandPopup, type SlashCommandPopupHandle } from './SlashCommandPopup';
 import { type AgentDefinition, parseMentions, findAgent } from './agentRegistry';
 import { type SlashCommand, type CommandAction, parseCommand, chatCommands } from './slashCommands';
-import type { FileAttachment, PickChatFilesMessage, ThinkingEffortCapability } from './types';
+import type { AgentId, FileAttachment, PickChatFilesMessage } from './types';
 import { currentSlideChipLabel, currentSlideChipTooltip, type SlideAtSend } from '../../../../src/decks/currentSlide';
 
 import { vscode } from '../../lib/vscode';
@@ -1236,36 +1237,22 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const canUseCodex = visibleAgents.some((a) => a.id === 'codex');
   const currentClaudeModel = models.find((m) => m.id === selectedModel) || models[0];
   const currentCodexModel = codexModels.find((m) => m.id === codexSelectedModel) || codexModels.find((m) => m.id === defaultCodexModelId(codexModels));
-  // Sprint 76 R6: OpenCode model picker — only providers whose key is configured.
-  const openCodeModels: { compositeValue: string; label: string; description: string; hidden?: boolean }[] = [];
-  if (opencodeEnabled && byokProviderModels) {
-    for (const provider of ['google', 'openai', 'anthropic', 'openrouter'] as const) {
-      if (acpProviders?.[provider]) {
-        for (const m of byokProviderModels[provider] || []) {
-          openCodeModels.push({ compositeValue: `opencode:${provider}/${m.id}`, label: m.label, description: m.description, hidden: m.hidden });
-        }
-      }
-    }
-  }
-  const currentOpenCodeEntry = openCodeModels.find((m) => m.compositeValue === opencodeSelectedModel);
+  const modelCatalogs = useMemo<ComposerModelCatalogs>(() => ({
+    claude: models, codex: codexModels, opencode: byokProviderModels, acpProviders, gemini: geminiModels,
+  }), [models, codexModels, byokProviderModels, acpProviders, geminiModels]);
+  const openCodeModels = useMemo(() => opencodeEnabled ? composerOpenCodeModels(modelCatalogs) : [], [opencodeEnabled, modelCatalogs]);
+  const currentOpenCodeEntry = openCodeModels.find((m) => `opencode:${m.id}` === opencodeSelectedModel);
   const currentCatalogEffort = pendingRuntime.runtimeId === 'codex'
     ? currentCodexModel?.thinkingEffort
     : pendingRuntime.runtimeId === 'claude-code'
       ? currentClaudeModel?.thinkingEffort
       : undefined;
-  const effortCapability = useMemo<ThinkingEffortCapability | null>(() => {
-    if (runtimeCapabilities[pendingRuntime.runtimeId]?.thinkingEffortSource === 'runtime-live') {
-      return activeConversationId
-        ? thinkingEffortCapabilities[activeConversationId]?.[pendingRuntime.runtimeId] ?? null
-        : null;
-    }
-    return {
-      selectable: currentCatalogEffort?.levels ?? [],
-      ...(currentCatalogEffort?.defaultLevel ? { defaultLevel: currentCatalogEffort.defaultLevel } : {}),
-      source: 'model-catalog',
-      supportsAppliedValue: false,
-    };
-  }, [activeConversationId, currentCatalogEffort, pendingRuntime.runtimeId, runtimeCapabilities, thinkingEffortCapabilities]);
+  const usesLiveEffort = runtimeCapabilities[pendingRuntime.runtimeId]?.thinkingEffortSource === 'runtime-live';
+  const liveEffort = activeConversationId ? thinkingEffortCapabilities[activeConversationId]?.[pendingRuntime.runtimeId] : undefined;
+  const effortCapability = useMemo(
+    () => composerEffortCapability(currentCatalogEffort, usesLiveEffort, liveEffort),
+    [currentCatalogEffort, usesLiveEffort, liveEffort],
+  );
   const [localEffortNotice, setLocalEffortNotice] = useState<string | null>(null);
 
   useEffect(() => setLocalEffortNotice(null), [activeConversationId]);
@@ -1303,39 +1290,26 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const runtimeFooterLabel = `${isAgentMode ? runtimeLabel : 'Claude'} · ${runtimeModelLabel}`;
   // The model menu's groups, in the order the picker has always had: Claude, ChatGPT, OpenCode (Sprint 76 R6/R7,
   // flag-gated), Gemini (Sprint 180 PR 6: its models by agy's names)
-  const describedItem = (value: string, label: string, description?: string, isDefault = false) => {
-    const { versionLine, tagline } = parseModelDescription(description);
-    const primary = versionLine || label;
-    return { value, primary, ...(tagline ? { tagline } : {}), ...(isDefault ? { isDefault, defaultNote: `${primary} — Claude default` } : {}) };
-  };
-  const modelMenuGroups: ModelMenuGroup[] = [
-    ...(canUseClaude && models.length > 0
-      ? [{ label: 'Claude', items: models.filter((model) => !model.hidden).map((model) => describedItem(`claude-code:${model.id}`, model.label, model.description, model.isDefault)) }]
-      : []),
-    ...(canUseCodex && codexModels.length > 0
-      ? [{ label: 'ChatGPT', items: codexModels.map((model) => describedItem(`codex:${model.id}`, model.label, model.description)) }]
-      : []),
-    ...(opencodeEnabled
-      ? [{
+  const modelMenuGroups: ModelMenuGroup[] = useMemo(() => {
+    const itemsFor = (runtime: AgentId) => composerModelItems(runtime, modelCatalogs).map((item) => ({
+      ...item, value: `${runtime}:${item.value}`,
+    }));
+    return [
+      ...(canUseClaude && modelCatalogs.claude.length > 0 ? [{ label: 'Claude', items: itemsFor('claude-code') }] : []),
+      ...(canUseCodex && modelCatalogs.codex.length > 0 ? [{ label: 'ChatGPT', items: itemsFor('codex') }] : []),
+      ...(opencodeEnabled ? [{
         label: 'OpenCode',
-        items: openCodeModels.filter((entry) => !entry.hidden).map((entry) => ({
-          value: entry.compositeValue,
-          primary: entry.label,
-          ...(entry.description ? { tagline: entry.description } : {}),
-        })),
-        // A2: no provider keys configured
+        items: itemsFor('opencode'),
         empty: (
           <div className="flex items-center gap-1.5 px-2 py-1.5">
             <span className="text-[11px] text-[var(--r-ink-muted)]">Add API keys to use OpenCode</span>
             <Button variant="link" className="h-auto p-0 text-[11px]" onClick={openAgentSettings}>Open Settings</Button>
           </div>
         ),
-      }]
-      : []),
-    ...(geminiModels.length > 0
-      ? [{ label: 'Gemini', items: geminiModels.map((model) => ({ value: `gemini:${model.value}`, primary: model.name })) }]
-      : []),
-  ];
+      }] : []),
+      ...(modelCatalogs.gemini.length > 0 ? [{ label: 'Gemini', items: itemsFor('gemini') }] : []),
+    ];
+  }, [canUseClaude, canUseCodex, modelCatalogs, opencodeEnabled, openAgentSettings]);
   // 2026-08-05 Jarmo: no "N context" here — the context chips above the
   // composer already show exactly what's included; counting them again is noise.
   const contextSummary = [

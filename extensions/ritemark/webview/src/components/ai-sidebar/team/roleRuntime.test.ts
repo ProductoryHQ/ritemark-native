@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { useAISidebarStore, hydrateConversations } from '../store';
+import { changeRoleRuntime } from './roleRunsOn';
 import { createConversationState } from '../conversationState';
 import { vscode } from '../../../lib/vscode';
 import type { TeamRoleV1 } from '../../../../../src/roles/teamTypes';
@@ -53,6 +54,27 @@ assert.equal(active().pendingRuntime.modelId, '');
 assert.equal(useAISidebarStore.getState().lastChosenAgent, 'claude-code');
 const noModel = posted.filter((m) => (m as { type?: string }).type === 'ai-select-agent').pop() as { remember?: boolean } | undefined;
 assert.equal(noModel?.remember, false);
+
+// A role keeps its saved settings when picking the same AI, even if its list is temporarily empty.
+const customSettings = { runtime: 'codex', model: 'custom-model', effort: 'high' } as const;
+assert.deepEqual(changeRoleRuntime(customSettings, 'codex', []), customSettings);
+assert.deepEqual(changeRoleRuntime(customSettings, 'claude-code', ['other-model']), { runtime: 'claude-code' });
+assert.deepEqual(changeRoleRuntime(customSettings, 'claude-code', ['custom-model']), { runtime: 'claude-code', model: 'custom-model' });
+assert.equal(changeRoleRuntime(customSettings, undefined, []), undefined);
+
+fresh({ teamRoles: [role(customSettings)] });
+useAISidebarStore.getState().openRoleChat('writer');
+assert.equal(active().pendingRuntime.modelId, 'custom-model');
+assert.equal(active().thinkingEffortByRuntime.codex, 'high');
+
+const nextSettings = { runtime: 'codex', model: 'another-model', effort: 'low' } as const;
+const writer = role(nextSettings);
+useAISidebarStore.getState().saveRole(writer.id, writer);
+const requestId = useAISidebarStore.getState().roleSave?.requestId;
+assert.equal(active().pendingRuntime.modelId, 'custom-model', 'a card edit waits for the save to succeed');
+useAISidebarStore.getState().handleExtensionMessage({ type: 'roles/saved', roleId: writer.id, requestId } as never);
+assert.equal(active().pendingRuntime.modelId, 'another-model');
+assert.equal(active().thinkingEffortByRuntime.codex, 'low');
 
 // No Runs on: the chat's AI stays.
 fresh({ teamRoles: [role()] });

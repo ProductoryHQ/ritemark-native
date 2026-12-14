@@ -56,7 +56,9 @@ import {
   type PendingRuntimeSelection,
 } from './conversationState';
 import { clearSlot, setSlot, type ComposerSlots } from './composerQueue';
-import type { RoleFieldsV1, StarterIdV1, TeamRoleV1, UnreadableRoleV1 } from '../../../../src/roles/teamTypes';
+import { roleDefaultModel } from './team/roleRunsOn';
+import { roleIdOfConversation } from './team/teamModel';
+import type { RoleRunsOn, RoleFieldsV1, StarterIdV1, TeamRoleV1, UnreadableRoleV1 } from '../../../../src/roles/teamTypes';
 import {
   enqueueItem,
   removeItem as removeQueueItem,
@@ -377,7 +379,7 @@ interface AISidebarState {
   /** The role card opened from the head. */
   roleCardOpen: boolean;
   /** A save the sheet waits on, and its failure words. */
-  roleSave: { requestId: string; error?: string; then?: { open: boolean; fill?: string } } | null;
+  roleSave: { requestId: string; error?: string; then?: { open: boolean; fill?: string }; applyRunsOn?: { conversationId: string; value: RoleRunsOn } } | null;
   /** The newest "read its notes" fact per chat, from the host. */
   /** The model's name as the composer shows it, for the role head (one naming, never a catalogue id). */
   composerModelLabel: string;
@@ -1184,6 +1186,20 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
   }
 
   /** Sprint 139 (R6): the model lists a restored chat is checked against. */
+  function applyRoleRunsOn(runsOn: RoleRunsOn) {
+    const state = get();
+    const model = runsOn.model ?? roleDefaultModel(runsOn.runtime, {
+      claude: state.models,
+      codex: state.codexModels,
+      opencode: state.byokProviderModels,
+      acpProviders: state.acpProviders,
+      gemini: state.geminiModels,
+    }, state.defaultClaudeModel);
+    if (model) state.selectRuntimeModel(runsOn.runtime, model, { forRole: true });
+    else state.selectRoleRuntime(runsOn.runtime);
+    state.setThinkingEffort(runsOn.effort ?? 'auto');
+  }
+
   function restoreCatalogs(): RestoreCatalogs {
     const state = get();
     return {
@@ -2687,11 +2703,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         roleCardOpen: false,
       }));
       vscode.postMessage({ type: 'roles/bind-chat', conversationId: id, roleId });
-      // The role's AI (and model) when it names one; empty means the chat's AI.
-      if (role.runsOn) {
-        if (role.runsOn.model) get().selectRuntimeModel(role.runsOn.runtime, role.runsOn.model, { forRole: true });
-        else get().selectRoleRuntime(role.runsOn.runtime);
-      }
+      if (role.runsOn) applyRoleRunsOn(role.runsOn);
       // The cursor waits at the "…" the person replaces, or at the end.
       if (options?.fill) get().fillComposer(options.fill, options.fill.includes('…') ? options.fill.indexOf('…') : options.fill.length);
       focusComposerSoon();
@@ -2734,7 +2746,16 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
 
     saveRole: (roleId, fields) => {
       const requestId = nextId();
-      set({ roleSave: { requestId } });
+      const state = get();
+      const { activeConversationId } = state;
+      const previous = state.teamRoles.find((role) => role.id === roleId)?.runsOn;
+      const value = fields.runsOn;
+      const changed = value && (value.runtime !== previous?.runtime || value.model !== previous?.model || value.effort !== previous?.effort);
+      const applyRunsOn = changed && activeConversationId &&
+        roleIdOfConversation(state.conversations, state.hostConversations, activeConversationId) === roleId
+        ? { conversationId: activeConversationId, value }
+        : undefined;
+      set({ roleSave: { requestId, applyRunsOn } });
       vscode.postMessage({ type: 'roles/save', requestId, roleId, fields });
     },
 
@@ -4084,6 +4105,9 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           const pending = get().roleSave;
           if (!pending || pending.requestId !== message.requestId) break;
           set({ roleSave: null, roleSheet: null });
+          if (pending.applyRunsOn && pending.applyRunsOn.conversationId === get().activeConversationId) {
+            applyRoleRunsOn(pending.applyRunsOn.value);
+          }
           if (pending.then?.open) {
             const roleId = message.roleId;
             // The list arrives with or just before this answer; open once the role is known.
