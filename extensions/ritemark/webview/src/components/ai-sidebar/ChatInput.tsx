@@ -1372,7 +1372,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         // belongs to the input card, so the container border-top is dropped
         // whenever any notch (selected text / queued prompt) is showing.
         hasSelectedContext || queuedItems.length > 0 ? '' : 'border-t border-[var(--r-hairline)]'
-      } ${isDragOver ? 'bg-[var(--r-surface-soft)]' : ''}`}
+      } ${isDragOver ? 'bg-[var(--r-surface-soft)]' : ''} ${roleRuntime ? 'max-[531px]:px-1' : ''}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -1711,9 +1711,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             it shows: from about 179 px ("Auto", no level) to about 256 px ("Plans first", "· Medium"). The row wraps by
             its contents, not at a fixed width: the model's button starts at its least width (--model-min, measured in
             ModelMenu) and grows to its whole name, so the name shortens before anything wraps, and a level is never
-            cut. When the row can't hold everything, the microphone and Send go to a second row at its right end (the
-            Experience lead, (a)), then the mode to its left. */}
-        <div className="flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent flex-wrap gap-y-1 max-[531px]:gap-[3px] max-[531px]:px-1">
+            cut in plain chats. When the row can't hold everything, the microphone and Send go to a second row at its
+            right end, then the mode to its left. Role chats keep the controls together and allow the full label to truncate. */}
+        <div className={`flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent gap-y-1 ${roleRuntime && !recordBar ? 'flex-nowrap max-[531px]:gap-0.5 max-[531px]:px-0' : 'flex-wrap max-[531px]:gap-[3px] max-[531px]:px-1'}`}>
           {/* #1217: while the microphone listens, the record bar takes the row; the model and the mode come back after
               it. The microphone's own button stays mounted (hidden), so holding Ctrl+Option and its problem dialog
               keep working. */}
@@ -1765,6 +1765,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               ? { capability: effortCapability, value: composerThinkingEffort, onChange: setThinkingEffort, running: isLoading }
               : null}
             boundary={menuBoundary}
+            allowFullLabelTruncation={Boolean(roleRuntime)}
             onEditRoleDefaults={fixedRoleId
               ? () => openRoleSheet({ mode: 'edit', roleId: fixedRoleId, focus: 'model' })
               : undefined}
@@ -1786,7 +1787,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             }}
           >
             <SelectTrigger
-              className="h-6 w-auto shrink-0 gap-[3px] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] [&>svg]:ml-0 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:shrink-0 [&>svg]:opacity-70 max-[531px]:px-1"
+              className={`h-6 w-auto shrink-0 gap-[3px] border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:ring-0 focus-visible:border-[var(--r-hairline)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] [&>svg]:ml-0 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:shrink-0 [&>svg]:opacity-70 ${roleRuntime ? 'max-[531px]:px-0.5' : 'max-[531px]:px-1'}`}
               aria-label={`Mode: ${MODE_WORDS[modeValue]}`}
             >
               {/* div, not span — the SelectTrigger base applies [&>span]:line-clamp-1 */}

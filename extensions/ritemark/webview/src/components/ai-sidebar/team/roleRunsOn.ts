@@ -2,7 +2,7 @@ import type { RoleRunsOn } from '../../../../../src/roles/teamTypes';
 import { composerEffortCapability, composerModelItems, type ComposerModelCatalogs } from '../composerModels';
 import { EFFORT_LABELS, effortStops } from '../composerWords';
 import { defaultCodexModelId, modelDisplayName } from '../modelPresentation';
-import { openCodeLabel, resolveAvailableRuntimeModel, RUNTIME_LABELS, type RuntimeModelCatalogs } from '../runtimeAvailability';
+import { openCodeLabel, resolveAvailableRuntimeModel, type RuntimeModelCatalogs } from '../runtimeAvailability';
 import type { AgentId, ModelOption, ThinkingEffort, ThinkingEffortCapability } from '../types';
 
 export function changeRoleRuntime(
@@ -45,10 +45,9 @@ export function roleRunsOnSummary(runsOn: RoleRunsOn | undefined, catalogs: Comp
     (runtime === 'opencode' ? openCodeLabel(catalogs.opencode, model) : undefined) ||
     model
   );
-  return [RUNTIME_LABELS[runtime], label, effort && effort !== 'auto' ? EFFORT_LABELS[effort] : undefined]
-    .filter(Boolean).join(' · ');
+  const effortLabel = effort && effort !== 'auto' ? EFFORT_LABELS[effort] : undefined;
+  return [label, effortLabel].filter(Boolean).join(' · ') || undefined;
 }
-
 
 export function roleEffortField(
   saved: ThinkingEffort | undefined,

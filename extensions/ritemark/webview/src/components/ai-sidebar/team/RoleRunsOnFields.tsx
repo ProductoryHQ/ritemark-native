@@ -7,7 +7,6 @@ import { composerModelItems, type ComposerModelCatalogs } from '../composerModel
 import { EFFORT_LABELS } from '../composerWords';
 import { RUNTIME_LABELS } from '../runtimeAvailability';
 import { useAISidebarStore } from '../store';
-import type { AgentId } from '../types';
 import { changeRoleRuntime, roleCatalogModel, roleDefaultModel, roleEffortField } from './roleRunsOn';
 
 // Radix reserves the empty string for clearing a Select, so defaults use their own item.
@@ -64,11 +63,10 @@ export function useRoleModelCatalogs(): ComposerModelCatalogs {
   }), [claude, codex, opencode, opencodeEnabled, acpProviders, gemini]);
 }
 
-export function RoleRuntimeSelect({ value, onChange, catalogs, chatAI, compact = false, disabled }: {
+export function RoleRuntimeSelect({ value, onChange, catalogs, compact = false, disabled }: {
   value: RoleRunsOn | undefined;
   onChange: (value: RoleRunsOn | undefined) => void;
   catalogs: ComposerModelCatalogs;
-  chatAI?: AgentId;
   compact?: boolean;
   disabled?: boolean;
 }) {
@@ -88,7 +86,7 @@ export function RoleRuntimeSelect({ value, onChange, catalogs, chatAI, compact =
           <SelectTrigger id={id} className={compact ? 'h-7 w-auto min-w-0 gap-1.5 text-[12px]' : 'mt-1'}><SelectValue /></SelectTrigger>
         </Tooltip>
         <SelectContent className="z-[90]">
-          <SelectItem value={DEFAULT}>{chatAI ? `The chat's AI (${RUNTIME_LABELS[chatAI]})` : "The chat's AI"}</SelectItem>
+          <SelectItem value={DEFAULT}>The chat's AI</SelectItem>
           {RUNTIME_ORDER.map((runtime) => <SelectItem key={runtime} value={runtime}>{RUNTIME_LABELS[runtime]}</SelectItem>)}
         </SelectContent>
       </Select>

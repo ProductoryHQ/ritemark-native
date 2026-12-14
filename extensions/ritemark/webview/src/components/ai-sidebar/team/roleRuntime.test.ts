@@ -83,10 +83,12 @@ const catalogs = {
   acpProviders: { google: false, openai: false, anthropic: false, openrouter: false },
 };
 assert.equal(roleRunsOnSummary(undefined, catalogs), undefined);
-assert.equal(roleRunsOnSummary({ runtime: 'claude-code' }, catalogs), 'Claude');
-assert.equal(roleRunsOnSummary({ runtime: 'claude-code', effort: 'auto' }, catalogs), 'Claude');
+assert.equal(roleRunsOnSummary({ runtime: 'claude-code' }, catalogs), undefined);
+assert.equal(roleRunsOnSummary({ runtime: 'claude-code', effort: 'auto' }, catalogs), undefined);
+assert.equal(roleRunsOnSummary({ runtime: 'claude-code', effort: 'high' }, catalogs), 'High');
+assert.equal(roleRunsOnSummary({ runtime: 'claude-code', model: 'writer-alias', effort: 'auto' }, catalogs), 'Opus 5.5');
 const claudeDefaults = { runtime: 'claude-code', model: 'writer-alias', effort: 'high' } as const;
-assert.equal(roleRunsOnSummary(claudeDefaults, catalogs), 'Claude · Opus 5.5 · High');
+assert.equal(roleRunsOnSummary(claudeDefaults, catalogs), 'Opus 5.5 · High');
 
 // The model menu's picks only update the current chat, without changing the global Claude model.
 fresh({ teamRoles: [role(claudeDefaults)] });

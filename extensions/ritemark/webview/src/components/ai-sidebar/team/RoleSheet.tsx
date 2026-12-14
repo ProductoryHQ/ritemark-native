@@ -67,6 +67,7 @@ export function RoleSheet() {
     else makeRole({ fields: out }, { open: true });
   };
   const editing = sheet?.mode === 'edit';
+  const focusModel = editing && sheet.focus === 'model' && Boolean(fields.runsOn);
   const title = editing ? `Edit ${fields.name || 'role'}` : sheet?.starter ? `Make ${STARTERS[sheet.starter].name}` : 'Make a role';
   const action = editing ? 'Save' : `Make ${fields.name.trim() || 'role'}`;
 
@@ -74,9 +75,10 @@ export function RoleSheet() {
     <Dialog open={sheet !== null} onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent
         className="max-w-[420px]"
-        onOpenAutoFocus={editing && sheet.focus === 'model' ? (event) => {
+        onOpenAutoFocus={focusModel ? (event) => {
+          if (!modelRef.current) return;
           event.preventDefault();
-          (modelRef.current ?? (event.currentTarget as HTMLElement | null))?.focus();
+          modelRef.current.focus();
         } : undefined}
       >
         <form className="flex min-h-0 flex-col" onSubmit={(event) => { event.preventDefault(); if (fields.name.trim() && !save) submit(); }}>
@@ -106,7 +108,7 @@ export function RoleSheet() {
             </div>
             <div>
               <label className={LABEL} htmlFor="role-name">Name</label>
-              <Input id="role-name" autoFocus maxLength={80} value={fields.name} onChange={(e) => set('name', e.target.value)} className={FIELD} />
+              <Input id="role-name" autoFocus={!focusModel} maxLength={80} value={fields.name} onChange={(e) => set('name', e.target.value)} className={FIELD} />
             </div>
             <div>
               <label className={LABEL} htmlFor="role-serves">Serves</label>

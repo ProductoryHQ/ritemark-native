@@ -155,11 +155,11 @@ const classesNear = (marker: string, what: string): string[] => {
 // Sprint 182 PR 2d (the Experience lead's decluttered composer, 4 December 2026): nothing folds into a menu, and one
 // row holds down to a 266 px webview (the row needs about 183 px; the box is the webview less 82 px). Below that the
 // microphone and Send take a second row at its right end. (Spelled as suffixes on purpose: Tailwind scans this file.)
-const footerRow = classesNear('<div className="flex items-center gap-1.5 px-2 py-1.5 border-t', 'the footer row');
-assert.deepEqual(footerRow.filter((name) => name.endsWith('flex-wrap')), ['flex-wrap'], 'The footer row wraps by its contents, when it can hold no more');
+const rowStart = chatInput.indexOf('<div className={`flex items-center gap-1.5 px-2 py-1.5 border-t');
+assert.match(chatInput.slice(rowStart, rowStart + 270), /roleRuntime && !recordBar \? 'flex-nowrap [^']+' : 'flex-wrap [^']+'/,
+  'Role chat controls stay on one row, and plain chats and dictation keep content-based wrapping');
 assert.ok(!chatInput.includes('<DropdownMenu'), 'There is no "…" fold menu');
 assert.ok(!chatInput.includes('AIInformationButton'), 'AI information is not a button in the row');
-const rowStart = chatInput.indexOf('<div className="flex items-center gap-1.5 px-2 py-1.5 border-t');
 const attachAt = chatInput.indexOf("label={isLoading ? 'Attach files when the current reply has finished' : 'Attach files'}");
 const modelAt = chatInput.indexOf('<ModelMenu');
 assert.ok(rowStart < attachAt && attachAt < modelAt, 'Attach is the first item of the row, before the model');
@@ -169,7 +169,9 @@ const actionGroup = classesNear('<div className="ml-auto flex', 'the footer acti
 assert.ok(actionGroup.includes('shrink-0'), 'The microphone and Send never give up their room: the model shortens first');
 assert.ok(actionGroup.includes('ml-auto'), 'On two rows, the microphone and Send fill the second row from its right end, where Send always is');
 const modelButton = chatInput.slice(modelAt).match(/triggerClassName="([^"]*)"/)?.[1].split(' ') ?? [];
-assert.ok(modelButton.includes('min-w-[var(--model-min,2.5rem)]'), 'The model shows "Son…" and its level at the least, at every width');
+assert.ok(modelButton.includes('min-w-[var(--model-min,2.5rem)]'), 'The model trigger uses the minimum width measured from its contents');
+assert.ok(chatInput.includes('allowFullLabelTruncation={Boolean(roleRuntime)}'), 'Only role chats can truncate the full label');
+assert.match(modelMenu, /labelMin = allowFullLabelTruncation \? 0 : 28 \+ /, 'Plain chats keep room for the name and effort, and role chats can give that room to the other controls');
 assert.ok(
   ['max-[531px]:basis-[var(--model-min,2.5rem)]', 'max-[531px]:grow', 'max-[531px]:max-w-max'].every((name) => modelButton.includes(name)),
   'The model starts at its least width and takes the row\'s free room up to the length of its name, so the name shortens before the row wraps',

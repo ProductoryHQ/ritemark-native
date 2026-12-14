@@ -56,8 +56,6 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
   // A save from the card (AI, face) shows its failure here, not in the closed sheet (PR 1251 review).
   const save = useAISidebarStore((s) => s.roleSave);
   const sheetOpen = useAISidebarStore((s) => s.roleSheet !== null);
-  // An empty Runs on follows this chat's AI.
-  const chatAI = useAISidebarStore((s) => (s.activeConversationId ? s.conversations[s.activeConversationId]?.pendingRuntime.runtimeId : undefined) ?? 'claude-code');
   const catalogs = useRoleModelCatalogs();
   const summary = useMemo(() => roleRunsOnSummary(role.runsOn, catalogs), [role.runsOn, catalogs]);
   const fields = { name: role.name, serves: role.serves, face: role.face, startsWithSkills: role.startsWithSkills, never: role.never, body: role.body, ...(role.runsOn ? { runsOn: role.runsOn } : {}) };
@@ -68,7 +66,7 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
   };
 
   return (
-    <section aria-label={`${role.name}'s card`} className="relative mx-2 mb-2 mt-1 flex flex-col items-center gap-1.5 rounded-[10px] border border-[var(--r-hairline)] bg-[var(--r-surface)] px-1.5 pb-3.5 pt-4 text-center">
+    <section aria-label={`${role.name}'s card`} className="relative mx-2 mb-2 mt-1 flex shrink-0 flex-col items-center gap-1.5 rounded-[10px] border border-[var(--r-hairline)] bg-[var(--r-surface)] px-1.5 pb-3.5 pt-4 text-center">
       {closable && (
         <span className="absolute right-1.5 top-1.5">
           <Tooltip label="Close the card" side="left">
@@ -100,7 +98,6 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
             value={role.runsOn}
             onChange={(runsOn) => saveRole(role.id, { ...fields, runsOn })}
             catalogs={catalogs}
-            chatAI={chatAI}
             disabled={Boolean(save && !save.error)}
             compact
           />
