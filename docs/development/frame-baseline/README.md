@@ -2,7 +2,7 @@
 
 Ritemark 2.0's frame (the window, the places, the tab row, the columns and the menus) in 9 scenes, and from Sprint 134 the project at the centre in 8 more, in Ritemark Light and Ritemark Dark. It is the picture of how the frame should look. The later steps of 2.0 and every VS Code update compare against it, because the frame rests on VS Code's internal class names, which an update can change without warning.
 
-**Status:** captured on 18 October 2026 from Sprint 132's merge 2, on a fresh profile. It was re-taken the same day after You became an icon button in the toggles' muted ink; against the aad4cdd9 set, every scene changed by 0.04%, in the toggles and You only. It was re-taken again after a tab's close button moved to the right (S23 revised): only the terminal and many-tabs scenes changed (0.11–0.16%), where the tabs that are not chosen now keep the close button's room. A second run matched it to the pixel in all 18 scenes. **Jarmo approved it on 18 October 2026** ("baseline ok"), and merge 2 merged as `cb59f4cd`. A new baseline replaces these files only when Jarmo approves it.
+**Status:** captured on 18 October 2026 from Sprint 132's merge 2, on a fresh profile. It was re-taken the same day after You became an icon button in the toggles' muted ink; against the aad4cdd9 set, every scene changed by 0.04%, in the toggles and You only. It was re-taken again after a tab's close button moved to the right (S23 revised): only the terminal and many-tabs scenes changed (0.11–0.16%), where the tabs that are not chosen now keep the close button's room. A second run matched it to the pixel in all 18 scenes. **Jarmo approved it on 18 October 2026** ("baseline ok"), and merge 2 merged as `cb59f4cd`. A new baseline replaces these files when the Development manager retakes it (see the end of this file; Jarmo, 14 December 2026).
 
 ## The scenes
 
@@ -70,7 +70,7 @@ Every shell release's test checklist carries this check, from Sprint 136 (its R3
    node scripts/qa/frame-geometry.mjs --port <cdp-port>
    ```
 
-3. Every scene's JOINS line is ok, and a scene over 0.5% is fixed, or Jarmo approves it, before Gate 1 passes (below, "The joins pass").
+3. Every scene's JOINS line is ok, and a scene over 0.5% is fixed, or explained and retaken, before Gate 1 passes (below, "The joins pass").
 
 **The release images.** A production build differs from this dev baseline by design in More, which has no Copilot Chat (Sprint 135's E5: 1.05% and 1.02%). `release/` holds a production build's image for each such scene, and `--release` compares that scene with it; every other scene compares with the baseline above. They change the way the baseline does (below). The first two, `light-more-menu.png` and `dark-more-menu.png`, come from 2.0.0's RC1 (`c04eabf2`), captured on 21 October 2026 in the release session's Gate 1 prep. Against the dev baseline they differed by 1.07% and 1.04%, and the other 32 scenes matched. **Jarmo approved them on 21 October 2026** ("release pildid OK", through the Development manager; Sprint 136, D2).
 
