@@ -1290,6 +1290,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       : modelDisplayName(currentClaudeModel, true) || selectedModel || 'Model';
   const runtimeFooterLabel = `${isAgentMode ? runtimeLabel : 'Claude'} · ${runtimeModelLabel}`;
   const activeRoleId = useAISidebarStore((s) => roleIdOfConversation(s.conversations, s.hostConversations, s.activeConversationId));
+  const fixedRoleId = useAISidebarStore((s) => s.teamRoles.find((role) => role.id === activeRoleId && role.runsOn)?.id);
   const openRoleSheet = useAISidebarStore((s) => s.openRoleSheet);
   const roleRuntime = activeRoleId ? pendingRuntime.runtimeId : undefined;
   // The model menu's groups, in the order the picker has always had: Claude, ChatGPT, OpenCode (Sprint 76 R6/R7,
@@ -1764,8 +1765,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               ? { capability: effortCapability, value: composerThinkingEffort, onChange: setThinkingEffort, running: isLoading }
               : null}
             boundary={menuBoundary}
-            onEditRoleDefaults={activeRoleId
-              ? () => openRoleSheet({ mode: 'edit', roleId: activeRoleId, focus: 'model' })
+            onEditRoleDefaults={fixedRoleId
+              ? () => openRoleSheet({ mode: 'edit', roleId: fixedRoleId, focus: 'model' })
               : undefined}
             triggerClassName="flex h-6 w-36 max-w-[42vw] shrink min-w-[var(--model-min,2.5rem)] items-center gap-[3px] rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[11px] font-medium text-[var(--r-ink-muted)] hover:bg-[var(--r-surface-soft)] hover:text-[var(--r-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vscode-focusBorder)] data-[state=open]:bg-[var(--r-surface-soft)] data-[state=open]:text-[var(--r-ink-strong)] max-[531px]:w-auto max-[531px]:basis-[var(--model-min,2.5rem)] max-[531px]:grow max-[531px]:max-w-max max-[531px]:px-1"
           />

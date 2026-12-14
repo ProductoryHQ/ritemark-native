@@ -21,6 +21,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
+import type { RoleRunsOn } from '../roles/teamTypes';
 import type { AgentId } from '../agent/types';
 import { summarizeTerminalText } from '../commentTasks/CommentTaskController';
 import type { CommentTaskRuntimeSettings } from '../commentTasks/CommentTaskController';
@@ -37,7 +38,7 @@ import { ACTIVE_HANDOFF_STATES, TERMINAL_HANDOFF_STATES, type CardHandoffView, t
 /** What the ledger needs from the sidebar side of the host (UnifiedViewProvider). */
 export interface CardTaskSidebar {
   areDurableConversationsEnabled(): Promise<boolean>;
-  runtimeSettings(runtimeId: string): CommentTaskRuntimeSettings;
+  runtimeSettings(runtimeId: AgentId, runsOn?: RoleRunsOn): CommentTaskRuntimeSettings;
   /** Queue a turn; for `newConversation`, the answer names the new conversation. */
   enqueue(message: CommentTaskEnqueueMessage): Promise<{ outcome: CommentTaskEnqueueOutcome; conversationId?: string }>;
   /** Take a task's prompt out of its conversation's queue if it has not started. */
@@ -143,7 +144,7 @@ export class CardHandoffLedger implements HandoffLedger, AgentTaskListener {
     // Sprint 186 R8: Give to sets the role (null: an AI with no role); every other turn keeps the card's.
     const roleId = turn.roleId !== undefined ? turn.roleId ?? undefined : previous?.roleId;
     const texts = buildCardTurn(card, ask, { boardTools: this.deps.hasBoardTools?.(runtimeId) ?? false });
-    const settings = this.deps.sidebar.runtimeSettings(runtimeId);
+    const settings = this.deps.sidebar.runtimeSettings(runtimeId, turn.runsOn);
     const at = this.timestamp();
     const record: CardHandoffRecordV1 = {
       schemaVersion: 1,

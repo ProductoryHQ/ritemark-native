@@ -1,9 +1,9 @@
 import type { RoleRunsOn } from '../../../../../src/roles/teamTypes';
-import { composerModelItems, type ComposerModelCatalogs } from '../composerModels';
-import { EFFORT_LABELS } from '../composerWords';
+import { composerEffortCapability, composerModelItems, type ComposerModelCatalogs } from '../composerModels';
+import { EFFORT_LABELS, effortStops } from '../composerWords';
 import { defaultCodexModelId, modelDisplayName } from '../modelPresentation';
 import { openCodeLabel, resolveAvailableRuntimeModel, RUNTIME_LABELS, type RuntimeModelCatalogs } from '../runtimeAvailability';
-import type { AgentId } from '../types';
+import type { AgentId, ModelOption, ThinkingEffort, ThinkingEffortCapability } from '../types';
 
 export function changeRoleRuntime(
   current: RoleRunsOn | undefined,
@@ -47,4 +47,22 @@ export function roleRunsOnSummary(runsOn: RoleRunsOn | undefined, catalogs: Comp
   );
   return [RUNTIME_LABELS[runtime], label, effort && effort !== 'auto' ? EFFORT_LABELS[effort] : undefined]
     .filter(Boolean).join(' · ');
+}
+
+
+export function roleEffortField(
+  saved: ThinkingEffort | undefined,
+  catalogEffort: ModelOption['thinkingEffort'],
+  usesLiveEffort: boolean,
+  isActiveModel: boolean,
+  liveEffort?: ThinkingEffortCapability,
+) {
+  const capability = (usesLiveEffort && isActiveModel ? liveEffort : undefined) ?? composerEffortCapability(catalogEffort, false);
+  const stops = effortStops(capability).filter((stop) => stop !== 'auto');
+  const retained = saved && !stops.some((stop) => stop === saved) ? saved : undefined;
+  const tip = stops.length ? 'How much the model thinks'
+    : !isActiveModel || (usesLiveEffort && !liveEffort)
+      ? 'Thinking effort is chosen in a chat on this AI'
+      : 'This model chooses its own thinking effort.';
+  return { stops, retained, tip };
 }

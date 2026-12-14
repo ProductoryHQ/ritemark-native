@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { useAISidebarStore, hydrateConversations } from '../store';
-import { changeRoleRuntime, roleRunsOnSummary } from './roleRunsOn';
+import { changeRoleRuntime, roleEffortField, roleRunsOnSummary } from './roleRunsOn';
 import { createConversationState } from '../conversationState';
 import { vscode } from '../../../lib/vscode';
 import type { TeamRoleV1 } from '../../../../../src/roles/teamTypes';
@@ -113,6 +113,62 @@ assert.equal(active().thinkingEffortByRuntime['claude-code'], 'high');
 sidebar.switchConversation(roleChatId);
 assert.equal(active().pendingRuntime.modelId, 'chat-override');
 assert.equal(active().thinkingEffortByRuntime['claude-code'], 'low');
+
+// A plain chat after a role uses the last plain AI and the app-wide Claude model.
+for (const runtime of ['claude-code', 'codex'] as const) {
+  fresh({
+    teamRoles: [role(claudeDefaults)],
+    lastChosenAgent: runtime,
+    globalClaudeModel: 'plain-model',
+    models: [...catalogs.claude, { id: 'plain-model', label: 'Plain model' }],
+    codexModels: [{ id: 'codex-first', label: 'First' }, { id: 'codex-default', label: 'Default', isDefault: true }],
+  });
+  const state = useAISidebarStore.getState();
+  state.openRoleChat('writer');
+  const writerChat = active().id;
+  state.requestNewThread();
+  assert.notEqual(active().id, writerChat, 'even an empty role chat is not reused as a plain chat');
+  assert.equal(active().roleId, undefined);
+  assert.equal(active().selectedAgent, runtime);
+  assert.equal(active().selectedModel, 'plain-model');
+  assert.deepEqual(active().pendingRuntime, {
+    runtimeId: runtime, modelId: runtime === 'claude-code' ? 'plain-model' : 'codex-default', mode: 'auto',
+  });
+  assert.deepEqual(active().thinkingEffortByRuntime, {});
+}
+
+// The sheet falls back to the composer's catalog stops and keeps an unavailable saved label.
+const chatEffortTip = 'Thinking effort is chosen in a chat on this AI';
+assert.deepEqual(roleEffortField('high', undefined, true, false), { stops: [], retained: 'high', tip: chatEffortTip });
+assert.deepEqual(roleEffortField('auto', undefined, true, true), { stops: [], retained: 'auto', tip: chatEffortTip });
+assert.deepEqual(roleEffortField('high', { levels: ['low'] }, true, false), {
+  stops: ['low'], retained: 'high', tip: 'How much the model thinks',
+});
+assert.deepEqual(roleEffortField('high', { levels: ['low'] }, false, false), {
+  stops: ['low'], retained: 'high', tip: 'How much the model thinks',
+});
+assert.deepEqual(roleEffortField('high', undefined, true, true, {
+  selectable: ['high'], source: 'runtime-live', supportsAppliedValue: true,
+}), { stops: ['high'], retained: undefined, tip: 'How much the model thinks' });
+
+// A switch with no catalog model still waits for confirmation, carrying effort to the new AI.
+fresh({ teamRoles: [role({ runtime: 'opencode', effort: 'high' })] });
+const background = useAISidebarStore.getState();
+background.restoreActiveConversation({
+  backgroundTasks: [{ taskId: 'background-one' }],
+  thinkingEffortByRuntime: { 'claude-code': 'low' },
+});
+background.openRoleChat('writer');
+assert.equal(active().pendingRuntime.runtimeId, 'claude-code');
+assert.deepEqual(active().thinkingEffortByRuntime, { 'claude-code': 'low' });
+assert.equal(useAISidebarStore.getState().backgroundSwitch?.options?.effort, 'high');
+background.cancelBackgroundSwitch();
+assert.deepEqual(active().thinkingEffortByRuntime, { 'claude-code': 'low' });
+background.openRoleChat('writer', { fresh: true });
+background.confirmBackgroundSwitch();
+assert.equal(active().pendingRuntime.runtimeId, 'opencode');
+assert.equal(active().pendingRuntime.modelId, '');
+assert.deepEqual(active().thinkingEffortByRuntime, { 'claude-code': 'low', opencode: 'high' });
 
 // No Runs on: the chat's AI stays.
 fresh({ teamRoles: [role()] });

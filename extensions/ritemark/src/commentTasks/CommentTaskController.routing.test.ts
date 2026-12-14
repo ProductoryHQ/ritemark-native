@@ -6,6 +6,7 @@
  *
  * Run: npx tsx src/commentTasks/CommentTaskController.routing.test.ts
  */
+import { roleTaskSelection } from '../roles/roleTaskSelection';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -468,11 +469,21 @@ async function main(): Promise<void> {
   {
     const WRITER: CommentTaskDestination & { isOpen: boolean } = { conversationId: 'conv-writer', bindingGeneration: 1, title: 'Writer’s chat', created: false, runtimeId: null, isOpen: false };
     const checked: string[] = [];
+    const runsOn = { runtime: 'opencode', model: 'opencode:google/writer-model', effort: 'high' } as const;
     const h = harness({
       chats: [{ conversationId: 'conv-draft', changedFiles: [{ path: DOC, changedAt: '2026-11-07T08:00:00Z' }] }],
       records: new Map([['conv-draft', DRAFT], ['conv-writer', WRITER]]),
     }, {
-      roleFor: (roleId) => (roleId === 'writer' ? { name: 'Writer', runtimeId: 'opencode' } : null),
+      roleFor: (roleId) => (roleId === 'writer' ? { name: 'Writer', runtimeId: 'opencode', runsOn } : null),
+      runtimeSettings: (_id, runtime, roleDefaults) => ({
+        ...roleTaskSelection(runtime, roleDefaults, {
+          findModel: (id) => id === 'google/writer-model' ? id : undefined,
+          defaultModel: () => null,
+          preferredModel: () => 'google/global-model',
+          effort: 'low',
+        }),
+        approvalMode: 'auto',
+      }),
       roleConversation: async (roleId) => (roleId === 'writer' ? WRITER : null),
       checkAvailability: async (runtimeId) => { checked.push(runtimeId); return { usable: true }; },
     });
@@ -481,6 +492,8 @@ async function main(): Promise<void> {
     assert.deepEqual(checked, ['opencode'], 'Writer’s AI is the one checked');
     assert.equal(h.enqueued[0].runtimeId, 'opencode');
     assert.equal(h.enqueued[0].roleId, 'writer', 'the turn runs as Writer');
+    assert.equal(h.enqueued[0].modelId, 'google/writer-model');
+    assert.equal(h.enqueued[0].thinkingEffort, 'high');
     const record = await h.store.get(h.enqueued[0].taskId);
     assert.deepEqual(record?.assignment, { alias: 'opencode', runtimeId: 'opencode', surface: 'rail', roleId: 'writer' }, 'alias and runtime agree');
 

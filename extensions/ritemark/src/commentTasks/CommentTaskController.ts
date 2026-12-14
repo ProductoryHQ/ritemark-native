@@ -18,6 +18,7 @@
  */
 
 import { createHash, randomUUID } from 'crypto';
+import type { RoleRunsOn } from '../roles/teamTypes';
 import type { AgentId } from '../agent/types';
 import type { ProjectScopeDescriptorV1 } from '../conversations/types';
 import type { SlideAtSend } from '../decks/currentSlide';
@@ -175,7 +176,7 @@ export interface CommentTaskControllerDependencies {
    * Sprint 186 R8: a role `@writer` names, while it is on the team: its name and the AI it runs on (its own, or the
    * AI the person last chose when it names none). Null when it is gone.
    */
-  roleFor?(roleId: string): { name: string; runtimeId?: AgentId } | null;
+  roleFor?(roleId: string): { name: string; runtimeId?: AgentId; runsOn?: RoleRunsOn } | null;
   /**
    * Review of #1261, one rule with the composer's @Writer: a role that names no AI runs on the AI of its chat the
    * task lands in, and a new chat on the AI the person last chose (this).
@@ -184,7 +185,7 @@ export interface CommentTaskControllerDependencies {
   /** The role's latest chat when it is free (not working or waiting on the person); null for a new one. */
   roleConversation?(roleId: string): Promise<(CommentTaskDestination & { isOpen: boolean }) | null>;
   /** Frozen per-turn settings for the destination conversation. */
-  runtimeSettings(conversationId: string, runtimeId: string): CommentTaskRuntimeSettings;
+  runtimeSettings(conversationId: string, runtimeId: AgentId, runsOn?: RoleRunsOn): CommentTaskRuntimeSettings;
   /** One prompt builder for both surfaces, given the REAL document label. */
   buildPrompt(document: CommentTaskDocument, comments: CommentTaskCommentV1[]): string;
   /**
@@ -436,7 +437,7 @@ export class CommentTaskController {
       // task waits, as a card's task does, and starts when there is room.
       const room = await this.hasRoom(destination.conversationId, routed.newChat, routed.isOpen);
 
-      const settings = this.dependencies.runtimeSettings(destination.conversationId, runtimeId);
+      const settings = this.dependencies.runtimeSettings(destination.conversationId, runtimeId, role?.runsOn);
       const prompt = this.dependencies.buildPrompt(document, request.comments);
       const at = this.timestamp();
       const record: CommentTaskRecordV1 = {

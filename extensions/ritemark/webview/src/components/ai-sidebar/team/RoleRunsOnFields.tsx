@@ -3,16 +3,15 @@ import { isAgentId, RUNTIME_ORDER } from '../../../../../src/runtime/registry';
 import type { RoleRunsOn } from '../../../../../src/roles/teamTypes';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Tooltip } from '../../ui/tooltip';
-import { composerEffortCapability, composerModelItems, type ComposerModelCatalogs } from '../composerModels';
-import { EFFORT_LABELS, effortStops } from '../composerWords';
+import { composerModelItems, type ComposerModelCatalogs } from '../composerModels';
+import { EFFORT_LABELS } from '../composerWords';
 import { RUNTIME_LABELS } from '../runtimeAvailability';
 import { useAISidebarStore } from '../store';
 import type { AgentId } from '../types';
-import { changeRoleRuntime, roleCatalogModel, roleDefaultModel } from './roleRunsOn';
+import { changeRoleRuntime, roleCatalogModel, roleDefaultModel, roleEffortField } from './roleRunsOn';
 
 // Radix reserves the empty string for clearing a Select, so defaults use their own item.
 const DEFAULT = '__default__';
-const OWN_EFFORT = 'This model chooses its own thinking effort.';
 
 function RoleSelect({ label, tip, value, onChange, children, disabled, displayValue, triggerRef }: {
   label: string;
@@ -113,15 +112,18 @@ export function RoleRunsOnFields({ value, onChange, modelRef }: {
   const selectedModel = value?.model ? models.find((model) => model.value === selectedModelId) : undefined;
   const retainedModel = value?.model && !selectedModel ? value.model : undefined;
   const usesLiveEffort = useAISidebarStore((s) => !!runtime && s.runtimeCapabilities[runtime]?.thinkingEffortSource === 'runtime-live');
-  const liveEffort = useAISidebarStore((s) => {
-    if (!usesLiveEffort || !runtime || !s.activeConversationId) return undefined;
-    const pending = s.conversations[s.activeConversationId]?.pendingRuntime;
-    if (pending?.runtimeId !== runtime || pending.modelId !== effectiveModelId?.replace(/^(opencode|gemini):/, '')) return undefined;
-    return s.thinkingEffortCapabilities[s.activeConversationId]?.[runtime];
+  const isActiveModel = useAISidebarStore((s) => {
+    const pending = s.activeConversationId ? s.conversations[s.activeConversationId]?.pendingRuntime : undefined;
+    if (!pending || pending.runtimeId !== runtime) return false;
+    return pending.modelId === (catalogModel?.id ?? effectiveModelId?.replace(/^(opencode|gemini):/, ''))
+      || !!catalogModel?.aliases?.includes(pending.modelId);
   });
-  const capability = composerEffortCapability(catalogModel?.thinkingEffort, usesLiveEffort, liveEffort);
-  const stops = effortStops(capability).filter((stop) => stop !== 'auto');
-  const effort = stops.find((stop) => stop === value?.effort);
+  const liveEffort = useAISidebarStore((s) =>
+    usesLiveEffort && isActiveModel && runtime && s.activeConversationId
+      ? s.thinkingEffortCapabilities[s.activeConversationId]?.[runtime]
+      : undefined,
+  );
+  const { stops, retained, tip } = roleEffortField(value?.effort, catalogModel?.thinkingEffort, usesLiveEffort, isActiveModel, liveEffort);
 
   const aiDefault = runtime ? `${RUNTIME_LABELS[runtime]}'s default` : undefined;
 
@@ -156,8 +158,9 @@ export function RoleRunsOnFields({ value, onChange, modelRef }: {
       {modelField}
       {value && effortEnabled && (
         <RoleSelect
-          label="Thinking effort" tip={stops.length ? 'How much the model thinks' : OWN_EFFORT}
-          value={effort ?? DEFAULT} disabled={!stops.length}
+          label="Thinking effort" tip={tip}
+          value={value.effort ?? DEFAULT} displayValue={value.effort ? EFFORT_LABELS[value.effort] : aiDefault}
+          disabled={!stops.length}
           onChange={(next) => {
             const effort = stops.find((stop) => stop === next);
             const { runtime, model } = value;
@@ -166,6 +169,7 @@ export function RoleRunsOnFields({ value, onChange, modelRef }: {
         >
           <SelectItem value={DEFAULT}>{aiDefault}</SelectItem>
           {stops.map((stop) => <SelectItem key={stop} value={stop}>{EFFORT_LABELS[stop]}</SelectItem>)}
+          {retained && <SelectItem value={retained} disabled>{EFFORT_LABELS[retained]}</SelectItem>}
         </RoleSelect>
       )}
     </div>

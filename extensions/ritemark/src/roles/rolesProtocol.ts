@@ -5,7 +5,7 @@
 import { listRoles, readNotes, type RoleEntry } from './roleFiles';
 import type { AgentId } from '../agent/types';
 import { isThinkingEffort } from '../runtime/thinkingEffort';
-import type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 } from './teamTypes';
+import type { RoleFieldsV1, RoleRunsOn, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 } from './teamTypes';
 
 export type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 };
 
@@ -84,6 +84,7 @@ export interface CommentRoleV1 {
    * decides at send, so the list doesn't guess one).
    */
   runtimeId?: AgentId;
+  runsOn?: RoleRunsOn;
 }
 
 const commentRolesCache = new Map<string, CommentRoleV1[]>();
@@ -105,7 +106,7 @@ export function commentRoles(projectRoot: string | undefined): CommentRoleV1[] {
 export function roleChoice(entry: RoleEntry): CommentRoleV1 | undefined {
   if (entry.ok) {
     const { id, name, face, runsOn } = entry.role;
-    return { id, name, face, ...(runsOn ? { runtimeId: runsOn.runtime } : {}) };
+    return { id, name, face, ...(runsOn ? { runtimeId: runsOn.runtime, runsOn } : {}) };
   }
   return 'cloudOnly' in entry ? { id: entry.id, name: entry.id, face: '' } : undefined;
 }

@@ -1,3 +1,4 @@
+import { roleTaskSelection } from '../roles/roleTaskSelection';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -25,9 +26,14 @@ class FakeSidebar implements CardTaskSidebar {
   async areDurableConversationsEnabled() {
     return true;
   }
-  runtimeSettings() {
-    return { modelId: 'model-x', approvalMode: 'auto' as const, thinkingEffort: 'auto' };
-  }
+  runtimeSettings: CardTaskSidebar['runtimeSettings'] = (runtime, runsOn) => ({
+    ...roleTaskSelection(runtime, runsOn, {
+      findModel: (id) => id === 'writer-alias' ? 'writer-model' : undefined,
+      defaultModel: () => 'default-model',
+      preferredModel: () => 'model-x',
+    }),
+    approvalMode: 'auto',
+  });
   async enqueue(message: CommentTaskEnqueueMessage) {
     this.enqueued.push(message);
     return this.answer;
@@ -151,11 +157,16 @@ async function main(): Promise<void> {
     const { board, sidebar, ledger } = setup();
     sidebar.conversations.add('client-1');
     const card = await board.create({ title: 'Write the intro', stage: 'doing', by: 'you' });
-    assert.deepEqual(await ledger.start({ card, runtimeId: 'opencode', kind: 'give', roleId: 'writer' }), { ok: true });
+    const runsOn = { runtime: 'opencode', model: 'writer-alias', effort: 'high' } as const;
+    assert.deepEqual(await ledger.start({ card, runtimeId: 'opencode', kind: 'give', roleId: 'writer', runsOn }), { ok: true });
+    assert.equal(sidebar.enqueued[0].modelId, 'writer-model');
+    assert.equal(sidebar.enqueued[0].thinkingEffort, 'high');
     assert.equal(sidebar.enqueued[0].roleId, 'writer', 'the turn runs as the role');
     assert.equal(ledger.list().get(card.id)?.roleId, 'writer', 'the card shows the role');
     await ledger.stop(card.id);
-    assert.deepEqual(await ledger.start({ card, runtimeId: 'opencode', kind: 'retry' }), { ok: true });
+    assert.deepEqual(await ledger.start({ card, runtimeId: 'opencode', kind: 'retry', runsOn: { ...runsOn, model: 'removed-model' } }), { ok: true });
+    assert.equal(sidebar.enqueued[1].modelId, 'default-model', 'a removed model falls back to the runtime default');
+    assert.equal(sidebar.enqueued[1].thinkingEffort, 'high');
     assert.equal(sidebar.enqueued[1].roleId, 'writer', 'a later turn keeps the role');
     await ledger.stop(card.id);
     await ledger.start({ card, runtimeId: 'claude-code', kind: 'give', roleId: null });

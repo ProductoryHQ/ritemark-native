@@ -86,7 +86,8 @@ assert.match(chatInput, /if \(roleRuntime\) \{[\s\S]*?itemsFor\(roleRuntime\)/);
 assert.match(chatInput, /selectRuntimeModel\(runtime, value\.slice\(separator \+ 1\), roleRuntime \? \{ forRole: true \}/);
 assert.match(chatInput, /groups=\{modelMenuGroups\}/);
 assert.match(chatInput, /onChange: setThinkingEffort/);
-assert.match(chatInput, /onEditRoleDefaults=\{activeRoleId\s*\? \(\) => openRoleSheet\(\{ mode: 'edit', roleId: activeRoleId, focus: 'model' \}\)/);
+assert.match(chatInput, /const fixedRoleId = .*role\.id === activeRoleId && role\.runsOn/);
+assert.match(chatInput, /onEditRoleDefaults=\{fixedRoleId\s*\? \(\) => openRoleSheet\(\{ mode: 'edit', roleId: fixedRoleId, focus: 'model' \}\)/);
 const { ModelMenu } = await import('./ModelMenu');
 let editRoleClick: (() => void) | undefined;
 const recordMenuAction = {

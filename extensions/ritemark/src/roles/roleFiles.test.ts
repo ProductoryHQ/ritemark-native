@@ -1,7 +1,7 @@
 import { makeTempDir } from '../testing/tempDir';
 import { test } from 'node:test';
 /** Sprint 186 R1, R3, R4: role files in `.agents/roles/`, their notes and the role context. */
-import { commentRoles, listRoleChoices, roleFieldsFrom, rolesListMessage } from './rolesProtocol';
+import { commentRoles, listRoleChoices, roleChoice, roleFieldsFrom, rolesListMessage } from './rolesProtocol';
 import { mockCloudFiles } from '../testing/cloudFile';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
@@ -126,6 +126,7 @@ try {
   const modelAndEffort = roleWithEffort('  model: some-model\n  effort: xhigh\n');
   const expectedRunsOn = { runtime: 'codex', model: 'some-model', effort: 'xhigh' };
   assert.deepEqual(modelAndEffort.runsOn, expectedRunsOn);
+  assert.deepEqual(roleChoice({ ok: true, role: modelAndEffort, modifiedMs: 0 })?.runsOn, expectedRunsOn);
   assert.deepEqual(parseRole('writer', serializeRole(modelAndEffort)).runsOn, expectedRunsOn);
   const fields = { name: 'Writer', runsOn: expectedRunsOn };
   assert.deepEqual(roleFieldsFrom(fields, isAgentId)?.runsOn, expectedRunsOn);
