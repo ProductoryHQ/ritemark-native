@@ -64,6 +64,22 @@ assert.ok(rail.indexOf('<TeamSection />') < rail.indexOf('label="New chat"'), 't
 // A role's empty chat speaks as the role.
 assert.equal(roleStartingHeading('Writer'), 'What shall Writer work on?');
 assert.equal(roleStartingSentence('Writer', 'OpenCode'), 'Writer works across your open documents and the whole project, on OpenCode.');
+const sidebar = fs.readFileSync(path.join(here, '..', 'AISidebar.tsx'), 'utf8');
+assert.match(sidebar, /hasAnyRuntimeConversation \? 'overflow-hidden' : 'overflow-y-auto'\}\x60\}>\s*<RoleCardSlot \/>/,
+  'The card sits in the empty conversation scroll area ahead of the heading');
+const startingPoints = fs.readFileSync(path.join(here, '..', 'StartingPoints.tsx'), 'utf8');
+assert.ok(startingPoints.includes("roleName ? 'flex-auto shrink-0'"), 'The role heading keeps its full height in that scroll area');
+const card = fs.readFileSync(path.join(here, 'RoleCard.tsx'), 'utf8');
+assert.match(card, /<section[^\n]+\bshrink-0\b/, 'The role card keeps its full height too');
+const runsOnFields = fs.readFileSync(path.join(here, 'RoleRunsOnFields.tsx'), 'utf8');
+assert.ok(runsOnFields.includes("<SelectItem value={DEFAULT}>The chat's AI</SelectItem>"), 'The shared Runs on select names the chat default without an AI suffix');
+const sheet = fs.readFileSync(path.join(here, 'RoleSheet.tsx'), 'utf8');
+assert.match(sheet, /onOpenAutoFocus=\{focusModel \?[\s\S]+?const model = modelRef.current;[\s\S]+?model.setAttribute\('data-role-default-focus', ''\);[\s\S]+?model.focus\(\)/,
+  'The Model focus hint hands focus to the dropdown and marks it for a visible ring');
+assert.match(sheet, /model.addEventListener\('blur', \(\) => model.removeAttribute\('data-role-default-focus'\), \{ once: true \}\)/,
+  'The Model trigger returns to normal focus behavior after blur');
+assert.ok(runsOnFields.includes('data-[role-default-focus]:focus:ring-2'), 'The hinted Model ring shows even in pointer mode');
+assert.ok(sheet.includes('id="role-name" autoFocus={!focusModel}'), 'Name autofocus yields to Model only on the hinted path');
 assert.equal(roleHeadLine({ serves: '' }, 'OpenCode', 'Gemini 3.8 Flash'), 'OpenCode · Gemini 3.8 Flash · serves you');
 const head = fs.readFileSync(path.join(here, '..', 'ConversationHeader.tsx'), 'utf8');
 assert.ok(head.includes('state.composerModelLabel'), 'the head names the model as the composer does');

@@ -14,6 +14,7 @@
 
 import type { AgentId } from '../agent/types';
 import { RUNTIME_ORDER } from '../runtime/registry';
+import type { RoleRunsOn } from '../roles/teamTypes';
 import { isRoleId } from '../roles/roleId';
 import { capabilitiesFor } from '../runtime/capabilities';
 import type { RuntimeAvailabilityRecovery, RuntimeAvailabilityState } from '../runtime/availability';
@@ -146,6 +147,7 @@ export interface BoardRoleView {
   face: string;
   /** The AI the role names; absent means the board's own AI. */
   runtimeId?: AgentId;
+  runsOn?: RoleRunsOn;
 }
 
 export interface BoardSnapshot {

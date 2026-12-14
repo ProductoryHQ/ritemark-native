@@ -61,9 +61,9 @@ assert.ok(chatInput.includes('{modeLine(mode, aiLineName)}'), "The mode's lines 
 assert.ok(modelMenu.includes('>Thinking</div>') && modelMenu.includes('role="radiogroup"'), 'The model menu has a Thinking section of stops');
 assert.ok(modelMenu.includes('<span>Faster</span>') && modelMenu.includes('<span>More thorough</span>'), 'The scale runs Faster to More thorough');
 assert.ok(
-  modelMenu.includes('<span className="min-w-[1.75rem] overflow-hidden text-ellipsis">')
-    && modelMenu.includes('<span ref={suffixRef} className="shrink-0 whitespace-pre text-[var(--r-ink-faint)]">{suffix}</span>'),
-  'The name shortens before the level, so a raised effort shows at every width',
+  modelMenu.includes("allowFullLabelTruncation ? 'min-w-0' : 'min-w-[1.75rem]'")
+    && modelMenu.includes('!allowFullLabelTruncation && suffix && <span ref={suffixRef} className="shrink-0 whitespace-pre'),
+  'Plain chats shorten the name before the level so the raised effort stays visible',
 );
 assert.ok(
   modelMenu.includes('<Tooltip label={`${wideLabel}${suffix}`} side="top" asChild suppressed={open}>') && !/\btitle=/.test(modelMenu),

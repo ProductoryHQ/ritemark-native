@@ -96,7 +96,7 @@ export function openCodeLabel(byok: Record<string, ByokModelOption[]> | undefine
 }
 
 /** OpenCode's key providers, in the order a handoff and the usage-limit card try them. */
-const OPENCODE_PROVIDERS = ['google', 'openai', 'anthropic', 'openrouter'] as const;
+export const OPENCODE_PROVIDERS = ['google', 'openai', 'anthropic', 'openrouter'] as const;
 
 /** Resolve a canonical, currently selectable model for an explicit handoff. */
 export function resolveAvailableRuntimeModel(

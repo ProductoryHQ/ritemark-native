@@ -30,7 +30,7 @@ export function StartingPoints({ aiName, notice, onPicked, sentence = true }: { 
     return id ? s.teamRoles.find((r) => r.id === id)?.name ?? null : null
   })
   return (
-    <div className="flex flex-1 flex-col justify-center overflow-y-auto px-4 py-6">
+    <div className={`flex flex-col justify-center px-4 py-6 ${roleName ? 'flex-auto shrink-0' : 'flex-1 overflow-y-auto'}`}>
       {notice && <div className="mb-4 text-left">{notice}</div>}
       <h2 className="m-0 text-center text-[17px] font-semibold leading-6 text-[var(--r-ink-strong)]">{roleName ? roleStartingHeading(roleName) : 'What shall we work on?'}</h2>
       {/* The conversations panel draws the heading and the points only (experience 29, frame 3) */}

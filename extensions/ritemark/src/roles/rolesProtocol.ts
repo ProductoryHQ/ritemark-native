@@ -4,7 +4,8 @@
  */
 import { listRoles, readNotes, type RoleEntry } from './roleFiles';
 import type { AgentId } from '../agent/types';
-import type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 } from './teamTypes';
+import { isThinkingEffort } from '../runtime/thinkingEffort';
+import type { RoleFieldsV1, RoleRunsOn, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 } from './teamTypes';
 
 export type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 };
 
@@ -55,8 +56,10 @@ export function roleFieldsFrom(value: unknown, isAgentId: (v: unknown) => v is A
   const name = text(v.name, 80);
   if (!name) return null;
   const runsOnRaw = v.runsOn as Record<string, unknown> | undefined;
+  const model = text(runsOnRaw?.model, 256);
+  const effort = runsOnRaw?.effort;
   const runsOn = runsOnRaw && isAgentId(runsOnRaw.runtime)
-    ? { runtime: runsOnRaw.runtime, ...(text(runsOnRaw.model, 256) ? { model: text(runsOnRaw.model, 256) } : {}) }
+    ? { runtime: runsOnRaw.runtime, ...(model ? { model } : {}), ...(isThinkingEffort(effort) ? { effort } : {}) }
     : undefined;
   return {
     name,
@@ -81,6 +84,7 @@ export interface CommentRoleV1 {
    * decides at send, so the list doesn't guess one).
    */
   runtimeId?: AgentId;
+  runsOn?: RoleRunsOn;
 }
 
 const commentRolesCache = new Map<string, CommentRoleV1[]>();
@@ -102,7 +106,7 @@ export function commentRoles(projectRoot: string | undefined): CommentRoleV1[] {
 export function roleChoice(entry: RoleEntry): CommentRoleV1 | undefined {
   if (entry.ok) {
     const { id, name, face, runsOn } = entry.role;
-    return { id, name, face, ...(runsOn ? { runtimeId: runsOn.runtime } : {}) };
+    return { id, name, face, ...(runsOn ? { runtimeId: runsOn.runtime, runsOn } : {}) };
   }
   return 'cloudOnly' in entry ? { id: entry.id, name: entry.id, face: '' } : undefined;
 }

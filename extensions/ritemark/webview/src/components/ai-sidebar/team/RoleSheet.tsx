@@ -3,9 +3,7 @@
  * The fields are the role file's; Never says it is an instruction, not a
  * lock; Cancel is a text button on the left.
  */
-import { useEffect, useState } from 'react';
-import type { AgentId } from '../../../../../src/agent/types';
-import { RUNTIME_ORDER } from '../../../../../src/runtime/registry';
+import { useRef, useState } from 'react';
 import { STARTERS } from '../../../../../src/roles/starters';
 import type { RoleFieldsV1 } from '../../../../../src/roles/teamTypes';
 import {
@@ -19,21 +17,18 @@ import {
   DialogTitle,
   DIALOG_TEXT_CANCEL,
 } from '../../ui/dialog';
-import { RUNTIME_LABELS } from '../runtimeAvailability';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Textarea } from '../../ui/textarea';
 import { Tooltip } from '../../ui/tooltip';
 import { useAISidebarStore } from '../store';
+import { RoleRunsOnFields } from './RoleRunsOnFields';
 import { FaceAvatar } from './FaceAvatar';
 import { FACES } from './faces';
 
 export const NEVER_LINE = 'Ritemark tells the AI this; your approval setting still decides what runs.';
 
 const FIELD = 'mt-1';
-/** Radix Select has no empty value: this stands for "the chat's AI". */
-const CHAT_AI = 'chat';
 const LABEL = 'block text-[12px] font-medium text-[var(--r-ink-body)]';
 
 const blank: RoleFieldsV1 = { name: '', serves: '', face: 'aria', startsWithSkills: [], never: '', body: '' };
@@ -48,8 +43,11 @@ export function RoleSheet() {
   const [fields, setFields] = useState<RoleFieldsV1>(blank);
   const [skillsText, setSkillsText] = useState('');
 
-  useEffect(() => {
-    if (!sheet) return;
+  const modelRef = useRef<HTMLButtonElement>(null);
+  const [previousSheet, setPreviousSheet] = useState<typeof sheet>(null);
+  // Load the draft before the dialog's autofocus runs. Later role-list updates leave the draft alone.
+  if (sheet !== previousSheet) setPreviousSheet(sheet);
+  if (sheet && sheet !== previousSheet) {
     let next: RoleFieldsV1 = blank;
     if (sheet.mode === 'edit') {
       const role = roles.find((r) => r.id === sheet.roleId);
@@ -60,9 +58,7 @@ export function RoleSheet() {
     }
     setFields(next);
     setSkillsText(next.startsWithSkills.join(', '));
-    // Only when the sheet opens: a roles/list arriving while it is open must not wipe what was typed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheet]);
+  }
 
   const set = <K extends keyof RoleFieldsV1>(key: K, value: RoleFieldsV1[K]) => setFields((f) => ({ ...f, [key]: value }));
   const submit = () => {
@@ -71,12 +67,24 @@ export function RoleSheet() {
     else makeRole({ fields: out }, { open: true });
   };
   const editing = sheet?.mode === 'edit';
+  const focusModel = editing && sheet.focus === 'model' && Boolean(fields.runsOn);
   const title = editing ? `Edit ${fields.name || 'role'}` : sheet?.starter ? `Make ${STARTERS[sheet.starter].name}` : 'Make a role';
   const action = editing ? 'Save' : `Make ${fields.name.trim() || 'role'}`;
 
   return (
     <Dialog open={sheet !== null} onOpenChange={(open) => { if (!open) close(); }}>
-      <DialogContent className="max-w-[420px]">
+      <DialogContent
+        className="max-w-[420px]"
+        onOpenAutoFocus={focusModel ? (event) => {
+          const model = modelRef.current;
+          if (!model) return;
+          event.preventDefault();
+          // Show the destination even when the menu action was clicked.
+          model.setAttribute('data-role-default-focus', '');
+          model.addEventListener('blur', () => model.removeAttribute('data-role-default-focus'), { once: true });
+          model.focus();
+        } : undefined}
+      >
         <form className="flex min-h-0 flex-col" onSubmit={(event) => { event.preventDefault(); if (fields.name.trim() && !save) submit(); }}>
           <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
           <DialogBody className="flex flex-col gap-3.5">
@@ -104,22 +112,13 @@ export function RoleSheet() {
             </div>
             <div>
               <label className={LABEL} htmlFor="role-name">Name</label>
-              <Input id="role-name" autoFocus maxLength={80} value={fields.name} onChange={(e) => set('name', e.target.value)} className={FIELD} />
+              <Input id="role-name" autoFocus={!focusModel} maxLength={80} value={fields.name} onChange={(e) => set('name', e.target.value)} className={FIELD} />
             </div>
             <div>
               <label className={LABEL} htmlFor="role-serves">Serves</label>
               <Input id="role-serves" placeholder="A client or a purpose, e.g. Northwind, the Q1 proposal" value={fields.serves} onChange={(e) => set('serves', e.target.value)} className={FIELD} />
             </div>
-            <div>
-              <label className={LABEL} htmlFor="role-runs-on">Runs on</label>
-              <Select value={fields.runsOn?.runtime ?? CHAT_AI} onValueChange={(v) => set('runsOn', v === CHAT_AI ? undefined : { runtime: v as AgentId })}>
-                <SelectTrigger id="role-runs-on" className={FIELD} aria-label="Runs on"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={CHAT_AI}>The chat's AI</SelectItem>
-                  {RUNTIME_ORDER.map((id) => <SelectItem key={id} value={id}>{RUNTIME_LABELS[id]}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+            <RoleRunsOnFields value={fields.runsOn} onChange={(value) => set('runsOn', value)} modelRef={modelRef} />
             <div>
               <label className={LABEL} htmlFor="role-skills">Starts with skills</label>
               <Input id="role-skills" placeholder="Skill names, with commas" value={skillsText} onChange={(e) => setSkillsText(e.target.value)} className={FIELD} />
