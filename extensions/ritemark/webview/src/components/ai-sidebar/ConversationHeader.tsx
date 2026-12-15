@@ -51,7 +51,7 @@ export function ConversationHeader() {
   const status = summary ? headerStatusLabel(summary) : null;
   const pinState = summary ? conversationPinState(summary.conversationId, title, pinnedIds) : null;
   const menuLabel = `More actions for ${title}`;
-  // Sprint 186 (R7): a role's chat is headed by its face, its name and "AI · model · serves whom".
+  // A role's chat is headed by its face, its name and "AI · model".
   const conversations = useAISidebarStore((state) => state.conversations);
   const roles = useAISidebarStore((state) => state.teamRoles);
   const setRoleCardOpen = useAISidebarStore((state) => state.setRoleCardOpen);
@@ -60,7 +60,7 @@ export function ConversationHeader() {
   // The model by the composer's own name for it (the Experience lead: never a catalogue id).
   const composerModelLabel = useAISidebarStore((state) => state.composerModelLabel);
   const roleParts = role && activeConversation
-    ? roleHeadParts(role, RUNTIME_LABELS[activeConversation.pendingRuntime.runtimeId], composerModelLabel || null)
+    ? roleHeadParts(RUNTIME_LABELS[activeConversation.pendingRuntime.runtimeId], composerModelLabel || null)
     : null;
 
   return (
@@ -71,7 +71,7 @@ export function ConversationHeader() {
       {document && activeId && <ChatDocumentButton document={document} onBringForward={() => bringForward(activeId)} />}
 
       {role && activeConversation ? (
-        <Tooltip label={roleParts ? roleHeadLine(role, roleParts.ai, roleParts.model) : role.name} className="min-w-0 flex-1" side="bottom">
+        <Tooltip label={roleParts ? roleHeadLine(roleParts.ai, roleParts.model) : role.name} className="min-w-0 flex-1" side="bottom">
           <Button
             type="button"
             variant="ghost"
@@ -85,7 +85,7 @@ export function ConversationHeader() {
                 measured as fitting again (the Experience lead, PR 1260). */}
             <span className="flex min-w-0 flex-1 flex-col">
               <h2 className="m-0 truncate font-ui text-[13px] font-semibold leading-[1.3] text-[var(--r-ink-strong)]">{role.name}</h2>
-              {roleParts && <RoleHeadLine ai={roleParts.ai} model={roleParts.model} serves={roleParts.serves} />}
+              {roleParts && <RoleHeadLine ai={roleParts.ai} model={roleParts.model} />}
             </span>
           </Button>
         </Tooltip>

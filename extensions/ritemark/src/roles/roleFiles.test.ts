@@ -68,6 +68,7 @@ try {
     assert.equal(read.role.body.trim(), STARTERS.writer.body.trim());
     assert.equal(read.role.getsWorkFrom, 'you');
     assert.equal(read.role.signedBy, 'you');
+    assert.equal(read.role.serves, undefined, 'new roles have no serves field');
   }
 
   // Duplicate names: refused, whatever the case.
@@ -83,7 +84,7 @@ try {
   fs.writeFileSync(path.join(dir2, 'role.md'), [
     '---',
     'name: "Grant writer: EU"',
-    'serves: the board',
+    'serves: " the board "',
     'runsOn:',
     '  runtime: codex',
     '  model: some-model',
@@ -103,19 +104,27 @@ try {
   assert.ok(hand.ok);
   if (hand.ok) {
     assert.equal(hand.role.name, 'Grant writer: EU');
+    assert.equal(hand.role.serves, ' the board ');
     assert.deepEqual(hand.role.runsOn, { runtime: 'codex', model: 'some-model' });
     assert.deepEqual(hand.role.startsWithSkills, ['budget', 'tone: formal']);
     assert.equal(hand.role.never, 'Don\'t say "guaranteed".');
     assert.deepEqual(hand.role.extra, { colour: 'teal', reviewedBy: ['Mari'] });
     assert.equal(hand.role.body, '# Grants\n\nWrite grants.\n');
-    // Save keeps the id (folder not renamed), the unknown fields and the quotes.
-    const again = saveRole(p2, { ...hand.role, serves: 'the board and you' });
+    const context = buildRoleContext(hand.role, readNotes(p2, hand.role.id));
+    assert.ok(context.includes(`You are working as "${hand.role.name}", a role on this person's team in Ritemark. The person gives you the work and signs what you make.`));
+    assert.doesNotMatch(context, /It serves|the board/);
+    // The edit sheet receives the legacy value and sends it back untouched.
+    const [listed] = rolesListMessage(p2).roles;
+    const fields = roleFieldsFrom({ ...listed, never: 'Keep the original figures.' }, isAgentId);
+    assert.ok(fields);
+    assert.equal(fields.serves, ' the board ');
+    const again = saveRole(p2, { ...hand.role, ...fields });
     assert.equal(again, 'grant-writer');
     const back = readRole(p2, 'grant-writer');
     assert.ok(back.ok);
     if (back.ok) {
-      assert.equal(back.role.serves, 'the board and you');
-      assert.equal(back.role.never, 'Don\'t say "guaranteed".');
+      assert.equal(back.role.serves, ' the board ');
+      assert.equal(back.role.never, 'Keep the original figures.');
       assert.deepEqual(back.role.extra, { colour: 'teal', reviewedBy: ['Mari'] });
       assert.deepEqual(back.role.startsWithSkills, ['budget', 'tone: formal']);
       assert.equal(back.role.body, '# Grants\n\nWrite grants.\n');
@@ -130,6 +139,8 @@ try {
   assert.deepEqual(parseRole('writer', serializeRole(modelAndEffort)).runsOn, expectedRunsOn);
   const fields = { name: 'Writer', runsOn: expectedRunsOn };
   assert.deepEqual(roleFieldsFrom(fields, isAgentId)?.runsOn, expectedRunsOn);
+  const manySkills = [...Array.from({ length: 20 }, (_, i) => `skill-${i}`), 'missing-'.padEnd(130, 'x')];
+  assert.deepEqual(roleFieldsFrom({ ...fields, startsWithSkills: manySkills }, isAgentId)?.startsWithSkills, manySkills);
   const runtimeAndModel = { runtime: 'codex', model: 'some-model' };
   assert.deepEqual(roleWithEffort('  model: some-model\n  effort: invalid\n').runsOn, runtimeAndModel);
   assert.deepEqual(roleFieldsFrom({ ...fields, runsOn: { ...expectedRunsOn, effort: false } }, isAgentId)?.runsOn, runtimeAndModel);
@@ -339,4 +350,16 @@ test('online-only roles stay in the team and board lists and reserve their names
   assert.deepEqual(listRoleChoices(root).find(role => role.id === id), online, 'the board uses the same role choices');
   assert.deepEqual(commentRoles(root).find(role => role.id === id), online);
   assert.throws(() => saveRole(root, { ...STARTERS.writer, id: other, name: 'WRITER', extra: {} }), /already on the team/);
+});
+
+test('the roles list sends the folder skills (as discovery names them) and descriptions on each read', () => {
+  const root = makeTempDir('role-skills-');
+  const skill = path.join(root, '.agents', 'skills', 'check-figures');
+  assert.deepEqual(rolesListMessage(undefined).skills, []);
+  assert.deepEqual(rolesListMessage(root).skills, []);
+  fs.mkdirSync(skill, { recursive: true });
+  fs.writeFileSync(path.join(skill, 'SKILL.md'), '---\nname: Figures\ndescription: Check the figures.\n---\n');
+  assert.deepEqual(rolesListMessage(root).skills, [{ name: 'Figures', description: 'Check the figures.' }]);
+  fs.rmSync(skill, { recursive: true });
+  assert.deepEqual(rolesListMessage(root).skills, []);
 });

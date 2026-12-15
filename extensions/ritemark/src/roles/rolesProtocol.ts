@@ -3,6 +3,7 @@
  * Pure: the provider reads the files with `roleFiles` and posts this.
  */
 import { listRoles, readNotes, type RoleEntry } from './roleFiles';
+import { listProjectSkills } from '../agent/discovery';
 import type { AgentId } from '../agent/types';
 import { isThinkingEffort } from '../runtime/thinkingEffort';
 import type { RoleFieldsV1, RoleRunsOn, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 } from './teamTypes';
@@ -10,14 +11,14 @@ import type { RoleFieldsV1, RoleRunsOn, RolesListMessageV1, TeamRoleV1, Unreadab
 export type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 };
 
 export function rolesListMessage(projectRoot: string | undefined, entries?: RoleEntry[]): RolesListMessageV1 {
-  if (!projectRoot) return { type: 'roles/list', roles: [], unreadable: [] };
+  if (!projectRoot) return { type: 'roles/list', roles: [], unreadable: [], skills: [] };
   const list = entries ?? listRoles(projectRoot);
   const roles: TeamRoleV1[] = [];
   const unreadable: UnreadableRoleV1[] = [];
   for (const entry of list) {
     if ('cloudOnly' in entry) {
       roles.push({
-        id: entry.id, name: entry.id, cloudOnly: true, serves: '', face: '', startsWithSkills: [],
+        id: entry.id, name: entry.id, cloudOnly: true, face: '', startsWithSkills: [],
         never: '', body: '', notesCount: 0, notesTruncated: false,
       });
       continue;
@@ -43,7 +44,7 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
       notesTruncated: notes.truncated,
     });
   }
-  return { type: 'roles/list', roles, unreadable };
+  return { type: 'roles/list', roles, unreadable, skills: listProjectSkills(projectRoot) };
 }
 
 const MAX_FIELD = 2_000;
@@ -63,11 +64,12 @@ export function roleFieldsFrom(value: unknown, isAgentId: (v: unknown) => v is A
     : undefined;
   return {
     name,
-    serves: text(v.serves),
+    ...(typeof v.serves === 'string' ? { serves: v.serves.slice(0, MAX_FIELD) } : {}),
     face: text(v.face, 40),
     ...(runsOn ? { runsOn } : {}),
     startsWithSkills: Array.isArray(v.startsWithSkills)
-      ? v.startsWithSkills.map((s) => text(s, 120)).filter(Boolean).slice(0, 20)
+      // Generous bounds: a saved role must never lose a skill name it already had (RC3, #1319).
+      ? v.startsWithSkills.map((s) => text(s, 1_000)).filter(Boolean).slice(0, 200)
       : [],
     never: text(v.never),
     body: typeof v.body === 'string' ? v.body.slice(0, MAX_BODY) : '',
