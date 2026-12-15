@@ -74,8 +74,9 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
         })}
           <Tooltip asChild label="Choose from this folder's skills" suppressed={open}>
             <PopoverTrigger asChild>
-              {/* Its text lines up with the column when it wraps, as Cancel does (the Experience lead, RC3). */}
-              <Button type="button" variant="ghost" size="compact" className="-ml-2.5">+ Add skill</Button>
+              {/* Its text lines up with the column when it wraps (the Experience lead, RC3). No left padding rather than a
+                  negative margin, so after a chip its box never covers that chip's × (the Agents team's review). */}
+              <Button type="button" variant="ghost" size="compact" className="pl-0 pr-2.5 hover:bg-transparent hover:text-[var(--r-accent)]">+ Add skill</Button>
             </PopoverTrigger>
           </Tooltip>
           <PopoverContent
