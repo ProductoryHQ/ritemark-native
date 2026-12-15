@@ -74,7 +74,8 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
         })}
           <Tooltip asChild label="Choose from this folder's skills" suppressed={open}>
             <PopoverTrigger asChild>
-              <Button type="button" variant="ghost" size="compact">+ Add skill</Button>
+              {/* Its text lines up with the column when it wraps, as Cancel does (the Experience lead, RC3). */}
+              <Button type="button" variant="ghost" size="compact" className="-ml-2.5">+ Add skill</Button>
             </PopoverTrigger>
           </Tooltip>
           <PopoverContent

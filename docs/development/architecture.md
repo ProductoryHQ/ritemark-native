@@ -1428,7 +1428,7 @@ ritemarkTools.ts (one definition per tool, zod)
 - `roleFiles.ts`: reads and writes the files.
 - `starters.ts`: Writer, Researcher and Checker as code constants, written to the folder only when the person makes one.
 - `roleTurn.ts`: what a turn run as a role adds. The role's text and notes are read again every turn and reach the AI once per runtime session, through the capability-context channel. A changed text starts a new session.
-- `rolesProtocol.ts` / `teamTypes.ts`: the right rail's Team section reads `roles/list`, including the folder's skill names (as discovery names them) and descriptions from `listProjectSkills`. Opening the sheet requests a fresh list. The sheet keeps selected IDs in order, even when a skill is missing, and role saves preserve the legacy `serves` value.
+- `rolesProtocol.ts` / `teamTypes.ts`: the right rail's Team section reads `roles/list`, including the folder's own skills from `.claude/skills` and `.agents/skills` (`listFolderSkills`, once per name). Opening the sheet requests a fresh list. The sheet keeps selected IDs in order, even when a skill is missing, and role saves preserve the legacy `serves` value.
 
 **Where a role works.**
 - A card's Give to records `roleId` on the handoff. A new role, or none, starts a new conversation. Retry and follow-up use the role's AI.

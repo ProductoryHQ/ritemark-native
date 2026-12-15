@@ -360,6 +360,15 @@ test('the roles list sends the folder skills (as discovery names them) and descr
   fs.mkdirSync(skill, { recursive: true });
   fs.writeFileSync(path.join(skill, 'SKILL.md'), '---\nname: Figures\ndescription: Check the figures.\n---\n');
   assert.deepEqual(rolesListMessage(root).skills, [{ name: 'Figures', description: 'Check the figures.' }]);
+  // Skills under .claude/skills are the folder's too, listed once per name (the Experience lead, RC3)
+  const claudeSkill = path.join(root, '.claude', 'skills', 'house-style');
+  fs.mkdirSync(claudeSkill, { recursive: true });
+  fs.writeFileSync(path.join(claudeSkill, 'SKILL.md'), '---\ndescription: Apply the house style.\n---\n');
+  const twin = path.join(root, '.claude', 'skills', 'figures-twin');
+  fs.mkdirSync(twin, { recursive: true });
+  fs.writeFileSync(path.join(twin, 'SKILL.md'), '---\nname: Figures\ndescription: The Claude copy.\n---\n');
+  assert.deepEqual(rolesListMessage(root).skills.map((s) => s.name), ['Figures', 'house-style']);
   fs.rmSync(skill, { recursive: true });
+  fs.rmSync(path.join(root, '.claude'), { recursive: true });
   assert.deepEqual(rolesListMessage(root).skills, []);
 });

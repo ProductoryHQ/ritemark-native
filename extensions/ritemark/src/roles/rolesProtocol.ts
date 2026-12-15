@@ -3,7 +3,7 @@
  * Pure: the provider reads the files with `roleFiles` and posts this.
  */
 import { listRoles, readNotes, type RoleEntry } from './roleFiles';
-import { listProjectSkills } from '../agent/discovery';
+import { listFolderSkills } from '../agent/discovery';
 import type { AgentId } from '../agent/types';
 import { isThinkingEffort } from '../runtime/thinkingEffort';
 import type { RoleFieldsV1, RoleRunsOn, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 } from './teamTypes';
@@ -44,7 +44,7 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
       notesTruncated: notes.truncated,
     });
   }
-  return { type: 'roles/list', roles, unreadable, skills: listProjectSkills(projectRoot) };
+  return { type: 'roles/list', roles, unreadable, skills: listFolderSkills(projectRoot) };
 }
 
 const MAX_FIELD = 2_000;
