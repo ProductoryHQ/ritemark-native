@@ -905,7 +905,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
         // ── Sprint 186 (R2, R6, R7): the team ──
         case 'roles/list-request': {
           if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
-          this._sendRoles();
+          void webviewView.webview.postMessage(rolesListMessage(this._roleProjectRoot()));
           break;
         }
         case 'roles/load': {
@@ -929,13 +929,13 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
               const starter = typeof message.starter === 'string' && message.starter in STARTERS ? STARTERS[message.starter as StarterId] : undefined;
               const fields = starter ? { ...starter } : roleFieldsFrom(message.fields, isAgentId);
               if (!fields) throw new RoleNameError('Give the role a name.');
-              roleId = saveRole(root, { getsWorkFrom: 'you', signedBy: 'you', ...fields, extra: {} });
+              roleId = saveRole(root, { getsWorkFrom: 'you', signedBy: 'you', ...fields, serves: undefined, extra: {} });
             } else {
               const fields = roleFieldsFrom(message.fields, isAgentId);
               const current = typeof message.roleId === 'string' ? readRole(root, message.roleId) : undefined;
               if (!fields) throw new RoleNameError('Give the role a name.');
               if (!current?.ok) throw new RoleNameError("can't read this role file");
-              roleId = saveRole(root, { ...current.role, ...fields, runsOn: fields.runsOn });
+              roleId = saveRole(root, { ...current.role, ...fields, serves: current.role.serves, runsOn: fields.runsOn });
             }
             this._sendRoles();
             void webviewView.webview.postMessage({ type: 'roles/saved', requestId, roleId });

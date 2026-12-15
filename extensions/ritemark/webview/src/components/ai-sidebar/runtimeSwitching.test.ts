@@ -38,7 +38,7 @@ test('editing an online role loads its real fields before opening the sheet', ()
   try {
     const role = { id: 'writer', name: 'writer', serves: '', face: '', startsWithSkills: [], never: '', body: '', notesCount: 0, notesTruncated: false };
     const state = useAISidebarStore.getState();
-    state.handleExtensionMessage({ type: 'roles/list', roles: [{ ...role, cloudOnly: true }], unreadable: [] });
+    state.handleExtensionMessage({ type: 'roles/list', roles: [{ ...role, cloudOnly: true }], unreadable: [], skills: [] });
     state.openRoleSheet({ mode: 'edit', roleId: role.id });
     assert.equal(useAISidebarStore.getState().roleSheet, null);
     assert.deepEqual(posted.map(({ type, roleId }) => [type, roleId]), [['roles/load', role.id]]);

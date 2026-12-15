@@ -368,6 +368,28 @@ export function listProjectSkills(workspaceRoot: string | undefined): Array<{ na
   }
 }
 
+/**
+ * 2.6.0 RC3 (#1319): every skill the folder itself holds, from `.claude/skills` and `.agents/skills`, once per name,
+ * for the role sheet's skill picker (the Experience lead: a chip is "Not in this folder" only when no source has it).
+ * The person's own `~/.claude` skills stay out. `listProjectSkills` (Settings, the reach) is unchanged.
+ */
+export function listFolderSkills(workspaceRoot: string | undefined): Array<{ name: string; description: string }> {
+  if (!workspaceRoot) return [];
+  const byName = new Map<string, { name: string; description: string }>();
+  const add = (root: string, framework: 'claude' | 'codex') => {
+    try {
+      for (const command of discoverCommandsInRoot(path.join(workspaceRoot, root), 'project', framework)) {
+        if (command.source === 'skills' && !byName.has(command.id)) byName.set(command.id, { name: command.id, description: command.description });
+      }
+    } catch {
+      // An unreadable root hides only its own skills.
+    }
+  };
+  add('.claude', 'claude');
+  add('.agents', 'codex');
+  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 function discoverCommandsInRoot(
   claudeRoot: string,
   scope: ItemScope,

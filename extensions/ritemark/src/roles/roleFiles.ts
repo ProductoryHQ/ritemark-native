@@ -42,7 +42,8 @@ const KNOWN_FIELDS = new Set(['name', 'serves', 'runsOn', 'startsWithSkills', 'n
 export interface RoleFile {
   id: string;
   name: string;
-  serves: string;
+  /** Legacy frontmatter carried through an edit. */
+  serves?: string;
   /** Empty: the chat's current AI. */
   runsOn?: RoleRunsOn;
   startsWithSkills: string[];
@@ -151,7 +152,7 @@ export function parseRole(id: string, text: string): RoleFile {
   return {
     id,
     name,
-    serves: str(fm, 'serves'),
+    ...(Object.prototype.hasOwnProperty.call(fm, 'serves') ? { serves: str(fm, 'serves') } : {}),
     runsOn: runsOnOf(fm),
     startsWithSkills: list(fm, 'startsWithSkills'),
     never: str(fm, 'never'),
@@ -166,7 +167,7 @@ export function parseRole(id: string, text: string): RoleFile {
 /** The role.md text for a role; unknown fields are written after the known ones. */
 export function serializeRole(role: RoleFile): string {
   const fm: Fields = { name: role.name };
-  if (role.serves) fm.serves = role.serves;
+  if (role.serves !== undefined) fm.serves = role.serves;
   if (role.runsOn) {
     const { runtime, model, effort } = role.runsOn;
     fm.runsOn = { runtime, ...(model ? { model } : {}), ...(isThinkingEffort(effort) ? { effort } : {}) };
@@ -377,7 +378,7 @@ export function readNotes(projectRoot: string, id: string, background = false): 
 export function buildRoleContext(role: RoleFile, notes: RoleNotes): string {
   const parts: string[] = [];
   parts.push(`<ritemark-role name="${escapeAttr(role.name)}">`);
-  parts.push(`You are working as "${role.name}", a role on this person's team in Ritemark.${role.serves ? ` It serves: ${role.serves}.` : ''} The person gives you the work and signs what you make.`);
+  parts.push(`You are working as "${role.name}", a role on this person's team in Ritemark. The person gives you the work and signs what you make.`);
   const body = role.body.trim();
   if (body) {
     // Capped like the notes, so a pasted book can't fill every turn (PR 1250 review).

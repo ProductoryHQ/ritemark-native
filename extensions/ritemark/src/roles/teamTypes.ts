@@ -15,7 +15,7 @@ export interface TeamRoleV1 {
   id: string;
   name: string;
   cloudOnly?: true;
-  serves: string;
+  serves?: string;
   face: string;
   runsOn?: RoleRunsOn;
   startsWithSkills: string[];
@@ -33,16 +33,23 @@ export interface UnreadableRoleV1 {
   unreadable: string;
 }
 
+export interface RoleSkill {
+  name: string;
+  description: string;
+}
+
 export interface RolesListMessageV1 {
   type: 'roles/list';
   roles: TeamRoleV1[];
   unreadable: UnreadableRoleV1[];
+  skills: RoleSkill[];
 }
 
-/** The fields the sheet sends; text is trimmed and capped so a pasted book can't fill role.md. */
+/** The fields the sheet sends. The host bounds the editable prose. */
 export interface RoleFieldsV1 {
   name: string;
-  serves: string;
+  /** Legacy value carried through the sheet without editing. */
+  serves?: string;
   face: string;
   runsOn?: RoleRunsOn;
   startsWithSkills: string[];

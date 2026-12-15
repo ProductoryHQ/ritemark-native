@@ -58,7 +58,7 @@ import {
 import { clearSlot, setSlot, type ComposerSlots } from './composerQueue';
 import { roleDefaultModel } from './team/roleRunsOn';
 import { roleIdOfConversation } from './team/teamModel';
-import type { RoleRunsOn, RoleFieldsV1, StarterIdV1, TeamRoleV1, UnreadableRoleV1 } from '../../../../src/roles/teamTypes';
+import type { RoleRunsOn, RoleFieldsV1, RoleSkill, StarterIdV1, TeamRoleV1, UnreadableRoleV1 } from '../../../../src/roles/teamTypes';
 import {
   enqueueItem,
   removeItem as removeQueueItem,
@@ -385,6 +385,7 @@ interface AISidebarState {
   // ── Sprint 186 (R6, R7): the team ──
   teamRoles: TeamRoleV1[];
   teamUnreadable: UnreadableRoleV1[];
+  roleSkills: RoleSkill[];
   /** The make/edit sheet: a starter or blank to make, or a role to edit. */
   roleSheet: RoleSheetState | null;
   /** The role card opened from the head. */
@@ -1419,6 +1420,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     composerFill: null,
     teamRoles: [],
     teamUnreadable: [],
+    roleSkills: [],
     roleSheet: null,
     roleCardOpen: false,
     roleSave: null,
@@ -2804,6 +2806,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       }
       pendingRoleLoad = undefined;
       set({ roleSheet: sheet, roleSave: null });
+      if (sheet) vscode.postMessage({ type: 'roles/list-request' });
     },
     closeRoleSheet: () => set({ roleSheet: null, roleSave: null }),
     setRoleCardOpen: (open) => set({ roleCardOpen: open }),
@@ -4119,6 +4122,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           set({
             teamRoles: Array.isArray(message.roles) ? message.roles : [],
             teamUnreadable: Array.isArray(message.unreadable) ? message.unreadable : [],
+            roleSkills: Array.isArray(message.skills) ? message.skills : [],
           });
           break;
 

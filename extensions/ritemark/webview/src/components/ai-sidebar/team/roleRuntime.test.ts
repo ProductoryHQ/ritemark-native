@@ -29,6 +29,19 @@ function fresh(extra: Record<string, unknown>): void {
 }
 const active = () => { const s = useAISidebarStore.getState(); return s.conversations[s.activeConversationId!]; };
 
+// Opening either sheet refreshes the folder's skills through the roles list.
+fresh({ teamRoles: [role()] });
+for (const sheet of [{ mode: 'make' }, { mode: 'edit', roleId: 'writer' }] as const) {
+  const store = useAISidebarStore.getState();
+  store.openRoleSheet(sheet);
+  assert.deepEqual(posted[posted.length - 1], { type: 'roles/list-request' });
+  const skills = [{ name: 'check-figures', description: 'Check the figures.' }];
+  store.handleExtensionMessage({ type: 'roles/list', roles: [role()], unreadable: [], skills });
+  assert.deepEqual(useAISidebarStore.getState().roleSkills, skills);
+  assert.equal(useAISidebarStore.getState().roleSheet, sheet, 'the refresh leaves the open draft in place');
+  store.closeRoleSheet();
+}
+
 // OpenCode with a key: the first model it offers.
 fresh({
   teamRoles: [role({ runtime: 'opencode' })],
