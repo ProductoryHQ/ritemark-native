@@ -20,7 +20,7 @@ import {
 import { Button } from '../../ui/button';
 import { Icon } from '../../ui/Icon';
 import { Input } from '../../ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover';
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '../../ui/popover';
 import { Textarea } from '../../ui/textarea';
 import { Tooltip } from '../../ui/tooltip';
 import { useAISidebarStore } from '../store';
@@ -53,6 +53,12 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
   return (
     <div role="group" aria-labelledby="role-skills" aria-describedby="role-skills-help">
       <span id="role-skills" className={LABEL}>Skills</span>
+      <Popover open={open} onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setSearch('');
+      }}>
+      {/* The popover takes the field's width, so it lines up with the form at every side bar width (RC3 screen check). */}
+      <PopoverAnchor asChild>
       <div className="mt-1 flex flex-wrap items-center gap-1">
         {selected.map((name, index) => {
           const missing = !available.has(name);
@@ -66,10 +72,6 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
             </span>
           );
         })}
-        <Popover open={open} onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setSearch('');
-        }}>
           <Tooltip asChild label="Choose from this folder's skills" suppressed={open}>
             <PopoverTrigger asChild>
               <Button type="button" variant="ghost" size="compact">+ Add skill</Button>
@@ -79,7 +81,8 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
             portalContainer={dialogRef.current}
             aria-label="Choose from this folder's skills"
             align="start"
-            className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(20rem,var(--radix-popover-content-available-width))] flex-col gap-1 p-1.5"
+            collisionPadding={8}
+            className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] flex-col gap-1 p-1.5 shadow-[0_0_0_1px_var(--r-hairline-strong),0_16px_34px_-8px_rgba(0,0,0,.45)] [.vscode-dark_&]:shadow-[0_0_0_1px_rgba(165,180,252,.4),0_18px_40px_-8px_rgba(0,0,0,.7)]"
           >
             {skills.length > 7 && (
               <Input aria-label="Search skills" placeholder="Search skills" value={search} onChange={(event) => setSearch(event.target.value)}
@@ -91,8 +94,8 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
               <p className="px-2 py-1 text-[12px] text-[var(--r-ink-muted)]">No skills match.</p>
             ) : (
               <div className="min-h-0 overflow-y-auto overscroll-contain p-1" role="group" aria-label="Folder skills">
-                {matches.map(({ name, description }) => (
-                  <Tooltip key={name} asChild label={description || name}>
+                {matches.map(({ name, description }, index) => (
+                  <Tooltip key={`${index}:${name}`} asChild label={description || name}>
                     <Button type="button" variant="ghost" size="compact" role="checkbox" aria-checked={chosen.has(name)}
                       aria-label={name} onClick={() => onToggle(name)} className="h-auto w-full justify-start gap-2 px-2 py-1.5 text-left">
                       <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center rounded border border-[var(--r-hairline-strong)] text-[var(--r-accent)]">
@@ -108,8 +111,9 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
               </div>
             )}
           </PopoverContent>
-        </Popover>
       </div>
+      </PopoverAnchor>
+      </Popover>
       <p id="role-skills-help" className="mt-1 text-[11px] text-[var(--r-ink-muted)]">It looks at these first. Every AI can still use all of the folder's skills.</p>
     </div>
   );
@@ -215,7 +219,7 @@ export function RoleSheet() {
             <RoleRunsOnFields value={fields.runsOn} onChange={(value) => set('runsOn', value)} modelRef={modelRef} />
             <div>
               <label className={LABEL} htmlFor="role-never">Never</label>
-              <Textarea id="role-never" rows={2} value={fields.never} onChange={(e) => set('never', e.target.value)} className={FIELD} />
+              <Textarea id="role-never" rows={3} value={fields.never} onChange={(e) => set('never', e.target.value)} className={FIELD} />
               <p className="mt-1 text-[11px] text-[var(--r-ink-muted)]">{NEVER_LINE}</p>
             </div>
           </DialogBody>
