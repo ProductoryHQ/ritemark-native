@@ -211,7 +211,7 @@ export function AiAccountsSection({
       {settings.geminiShown && onGemini && <GeminiAccountRow status={gemini ?? null} onGemini={onGemini} onDetails={() => onDetails('gemini')} />}
 
       {settings.opencodeEnabled && (
-        <SettingsRow row="I30" mark={<Mark><Icon name="cube" size={16} /></Mark>} name="OpenCode" line={opencodeState.line}>
+        <SettingsRow row="I30" id="settings-section-opencode" mark={<Mark><Icon name="cube" size={16} /></Mark>} name="OpenCode" line={opencodeState.line}>
             {opencodeState.ready ? (
               <>
                 <ReadyMark />

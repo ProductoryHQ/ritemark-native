@@ -17,7 +17,10 @@ import { answerFeedbackStore } from './answerFeedbackState';
 import { defaultCodexModelId } from './modelPresentation';
 import { RUNTIME_LABELS } from '../../../../src/runtime/availability';
 import { isAgentId, RUNTIME_ORDER } from '../../../../src/runtime/registry';
-import { resolveAvailableRuntimeModel } from './runtimeAvailability';
+import { deriveRuntimeAvailabilities, resolveAvailableRuntimeModel } from './runtimeAvailability';
+import { composerSendMode, firstSignInRuntime, hasUnknownReadiness } from './composerSignIn';
+import { dictationHoldsSend } from './dictatedText';
+import type { ComposerSignInRequest, ComposerSignInResult } from '../../../../src/views/agentSidebarProtocol';
 import { vscode } from '../../lib/vscode';
 import {
   listConversations,
@@ -280,6 +283,7 @@ function stampConversationId<T extends { conversationId?: string }>(turns: T[], 
 }
 
 interface RuntimeModelSelectionOptions {
+  forSignIn?: boolean;
   confirmed?: boolean;
   forRole?: boolean;
   effort?: ThinkingEffort;
@@ -486,6 +490,12 @@ interface AISidebarState {
   /** Dispatch the head item when the target conversation is truly ready. */
   maybeDrainQueue: (conversationId: string) => void;
   setComposerDraft: (conversationId: string, text: string) => void;
+  composerSignIn: (Omit<ComposerSignInRequest, 'type'> & { text: string; ready: boolean; browserOpened: boolean }) | null;
+  composerSignInFailure: Exclude<ComposerSignInResult['outcome'], 'ready' | 'stopped'> | null;
+  startComposerSignIn: (text: string, dictating: boolean) => boolean;
+  cancelComposerSignIn: () => void;
+  reopenComposerSignIn: () => void;
+  sendAfterComposerSignIn: (text: string, dictating: boolean, send: () => void) => void;
 
   // ── Setup state (Claude Code) (APP-GLOBAL) ──
   setupStatus: SetupStatus | null;
@@ -503,6 +513,7 @@ interface AISidebarState {
 
   // ── Onboarding state (APP-GLOBAL) ──
   onboardingStatus: OnboardingStatus | null;
+  firstSignInRuntimeDecided: boolean;
   onboardingDismissed: boolean;
   onboardingInstallStates: Record<OnboardingDependency, OnboardingInstallState>;
   /**
@@ -697,14 +708,13 @@ export interface RoleSendOptions {
 }
 
 /** Start a plain chat using the app-wide choices when leaving a role chat. */
-function plainChatSelection(state: AISidebarState): Partial<ConversationState> {
+function plainChatSelection(state: AISidebarState, runtimeId = state.lastChosenAgent): Partial<ConversationState> {
   const selectedModel = reconciledModelId(state.models, state.globalClaudeModel)
     ?? reconciledModelId(state.models, state.defaultClaudeModel)
     ?? state.models[0]?.id
     ?? (state.globalClaudeModel || state.defaultClaudeModel);
   const codexSelectedModel = defaultCodexModelId(state.codexModels) ?? '';
   const geminiSelectedModel = state.geminiModels[0]?.value ?? '';
-  const runtimeId = state.lastChosenAgent;
   const modelId = resolveAvailableRuntimeModel(runtimeId, {
     claude: selectedModel, codex: codexSelectedModel, opencode: '', gemini: geminiSelectedModel,
   }, {
@@ -716,6 +726,10 @@ function plainChatSelection(state: AISidebarState): Partial<ConversationState> {
     opencodeSelectedModel: runtimeId === 'opencode' && modelId ? `opencode:${modelId}` : '',
     pendingRuntime: { runtimeId, modelId, mode: 'auto' },
   };
+}
+
+function composerAvailabilities(state: AISidebarState) {
+  return deriveRuntimeAvailabilities({ ...state, geminiAvailability: state.geminiAvailability ?? undefined });
 }
 
 /** The role's latest chat when it is loaded and free: an @role message lands there, else in a new chat. */
@@ -996,7 +1010,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     const state = get();
     if (!leavingId || leavingId === arrivingId) return null;
     const leaving = state.conversations[leavingId];
-    if (!leaving || !isConversationEmpty(leaving)) return null;
+    if (!leaving || !isConversationEmpty(leaving) || state.composerSignIn?.conversationId === leavingId) return null;
     if (Object.keys(state.conversations).length <= 1) return null;
     const next = { ...state.conversations };
     delete next[leavingId];
@@ -1366,7 +1380,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       'claude-code': { phase: 'checking', error: null, refreshing: false },
       codex: { phase: 'checking', error: null, refreshing: false },
       opencode: { phase: 'checking', error: null, refreshing: false },
-      // Sprint 180: nothing to wait for; Gemini reads disabled until its answer comes (Sprint 181 PR 2c, 180 PR 6)
+      // Gemini's own availability report carries its checking state.
       gemini: { phase: 'ready', error: null, refreshing: false },
     },
 
@@ -1453,6 +1467,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     claudeSdkVersion: null,
 
     onboardingStatus: null,
+    firstSignInRuntimeDecided: false,
     onboardingDismissed: false,
     onboardingInstallStates: {
       'git': 'unknown',
@@ -1565,7 +1580,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
 
       // Inherit the runtime/model selection so a new thread starts on whatever
       // the user was last using rather than resetting to the Claude default.
-      const conversation = createConversationState(generateId(), previousRole ? plainChatSelection(state) : {
+      const signInRuntime = firstSignInRuntime(composerAvailabilities(state));
+      const conversation = createConversationState(generateId(), previousRole || signInRuntime ? plainChatSelection(state, signInRuntime) : {
         selectedAgent: previous?.selectedAgent ?? 'claude-code',
         selectedModel: previous?.selectedModel ?? '',
         codexSelectedModel: previous?.codexSelectedModel ?? '',
@@ -1675,6 +1691,56 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       if (item) dispatchQueueItem(item);
     },
 
+    composerSignIn: null,
+    composerSignInFailure: null,
+    startComposerSignIn: (text, dictating) => {
+      const state = get();
+      const chat = activeConversation();
+      if (!chat || state.composerSignIn || !state.isOnline || !text.trim()
+        || dictationHoldsSend(dictating, false)) return false;
+      const runtimeId = chat.pendingRuntime.runtimeId;
+      if (composerSendMode(runtimeId, composerAvailabilities(state), false) !== 'sign-in-and-send') return false;
+      const request = { requestId: generateId(), conversationId: chat.id, runtimeId };
+      set({
+        composerSignIn: { ...request, text, ready: false, browserOpened: false },
+        composerSignInFailure: null,
+        composerDrafts: setSlot(state.composerDrafts, chat.id, text),
+      });
+      vscode.postMessage({ type: 'composer:sign-in', ...request } satisfies ComposerSignInRequest);
+      return true;
+    },
+    cancelComposerSignIn: () => {
+      const pending = get().composerSignIn;
+      if (!pending) return;
+      const { requestId, conversationId, runtimeId } = pending;
+      set({ composerSignIn: null });
+      if (!pending.ready) vscode.postMessage({
+        type: 'composer:cancel-sign-in', requestId, conversationId, runtimeId,
+      } satisfies ComposerSignInRequest);
+    },
+    reopenComposerSignIn: () => {
+      const pending = get().composerSignIn;
+      if (!pending?.browserOpened || pending.ready) return;
+      const { requestId, conversationId, runtimeId } = pending;
+      vscode.postMessage({
+        type: 'composer:reopen-sign-in', requestId, conversationId, runtimeId,
+      } satisfies ComposerSignInRequest);
+    },
+    sendAfterComposerSignIn: (text, dictating, send) => {
+      const state = get();
+      const pending = state.composerSignIn;
+      const chat = activeConversation();
+      if (!pending?.ready || pending.conversationId !== chat?.id || pending.runtimeId !== chat.pendingRuntime.runtimeId
+        || !state.isOnline || dictationHoldsSend(dictating, false)
+        || !composerAvailabilities(state)[pending.runtimeId].usable) return;
+      const unchanged = pending.text === text;
+      set({
+        composerSignIn: null,
+        composerDrafts: unchanged ? clearSlot(state.composerDrafts, chat.id) : setSlot(state.composerDrafts, chat.id, text),
+      });
+      if (unchanged) send();
+    },
+
     setComposerDraft: (conversationId, text) => {
       const drafts = get().composerDrafts;
       set({
@@ -1709,7 +1775,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
 
     selectRuntimeModel: (runtimeId, modelId, options) => {
       const conversation = activeConversation();
-      if (!conversation || (!modelId && !options?.forRole)) return;
+      if (!conversation || (!modelId && !options?.forRole && !options?.forSignIn)) return;
 
       // Sprint 128 (R9): Claude's session is rebuilt for another model and
       // closed for another runtime, which ends its background work. Ask first.
@@ -1722,6 +1788,9 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       }
 
       if (isRuntimeHandoff(conversation, runtimeId)) get().cancelRequest();
+      if (conversation.id === initialConversation.id && !get().firstSignInRuntimeDecided) {
+        set({ firstSignInRuntimeDecided: true });
+      }
 
       const openCodeComposite = runtimeId === 'opencode' && modelId
         ? (modelId.startsWith('opencode:') ? modelId : `opencode:${modelId}`)
@@ -2989,6 +3058,20 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       if (handleHostControlMessage(message)) return;
 
       switch (message.type) {
+        case 'composer:sign-in-browser-state':
+        case 'composer:sign-in-result': {
+          const pending = state.composerSignIn;
+          if (!pending || pending.ready || pending.requestId !== message.requestId
+            || pending.conversationId !== message.conversationId || pending.runtimeId !== message.runtimeId) break;
+          if (message.type === 'composer:sign-in-browser-state') {
+            if (pending.runtimeId === 'codex') set({ composerSignIn: { ...pending, browserOpened: message.opened } });
+          } else if (message.outcome === 'ready') set({ composerSignIn: { ...pending, ready: true, browserOpened: false } });
+          else set({
+            composerSignIn: null,
+            composerSignInFailure: message.outcome === 'stopped' ? null : message.outcome,
+          });
+          break;
+        }
         case 'agent:answerReactionResult':
           answerFeedbackStore.getState().finishReaction(message);
           break;
@@ -4395,10 +4478,35 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           break;
       }
 
+      // Onboarding can arrive before Gemini or OpenCode answers. Decide the first chat's default once.
+      const current = get();
+      if (current !== state && current.onboardingStatus && !current.firstSignInRuntimeDecided) {
+        const availabilities = composerAvailabilities(current);
+        if (!hasUnknownReadiness(availabilities)) {
+          set({ firstSignInRuntimeDecided: true });
+          const chat = activeConversation();
+          if (chat?.id === initialConversation.id && isConversationEmpty(chat) && current.composerEmpty
+            && !current.composerSignIn && !chat.roleId && !current.pendingLanding && !current.landingPlaceholder) {
+            const runtime = firstSignInRuntime(availabilities);
+            if (runtime) patchConversation(chat.id, () => plainChatSelection(current, runtime));
+          }
+        }
+      }
       // Sprint 133 (R6): a landing that waits for its runtime's model tries again after each message.
       if (get().pendingLanding) get().applyPendingLanding();
     },
   };
+});
+
+useAISidebarStore.subscribe((state, previous) => {
+  if (!state.composerSignIn && !state.composerSignInFailure) return;
+  const runtime = state.activeConversationId ? state.conversations[state.activeConversationId]?.pendingRuntime.runtimeId : undefined;
+  const previousRuntime = previous.activeConversationId
+    ? previous.conversations[previous.activeConversationId]?.pendingRuntime.runtimeId
+    : undefined;
+  if (state.activeConversationId === previous.activeConversationId && runtime === previousRuntime) return;
+  state.cancelComposerSignIn();
+  if (state.composerSignInFailure) useAISidebarStore.setState({ composerSignInFailure: null });
 });
 
 // ── Reading the active thread ────────────────────────────────────────────────
