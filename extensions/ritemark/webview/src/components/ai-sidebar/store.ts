@@ -490,10 +490,11 @@ interface AISidebarState {
   /** Dispatch the head item when the target conversation is truly ready. */
   maybeDrainQueue: (conversationId: string) => void;
   setComposerDraft: (conversationId: string, text: string) => void;
-  composerSignIn: (Omit<ComposerSignInRequest, 'type'> & { text: string; ready: boolean }) | null;
+  composerSignIn: (Omit<ComposerSignInRequest, 'type'> & { text: string; ready: boolean; browserOpened: boolean }) | null;
   composerSignInFailure: Exclude<ComposerSignInResult['outcome'], 'ready' | 'stopped'> | null;
   startComposerSignIn: (text: string, dictating: boolean) => boolean;
   cancelComposerSignIn: () => void;
+  reopenComposerSignIn: () => void;
   sendAfterComposerSignIn: (text: string, dictating: boolean, send: () => void) => void;
 
   // ── Setup state (Claude Code) (APP-GLOBAL) ──
@@ -1701,7 +1702,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       if (composerSendMode(runtimeId, composerAvailabilities(state), false) !== 'sign-in-and-send') return false;
       const request = { requestId: generateId(), conversationId: chat.id, runtimeId };
       set({
-        composerSignIn: { ...request, text, ready: false },
+        composerSignIn: { ...request, text, ready: false, browserOpened: false },
         composerSignInFailure: null,
         composerDrafts: setSlot(state.composerDrafts, chat.id, text),
       });
@@ -1715,6 +1716,14 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       set({ composerSignIn: null });
       if (!pending.ready) vscode.postMessage({
         type: 'composer:cancel-sign-in', requestId, conversationId, runtimeId,
+      } satisfies ComposerSignInRequest);
+    },
+    reopenComposerSignIn: () => {
+      const pending = get().composerSignIn;
+      if (!pending?.browserOpened || pending.ready) return;
+      const { requestId, conversationId, runtimeId } = pending;
+      vscode.postMessage({
+        type: 'composer:reopen-sign-in', requestId, conversationId, runtimeId,
       } satisfies ComposerSignInRequest);
     },
     sendAfterComposerSignIn: (text, dictating, send) => {
@@ -3049,11 +3058,14 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       if (handleHostControlMessage(message)) return;
 
       switch (message.type) {
+        case 'composer:sign-in-browser-state':
         case 'composer:sign-in-result': {
           const pending = state.composerSignIn;
           if (!pending || pending.ready || pending.requestId !== message.requestId
             || pending.conversationId !== message.conversationId || pending.runtimeId !== message.runtimeId) break;
-          if (message.outcome === 'ready') set({ composerSignIn: { ...pending, ready: true } });
+          if (message.type === 'composer:sign-in-browser-state') {
+            if (pending.runtimeId === 'codex') set({ composerSignIn: { ...pending, browserOpened: message.opened } });
+          } else if (message.outcome === 'ready') set({ composerSignIn: { ...pending, ready: true, browserOpened: false } });
           else set({
             composerSignIn: null,
             composerSignInFailure: message.outcome === 'stopped' ? null : message.outcome,

@@ -44,6 +44,7 @@ export interface SignInAttempt {
   /** The browser or Settings has opened, or the attempt ended before it could launch. */
   readonly launched: Promise<void>;
   readonly outcome: Promise<SignInOutcome>;
+  reopenPage(): Promise<boolean>;
   cancel(): Promise<void>;
 }
 
@@ -116,6 +117,7 @@ export class RuntimeSignIn {
       get launched() { return launched; },
       outcome,
       settle,
+      reopenPage: async () => current() && page !== null && this.deps.openPage(page).catch(() => false),
       cancel: () => cancel(),
     };
     this.running.set(ai, running);

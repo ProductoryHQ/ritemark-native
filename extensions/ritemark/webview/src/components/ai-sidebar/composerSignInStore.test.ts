@@ -80,9 +80,27 @@ state().handleExtensionMessage({
 });
 assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'codex', 'the last report can enable the first-chat default');
 
+beginReadiness();
+state().handleExtensionMessage({
+  type: 'agent:runtime-status-error', runtimeId: 'claude-code', generation: state().bootstrapGeneration,
+  revision: state().sidebarStatusRevisions['claude-code'] + 1, error: 'Could not check Claude',
+});
+state().handleExtensionMessage({ type: 'gemini:availability', availability: signedOut });
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'claude-code', 'a failed probe does not default to ChatGPT');
+assert.equal(state().firstSignInRuntimeDecided, false, 'the first chat can still use a later readiness answer');
+
 reset();
 state().handleExtensionMessage({ type: 'codex:status', status: { ...codexStatus, state: 'auth-in-progress' } });
-press();
+const { requestId, conversationId, runtimeId } = press();
+const browserOpened = { type: 'composer:sign-in-browser-state', requestId, conversationId, runtimeId, opened: true } as const;
+state().reopenComposerSignIn();
+assert.equal(posted.some(({ type }) => type === 'composer:reopen-sign-in'), false);
+state().handleExtensionMessage({ ...browserOpened, requestId: 'another-press' });
+assert.equal(state().composerSignIn?.browserOpened, false);
+state().handleExtensionMessage(browserOpened);
+assert.equal(state().composerSignIn?.browserOpened, true);
+state().reopenComposerSignIn();
+assert.deepEqual(posted[posted.length - 1], { type: 'composer:reopen-sign-in', requestId, conversationId, runtimeId });
 assert.equal(state().startComposerSignIn(text, false), false);
 assert.equal(posted.filter((message) => message.type === 'composer:sign-in').length, 1, 'a press during Home’s sign-in still asks the host to join');
 state().handleExtensionMessage(result('ready', { runtimeId: 'claude-code' }));
@@ -92,7 +110,11 @@ readReady();
 sendIfReady();
 assert.equal(sent().length, 0, 'readiness alone and unmatched results never release the composer');
 const matching = result('ready');
+state().handleExtensionMessage({ ...browserOpened, opened: false });
+assert.equal(state().composerSignIn?.browserOpened, false, 'the notice clears before the host refreshes status');
 state().handleExtensionMessage(matching);
+state().handleExtensionMessage(browserOpened);
+assert.equal(state().composerSignIn?.browserOpened, false, 'late browser notices stay hidden');
 sendIfReady(text, true);
 assert.equal(sent().length, 0, 'dictation still holds the automatic send');
 sendIfReady();

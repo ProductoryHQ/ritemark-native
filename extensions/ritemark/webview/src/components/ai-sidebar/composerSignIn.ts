@@ -8,7 +8,7 @@ export function canSignInFromComposer(runtimeId: AgentId, availabilities: Runtim
 }
 
 export function hasUnknownReadiness(availabilities: RuntimeAvailabilities): boolean {
-  return Object.values(availabilities).some((availability) => availability.state === 'checking');
+  return Object.values(availabilities).some(({ state }) => state === 'checking' || state === 'error');
 }
 
 function allKnownAndNoneReady(availabilities: RuntimeAvailabilities): boolean {

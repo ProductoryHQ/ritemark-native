@@ -8,7 +8,7 @@ import { isAgentId } from '../runtime/registry';
 import type { SignInOutcome } from '../runtime/RuntimeSignIn';
 
 export interface ComposerSignInRequest {
-  type: 'composer:sign-in' | 'composer:cancel-sign-in';
+  type: 'composer:sign-in' | 'composer:cancel-sign-in' | 'composer:reopen-sign-in';
   requestId: string;
   conversationId: string;
   runtimeId: AgentId;
@@ -22,10 +22,15 @@ export interface ComposerSignInResult {
   outcome: SignInOutcome;
 }
 
+export interface ComposerSignInBrowserState extends Omit<ComposerSignInRequest, 'type'> {
+  type: 'composer:sign-in-browser-state';
+  opened: boolean;
+}
+
 export function decodeComposerSignInRequest(value: unknown): ComposerSignInRequest | null {
   if (!value || typeof value !== 'object') return null;
   const { type, requestId, conversationId, runtimeId } = value as Record<string, unknown>;
-  if (type !== 'composer:sign-in' && type !== 'composer:cancel-sign-in') return null;
+  if (type !== 'composer:sign-in' && type !== 'composer:cancel-sign-in' && type !== 'composer:reopen-sign-in') return null;
   if (typeof requestId !== 'string' || !requestId || requestId.length > 128
     || typeof conversationId !== 'string' || !conversationId || conversationId.length > 128
     || typeof runtimeId !== 'string' || !isAgentId(runtimeId)) return null;

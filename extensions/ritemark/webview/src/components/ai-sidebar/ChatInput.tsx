@@ -57,6 +57,7 @@ import { type SlashCommand, type CommandAction, parseCommand, chatCommands } fro
 import type { AgentId, FileAttachment, PickChatFilesMessage } from './types';
 import { currentSlideChipLabel, currentSlideChipTooltip, type SlideAtSend } from '../../../../src/decks/currentSlide';
 import { signInProblem } from '../../../../src/welcome/words';
+import { browserOpened, REOPEN_ACTION, REOPEN_PROMPT, reopenTip } from '../welcome/welcomeCopy';
 
 import { vscode } from '../../lib/vscode';
 import { classifyFile, rebuildPickedFile } from './chatAttachments';
@@ -197,6 +198,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const signInFailure = useAISidebarStore((s) => s.composerSignInFailure);
   const startSignIn = useAISidebarStore((s) => s.startComposerSignIn);
   const cancelSignIn = useAISidebarStore((s) => s.cancelComposerSignIn);
+  const reopenSignIn = useAISidebarStore((s) => s.reopenComposerSignIn);
   const sendAfterSignIn = useAISidebarStore((s) => s.sendAfterComposerSignIn);
 
   // Sprint 104 (#162): the one-slot queuedPrompt is gone — the thread has a
@@ -1481,6 +1483,16 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           <Tooltip label={`${signInProblemLine} Try signing in again.`} side="top" className="shrink-0">
             <Button type="button" variant="link" className="h-auto p-0 text-[11px]" disabled={signInDisabled} onClick={() => handleSend()}>
               Try again
+            </Button>
+          </Tooltip>
+        </div>
+      ) : pendingSignIn?.browserOpened && !isLoading ? (
+        <div className="mb-2 flex flex-wrap items-baseline gap-x-1 text-[11px] text-[var(--r-ink-muted)]">
+          <span role="status">{browserOpened('chatgpt')}</span>
+          <span>{REOPEN_PROMPT}</span>
+          <Tooltip label={reopenTip('chatgpt')} side="top">
+            <Button type="button" variant="link" className="h-auto p-0 text-[11px]" onClick={reopenSignIn}>
+              {REOPEN_ACTION}
             </Button>
           </Tooltip>
         </div>

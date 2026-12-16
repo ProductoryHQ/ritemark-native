@@ -492,8 +492,7 @@ export class GuidanceHost implements vscode.Disposable {
     const ai = this.cardSigningAi;
     const signing = ai && this.deps.signIn.getAttempt(ai);
     if (!signing) return;
-    const page = signing.page;
-    const opened = page ? await Promise.resolve(vscode.env.openExternal(vscode.Uri.parse(page))).catch(() => false) : false;
+    const opened = await signing.reopenPage();
     if (this.deps.signIn.getAttempt(ai) !== signing || this.cardSigningAi !== ai) return;
     this.reopenProblem = opened ? null : homeReopenNotOpened(PROVIDER[ai]);
     this.changed.fire();

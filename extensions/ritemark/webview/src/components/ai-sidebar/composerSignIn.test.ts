@@ -6,6 +6,7 @@ const unavailable: RuntimeAvailability = { state: 'not-installed', usable: false
 const signedOut: RuntimeAvailability = { state: 'needs-auth', usable: false, detail: null };
 const ready: RuntimeAvailability = { state: 'ready', usable: true, detail: null };
 const checking: RuntimeAvailability = { state: 'checking', usable: false, detail: null };
+const probeError: RuntimeAvailability = { state: 'error', usable: false, detail: 'Could not check Claude' };
 const allSignedOut = {
   'claude-code': signedOut,
   codex: signedOut,
@@ -27,6 +28,7 @@ for (const availabilities of [
   { ...allSignedOut, gemini: checking },
   { ...allSignedOut, opencode: checking },
   { ...allSignedOut, gemini: ready, opencode: checking },
+  { ...allSignedOut, 'claude-code': probeError },
 ]) {
   assert.equal(firstSignInRuntime(availabilities), undefined);
   assert.equal(composerSendMode('codex', availabilities, false), 'send');

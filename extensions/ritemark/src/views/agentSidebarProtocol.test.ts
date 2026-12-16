@@ -26,5 +26,7 @@ assert.deepEqual(decodeComposerSignInRequest({ ...signIn, text: 'stays in the we
 assert.equal(decodeComposerSignInRequest({ ...signIn, conversationId: '' }), null);
 assert.equal(decodeComposerSignInRequest({ ...signIn, runtimeId: 'openai' }), null);
 assert.equal(decodeComposerSignInRequest({ ...signIn, requestId: null }), null);
+const reopen = { ...signIn, type: 'composer:reopen-sign-in' };
+assert.deepEqual(decodeComposerSignInRequest({ ...reopen, page: 'https://example.test/other' }), reopen);
 
 console.log('agentSidebarProtocol.test.ts: the sheet\'s sign-in messages and lines');
