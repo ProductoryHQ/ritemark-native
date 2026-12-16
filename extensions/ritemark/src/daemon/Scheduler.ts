@@ -227,6 +227,11 @@ export class Scheduler {
   }
 
   private reloadFile(filePath: string): void {
+    // Sprint 194: role folders (role.md, notes, booked steps) are never cron agents; StepScheduler runs steps.
+    if (isUnderRoles(this.workspacePath, filePath)) {
+      this.unregister(filePath);
+      return;
+    }
     try {
       const config = fileCloudStateSync(filePath)
         ? undefined
@@ -281,4 +286,10 @@ export class Scheduler {
       }
     }
   }
+}
+
+/** True for a file inside `<project>/.agents/roles/`. */
+export function isUnderRoles(workspacePath: string, filePath: string): boolean {
+  const rel = path.relative(path.join(workspacePath, '.agents', 'roles'), filePath);
+  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
 }

@@ -105,6 +105,7 @@ export class ClaudeCodeSession implements RuntimeSession {
       mcpServers: config.mcpServers,
       tools: config.availableTools,
       settingSources: config.settingSources,
+      ...(config.onlyMcpServers ? { onlyMcpServers: config.onlyMcpServers } : {}),
       allowedTools: config.allowedTools,
       approvalMode: config.approvalMode ?? 'auto',
       planFirst: config.planFirst === true,
