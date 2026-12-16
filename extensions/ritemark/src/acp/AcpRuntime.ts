@@ -898,7 +898,8 @@ export class AcpRuntime implements AgentRuntime {
     // decision D2 (one shared browser). Disposing a single conversation must
     // NOT stop it (C4). The groups are fixed for the process's life.
     let mcpServers: unknown[] = [];
-    const groups = toolGroupsFor({ browser: isEnabled('browser-agent-control') });
+    // Sprint 194 (D1): the process's groups are fixed, so it always has the roles tools; they refuse a chat with no role.
+    const groups = toolGroupsFor({ browser: isEnabled('browser-agent-control'), role: true });
     if (groups.length) {
       const ipcSessionId = crypto.randomUUID();
       const ipcServer = new RitemarkIpcServer(ipcSessionId);
