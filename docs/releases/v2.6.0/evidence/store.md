@@ -34,3 +34,6 @@ New in 2.6: the user can add roles, named helpers such as a Writer, each on the 
 ```
 
 - **Validation:** started 15 December about 21:00 EET with **Run again** after **Save all**. Partner Center fetches the installer from its live address, which took 8 hours to 2 days for earlier releases; Submit follows a clean report (malware clean, valid code signing).
+- **Validation report** (run started 15 December 2026, 8:57 PM; read 16 December): Completed. Package URL `https://getritemark.com/windows/v2.6.0/Ritemark-Setup.exe`, x64, silent parameters unchanged. Malware check: "The package is found to be clean." Code sign check: "Your app has a valid code sign." The silent-install, add-or-remove-programs and bundleware lines say "could not identify", as for every earlier release of this installer.
+- **Submitted:** 16 December 2026, about 10:28 EET. The overview's sections (Properties, Packages, Store listing) all showed "Updated". After Submit, Partner Center showed "Update in review" and "Your app submission is complete", with a review SLA of 3 business days.
+- **Catalog check:** still to come, after certification (store-update Step 4).
