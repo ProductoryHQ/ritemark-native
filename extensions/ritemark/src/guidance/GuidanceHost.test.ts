@@ -252,10 +252,15 @@ async function main(t: TestContext): Promise<void> {
   shown = await card();
   assert.equal(shown.signingIn, 'waiting', 'the card waits');
   assert.equal(shown.ais.find((ai) => ai.id === 'codex')?.state, 'signing-in');
+  const joined = signIn.start('codex', { joinExisting: true });
+  assert.ok(joined);
+  assert.equal(codexStarts, 1, 'Sign in and send joins the running Home attempt');
+  assert.equal(opened.length, 1, 'joining does not reopen the browser');
   codex.startLoginPolling(() => {}); // the sheet's `login-started` listener restarts the poll with its own callback
   usable.codex = true;
   mock.timers.tick(2000);
   await flush();
+  assert.equal(await joined.outcome, 'ready', 'the AI column receives the outcome of Home’s sign-in');
   shown = await card();
   assert.equal(shown.aiReady, true, 'the poll\'s ready reaches Home through the sheet\'s restart');
   assert.equal(shown.ai, 'codex');
@@ -290,6 +295,31 @@ async function main(t: TestContext): Promise<void> {
   usable.codex = false;
   emitCodexStatusInvalidated('logout');
   await flush();
+  let signInRedraws = 0;
+  const redraw = host.onDidChange(() => { signInRedraws += 1; });
+  const startsBeforeColumn = codexStarts;
+  const column = signIn.start('codex', { joinExisting: true });
+  assert.ok(column);
+  assert.equal(signInRedraws, 1, 'Home redraws as soon as the AI column starts signing in');
+  await column.launched;
+  assert.equal(signInRedraws, 2, 'Home redraws when the browser opens');
+  shown = await card();
+  assert.equal(shown.signingIn, 'waiting', 'Home supplies the disabled Signing in… card while the column waits');
+  assert.equal(shown.ais.find((ai) => ai.id === 'codex')?.state, 'signing-in');
+  await press();
+  assert.equal(codexStarts, startsBeforeColumn + 1, 'a Home press delivered while the column waits shares its attempt');
+  usable.codex = true;
+  assert.equal((await card()).signingIn, 'waiting', 'Home waits for the attempt to settle after a readiness read');
+  usable.codex = false;
+  await column.cancel();
+  assert.equal(await column.outcome, 'stopped');
+  assert.ok(signInRedraws > 2, 'Home redraws when the column stops');
+  redraw.dispose();
+  shown = await card();
+  assert.equal(shown.signingIn, null);
+  assert.equal(shown.button, 'Sign in with ChatGPT');
+  assert.deepEqual(signInCounts(), [], 'the shared attempt still belongs to the column');
+
   await press();
   quietPoll(); // a poll that will never say so
   mock.timers.tick(120_000);
@@ -571,10 +601,10 @@ async function main(t: TestContext): Promise<void> {
   await host.readyCardShown(input.folderUri, shown);
   assert.deepEqual(cardCounts(), [], 'the guidance record rewritten whole: still no second count');
   const reloaded = new GuidanceHost({
+    ...deps,
     store: new GuidanceStore(globalState, '2.3.0'),
     context: { extension: { packageJSON: { version: '2.3.0' } }, globalState, secrets: { onDidChange: none, get: async () => undefined } } as never,
-    folder: undefined, runtimeAvailability: availability as never, onDidChangeReadiness: onDidChangeReadiness as never, startChat: async () => {}, startCodexSignIn, stopCodexSignIn,
-    give: async () => null, hasWorkingTurn: () => false, setStartingPlace: () => {}, onTurnAccepted: none, onChatOrigin: none, claudeSignIn,
+    startChat: async () => {},
   });
   await reloaded.readyCardShown(input.folderUri, shown);
   assert.deepEqual(cardCounts(), [], 'nor after a reload or relaunch: it is remembered in global state');

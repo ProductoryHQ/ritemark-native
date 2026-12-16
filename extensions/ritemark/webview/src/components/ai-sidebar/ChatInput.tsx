@@ -150,6 +150,8 @@ const COMPOSER_MENU = 'z-[70] max-w-[var(--radix-select-content-available-width)
 // The footer's icon buttons: 28 px, 24 px in the compact footer (the smallest
 // target the composer allows).
 const FOOTER_ICON_BUTTON = 'size-7 rounded p-0 focus-visible:ring-2 max-[531px]:size-6';
+const STOP_BUTTON_STYLE = 'border border-[var(--r-hairline)] bg-[var(--r-surface-soft)] text-[var(--r-ink-body)] hover:bg-[var(--r-surface-muted)] hover:text-[var(--r-ink-body)]';
+const STOP_ICON = <Icon name="stop" weight="fill" size={14} tone="inherit" className="size-3.5" />;
 // The webview is one pixel narrower than the sidebar.
 const ROLE_FOOTER_ONE_ROW = '(min-width: 239px)';
 
@@ -1346,8 +1348,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       : pendingRuntime.runtimeId === 'codex'
       ? modelDisplayName(currentCodexModel) || codexSelectedModel || 'Model'
       : modelDisplayName(currentClaudeModel, true) || selectedModel || 'Model';
-  const signInState = isOpenCode ? 'Set up' : 'Sign in';
-  const runtimeFooterLabel = `${isAgentMode ? runtimeLabel : 'Claude'} · ${signInSend ? signInState : runtimeModelLabel}`;
+  const runtimeFooterLabel = signInSend ? runtimeLabel : `${isAgentMode ? runtimeLabel : 'Claude'} · ${runtimeModelLabel}`;
   const activeRoleId = useAISidebarStore((s) => roleIdOfConversation(s.conversations, s.hostConversations, s.activeConversationId));
   const fixedRoleId = useAISidebarStore((s) => s.teamRoles.find((role) => role.id === activeRoleId && role.runsOn)?.id);
   const openRoleSheet = useAISidebarStore((s) => s.openRoleSheet);
@@ -1862,7 +1863,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             groups={modelMenuGroups}
             wideLabel={runtimeFooterLabel}
             narrowLabel={signInSend ? runtimeFooterLabel : runtimeModelLabel}
-            effort={composerThinkingEffortEnabled
+            effort={!signInSend && composerThinkingEffortEnabled
               ? { capability: effortCapability, value: composerThinkingEffort, onChange: setThinkingEffort, running: isLoading }
               : null}
             boundary={menuBoundary}
@@ -1924,11 +1925,11 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  className={`${FOOTER_ICON_BUTTON} border border-[var(--r-hairline)] bg-[var(--r-surface-soft)] text-[var(--r-ink-body)] hover:bg-[var(--r-surface-muted)] hover:text-[var(--r-ink-body)]`}
+                  className={`${FOOTER_ICON_BUTTON} ${STOP_BUTTON_STYLE}`}
                   aria-label="Stop"
                   onClick={cancelRequest}
                 >
-                  <Icon name="square" size={14} className="size-3.5" />
+                  {STOP_ICON}
                 </Button>
               </Tooltip>
             ) : !signInSend && (
@@ -1966,12 +1967,12 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                 type="button"
                 variant="ghost"
                 size="sm"
-                className={`h-6 gap-1 whitespace-nowrap px-2 text-[11px] max-[298px]:w-full ${sendButtonClass(hasWords, signInDisabled || Boolean(pendingSignIn))}`}
+                className={`h-6 gap-1 whitespace-nowrap px-2 text-[11px] max-[298px]:w-full ${pendingSignIn ? STOP_BUTTON_STYLE : sendButtonClass(hasWords, signInDisabled)}`}
                 aria-label={pendingSignIn ? 'Signing in… Stop' : 'Sign in and send'}
                 disabled={!pendingSignIn && signInDisabled}
                 onClick={pendingSignIn ? stopSignIn : () => handleSend()}
               >
-                <Icon name={pendingSignIn ? 'square' : 'paper-plane-right'} size={14} className="size-3.5" />
+                {pendingSignIn ? STOP_ICON : <Icon name="paper-plane-right" size={14} className="size-3.5" />}
                 <span className={pendingSignIn ? '' : '[@media(width:299px)]:sr-only'}>{pendingSignIn ? 'Signing in…' : 'Sign in and send'}</span>
               </Button>
             </Tooltip>

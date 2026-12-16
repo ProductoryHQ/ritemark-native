@@ -81,9 +81,10 @@ state().handleExtensionMessage({
 assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'codex', 'the last report can enable the first-chat default');
 
 reset();
+state().handleExtensionMessage({ type: 'codex:status', status: { ...codexStatus, state: 'auth-in-progress' } });
 press();
 assert.equal(state().startComposerSignIn(text, false), false);
-assert.equal(posted.filter((message) => message.type === 'composer:sign-in').length, 1);
+assert.equal(posted.filter((message) => message.type === 'composer:sign-in').length, 1, 'a press during Home’s sign-in still asks the host to join');
 state().handleExtensionMessage(result('ready', { runtimeId: 'claude-code' }));
 state().handleExtensionMessage(result('ready', { requestId: 'from-another-window' }));
 state().handleExtensionMessage(result('ready', { conversationId: 'another-chat' }));

@@ -22,7 +22,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import type { AgentId } from '../agent/types';
 import { isAgentId } from '../runtime/registry';
-import type { RuntimeSignIn, SignInAttempt } from '../runtime/RuntimeSignIn';
+import type { RuntimeSignIn } from '../runtime/RuntimeSignIn';
 import type { ReadinessChange } from '../runtime/readinessHub';
 import { trackEvent } from '../analytics/posthog';
 import type { SignInFrom, WelcomeProvider } from '../analytics/events';
@@ -124,8 +124,6 @@ export class GuidanceHost implements vscode.Disposable {
   /** Fires when Home's card may have changed: a sign-in, a press, a send. */
   readonly onDidChange = this.changed.event;
   private readonly origins = new Map<string, ChatOrigin>();
-  /** Sprint 156: the sign-ins running from Home (the card's press or Ask with), by AI. */
-  private readonly signings = new Map<AgentId, SignInAttempt>();
   /** Sprint 156: "Open the page again" had no page to open, or it didn't open: the welcome's line, while it waits. */
   private reopenProblem: string | null = null;
   /** Sprint 156: the AI the card last named while it waited, so its Cancel and "Open the page again" act on that one. */
@@ -162,6 +160,11 @@ export class GuidanceHost implements vscode.Disposable {
     // A sign-in, sign-out or new key anywhere in this window can change Home's card.
     this.disposables.push(deps.onDidChangeReadiness(() => {
       this.aiCache = null;
+      this.changed.fire();
+    }), deps.signIn.onDidChange((ai, phase) => {
+      this.aiCache = null;
+      if (phase === 'starting' && this.signInFailure?.ai === ai) this.signInFailure = null;
+      if (phase === null && this.cardSigningAi === ai) this.reopenProblem = null;
       this.changed.fire();
     }), deps.context.secrets.onDidChange((event) => {
       if (!KEY_NAMES.includes(event.key as HomeKeyName)) return;
@@ -249,7 +252,7 @@ export class GuidanceHost implements vscode.Disposable {
     const states = await this.aiStates();
     const chosen = this.cardAiOf(record, states);
     // The card waits only for a sign-in to the AI it names, with no AI ready (answer 1); with one ready it stays usable
-    const signing = chosen.ready ? undefined : this.signings.get(chosen.ai);
+    const signing = chosen.ready ? undefined : this.deps.signIn.getAttempt(chosen.ai);
     this.cardSigningAi = signing ? chosen.ai : null;
     // A failure line belongs to the card that asks an AI to sign in; a card naming a ready AI has no use for it, and it
     // doesn't come back if that AI stops being ready (round 2, N1)
@@ -337,7 +340,7 @@ export class GuidanceHost implements vscode.Disposable {
       canSignIn: canSignInHere(states, readAgentRuntimePreference()),
     });
     if (named.ready) return named;
-    const signing = this.signings.has(named.ai) ? named.ai : this.signings.keys().next().value;
+    const signing = this.deps.signIn.getAttempt(named.ai) ? named.ai : this.deps.signIn.firstRunningAi;
     return signing ? { ai: signing, ready: false } : named;
   }
 
@@ -433,25 +436,24 @@ export class GuidanceHost implements vscode.Disposable {
 
   /** Home keeps its card state, sign-in counts and choice of AI after sign-in. */
   async signIn(folderUri: string, ai: AgentId, from: SignInFrom): Promise<void> {
+    const existing = this.deps.signIn.getAttempt(ai);
+    if (existing) return existing.launched;
+
     const count: SignInCount = { ai, from, started: false };
     const signing = this.deps.signIn.start(ai, {
       onWaiting: () => {
         if (ai === 'codex') this.countStarted(count);
-        this.changed.fire();
       },
       onClaudeStarted: () => this.countStarted(count),
     });
     if (!signing) return;
     if (ai === 'opencode' || ai === 'gemini') return signing.launched;
 
-    this.signings.set(ai, signing);
     this.signInFailure = null;
     this.readyProblem = null;
     this.reopenProblem = null;
-    this.changed.fire();
     void signing.outcome.then((outcome) => {
-      if (this.disposed || this.signings.get(ai) !== signing) return;
-      this.signings.delete(ai);
+      if (this.disposed) return;
       this.reopenProblem = null;
       this.aiCache = null;
       if (outcome === 'ready') {
@@ -479,7 +481,7 @@ export class GuidanceHost implements vscode.Disposable {
 
   /** Sprint 156: Cancel acts on the sign-in the card names. */
   async cancelSignIn(): Promise<void> {
-    if (this.cardSigningAi) await this.signings.get(this.cardSigningAi)?.cancel();
+    if (this.cardSigningAi) await this.deps.signIn.cancel(this.cardSigningAi);
   }
 
   /**
@@ -488,11 +490,11 @@ export class GuidanceHost implements vscode.Disposable {
    */
   async reopenSignIn(): Promise<void> {
     const ai = this.cardSigningAi;
-    const signing = ai && this.signings.get(ai);
+    const signing = ai && this.deps.signIn.getAttempt(ai);
     if (!signing) return;
     const page = signing.page;
     const opened = page ? await Promise.resolve(vscode.env.openExternal(vscode.Uri.parse(page))).catch(() => false) : false;
-    if (this.signings.get(ai) !== signing || this.cardSigningAi !== ai) return;
+    if (this.deps.signIn.getAttempt(ai) !== signing || this.cardSigningAi !== ai) return;
     this.reopenProblem = opened ? null : homeReopenNotOpened(PROVIDER[ai]);
     this.changed.fire();
   }
@@ -679,18 +681,25 @@ export class GuidanceHost implements vscode.Disposable {
   // ── Helpers ──────────────────────────────────────────────────────────────
 
   private async aiStates(): Promise<Partial<Record<AgentId, AiState>>> {
-    if (this.aiCache && Date.now() - this.aiCache.at < AI_CACHE_MS && this.signings.size === 0) return this.aiCache.states;
+    if (this.aiCache && Date.now() - this.aiCache.at < AI_CACHE_MS && !this.deps.signIn.firstRunningAi) return this.aiCache.states;
     const states: Partial<Record<AgentId, AiState>> = {};
     await Promise.all(AI_ORDER.map(async (id) => {
       const availability = await this.deps.runtimeAvailability(id).catch(() => null);
       if (!availability || availability.state === 'disabled') return;
       states[id] = availability.usable ? 'ready'
-        : this.signings.has(id) || availability.state === 'auth-in-progress' ? 'signing-in'
+        : availability.state === 'auth-in-progress' ? 'signing-in'
         : availability.state === 'checking' ? 'checking'
         : id === 'opencode' || availability.state !== 'needs-auth' ? 'set-up'
         : 'sign-in';
     }));
-    this.aiCache = { at: Date.now(), states };
+    if (!this.deps.signIn.firstRunningAi) {
+      this.aiCache = { at: Date.now(), states };
+      return states;
+    }
+    // Wait for the shared attempt to settle, even if its runtime reads ready while it is still finishing.
+    for (const id of AI_ORDER) {
+      if (this.deps.signIn.getAttempt(id)) states[id] = 'signing-in';
+    }
     return states;
   }
 
@@ -732,7 +741,6 @@ export class GuidanceHost implements vscode.Disposable {
   dispose(): void {
     this.disposed = true;
     if (this.placeTimer) clearTimeout(this.placeTimer);
-    this.signings.clear();
     madeSomething.setSink(null);
     this.changed.dispose();
     this.disposables.forEach((disposable) => disposable.dispose());

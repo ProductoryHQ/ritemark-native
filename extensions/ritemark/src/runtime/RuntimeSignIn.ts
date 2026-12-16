@@ -54,8 +54,32 @@ interface RunningSignIn extends SignInAttempt {
 /** One sign-in per AI in this window, shared by Home and the AI column. */
 export class RuntimeSignIn {
   private readonly running = new Map<AgentId, RunningSignIn>();
+  private readonly listeners = new Set<(ai: AgentId, phase: Phase | null) => void>();
 
   constructor(private readonly deps: RuntimeSignInDependencies) {}
+
+  getAttempt(ai: AgentId): SignInAttempt | undefined {
+    return this.running.get(ai);
+  }
+
+  get firstRunningAi(): AgentId | undefined {
+    return this.running.keys().next().value;
+  }
+
+  onDidChange(listener: (ai: AgentId, phase: Phase | null) => void): { dispose(): void } {
+    this.listeners.add(listener);
+    return { dispose: () => { this.listeners.delete(listener); } };
+  }
+
+  private announce(ai: AgentId, phase: Phase | null): void {
+    for (const listener of [...this.listeners]) {
+      try {
+        listener(ai, phase);
+      } catch (error) {
+        console.error('[ritemark] A sign-in listener failed:', error);
+      }
+    }
+  }
 
   /** A duplicate press starts nothing. Callers can opt in to sharing its result. */
   start(ai: AgentId, options: SignInOptions = {}): SignInAttempt | undefined {
@@ -84,6 +108,7 @@ export class RuntimeSignIn {
       if (retry) clearTimeout(retry);
       wakeRetry?.();
       finish(result);
+      this.announce(ai, null);
     };
     const running: RunningSignIn = {
       get phase() { return phase; },
@@ -98,6 +123,7 @@ export class RuntimeSignIn {
     const waiting = () => {
       phase = 'waiting';
       options.onWaiting?.();
+      this.announce(ai, phase);
     };
     const toSettings = async () => {
       if (options.fallbackToSettings === false) return settle('could-not-start');
@@ -215,6 +241,7 @@ export class RuntimeSignIn {
       }
       settle('could-not-start');
     });
+    this.announce(ai, phase);
     return running;
   }
 
@@ -227,5 +254,6 @@ export class RuntimeSignIn {
 
   dispose(): void {
     for (const attempt of this.running.values()) attempt.settle('stopped');
+    this.listeners.clear();
   }
 }
