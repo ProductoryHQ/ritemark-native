@@ -91,7 +91,7 @@ export function ReadyRequestCard({ card, keysResult, onKeysClosed }: { card: Rea
   const signing = card.signingIn !== null
   const provider = WELCOME_ID[card.ai]
   /** The AI whose sign-in page is open, for the words while it waits. */
-  const waitingFor = card.signingIn === 'waiting' ? provider : null
+  const waitingFor = card.signingIn === 'waiting' && card.ai !== 'opencode' ? provider : null
   const waiting = waitingFor !== null
   const splitRef = useRef<HTMLSpanElement>(null)
   const [menuOffset, setMenuOffset] = useState(0)

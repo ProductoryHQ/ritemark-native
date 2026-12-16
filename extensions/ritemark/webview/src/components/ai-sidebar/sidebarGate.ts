@@ -18,6 +18,7 @@
 
 import type { AgentId } from './types';
 import { listReadyAlternatives, type RuntimeAvailabilities } from './runtimeAvailability';
+import { composerSendMode } from './composerSignIn';
 
 export type SidebarView = 'onboarding' | 'claude-setup' | 'codex-setup' | 'opencode-setup' | 'chat';
 
@@ -31,6 +32,7 @@ export interface SidebarGateInput {
   hasConversation: boolean;
   /** A provider problem cannot block a different ready provider. */
   hasReadyAlternative: boolean;
+  signInAndSend?: boolean;
   /** Claude selected and its binary/auth is not ready (broken, missing, needs sign-in). */
   needsSetup: boolean;
   showCodexSetup: boolean;
@@ -73,6 +75,7 @@ export function sidebarGateInput(facts: SidebarFacts): SidebarGateInput {
       && !facts.onboardingDismissed,
     hasConversation: facts.hasConversation,
     hasReadyAlternative: listReadyAlternatives(facts.availabilities, facts.selectedAgent).length > 0,
+    signInAndSend: composerSendMode(facts.selectedAgent, facts.availabilities, false) === 'sign-in-and-send',
     needsSetup: facts.selectedAgent === 'claude-code' && known && !selected.usable,
     showCodexSetup: facts.selectedAgent === 'codex' && known && !selected.usable,
     // OpenCode zero-key: no conversation yet and no provider configured
@@ -86,7 +89,7 @@ export function sidebarGate(i: SidebarGateInput): SidebarView {
   // refresh must not flash that card and immediately replace it with a
   // full-sidebar wizard. Starting a new conversation removes this condition,
   // so first-run and empty-thread setup still use the dedicated wizard.
-  if (i.ready && i.inlineRecoveryAvailable) return 'chat';
+  if (i.ready && (i.inlineRecoveryAvailable || i.signInAndSend)) return 'chat';
   if (i.ready && i.onboardingNeeded && !i.hasConversation) return 'onboarding';
   if (i.ready && i.needsSetup && !i.hasConversation && !i.hasReadyAlternative) return 'claude-setup';
   if (i.ready && i.showCodexSetup && !i.hasConversation && !i.hasReadyAlternative) return 'codex-setup';

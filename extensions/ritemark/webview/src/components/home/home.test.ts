@@ -436,6 +436,10 @@ assert.equal(waitRows.length, 2, 'the reopen line is its own row, under the butt
 assert.ok(waitRows[0].querySelector('.rh-split') && words(waitRows[0].querySelectorAll('button')[2]) === 'Cancel', 'Cancel is in the button\'s row')
 assert.equal(words(waitRows[1]), 'Did nothing open? Open the page again')
 assert.match(render(home({ guidance: noAi({ signingIn: 'waiting', ai: 'claude-code', aiName: 'Claude' }) })), /Your browser opened Claude’s sign-in page\./, 'Claude\'s, when Claude leads')
+const settingsWait = parse(render(home({ guidance: noAi({ signingIn: 'waiting', ai: 'opencode', aiName: 'OpenCode' }) }))).querySelector('.rh-guide')!
+assert.equal(words(settingsWait.querySelector('.rh-split-main')!), 'Signing in…')
+assert.ok(settingsWait.querySelector('.rh-split-main')!.hasAttribute('disabled'))
+assert.equal(settingsWait.querySelectorAll('.rh-guide-go').length, 1, 'Settings sign-in has no browser reopen row')
 
 // A failure or a timeout: back as it was, with the welcome's reason on the card's problem line; pressing again retries
 const failedSignIn = parse(render(home({ guidance: noAi({ problem: 'The sign-in page wasn’t finished in time. Sign in again when you’re ready.' }) }))).querySelector('.rh-guide')!

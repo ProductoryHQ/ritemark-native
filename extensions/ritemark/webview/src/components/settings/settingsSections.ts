@@ -57,6 +57,7 @@ export const LEGACY_SECTION_LANDINGS: Readonly<Record<string, SettingsLanding>> 
   'web-pages': { section: 'sharing', anchor: 'settings-section-web-pages' },
   // Sprint 180 PR 5 (the Experience lead, 4993a8d): Gemini's signed-out card's Sign in
   'gemini-sign-in': { section: 'ai-accounts', signIn: 'gemini' },
+  'opencode-setup': { section: 'ai-accounts', anchor: 'settings-section-opencode' },
 }
 
 /** Whether a way in names a place: one of today's five names, or a section's id. Anything else is ignored. */
