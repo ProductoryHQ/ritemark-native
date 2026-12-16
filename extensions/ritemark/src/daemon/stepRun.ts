@@ -1,0 +1,66 @@
+/**
+ * Sprint 194 R3, R5: the pure parts of a woken step: its prompt, its caps, and its task id.
+ * vscode-free, so the tests run without the host.
+ */
+import type { TaskResult } from './ScheduledTask';
+
+/** Woken runs a day (the Development manager, 11 December 2026). */
+export const STEP_CAP_PER_ROLE = 3;
+export const STEP_CAP_PER_PROJECT = 10;
+/** Tool calls and approvals one woken run may make before it is stopped. */
+export const STEP_MAX_TOOL_TURNS = 15;
+
+const STEP_TASK_PREFIX = 'step:';
+
+/** The result store's task id for a role's step. */
+export function stepTaskId(roleId: string, stepId: string): string {
+  return `${STEP_TASK_PREFIX}${roleId}/${stepId}`;
+}
+
+export function roleOfStepTask(taskId: string): string | null {
+  if (!taskId.startsWith(STEP_TASK_PREFIX)) return null;
+  const rest = taskId.slice(STEP_TASK_PREFIX.length);
+  const slash = rest.indexOf('/');
+  return slash > 0 ? rest.slice(0, slash) : null;
+}
+
+function localDay(iso: string | Date): string {
+  const d = typeof iso === 'string' ? new Date(iso) : iso;
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+/**
+ * Whether one more woken run fits today (spec R5.2). Skipped runs (nothing started) don't count.
+ * Returns the cap that is full, or null.
+ */
+export function stepCapReached(runs: readonly TaskResult[], roleId: string, now: Date): 'role' | 'project' | null {
+  const today = localDay(now);
+  const counted = runs.filter((r) => r.outcome !== 'skipped' && roleOfStepTask(r.taskId) && localDay(r.startedAt) === today);
+  if (counted.length >= STEP_CAP_PER_PROJECT) return 'project';
+  if (counted.filter((r) => roleOfStepTask(r.taskId) === roleId).length >= STEP_CAP_PER_ROLE) return 'role';
+  return null;
+}
+
+/** The woken run's instructions, after the role's context (spec R3.3). */
+export function stepPrompt(input: { what: string; booked: string; cardId?: string; draftPath?: string; late: boolean }): string {
+  const lines = [
+    `You booked this step for yourself${input.late ? ' (it is running late: Ritemark was closed when it came due)' : ''}: "${input.what}"`,
+    `You booked it on ${input.booked}. Nobody is watching this run; the person will review what you leave.`,
+    '',
+    'Do this, in order:',
+    input.cardId
+      ? `1. Read card ${input.cardId} (read_card) and decide whether this step still matters, given what changed since you booked it.`
+      : '1. Decide whether this step still matters.',
+    '2. If it no longer matters, call drop_step with one short line saying why, and stop.',
+    input.draftPath
+      ? `3. If it does, write the follow-up as a draft into ${input.draftPath} and nowhere else. Every other write and every command will be refused.`
+      : '3. If it does, say in your answer what the follow-up should be. This step has no card, so you cannot write a draft.',
+    '4. Never send, publish or delete anything. Do not book another step.',
+  ];
+  return lines.join('\n');
+}
+
+/** The card's result line after a woken run drafted the follow-up (spec R3.4). */
+export function draftedLine(roleName: string, bookedDayWords: string): string {
+  return `${roleName} drafted the follow-up · booked ${bookedDayWords}`;
+}

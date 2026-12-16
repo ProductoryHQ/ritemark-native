@@ -129,6 +129,8 @@ export interface RuntimeSessionConfig {
   excludedFolders?: string[];
   extraSystemPrompt?: string;
   mcpServers?: Record<string, unknown>;
+  /** Sprint 194: Claude only. The only MCP servers whose tools may run; any other `mcp__` tool is refused. */
+  onlyMcpServers?: string[];
   /**
    * #658: the conversation's browser page holder, the page its browser tools
    * act in. Claude and Codex get it with their tools; OpenCode, whose adapter
@@ -282,6 +284,13 @@ export interface UnifiedApprovalRequest {
   conversationId?: string;
   kind: 'file-write' | 'shell-command' | 'permission' | 'plan';
   filePath?: string;
+  /**
+   * Sprint 194 (R4): every file this change would write, when the runtime knows them (Codex's patch, an OpenCode
+   * edit with several locations). A woken step checks each one; the card shows `filePath` as before.
+   */
+  filePaths?: string[];
+  /** Sprint 194: the change moves or deletes a file (Codex's patch); a woken step refuses it. */
+  movesOrDeletes?: boolean;
   diff?: string;
   command?: string;
   workingDir?: string;

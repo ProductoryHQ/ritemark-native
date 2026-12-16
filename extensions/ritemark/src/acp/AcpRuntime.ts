@@ -988,7 +988,7 @@ export class AcpRuntime implements AgentRuntime {
     });
 
     const req: UnifiedApprovalRequest = isFileEdit && file
-      ? { requestId, agentId: this.profile.id, kind: 'file-write', filePath: file }
+      ? { requestId, agentId: this.profile.id, kind: 'file-write', filePath: file, filePaths: (params.toolCall?.locations ?? []).map((l) => l.path).filter((p): p is string => typeof p === 'string' && !!p) }
       : { requestId, agentId: this.profile.id, kind: 'shell-command', command: tool, workingDir: (rule?.action === 'ask' && rule.cwd) || file || '' };
 
     const decision = await new Promise<ApprovalDecision | undefined>(

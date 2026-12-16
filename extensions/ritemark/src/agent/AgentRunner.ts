@@ -211,6 +211,15 @@ export function normalizeClaudeSdkSuccessResult(input: {
 
 // ── Constants ────────────────────────────────────────────────────────
 
+/**
+ * Sprint 194 (review of #1340): whether an `mcp__<server>__<tool>` may run when only `servers` are allowed.
+ * Non-MCP tools, and every tool when there is no limit, are allowed here (the other gates still apply).
+ */
+export function mcpToolAllowed(toolName: string, servers: readonly string[] | undefined): boolean {
+  if (!servers || !toolName.startsWith('mcp__')) return true;
+  return servers.some((server) => toolName.startsWith(`mcp__${server}__`));
+}
+
 export const DEFAULT_TOOLS = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'AskUserQuestion', 'ExitPlanMode'];
 export const DEFAULT_SETTING_SOURCES: AgentSettingSource[] = ['user', 'project', 'local'];
 
@@ -675,6 +684,8 @@ export class AgentSession {
   private readonly _tools: string[] | undefined;
   private _allowedTools: string[];
   private readonly _settingSources: AgentSettingSource[];
+  /** Sprint 194: the only MCP servers whose tools may run (a woken step); undefined: no limit. */
+  private readonly _onlyMcpServers: readonly string[] | undefined;
   private readonly _modelId: string | undefined;
   private readonly _expectedResolvedModel: string | undefined;
   private readonly _modelDeclaration: ClaudeModelDeclaration | undefined;
@@ -703,6 +714,7 @@ export class AgentSession {
     this._tools = config.tools;
     this._allowedTools = config.allowedTools || DEFAULT_TOOLS;
     this._settingSources = resolveSettingSources(config.settingSources);
+    this._onlyMcpServers = config.onlyMcpServers;
     this._modelId = config.model;
     this._expectedResolvedModel = config.expectedResolvedModel;
     this._modelDeclaration = config.modelDeclaration;
@@ -1668,6 +1680,10 @@ export class AgentSession {
     { behavior: 'allow'; updatedInput?: Record<string, unknown>; updatedPermissions?: Array<Record<string, unknown>> }
     | { behavior: 'deny'; message: string; interrupt?: boolean }
   > {
+    if (!mcpToolAllowed(toolName, this._onlyMcpServers)) {
+      traceClaude('tool', 'MCP tool outside the allowed servers denied', { toolName, toolUseId: options.toolUseID });
+      return { behavior: 'deny', message: 'This run may use only Ritemark’s own tools.' };
+    }
     if (toolName === 'ExitPlanMode') {
       traceClaude('tool', 'ExitPlanMode requested', {
         toolUseId: options.toolUseID,
