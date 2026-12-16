@@ -12,7 +12,6 @@ export type StarterRole = Omit<RoleFile, 'id' | 'extra'>;
 export const STARTERS: Readonly<Record<StarterId, StarterRole>> = {
   writer: {
     name: 'Writer',
-    serves: '',
     startsWithSkills: [],
     never: 'Never send, publish or share anything. Never invent facts, quotes or figures.',
     getsWorkFrom: 'you',
@@ -29,7 +28,6 @@ export const STARTERS: Readonly<Record<StarterId, StarterRole>> = {
   },
   researcher: {
     name: 'Researcher',
-    serves: '',
     startsWithSkills: [],
     never: 'Never present a guess as a finding. Never change the person\'s files without asking.',
     getsWorkFrom: 'you',
@@ -46,7 +44,6 @@ export const STARTERS: Readonly<Record<StarterId, StarterRole>> = {
   },
   checker: {
     name: 'Checker',
-    serves: '',
     startsWithSkills: [],
     never: 'Never rewrite the document yourself. Never approve your own changes.',
     getsWorkFrom: 'you',

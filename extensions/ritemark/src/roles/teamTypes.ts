@@ -3,14 +3,21 @@
  * webview imports them without pulling in `fs`.
  */
 import type { AgentId } from '../agent/types';
+import type { ThinkingEffort } from '../runtime/thinkingEffort';
+
+export interface RoleRunsOn {
+  runtime: AgentId;
+  model?: string;
+  effort?: ThinkingEffort;
+}
 
 export interface TeamRoleV1 {
   id: string;
   name: string;
   cloudOnly?: true;
-  serves: string;
+  serves?: string;
   face: string;
-  runsOn?: { runtime: AgentId; model?: string };
+  runsOn?: RoleRunsOn;
   startsWithSkills: string[];
   never: string;
   /** The role's instructions, for the edit sheet. */
@@ -26,18 +33,25 @@ export interface UnreadableRoleV1 {
   unreadable: string;
 }
 
+export interface RoleSkill {
+  name: string;
+  description: string;
+}
+
 export interface RolesListMessageV1 {
   type: 'roles/list';
   roles: TeamRoleV1[];
   unreadable: UnreadableRoleV1[];
+  skills: RoleSkill[];
 }
 
-/** The fields the sheet sends; text is trimmed and capped so a pasted book can't fill role.md. */
+/** The fields the sheet sends. The host bounds the editable prose. */
 export interface RoleFieldsV1 {
   name: string;
-  serves: string;
+  /** Legacy value carried through the sheet without editing. */
+  serves?: string;
   face: string;
-  runsOn?: { runtime: AgentId; model?: string };
+  runsOn?: RoleRunsOn;
   startsWithSkills: string[];
   never: string;
   body: string;

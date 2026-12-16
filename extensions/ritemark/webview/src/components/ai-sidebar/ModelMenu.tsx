@@ -11,6 +11,8 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode }
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Tooltip } from '../ui/tooltip';
 import { Icon } from '../ui/Icon';
+import { Button } from '../ui/button';
+import { cn } from '../../lib/utils';
 import type { ThinkingEffort, ThinkingEffortCapability } from './types';
 import { EFFORT_LABELS, effortStops, effortSuffix } from './composerWords';
 
@@ -50,10 +52,14 @@ interface ModelMenuProps {
   /** The conversation column: the menu stays inside the AI's sheet, never over the chat rail */
   boundary?: HTMLElement | null;
   triggerClassName: string;
+  allowFullLabelTruncation?: boolean;
+  onEditRoleDefaults?: () => void;
 }
 
-export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, effort, boundary, triggerClassName }: ModelMenuProps) {
+export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, effort, boundary, triggerClassName, allowFullLabelTruncation = false, onEditRoleDefaults }: ModelMenuProps) {
   const [open, setOpen] = useState(false);
+  const openingRoleSheet = useRef(false);
+  const editRoleLabel = "Change the role's default…";
   const listRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const suffixRef = useRef<HTMLSpanElement>(null);
@@ -70,7 +76,8 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
       const style = getComputedStyle(button);
       const px = (value: string) => parseFloat(value) || 0;
       const caret = button.querySelector('svg')?.getBoundingClientRect().width ?? 0;
-      const least = 28 + (suffixRef.current?.getBoundingClientRect().width ?? 0) + caret + px(style.columnGap)
+      const labelMin = allowFullLabelTruncation ? 16 : 28 + (suffixRef.current?.getBoundingClientRect().width ?? 0);
+      const least = labelMin + caret + px(style.columnGap)
         + px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth);
       button.style.setProperty('--model-min', `${Math.ceil(least)}px`);
     };
@@ -79,7 +86,7 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     observer?.observe(button);
     return () => observer?.disconnect();
-  }, [suffix]);
+  }, [allowFullLabelTruncation, suffix]);
 
   const options = (): HTMLButtonElement[] => Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []);
   const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -113,25 +120,27 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
       {/* The whole words on hover, when the footer cuts the name ("Son…"); closed while the menu is open */}
       <Tooltip label={`${wideLabel}${suffix}`} side="top" asChild suppressed={open}>
         <PopoverTrigger asChild>
-          <button
+          <Button
             ref={triggerRef}
             type="button"
-            className={triggerClassName}
+            unstyled
+            className={cn(triggerClassName, allowFullLabelTruncation && 'max-[531px]:px-0.5')}
             aria-label={`Model: ${wideLabel}${suffix ? `, thinking ${EFFORT_LABELS[effort!.value]}` : ''}`}
             data-model-value={value}
           >
             {/* leading-none: the label's line box is its own 11 px, so the name sits on the row's centre line with +,
                 the chevron and the icons (Jarmo, 4 December 2026: "Text Sonnet 5.5 is not properly middle aligned") */}
             <span className="flex min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap text-left leading-none">
-              <span className="min-w-[1.75rem] overflow-hidden text-ellipsis">
+              <span className={`overflow-hidden text-ellipsis ${allowFullLabelTruncation ? 'min-w-0' : 'min-w-[1.75rem]'}`}>
                 <span className="max-[531px]:hidden">{wideLabel}</span>
                 <span className="hidden max-[531px]:inline">{narrowLabel}</span>
+                {allowFullLabelTruncation && suffix && <span className="text-[var(--r-ink-faint)]">{suffix}</span>}
               </span>
               {/* whitespace-pre: the space before "·" is the item's first character, which a flex item would drop */}
-            {suffix ? <span ref={suffixRef} className="shrink-0 whitespace-pre text-[var(--r-ink-faint)]">{suffix}</span> : null}
+              {!allowFullLabelTruncation && suffix && <span ref={suffixRef} className="shrink-0 whitespace-pre text-[var(--r-ink-faint)]">{suffix}</span>}
             </span>
             <Icon name="caret-down" size={12} className="size-2.5 shrink-0 opacity-70" />
-          </button>
+          </Button>
         </PopoverTrigger>
       </Tooltip>
       <PopoverContent
@@ -143,7 +152,13 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           const all = options();
-          (all.find((option) => option.getAttribute('aria-selected') === 'true') ?? all[0])?.focus();
+          (all.find((option) => option.getAttribute('aria-selected') === 'true') ?? all[0]
+            ?? (event.currentTarget as HTMLElement | null)?.querySelector<HTMLButtonElement>('button'))?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!openingRoleSheet.current) return;
+          openingRoleSheet.current = false;
+          event.preventDefault();
         }}
         className="z-[70] flex max-h-[min(72vh,30rem)] w-[min(18rem,var(--radix-popover-content-available-width))] flex-col rounded-md border border-hairline bg-surface p-1 text-ink-strong shadow-md focus:outline-none"
       >
@@ -240,6 +255,25 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
             </div>
           </div>
         ) : null}
+        {onEditRoleDefaults && (
+          <div className="shrink-0 border-t border-[var(--r-hairline)] pt-1">
+            <Tooltip label={editRoleLabel} side="top">
+              <Button
+                type="button"
+                variant="ghost"
+                size="compact"
+                className="w-full justify-start px-2 text-[12px] text-[var(--r-ink-body)]"
+                onClick={() => {
+                  openingRoleSheet.current = true;
+                  setOpen(false);
+                  onEditRoleDefaults();
+                }}
+              >
+                <span className="truncate">{editRoleLabel}</span>
+              </Button>
+            </Tooltip>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

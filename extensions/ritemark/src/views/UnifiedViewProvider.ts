@@ -180,7 +180,9 @@ import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
 import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
 import { isRoleId } from '../roles/roleId';
-import { commentRoles, invalidateCommentRoles, roleFieldsFrom, rolesListMessage } from '../roles/rolesProtocol';
+import { roleTaskSelection } from '../roles/roleTaskSelection';
+import type { RoleRunsOn } from '../roles/teamTypes';
+import { commentRoles, invalidateCommentRoles, roleChoice, roleFieldsFrom, rolesListMessage } from '../roles/rolesProtocol';
 import { RitemarkEditorProvider, chosenAI } from '../ritemarkEditor';
 import { STARTERS, type StarterId } from '../roles/starters';
 import {
@@ -903,7 +905,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
         // ── Sprint 186 (R2, R6, R7): the team ──
         case 'roles/list-request': {
           if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
-          this._sendRoles();
+          void webviewView.webview.postMessage(rolesListMessage(this._roleProjectRoot()));
           break;
         }
         case 'roles/load': {
@@ -927,13 +929,13 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
               const starter = typeof message.starter === 'string' && message.starter in STARTERS ? STARTERS[message.starter as StarterId] : undefined;
               const fields = starter ? { ...starter } : roleFieldsFrom(message.fields, isAgentId);
               if (!fields) throw new RoleNameError('Give the role a name.');
-              roleId = saveRole(root, { getsWorkFrom: 'you', signedBy: 'you', ...fields, extra: {} });
+              roleId = saveRole(root, { getsWorkFrom: 'you', signedBy: 'you', ...fields, serves: undefined, extra: {} });
             } else {
               const fields = roleFieldsFrom(message.fields, isAgentId);
               const current = typeof message.roleId === 'string' ? readRole(root, message.roleId) : undefined;
               if (!fields) throw new RoleNameError('Give the role a name.');
               if (!current?.ok) throw new RoleNameError("can't read this role file");
-              roleId = saveRole(root, { ...current.role, ...fields, runsOn: fields.runsOn });
+              roleId = saveRole(root, { ...current.role, ...fields, serves: current.role.serves, runsOn: fields.runsOn });
             }
             this._sendRoles();
             void webviewView.webview.postMessage({ type: 'roles/saved', requestId, roleId });
@@ -1100,6 +1102,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             vscode.ConfigurationTarget.Global,
           );
           this._runtimeRegistry.get('claude-code')?.dispose();
+          // A simultaneous AI switch can bootstrap before this model preference finishes saving.
+          await this._sendCurrentAgentBootstrap();
           break;
 
         case 'pin-agent-request':
@@ -1146,8 +1150,11 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           const requestedThinkingEffort: ThinkingEffort = isThinkingEffort(message.thinkingEffort)
             ? message.thinkingEffort
             : 'auto';
+          // ACP can validate a role task's choice after it starts the session and applies the task's model.
+          const checkEffortInSession = messageRoleId && typeof message.taskId === 'string'
+            && capabilitiesFor(agentId as AgentId).thinkingEffortSource === 'runtime-live';
           const thinkingEffort = isEnabled('composer-thinking-effort')
-            ? validateThinkingEffort(requestedThinkingEffort, effortCapability)
+            ? checkEffortInSession ? requestedThinkingEffort : validateThinkingEffort(requestedThinkingEffort, effortCapability)
             : 'auto';
           if (thinkingEffort !== requestedThinkingEffort) {
             void this._view?.webview.postMessage({
@@ -2838,7 +2845,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
         const root = this._roleProjectRoot();
         const entry = root ? readRole(root, roleId) : null;
         if (!entry?.ok) return null;
-        return { name: entry.role.name, ...(entry.role.runsOn ? { runtimeId: entry.role.runsOn.runtime } : {}) };
+        return roleChoice(entry) ?? null;
       },
       chosenRuntime: () => chosenAI(),
       roleConversation: async (roleId) => {
@@ -2854,8 +2861,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           isOpen: latest.conversationId === this._activeConversationId,
         };
       },
-      runtimeSettings: (conversationId, runtimeId) => (
-        this._commentTaskRuntimeSettings(conversationId, runtimeId as AgentId)
+      runtimeSettings: (conversationId, runtimeId, runsOn) => (
+        this._commentTaskRuntimeSettings(conversationId, runtimeId, runsOn)
       ),
       // Sprint 155: the card's path — the sheet is shown without focus, and its
       // open chat never changes; the task may go to a chat that isn't open.
@@ -2916,7 +2923,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       areDurableConversationsEnabled: async () => (
         (await this._conversationController.currentRolloutMode()) !== 'legacy'
       ),
-      runtimeSettings: (runtimeId) => this._commentTaskRuntimeSettings('', runtimeId as AgentId),
+      runtimeSettings: (runtimeId, runsOn) => this._commentTaskRuntimeSettings('', runtimeId, runsOn),
       enqueue: (message) => this._enqueueCardTask(message),
       dropQueued: async (taskId) => {
         await this._view?.webview.postMessage({ type: 'comment-task/drop', taskId });
@@ -3240,19 +3247,25 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
    * product default, because the sidebar's per-conversation autonomy toggle is
    * webview state the host cannot see.
    */
-  private _commentTaskRuntimeSettings(conversationId: string, runtimeId: AgentId): CommentTaskRuntimeSettings {
+  private _commentTaskRuntimeSettings(conversationId: string, runtimeId: AgentId, runsOn?: RoleRunsOn): CommentTaskRuntimeSettings {
     const record = this._commentTaskDestinationCache.get(conversationId);
     this._commentTaskDestinationCache.delete(conversationId);
-    const modelId = runtimeId === 'claude-code'
-      ? this._reconciledClaudeModel()
-      : runtimeId === 'codex'
-        ? modelCatalog.getDefault('codex', 'codex')
-        : null;
-    const preference = record?.composerPreferences?.thinkingEffortByRuntime?.[runtimeId];
+    const provider = catalogProviderOf(runtimeId);
+    const defaultModel = () => runtimeId === 'claude-code'
+      ? modelCatalog.getDefault('anthropic', 'claude-code')
+      : runtimeId === 'codex' ? modelCatalog.getDefault('codex', 'codex') : null;
+    const selection = roleTaskSelection(runtimeId, runsOn, {
+      findModel: (id) => provider
+        ? modelCatalog.getModel(provider, id)?.id
+        : geminiMenuModels().find((model) => model.value === id)?.value,
+      defaultModel,
+      preferredModel: () => runtimeId === 'claude-code' ? this._reconciledClaudeModel() : defaultModel(),
+      effort: record?.composerPreferences?.thinkingEffortByRuntime?.[runtimeId],
+    });
     return {
-      modelId: modelId ?? null,
+      modelId: selection.modelId,
       approvalMode: 'auto',
-      thinkingEffort: isEnabled('composer-thinking-effort') && preference ? preference : 'auto',
+      thinkingEffort: isEnabled('composer-thinking-effort') ? selection.thinkingEffort : 'auto',
     };
   }
 

@@ -205,6 +205,8 @@ const Button = React.forwardRef<
   React.ComponentPropsWithoutRef<"button"> &
     VariantProps<typeof buttonVariants> & {
       asChild?: boolean
+      /** Use the caller's styles for a control with its own interaction and sizing. */
+      unstyled?: boolean
       /**
        * #566: an icon and words that can be cut. Below the room for the first word the button shows its icon alone
        * (see `firstWordCut`). The children are the icon, then the words as text.
@@ -212,7 +214,7 @@ const Button = React.forwardRef<
        */
       iconWhenNarrow?: boolean | "managed"
     }
->(({ className, variant, size, asChild = false, iconWhenNarrow = false, children, ...props }, forwardedRef) => {
+>(({ className, variant, size, asChild = false, unstyled = false, iconWhenNarrow = false, children, ...props }, forwardedRef) => {
   const Comp = asChild ? Slot : "button"
   const parts = iconWhenNarrow && !asChild ? iconAndWords(children) : null
   const narrowRef = useIconWhenNarrow(iconWhenNarrow === true && parts !== null, parts?.words ?? "")
@@ -250,7 +252,7 @@ const Button = React.forwardRef<
       ref={ref}
       data-slot="button"
       // The words may be cut, so the button may shrink to its room
-      className={cn(buttonVariants({ variant, size, className }), parts && iconWhenNarrow === true && "min-w-0 max-w-full shrink")}
+      className={cn(unstyled ? className : buttonVariants({ variant, size, className }), parts && iconWhenNarrow === true && "min-w-0 max-w-full shrink")}
       {...props}
     >
       {content}

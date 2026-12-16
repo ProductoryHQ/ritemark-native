@@ -20,6 +20,7 @@
  *   spec.md (R3, R5, R7), technical-plan.md (W2)
  */
 
+import type { RoleRunsOn } from '../roles/teamTypes';
 import type { AgentId } from '../agent/types';
 import {
   RUNTIME_LABELS,
@@ -76,6 +77,7 @@ export interface StartTurn {
   text?: string;
   /** Sprint 186 R8: Give to's role (null: an AI with no role); absent keeps the card's. */
   roleId?: string | null;
+  runsOn?: RoleRunsOn;
 }
 
 export type StartOutcome =
@@ -838,7 +840,7 @@ export class BoardController {
     if (roleId) {
       // Sprint 186 R8: a role runs on the AI it names; one that names none runs on the AI picked. Its AI not
       // ready is refused by the same gate as any AI: never another AI in its place.
-      const role = this.deps.roleForAction ? this.deps.roleForAction(roleId) : this.deps.roles?.().find((r) => r.id === roleId);
+      const role = this.roleForAction(roleId);
       if (!role) return answerError('not-found', 'That role is no longer on the team.');
       const roleRuntime = role.runtimeId ?? runtimeId;
       // The board's AI is the person's pick: remembered only when the role names none (as in recordWait).
@@ -918,7 +920,11 @@ export class BoardController {
   /** Sprint 186 R8: the role a card was given to, while it is on the team. */
   private cardRole(cardId: string): BoardRoleView | undefined {
     const roleId = this.ledger.list().get(cardId)?.roleId;
-    return roleId ? this.deps.roles?.().find((r) => r.id === roleId) : undefined;
+    return roleId ? this.roleForAction(roleId) : undefined;
+  }
+
+  private roleForAction(roleId: string): BoardRoleView | undefined {
+    return this.deps.roleForAction ? this.deps.roleForAction(roleId) : this.deps.roles?.().find((r) => r.id === roleId);
   }
 
   /** The AI a card's role names: its turns stay there, whatever AI a menu was on. */
@@ -1090,12 +1096,15 @@ export class BoardController {
     } catch (error) {
       return fromStoreError(error);
     }
+    const role = turn.roleId === undefined ? this.cardRole(card.id) : turn.roleId ? this.roleForAction(turn.roleId) : undefined;
+    const runsOn = role?.runsOn;
     const outcome = await this.ledger.start({
       card: current,
       runtimeId,
       kind: turn.kind,
       ...(turn.text ? { text: turn.text } : {}),
       ...(turn.roleId !== undefined ? { roleId: turn.roleId } : {}),
+      ...(runsOn?.runtime === runtimeId ? { runsOn } : {}),
     });
     if (outcome.ok) return { ok: true, cardId: card.id };
     if (outcome.code === 'capacity') {
@@ -1114,7 +1123,7 @@ export class BoardController {
     let waitRuntime = runtimeId;
     let roleNamesAI = false;
     if (roleId) {
-      const role = this.deps.roleForAction ? this.deps.roleForAction(roleId) : this.deps.roles?.().find((r) => r.id === roleId);
+      const role = this.roleForAction(roleId);
       if (!role) return answerError('not-found', 'That role is no longer on the team.');
       waitRuntime = role.runtimeId ?? runtimeId;
       roleNamesAI = Boolean(role.runtimeId);
@@ -1277,6 +1286,7 @@ export class BoardController {
   /** Start a waiting card through the normal path (which re-checks conflicts
    *  and the Doing limit); if it must wait again, it waits for the new reason. */
   private async autoStart(cardId: string, runtimeId: AgentId, why: string): Promise<void> {
+    runtimeId = this.roleRuntimeOf(cardId) ?? runtimeId;
     const answer = await this.tryStart(cardId, runtimeId, { why });
     if (answer.ok) return;
     if (answer.code === 'conflict') {

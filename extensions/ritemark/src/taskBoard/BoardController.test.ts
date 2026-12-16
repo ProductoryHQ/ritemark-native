@@ -41,8 +41,9 @@ class FakeLedger implements HandoffLedger {
     this.set(turn.card.id, { state: 'running', runtimeId: turn.runtimeId, since: now().toISOString(), canOpen: true });
     return outcome;
   }
-  async wait(cardId: string, runtimeId: AgentId, reason: WaitReason): Promise<void> {
-    this.set(cardId, { state: 'waiting', runtimeId, waitFor: reason, since: now().toISOString(), canOpen: false });
+  async wait(cardId: string, runtimeId: AgentId, reason: WaitReason, roleId?: string | null): Promise<void> {
+    const assigned = roleId === undefined ? this.handoffs.get(cardId)?.roleId : roleId;
+    this.set(cardId, { state: 'waiting', runtimeId, waitFor: reason, since: now().toISOString(), canOpen: false, ...(assigned ? { roleId: assigned } : {}) });
   }
   async unwait(cardId: string): Promise<void> {
     if (this.handoffs.get(cardId)?.state === 'waiting') this.handoffs.delete(cardId);
@@ -1004,7 +1005,7 @@ async function main(): Promise<void> {
   // ── Sprint 186 R8: Give to a role ─────────────────────────────────────────
   {
     const roles: BoardRoleView[] = [
-      { id: 'writer', name: 'Writer', face: 'writer', runtimeId: 'opencode' },
+      { id: 'writer', name: 'Writer', face: 'writer', runtimeId: 'opencode', runsOn: { runtime: 'opencode', model: 'google/writer-model', effort: 'high' } },
       { id: 'checker', name: 'Checker', face: 'checker' },
       { id: 'researcher', name: 'Researcher', face: 'researcher', runtimeId: 'codex' },
     ];
@@ -1019,6 +1020,7 @@ async function main(): Promise<void> {
     assert.ok((await controller.give(a, 'claude-code', { roleId: 'writer' })).ok);
     assert.equal(ledger.started.at(-1)!.runtimeId, 'opencode');
     assert.equal(ledger.started.at(-1)!.roleId, 'writer');
+    assert.deepEqual(ledger.started.at(-1)!.runsOn, roles[0].runsOn);
     assert.equal((await controller.snapshot()).cards.find((x) => x.id === a)!.history.at(-1)?.what, 'Gave it to Writer');
     assert.equal(settings.get(DEFAULT_RUNTIME_KEY), undefined, 'a role’s own AI is not the board’s default');
 
@@ -1043,6 +1045,7 @@ async function main(): Promise<void> {
     ledger.set(a, { state: 'completed', runtimeId: 'opencode', roleId: 'writer', since: now().toISOString(), canOpen: true });
     assert.ok((await controller.retry(a, 'claude-code')).ok);
     assert.equal(ledger.started.at(-1)!.runtimeId, 'opencode', 'retry runs on Writer’s AI');
+    assert.deepEqual(ledger.started.at(-1)!.runsOn, roles[0].runsOn);
     assert.equal((await controller.snapshot()).cards.find((x) => x.id === a)!.history.at(-1)?.what, 'Retried with Writer');
     ledger.set(a, { state: 'completed', runtimeId: 'opencode', roleId: 'writer', since: now().toISOString(), canOpen: true });
     assert.ok((await controller.followUp(a, 'Shorter', 'claude-code')).ok);
@@ -1058,6 +1061,21 @@ async function main(): Promise<void> {
     assert.equal(settings.get(DEFAULT_RUNTIME_KEY), undefined, 'a role’s own AI is not the board’s default');
     await controller.queue(c, 'opencode', 'checker');
     assert.equal(settings.get(DEFAULT_RUNTIME_KEY), 'opencode', 'a role with no AI: the AI picked is remembered');
+    controller.dispose();
+  }
+
+  // A queued card picks up the role's model and effort when there is room to start.
+  {
+    const runsOn = { runtime: 'codex', model: 'writer-model', effort: 'high' } as const;
+    const { ledger, controller } = setup({
+      codex: 'ready',
+      roles: [{ id: 'writer', name: 'Writer', face: 'writer', runtimeId: 'codex', runsOn }],
+    });
+    const waiting = await card(controller, 'Write while I am away');
+    assert.ok((await controller.queue(waiting, 'claude-code', 'writer')).ok);
+    await controller.settled();
+    assert.equal(ledger.started.at(-1)?.runtimeId, 'codex');
+    assert.deepEqual(ledger.started.at(-1)?.runsOn, runsOn);
     controller.dispose();
   }
 

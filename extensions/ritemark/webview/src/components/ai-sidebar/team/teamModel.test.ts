@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-import { roleHeadLine, roleIdOfConversation, roleMemoryLine, roleStatus, roleTooltip, TEAM_SCROLL_AFTER } from './teamModel';
+import { roleHeadLine, roleHeadParts, roleIdOfConversation, roleMemoryLine, roleStatus, roleTooltip, TEAM_SCROLL_AFTER, toggleRoleSkill } from './teamModel';
 import { FACES, faceFor } from './faces';
 import { roleStartingHeading, roleStartingSentence } from '../startingPointWords';
 
@@ -37,12 +37,20 @@ assert.equal(roleTooltip('Writer', { working: true, waitingCount: 0 }), 'Writer 
 assert.equal(roleTooltip('Writer', { working: false, waitingCount: 0 }), 'Writer');
 
 // The head and the card.
-assert.equal(roleHeadLine({ serves: 'Northwind' }, 'Claude', 'Sonnet 5.5'), 'Claude · Sonnet 5.5 · serves Northwind');
-assert.equal(roleHeadLine({ serves: '' }, 'ChatGPT', null), 'ChatGPT · serves you');
+assert.deepEqual(roleHeadParts('Claude', 'Sonnet 5.5'), { ai: 'Claude', model: 'Sonnet 5.5' });
+assert.equal(roleHeadLine('Claude', 'Sonnet 5.5'), 'Claude · Sonnet 5.5');
+assert.equal(roleHeadLine('ChatGPT', null), 'ChatGPT');
 assert.equal(roleMemoryLine({ notesCount: 0, notesTruncated: false }), 'No notes yet.');
 assert.match(roleMemoryLine({ notesCount: 1, lastNoteDate: '2026-12-01', notesTruncated: false }), /^Remembers 1 note, the last on 1 Dec/);
 assert.match(roleMemoryLine({ notesCount: 9, notesTruncated: true }), /Older notes not read\.$/);
 assert.equal(TEAM_SCROLL_AFTER, 6);
+
+const existingSkills = ['budget', 'missing-skill', 'tone'];
+const withPick = toggleRoleSkill(existingSkills, 'cite-sources');
+assert.deepEqual(withPick, ['budget', 'missing-skill', 'tone', 'cite-sources']);
+assert.deepEqual(toggleRoleSkill(withPick, 'budget'), ['missing-skill', 'tone', 'cite-sources']);
+assert.deepEqual(toggleRoleSkill(withPick, 'missing-skill'), ['budget', 'tone', 'cite-sources']);
+assert.deepEqual(existingSkills, ['budget', 'missing-skill', 'tone']);
 
 // Faces are bundled: data URIs only, no request at run time; an unknown id still shows a face.
 assert.ok(FACES.length >= 3 && FACES.every((f) => f.src.startsWith('data:image/svg+xml;base64,')));
@@ -64,15 +72,35 @@ assert.ok(rail.indexOf('<TeamSection />') < rail.indexOf('label="New chat"'), 't
 // A role's empty chat speaks as the role.
 assert.equal(roleStartingHeading('Writer'), 'What shall Writer work on?');
 assert.equal(roleStartingSentence('Writer', 'OpenCode'), 'Writer works across your open documents and the whole project, on OpenCode.');
-assert.equal(roleHeadLine({ serves: '' }, 'OpenCode', 'Gemini 3.8 Flash'), 'OpenCode · Gemini 3.8 Flash · serves you');
+const sidebar = fs.readFileSync(path.join(here, '..', 'AISidebar.tsx'), 'utf8');
+assert.match(sidebar, /hasAnyRuntimeConversation \? 'overflow-hidden' : 'overflow-y-auto'\}\x60\}>\s*<RoleCardSlot \/>/,
+  'The card sits in the empty conversation scroll area ahead of the heading');
+const startingPoints = fs.readFileSync(path.join(here, '..', 'StartingPoints.tsx'), 'utf8');
+assert.ok(startingPoints.includes("roleName ? 'flex-auto shrink-0'"), 'The role heading keeps its full height in that scroll area');
+const card = fs.readFileSync(path.join(here, 'RoleCard.tsx'), 'utf8');
+assert.match(card, /<section[^\n]+\bshrink-0\b/, 'The role card keeps its full height too');
+assert.ok(!card.includes('Serves '), 'The card keeps the memory line without the legacy field');
+const runsOnFields = fs.readFileSync(path.join(here, 'RoleRunsOnFields.tsx'), 'utf8');
+assert.ok(runsOnFields.includes("<SelectItem value={DEFAULT}>The chat's AI</SelectItem>"), 'The shared Runs on select names the chat default without an AI suffix');
+const sheet = fs.readFileSync(path.join(here, 'RoleSheet.tsx'), 'utf8');
+assert.match(sheet, /onOpenAutoFocus=\{focusModel \?[\s\S]+?const model = modelRef.current;[\s\S]+?model.setAttribute\('data-role-default-focus', ''\);[\s\S]+?model.focus\(\)/,
+  'The Model focus hint hands focus to the dropdown and marks it for a visible ring');
+assert.match(sheet, /model.addEventListener\('blur', \(\) => model.removeAttribute\('data-role-default-focus'\), \{ once: true \}\)/,
+  'The Model trigger returns to normal focus behavior after blur');
+assert.ok(runsOnFields.includes('data-[role-default-focus]:focus:ring-2'), 'The hinted Model ring shows even in pointer mode');
+assert.ok(sheet.includes('id="role-name" ref={nameRef}') && sheet.includes('nameRef.current?.focus()'), 'Name autofocus yields to Model only on the hinted path');
+assert.match(sheet, /aria-label="Face"[\s\S]+id="role-name"[\s\S]+Gives it work and signs it[\s\S]+id="role-body" rows=\{6\}[\s\S]+<RoleSkills[\s\S]+<RoleRunsOnFields[\s\S]+id="role-never"[\s\S]+<\/DialogBody>\s+<DialogFooter/);
+assert.ok(sheet.includes('serves: role.serves') && !sheet.includes('role-serves'), 'The sheet carries the legacy value without drawing a field');
+assert.equal(roleHeadLine('OpenCode', 'Gemini 3.8 Flash'), 'OpenCode · Gemini 3.8 Flash');
 const head = fs.readFileSync(path.join(here, '..', 'ConversationHeader.tsx'), 'utf8');
 assert.ok(head.includes('state.composerModelLabel'), 'the head names the model as the composer does');
-assert.ok(head.includes('<RoleHeadLine ai={roleParts.ai} model={roleParts.model} serves={roleParts.serves} />'));
+assert.ok(head.includes('<RoleHeadLine ai={roleParts.ai} model={roleParts.model} />'));
 // PR 1260: the head line's column takes the head's room, so a model once left out comes back when it fits.
 assert.ok(head.includes('<span className="flex min-w-0 flex-1 flex-col">'), 'the head line measures against the room, not its own text');
 const line = fs.readFileSync(path.join(here, 'RoleHeadLine.tsx'), 'utf8');
-assert.ok(line.includes('[ai, fits ? model : null, serves]'), 'the model whole or not at all; only serves is cut');
-assert.ok(head.includes('<Tooltip label={roleParts ? roleHeadLine(role, roleParts.ai, roleParts.model) : role.name}'), 'the whole line in the head\'s tooltip');
+assert.ok(line.includes('fits ? full : ai'), 'the model drops first when the full line does not fit');
+assert.doesNotMatch(line, /serves/i);
+assert.ok(head.includes('<Tooltip label={roleParts ? roleHeadLine(roleParts.ai, roleParts.model) : role.name}'), 'the whole line in the head\'s tooltip');
 
 // PR 1251 review: ui/ controls only, every button with a tooltip, no native title.
 for (const file of ['TeamSection.tsx', 'RoleCard.tsx', 'RoleSheet.tsx', 'RemoveRoleDialog.tsx', 'RoleHeadLine.tsx', '../ConversationHeader.tsx']) {

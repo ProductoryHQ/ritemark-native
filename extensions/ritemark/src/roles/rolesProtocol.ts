@@ -3,20 +3,22 @@
  * Pure: the provider reads the files with `roleFiles` and posts this.
  */
 import { listRoles, readNotes, type RoleEntry } from './roleFiles';
+import { listFolderSkills } from '../agent/discovery';
 import type { AgentId } from '../agent/types';
-import type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 } from './teamTypes';
+import { isThinkingEffort } from '../runtime/thinkingEffort';
+import type { RoleFieldsV1, RoleRunsOn, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 } from './teamTypes';
 
 export type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 };
 
 export function rolesListMessage(projectRoot: string | undefined, entries?: RoleEntry[]): RolesListMessageV1 {
-  if (!projectRoot) return { type: 'roles/list', roles: [], unreadable: [] };
+  if (!projectRoot) return { type: 'roles/list', roles: [], unreadable: [], skills: [] };
   const list = entries ?? listRoles(projectRoot);
   const roles: TeamRoleV1[] = [];
   const unreadable: UnreadableRoleV1[] = [];
   for (const entry of list) {
     if ('cloudOnly' in entry) {
       roles.push({
-        id: entry.id, name: entry.id, cloudOnly: true, serves: '', face: '', startsWithSkills: [],
+        id: entry.id, name: entry.id, cloudOnly: true, face: '', startsWithSkills: [],
         never: '', body: '', notesCount: 0, notesTruncated: false,
       });
       continue;
@@ -42,7 +44,7 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
       notesTruncated: notes.truncated,
     });
   }
-  return { type: 'roles/list', roles, unreadable };
+  return { type: 'roles/list', roles, unreadable, skills: listFolderSkills(projectRoot) };
 }
 
 const MAX_FIELD = 2_000;
@@ -55,16 +57,19 @@ export function roleFieldsFrom(value: unknown, isAgentId: (v: unknown) => v is A
   const name = text(v.name, 80);
   if (!name) return null;
   const runsOnRaw = v.runsOn as Record<string, unknown> | undefined;
+  const model = text(runsOnRaw?.model, 256);
+  const effort = runsOnRaw?.effort;
   const runsOn = runsOnRaw && isAgentId(runsOnRaw.runtime)
-    ? { runtime: runsOnRaw.runtime, ...(text(runsOnRaw.model, 256) ? { model: text(runsOnRaw.model, 256) } : {}) }
+    ? { runtime: runsOnRaw.runtime, ...(model ? { model } : {}), ...(isThinkingEffort(effort) ? { effort } : {}) }
     : undefined;
   return {
     name,
-    serves: text(v.serves),
+    ...(typeof v.serves === 'string' ? { serves: v.serves.slice(0, MAX_FIELD) } : {}),
     face: text(v.face, 40),
     ...(runsOn ? { runsOn } : {}),
     startsWithSkills: Array.isArray(v.startsWithSkills)
-      ? v.startsWithSkills.map((s) => text(s, 120)).filter(Boolean).slice(0, 20)
+      // Generous bounds: a saved role must never lose a skill name it already had (RC3, #1319).
+      ? v.startsWithSkills.map((s) => text(s, 1_000)).filter(Boolean).slice(0, 200)
       : [],
     never: text(v.never),
     body: typeof v.body === 'string' ? v.body.slice(0, MAX_BODY) : '',
@@ -81,6 +86,7 @@ export interface CommentRoleV1 {
    * decides at send, so the list doesn't guess one).
    */
   runtimeId?: AgentId;
+  runsOn?: RoleRunsOn;
 }
 
 const commentRolesCache = new Map<string, CommentRoleV1[]>();
@@ -102,7 +108,7 @@ export function commentRoles(projectRoot: string | undefined): CommentRoleV1[] {
 export function roleChoice(entry: RoleEntry): CommentRoleV1 | undefined {
   if (entry.ok) {
     const { id, name, face, runsOn } = entry.role;
-    return { id, name, face, ...(runsOn ? { runtimeId: runsOn.runtime } : {}) };
+    return { id, name, face, ...(runsOn ? { runtimeId: runsOn.runtime, runsOn } : {}) };
   }
   return 'cloudOnly' in entry ? { id: entry.id, name: entry.id, face: '' } : undefined;
 }

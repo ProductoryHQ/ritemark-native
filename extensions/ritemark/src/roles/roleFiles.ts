@@ -17,7 +17,9 @@ import { matterEngines, safeMatter } from '../utils/safeMatter';
 import { isRoleId, roleIdFromName } from './roleId';
 
 export { isRoleId, roleIdFromName };
-import type { AgentId } from '../agent/types';
+import type { RoleRunsOn } from './teamTypes';
+import { isThinkingEffort } from '../runtime/thinkingEffort';
+export type { RoleRunsOn } from './teamTypes';
 import { isAgentId } from '../runtime/registry';
 
 export const ROLES_DIR = path.join('.agents', 'roles');
@@ -37,15 +39,11 @@ type Fields = Record<string, unknown>;
 
 const KNOWN_FIELDS = new Set(['name', 'serves', 'runsOn', 'startsWithSkills', 'never', 'getsWorkFrom', 'signedBy', 'face']);
 
-export interface RoleRunsOn {
-  runtime: AgentId;
-  model?: string;
-}
-
 export interface RoleFile {
   id: string;
   name: string;
-  serves: string;
+  /** Legacy frontmatter carried through an edit. */
+  serves?: string;
   /** Empty: the chat's current AI. */
   runsOn?: RoleRunsOn;
   startsWithSkills: string[];
@@ -137,7 +135,8 @@ function runsOnOf(fm: Fields): RoleRunsOn | undefined {
   const runtime = String(v.runtime ?? '').trim();
   if (!isAgentId(runtime)) return undefined;
   const model = typeof v.model === 'string' && v.model.trim() ? v.model.trim() : undefined;
-  return { runtime, ...(model ? { model } : {}) };
+  const effort = typeof v.effort === 'string' ? v.effort.trim() : undefined;
+  return { runtime, ...(model ? { model } : {}), ...(isThinkingEffort(effort) ? { effort } : {}) };
 }
 
 /** Parse a role.md text. Throws when it has no frontmatter block, its YAML does not parse, or it has no name. */
@@ -153,7 +152,7 @@ export function parseRole(id: string, text: string): RoleFile {
   return {
     id,
     name,
-    serves: str(fm, 'serves'),
+    ...(Object.prototype.hasOwnProperty.call(fm, 'serves') ? { serves: str(fm, 'serves') } : {}),
     runsOn: runsOnOf(fm),
     startsWithSkills: list(fm, 'startsWithSkills'),
     never: str(fm, 'never'),
@@ -168,8 +167,11 @@ export function parseRole(id: string, text: string): RoleFile {
 /** The role.md text for a role; unknown fields are written after the known ones. */
 export function serializeRole(role: RoleFile): string {
   const fm: Fields = { name: role.name };
-  if (role.serves) fm.serves = role.serves;
-  if (role.runsOn) fm.runsOn = { runtime: role.runsOn.runtime, ...(role.runsOn.model ? { model: role.runsOn.model } : {}) };
+  if (role.serves !== undefined) fm.serves = role.serves;
+  if (role.runsOn) {
+    const { runtime, model, effort } = role.runsOn;
+    fm.runsOn = { runtime, ...(model ? { model } : {}), ...(isThinkingEffort(effort) ? { effort } : {}) };
+  }
   if (role.startsWithSkills.length) fm.startsWithSkills = [...role.startsWithSkills];
   if (role.never) fm.never = role.never;
   fm.getsWorkFrom = role.getsWorkFrom || 'you';
@@ -376,7 +378,7 @@ export function readNotes(projectRoot: string, id: string, background = false): 
 export function buildRoleContext(role: RoleFile, notes: RoleNotes): string {
   const parts: string[] = [];
   parts.push(`<ritemark-role name="${escapeAttr(role.name)}">`);
-  parts.push(`You are working as "${role.name}", a role on this person's team in Ritemark.${role.serves ? ` It serves: ${role.serves}.` : ''} The person gives you the work and signs what you make.`);
+  parts.push(`You are working as "${role.name}", a role on this person's team in Ritemark. The person gives you the work and signs what you make.`);
   const body = role.body.trim();
   if (body) {
     // Capped like the notes, so a pasted book can't fill every turn (PR 1250 review).

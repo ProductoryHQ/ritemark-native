@@ -1,16 +1,15 @@
 /**
- * Sprint 186 (R7): the head's "AI · model · serves whom". The model shows
- * whole or not at all: when the full line doesn't fit, it is left out and only
- * "serves …" is cut, at its end (the Experience lead, 9 December 2026). The
- * whole line is the head's tooltip (ConversationHeader).
+ * The head's "AI · model". When the full line doesn't fit, show the AI.
+ * The tooltip in ConversationHeader always shows the full line.
  */
 import { useLayoutEffect, useRef, useState } from 'react';
+import { roleHeadLine } from './teamModel';
 
-export function RoleHeadLine({ ai, model, serves }: { ai: string; model: string | null; serves: string }) {
+export function RoleHeadLine({ ai, model }: { ai: string; model: string | null }) {
   const boxRef = useRef<HTMLSpanElement>(null);
   const fullRef = useRef<HTMLSpanElement>(null);
   const [fits, setFits] = useState(true);
-  const full = [ai, model, serves].filter(Boolean).join(' · ');
+  const full = roleHeadLine(ai, model);
 
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -23,7 +22,7 @@ export function RoleHeadLine({ ai, model, serves }: { ai: string; model: string 
     return () => observer.disconnect();
   }, [full]);
 
-  const shown = [ai, fits ? model : null, serves].filter(Boolean).join(' · ');
+  const shown = fits ? full : ai;
   return (
     <span ref={boxRef} className="relative block min-w-0 truncate font-ui text-[11px] leading-[1.3] text-[var(--r-ink-muted)]">
       {shown}

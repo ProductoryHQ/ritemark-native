@@ -349,10 +349,10 @@ export function AISidebar() {
             <div ref={setConversationColumn} data-chat-column className="flex-1 min-w-0 flex flex-col overflow-hidden rm-ai-sheet">
               {/* Sprint 122 (#282): the conversation you are in, named, with History's actions. */}
               <ConversationHeader />
-              {/* Sprint 186 (R7): a role's card, on a new role chat or when its head is pressed. */}
               <TeamNotice />
-              <RoleCardSlot />
-              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              {/* On empty chats, the card and starting points scroll together. */}
+              <div className={`flex-1 min-h-0 flex flex-col ${hasAnyRuntimeConversation ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+                <RoleCardSlot />
                 {agentConversation.length > 0 || codexConversation.length > 0
                   ? <UnifiedConversationView />
                   : legacyConversation !== null
