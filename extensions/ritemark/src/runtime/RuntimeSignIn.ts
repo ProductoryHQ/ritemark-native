@@ -112,6 +112,9 @@ export class RuntimeSignIn {
       if (ai === 'codex') {
         if (codexStarted && !options.switchAccount) void confirmCodex();
       } else if (ai === 'claude-code' && (!options.switchAccount || (phase === 'waiting' && readiness.how === 'plan'))) {
+        // Ignore the synchronous onCancel callback while clearing the local login.
+        stopping = true;
+        this.deps.cancelClaude();
         settle('ready');
       }
     });

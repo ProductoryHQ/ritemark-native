@@ -177,6 +177,50 @@ test('Claude keeps its login callbacks and can sign in alongside ChatGPT', async
   assert.equal(await codex.outcome, 'stopped');
 });
 
+test('shared Claude readiness stops the local login so a later press starts fresh', async () => {
+  let login: Parameters<RuntimeSignInDependencies['beginClaude']>[1] | undefined;
+  const f = fixture({
+    beginClaude: (_path, callbacks) => {
+      if (login) return 'already-running';
+      login = callbacks;
+      return 'started';
+    },
+    cancelClaude: () => {
+      const activeLogin = login;
+      login = undefined;
+      activeLogin?.onCancel?.();
+      return activeLogin !== undefined;
+    },
+  });
+  const first = f.signIn.start('claude-code')!;
+  await first.launched;
+  assert.ok(login);
+  f.ready('claude-code');
+  assert.equal(await first.outcome, 'ready');
+
+  const starts: string[] = [];
+  const retry = f.signIn.start('claude-code', {
+    switchAccount: true,
+    onClaudeStarted: (result) => { starts.push(result); },
+  })!;
+  await retry.launched;
+  assert.deepEqual(starts, ['started']);
+  const complete = login.onComplete;
+  login = undefined;
+  complete?.();
+  assert.equal(await retry.outcome, 'ready');
+});
+
+test('readiness for another AI leaves the Claude attempt pending', async () => {
+  const f = fixture();
+  const attempt = f.signIn.start('claude-code')!;
+  await attempt.launched;
+  f.ready('codex');
+  assert.equal(f.signIn.start('claude-code'), undefined);
+  await attempt.cancel();
+  assert.equal(await attempt.outcome, 'stopped');
+});
+
 test('Claude reports login errors and can distinguish an error during launch', async () => {
   const f = fixture();
   const failed = f.signIn.start('claude-code')!;
