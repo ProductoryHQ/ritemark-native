@@ -40,8 +40,8 @@ const EMPTY_LEAD = 'This project is for ';
 
 export const READY_REQUEST_TEXT = {
   // Experience 35, frame 2 redrawn (26 October): the two offers are in the answer's words, so the request asks for them.
-  // Jarmo, 6 November: the request leads with what the AI can do; what is here is now the paragraph it asks for.
-  files: 'What can you do here? Look at the names first, read only the five newest documents, say in a paragraph what is here, and end with two things you could do next.',
+  // Sprint 196: the request opens with the chat starting point's label.
+  files: 'Sum up this folder: look at the names first, read only the five newest documents, say in a paragraph what is here, and end with two things you could do next.',
   // Experience 35, frame 3 redrawn (26 October): the card's promise is in what is sent, on a second line the person sees
   // and can change; the person's sentence goes where the cursor waits.
   empty: `${EMPTY_LEAD}\nThen write About this project from it, and a first outline as a document.`,
