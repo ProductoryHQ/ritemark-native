@@ -570,7 +570,13 @@ export class CodexRuntime implements AgentRuntime {
    * welcome, Home, the AI's sheet, its "Open the page again") gets its page instead of starting another login. It ends
    * with the login: Codex's answer, a stop, the 2-minute give-up, a sign-out, or that app-server going.
    */
-  private _pendingLogin: { appServer: CodexAppServer; page: Promise<string>; url: string | null } | null = null;
+  private _reportedPendingLogin = false;
+  private _pendingLogin: {
+    appServer: CodexAppServer;
+    page: Promise<string>;
+    url: string | null;
+    alreadyOnPlan: boolean;
+  } | null = null;
   private _loginPoll: ReturnType<typeof setInterval> | null = null;
   // Sprint 181: ChatGPT's readiness answer, and its re-read after a change signal.
   private readonly _readiness = new ReadinessTracker();
@@ -702,13 +708,18 @@ export class CodexRuntime implements AgentRuntime {
       onStatus(status);
       for (const listener of listeners) listener.onStatus(status);
     };
-    this._loginPoll = setInterval(() => {
+    const poll = this._loginPoll = setInterval(() => {
       attempts += 1;
       void (async () => {
         const status = await this.getCodexSidebarStatus();
+        if (this._loginPoll !== poll) return;
         const listeners = [...this._loginPollListeners];
-        notify(status, listeners);
-        if (status.state === 'ready') {
+        // An existing signed-in account can still be active while the browser waits for the new one.
+        const ready = status.state === 'ready' && (!this._pendingLogin ||
+          (status.authMethod === 'chatgpt' && !this._pendingLogin.alreadyOnPlan));
+        notify(status, status.state === 'ready' && !ready ? [] : listeners);
+        if (ready) {
+          if (this.completePendingBrowserLogin()) return;
           this._endLogin();
           this.stopLoginPolling('ready');
           return;
@@ -717,7 +728,8 @@ export class CodexRuntime implements AgentRuntime {
           this._endLogin();
           this._clearLoginPoll();
           this._loginPollListeners.clear();
-          notify(await this.getCodexSidebarStatus(), listeners);
+          const finalStatus = await this.getCodexSidebarStatus();
+          notify(finalStatus, finalStatus.state === 'ready' ? [] : listeners);
           for (const listener of listeners) listener.onEnd?.('gave-up');
         }
       })();
@@ -764,16 +776,18 @@ export class CodexRuntime implements AgentRuntime {
    * Start ChatGPT's login and give its sign-in page. Sprint 160 (#696): while that login runs, every later caller
    * joins it and gets the same page, so two surfaces (or two presses) never start two logins.
    */
-  async beginLogin(): Promise<string> {
+  async beginLogin(alreadyOnPlan = false): Promise<string> {
     this._ensureAppServer();
     const appServer = this._appServer!;
     const running = this._pendingLogin;
     if (running && running.appServer === appServer) return running.page;
-    const login: { appServer: CodexAppServer; page: Promise<string>; url: string | null } = {
+    const login = {
       appServer,
       page: this._auth!.startLogin().then((started) => started.authUrl),
-      url: null,
+      url: null as string | null,
+      alreadyOnPlan,
     };
+    this._reportedPendingLogin = false;
     this._pendingLogin = login;
     login.page.then(
       (url) => { login.url = url; },
@@ -786,6 +800,16 @@ export class CodexRuntime implements AgentRuntime {
   signInPage(): string | null {
     const login = this._pendingLogin;
     return login && login.appServer === this._appServer ? login.url : null;
+  }
+
+  /** A readiness read can see the new account before its login-completed notification arrives. */
+  completePendingBrowserLogin(): boolean {
+    if (!this._pendingLogin || this._pendingLogin.alreadyOnPlan) return false;
+    this._reportedPendingLogin = true;
+    this._endLogin();
+    this.stopLoginPolling('ready');
+    emitCodexStatusInvalidated('login-finished');
+    return true;
   }
 
   async logout(): Promise<void> {
@@ -895,6 +919,13 @@ export class CodexRuntime implements AgentRuntime {
     this._recheck.dispose();
     this._recheckAfterLogin.dispose();
     this._readiness.dispose();
+    this.resetConnection();
+  }
+
+  /** Restart the app-server after credentials change while keeping the window's readiness listeners. */
+  resetConnection(): void {
+    this._readinessNoted = this._readinessReads;
+    this._endLogin();
     this.stopLoginPolling();
     for (const session of this._sessions.values()) session.dispose();
     this._sessions.clear();
@@ -904,6 +935,7 @@ export class CodexRuntime implements AgentRuntime {
     this._appServer?.dispose();
     this._appServer = null;
     this._auth = null;
+    this._reportedPendingLogin = false;
   }
 
   // ── Internal wiring used by CodexSession ───────────────────────────────────
@@ -975,13 +1007,15 @@ export class CodexRuntime implements AgentRuntime {
   private _ensureAppServer(): void {
     if (this._appServer) return;
     this._appServer = new CodexAppServer({ trace: traceCodex });
-    this._auth = new CodexAuth(this._appServer);
-    this._auth.on('statusChanged', (status: { authenticated: boolean }) => {
+    const auth = this._auth = new CodexAuth(this._appServer);
+    auth.on('statusChanged', (status: { authenticated: boolean }) => {
+      if (this._auth !== auth) return;
       // De-auth invalidates every thread, not just one.
       if (!status.authenticated) this.resetSession();
       emitCodexStatusInvalidated('status-refresh');
     });
-    this._auth.on('loginComplete', (event: { success: boolean }) => {
+    auth.on('loginComplete', (event: { success: boolean }) => {
+      if (this._auth !== auth || this._reportedPendingLogin) return;
       this._endLogin();
       this.stopLoginPolling(event.success ? 'ready' : 'failed');
       emitCodexStatusInvalidated(event.success ? 'login-finished' : 'status-refresh');

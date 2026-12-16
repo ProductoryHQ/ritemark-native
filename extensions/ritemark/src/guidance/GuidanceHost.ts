@@ -20,12 +20,9 @@ import { readLocalText } from '../utils/cloudFiles';
 import { promises as fsp } from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import type { AgentId, SetupStatus } from '../agent/types';
+import type { AgentId } from '../agent/types';
 import { isAgentId } from '../runtime/registry';
-import { beginClaudeLogin, cancelClaudeLogin } from '../agent/claudeLogin';
-import { getSetupStatus } from '../agent/setup';
-import { waitForCodexSignIn, type CodexSignInWait, type LoginPollEnd } from '../codex/codexStatusEvents';
-import type { Readiness } from '../runtime/readiness';
+import type { RuntimeSignIn, SignInAttempt } from '../runtime/RuntimeSignIn';
 import type { ReadinessChange } from '../runtime/readinessHub';
 import { trackEvent } from '../analytics/posthog';
 import type { SignInFrom, WelcomeProvider } from '../analytics/events';
@@ -38,7 +35,7 @@ import type { CardHandoffRecordV1 } from '../taskBoard/CardTaskStore';
 import { readAgentRuntimePreference } from '../utils/bundledAgentRuntime';
 import type { AcceptedTurn, ChatOrigin, ChatStartRequest } from '../views/UnifiedViewProvider';
 import { saveAiForNewChats } from '../welcome/welcomeHost';
-import { homeReopenNotOpened, signInProblem, type SignInProblem } from '../welcome/words';
+import { homeReopenNotOpened, signInProblem } from '../welcome/words';
 import { countsLine, listFileNames } from './folderCounts';
 import { isEnabled } from '../features/featureGate';
 import { guidanceCard, localDay, type GuidanceCard } from './guidanceState';
@@ -71,9 +68,6 @@ const AI_CACHE_MS = 15_000;
 const SHOWN_CHECK_WAIT_MS = 4_000;
 const SKIP_DIRS = /[\\/](\.git|node_modules|\.ritemark)[\\/]/;
 
-/** How Home's sign-in ended: ready, stopped by the person (no line), or one of the welcome's reasons. */
-type SignInOutcome = 'ready' | 'stopped' | SignInProblem;
-
 /** Sprint 156 (PR B): a sign-in's two counts: its AI, where on Home it was pressed, and whether it has started. */
 interface SignInCount {
   ai: AgentId;
@@ -86,28 +80,6 @@ interface SignInCount {
   started: boolean;
 }
 
-/** Sprint 156: a sign-in Home runs (one per AI), and how it settles. */
-interface HomeSignIn extends SignInCount {
-  /** `starting` until its page is open (ChatGPT: after VS Code's "open the website?" question), then `waiting`. */
-  phase: 'starting' | 'waiting';
-  settle(outcome: SignInOutcome): void;
-  /** ChatGPT: the wait the welcome shares (`waitForCodexSignIn`), with Home's own give-up after 2 minutes. */
-  wait?: CodexSignInWait;
-}
-
-/** The welcome's Claude sign-in, as Home uses it; a test passes its own. */
-export interface ClaudeSignIn {
-  setupStatus(): Promise<Pick<SetupStatus, 'runnable' | 'binaryPath' | 'authenticated'>>;
-  begin: typeof beginClaudeLogin;
-  cancel: typeof cancelClaudeLogin;
-}
-
-const CLAUDE_SIGN_IN: ClaudeSignIn = {
-  setupStatus: () => getSetupStatus({ refresh: true }),
-  begin: beginClaudeLogin,
-  cancel: cancelClaudeLogin,
-};
-
 export interface GuidanceDependencies {
   context: vscode.ExtensionContext;
   store: GuidanceStore;
@@ -117,8 +89,7 @@ export interface GuidanceDependencies {
   /** Sprint 181: heard when any AI's readiness answer changes, never for one that stayed the same. */
   onDidChangeReadiness(listener: (change: ReadinessChange) => void): vscode.Disposable;
   startChat(request: ChatStartRequest): Promise<void>;
-  startCodexSignIn(onStatus: (state: string) => void, onEnd?: (end: LoginPollEnd) => void): Promise<string | null>;
-  stopCodexSignIn(): Promise<void>;
+  signIn: RuntimeSignIn;
   /** The board's Give, for the sample's card; null without a board. */
   give(cardId: string, runtimeId: AgentId): Promise<{ ok: boolean; message?: string } | null>;
   hasWorkingTurn(): boolean;
@@ -127,8 +98,6 @@ export interface GuidanceDependencies {
   onChatOrigin(listener: (origin: ChatOrigin) => void): vscode.Disposable;
   /** Sprint 142 (R5b): open a chat on the AI's sheet by its id. */
   openConversation?(conversationId: string): Promise<void>;
-  /** Sprint 156: Claude's sign-in, the welcome's own functions unless a test passes its own. */
-  claudeSignIn?: ClaudeSignIn;
 }
 
 /** Sprint 183 PR 8: what the projects host reads for whether this project's ready request is due (Home's own reads). */
@@ -156,9 +125,7 @@ export class GuidanceHost implements vscode.Disposable {
   readonly onDidChange = this.changed.event;
   private readonly origins = new Map<string, ChatOrigin>();
   /** Sprint 156: the sign-ins running from Home (the card's press or Ask with), by AI. */
-  private readonly signings = new Map<AgentId, HomeSignIn>();
-  /** Each AI's sign-in page, kept for "Open the page again", as the welcome keeps it. */
-  private readonly signInPages: Partial<Record<AgentId, string>> = {};
+  private readonly signings = new Map<AgentId, SignInAttempt>();
   /** Sprint 156: "Open the page again" had no page to open, or it didn't open: the welcome's line, while it waits. */
   private reopenProblem: string | null = null;
   /** Sprint 156: the AI the card last named while it waited, so its Cancel and "Open the page again" act on that one. */
@@ -192,14 +159,9 @@ export class GuidanceHost implements vscode.Disposable {
     this.store = deps.store;
     // Sprint 156: a test launch can stage a lapsed sign-in (test channel only; no effect anywhere else)
     void seedLastReadyAiForTest(deps.context.globalState);
-    // Sprint 156: a sign-in or sign-out anywhere (the AI's sheet, Settings, a terminal) or an AI's key saved: Home's
-    // card reads the AIs again, so it never offers a second sign-in. A sign-in Home runs settles here too when its AI
-    // reads usable, as the welcome's recheck does: the login's poll can be restarted by the AI's sheet, and a finished
-    // ChatGPT login stops it, so the poll alone can't be relied on (#694). Sprint 181: the news is the hub's one event,
-    // which carries the AI's new answer, so a sign-in settles on it without reading again.
-    this.disposables.push(deps.onDidChangeReadiness(({ ai, readiness }) => {
+    // A sign-in, sign-out or new key anywhere in this window can change Home's card.
+    this.disposables.push(deps.onDidChangeReadiness(() => {
       this.aiCache = null;
-      this.settleIfReady(ai, readiness);
       this.changed.fire();
     }), deps.context.secrets.onDidChange((event) => {
       if (!KEY_NAMES.includes(event.key as HomeKeyName)) return;
@@ -469,125 +431,38 @@ export class GuidanceHost implements vscode.Disposable {
     this.changed.fire();
   }
 
-  /**
-   * Sign in (Claude, ChatGPT) through the welcome's own entry points; the AI is chosen once it is ready (R4).
-   * Sprint 156: one sign-in per AI, from the card's press or Ask with. With no AI ready the card waits while it runs;
-   * Cancel, or a declined "open the website?", puts it back as it was; a failure or a timeout puts it back with the
-   * welcome's reason on its problem line, and pressing again retries. It settles from the login's own callbacks, from
-   * the AI's status events when the AI reads usable, or from Home's own give-up timer, whichever comes first.
-   * Sprint 156 (PR B): `from` says where it was pressed (the card's main part, or Ask with) for its two counts.
-   */
+  /** Home keeps its card state, sign-in counts and choice of AI after sign-in. */
   async signIn(folderUri: string, ai: AgentId, from: SignInFrom): Promise<void> {
-    if (ai === 'opencode') {
-      // OpenCode's Set up is the welcome's small sheet, drawn on Home; a missing or broken install goes to Settings.
-      await vscode.commands.executeCommand('ritemark.aiSettings');
-      return;
-    }
-    if (ai === 'gemini') {
-      // Sprint 180 PR 6: Gemini signs in from Settings' Gemini row, Jarmo's notice first when due (the landing PR 5 built)
-      await vscode.commands.executeCommand('ritemark.aiSettings', 'gemini-sign-in');
-      return;
-    }
-    if (this.signings.has(ai)) return;
-    const signing: HomeSignIn = {
-      ai,
-      from,
-      started: false,
-      phase: 'starting',
-      settle: (outcome) => {
-        if (this.signings.get(ai) !== signing) return;
-        this.signings.delete(ai);
-        signing.wait?.cancel();
-        this.reopenProblem = null;
-        this.aiCache = null;
-        if (outcome === 'ready') {
-          // Sprint 156 (PR B): the sign-in settled ready, once (this settle runs once): its finish, if it started
-          this.countFinished(signing);
-          void this.readyFromHome(folderUri, ai);
-          return;
-        }
-        if (outcome !== 'stopped') this.signInFailure = { ai, line: signInProblem(PROVIDER[ai], outcome) };
+    const count: SignInCount = { ai, from, started: false };
+    const signing = this.deps.signIn.start(ai, {
+      onWaiting: () => {
+        if (ai === 'codex') this.countStarted(count);
         this.changed.fire();
       },
-    };
+      onClaudeStarted: () => this.countStarted(count),
+    });
+    if (!signing) return;
+    if (ai === 'opencode' || ai === 'gemini') return signing.launched;
+
     this.signings.set(ai, signing);
-    // A new try: the last failure's line goes with it (the Experience lead, f85e188), and the sample's, as before
     this.signInFailure = null;
     this.readyProblem = null;
     this.reopenProblem = null;
-    delete this.signInPages[ai];
     this.changed.fire();
-    const current = () => this.signings.get(ai) === signing;
-    const toSettings = async () => {
-      signing.settle('stopped');
-      await vscode.commands.executeCommand('ritemark.aiSettings');
-    };
-    if (ai === 'claude-code') {
-      const claude = this.deps.claudeSignIn ?? CLAUDE_SIGN_IN;
-      const status = await claude.setupStatus().catch(() => null);
-      if (!current()) return;
-      if (!status?.runnable || !status.binaryPath) return toSettings();
-      if (status.authenticated) return signing.settle('ready');
-      // Claude's own CLI opens the browser: the card waits at once, as the welcome's does
-      signing.phase = 'waiting';
-      this.changed.fire();
-      // A login that can't start reports its error before it returns: that is "couldn't start", not "didn't finish"
-      let launching = true;
-      const started = claude.begin(status.binaryPath, {
-        // Joining a login already running (Settings', the sheet's), Home asks for the page it missed
-        replayUrl: true,
-        onUrl: (url) => { this.signInPages[ai] = url; },
-        onComplete: () => signing.settle('ready'),
-        onError: () => { if (!launching) signing.settle('failed'); },
-        onTimeout: () => signing.settle('timed-out'),
-        onCancel: () => signing.settle('stopped'),
-      });
-      launching = false;
-      if (started === 'failed-to-start') return signing.settle('could-not-start');
-      // Claude's login has started (or Home joined one already running): the sign-in counts as started
-      this.countStarted(signing);
-      return;
-    }
-    try {
-      // Signed in already (on the AI's sheet, in Settings, in another window): nothing to start, the card just redraws
-      const availability = await this.deps.runtimeAvailability('codex').catch(() => null);
-      if (!current()) return;
-      if (availability?.usable) return signing.settle('ready');
-      // The welcome's wait, shared: the poll's ready, its end (a failed login says "didn't finish" at once, round 2 N6;
-      // the give-up; a stop), or Home's own give-up after 2 minutes for a poll the sheet restarted
-      const wait = waitForCodexSignIn((outcome) => signing.settle(outcome));
-      signing.wait = wait;
-      const page = await this.deps.startCodexSignIn(wait.onStatus, wait.onEnd);
-      if (!current()) return;
-      if (!page) return toSettings();
-      this.signInPages[ai] = page;
-      wait.arm();
-      if (!(await vscode.env.openExternal(vscode.Uri.parse(page)))) {
-        // The "open the website?" question was answered with Cancel, or nothing could open the page: stop Codex's
-        // listener, and the card is back as it was, with no line (the Experience lead, answer 2). Not a start (#690)
-        if (!current()) return;
-        await this.deps.stopCodexSignIn().catch(() => undefined);
-        return signing.settle('stopped');
+    void signing.outcome.then((outcome) => {
+      if (this.disposed || this.signings.get(ai) !== signing) return;
+      this.signings.delete(ai);
+      this.reopenProblem = null;
+      this.aiCache = null;
+      if (outcome === 'ready') {
+        this.countFinished(count);
+        void this.readyFromHome(folderUri, ai);
+        return;
       }
-      // A sign-in that ended while the question was open (ready elsewhere, a sign-out) isn't Home's: neither count
-      if (!current()) return;
-      // ChatGPT's page opened: the sign-in counts as started
-      this.countStarted(signing);
-      signing.phase = 'waiting';
+      if (outcome !== 'stopped') this.signInFailure = { ai, line: signInProblem(PROVIDER[ai], outcome) };
       this.changed.fire();
-    } catch {
-      signing.settle('could-not-start');
-    }
-  }
-
-  /**
-   * Sprint 156 (#694): a sign-in Home runs is ready once its AI reads usable, however the news came. Sprint 181: the
-   * news is the AI's announced answer, read after the sign-in's end by the runtime itself, so there is nothing to read
-   * again here.
-   */
-  private settleIfReady(ai: AgentId, answer: Readiness): void {
-    const signing = this.signings.get(ai);
-    if (signing && answer.usable) signing.settle('ready');
+    });
+    await signing.launched;
   }
 
   /** Sprint 156 (PR B): a sign-in from Home has really started: `ai_signin_started`, with where it was pressed. */
@@ -602,21 +477,9 @@ export class GuidanceHost implements vscode.Disposable {
     void trackEvent('ai_signin_finished', { provider: PROVIDER[count.ai], from: count.from });
   }
 
-  /** The sign-in the card shows: the one to the AI it names (round 2, N3). */
-  private cardSigning(): HomeSignIn | undefined {
-    return this.cardSigningAi ? this.signings.get(this.cardSigningAi) : undefined;
-  }
-
-  /** Sprint 156: the card's Cancel stops waiting, as the welcome's does; the card is back as it was, with no line. */
+  /** Sprint 156: Cancel acts on the sign-in the card names. */
   async cancelSignIn(): Promise<void> {
-    const signing = this.cardSigning();
-    if (!signing) return;
-    if (signing.ai === 'claude-code') {
-      if (!(this.deps.claudeSignIn ?? CLAUDE_SIGN_IN).cancel()) signing.settle('stopped');
-      return;
-    }
-    await this.deps.stopCodexSignIn().catch(() => undefined);
-    signing.settle('stopped');
+    if (this.cardSigningAi) await this.signings.get(this.cardSigningAi)?.cancel();
   }
 
   /**
@@ -624,12 +487,13 @@ export class GuidanceHost implements vscode.Disposable {
    * no page to open, or a page that didn't open, the welcome's line says so under the row.
    */
   async reopenSignIn(): Promise<void> {
-    const signing = this.cardSigning();
+    const ai = this.cardSigningAi;
+    const signing = ai && this.signings.get(ai);
     if (!signing) return;
-    const page = this.signInPages[signing.ai];
+    const page = signing.page;
     const opened = page ? await Promise.resolve(vscode.env.openExternal(vscode.Uri.parse(page))).catch(() => false) : false;
-    if (this.cardSigning() !== signing) return;
-    this.reopenProblem = opened ? null : homeReopenNotOpened(PROVIDER[signing.ai]);
+    if (this.signings.get(ai) !== signing || this.cardSigningAi !== ai) return;
+    this.reopenProblem = opened ? null : homeReopenNotOpened(PROVIDER[ai]);
     this.changed.fire();
   }
 
@@ -641,14 +505,7 @@ export class GuidanceHost implements vscode.Disposable {
   private async readyFromHome(folderUri: string, ai: AgentId): Promise<boolean> {
     this.signInFailure = null;
     this.aiCache = null;
-    let states = await this.aiStates();
-    if (states[ai] !== 'ready' && ai === 'codex') {
-      // A ChatGPT login that just finished restarts its runtime; read once more before giving up on it
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      this.aiCache = null;
-      states = await this.aiStates();
-    }
-    const ready = states[ai] === 'ready';
+    const ready = (await this.aiStates())[ai] === 'ready';
     if (ready) {
       await noteLastReadyAi(this.deps.context.globalState, ai);
       await saveAiForNewChats(ai);
@@ -875,7 +732,7 @@ export class GuidanceHost implements vscode.Disposable {
   dispose(): void {
     this.disposed = true;
     if (this.placeTimer) clearTimeout(this.placeTimer);
-    for (const signing of this.signings.values()) signing.wait?.cancel();
+    this.signings.clear();
     madeSomething.setSink(null);
     this.changed.dispose();
     this.disposables.forEach((disposable) => disposable.dispose());
