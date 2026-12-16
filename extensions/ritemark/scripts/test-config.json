@@ -28,6 +28,7 @@
     "test:sprint155-icon"
   ],
   "externalTests": [
+    "../../scripts/check-webview-bundles.test.ts",
     "../../scripts/qa/dev-launch-isolated.test.mjs",
     "../../scripts/qa/open-source-links.test.mjs",
     "../../scripts/qa/reading-test-run.test.mjs"
