@@ -51,6 +51,8 @@ export type StepRunOutcome =
   | { kind: 'cannot-run'; reason: string };
 
 export interface StepRunReport {
+  /** The step as it was when the run began. */
+  step: RoleStep;
   result: TaskResult;
   outcome: StepRunOutcome;
   /** Every write and command the run was refused (the first one is the result's blockedAction). */
@@ -87,6 +89,7 @@ export async function runStep(
         ...(outcome.kind === 'cannot-run' ? { skipReason: outcome.reason } : {}),
         ...extra,
       },
+      step,
       outcome,
       refused,
     };

@@ -1,0 +1,75 @@
+{
+  "pretest": [
+    "test:sprint149",
+    "test:conversations",
+    "test:thinking-effort",
+    "test:sprint113-language",
+    "test:editor-sync",
+    "test:claude-auth",
+    "test:security-backports",
+    "src/ai/modelConfig.test.ts",
+    "src/ai/modelCatalog/providerDiscovery.test.ts",
+    "src/runtime/ritemarkTools.test.ts",
+    "src/browser/browserTurnPage.test.ts",
+    "src/runtime/RitemarkIpcServer.test.ts",
+    "test:loose-ends-ext"
+  ],
+  "groups": [
+    "test:cloud-files",
+    "test:decks",
+    "test:excel",
+    "test:guidance",
+    "test:notice",
+    "test:publish",
+    "test:publish-cloudflare",
+    "test:recording",
+    "test:runtime-switching",
+    "test:search",
+    "test:sprint155-icon"
+  ],
+  "externalTests": [
+    "../../scripts/check-webview-bundles.test.ts",
+    "../../scripts/qa/dev-launch-isolated.test.mjs",
+    "../../scripts/qa/open-source-links.test.mjs",
+    "../../scripts/qa/reading-test-run.test.mjs"
+  ],
+  "alsoRunStandalone": [
+    "src/conversations/usageLimit.test.ts",
+    "src/flows/FlowStorage.test.ts",
+    "src/projects/aboutFile.test.ts",
+    "src/projects/projectFile.test.ts",
+    "src/roles/roleFiles.test.ts",
+    "src/speech/insights.test.ts",
+    "src/speech/insightsLanguage.test.ts",
+    "src/speech/insightsMarkdown.test.ts",
+    "src/speech/workbenchProtocol.test.ts",
+    "src/taskBoard/BoardStore.test.ts",
+    "src/views/HomePanel.test.ts",
+    "webview/src/components/ai-sidebar/runtimeHydrationRefresh.test.ts",
+    "webview/src/components/ai-sidebar/sidebarGate.test.ts",
+    "webview/src/components/formattingToolbar.test.ts",
+    "webview/src/components/transcribe/panelChrome.test.ts",
+    "webview/src/components/transcribe/workbench/workbenchLayout.test.ts"
+  ],
+  "runners": {
+    "../../scripts/qa/dev-launch-isolated.test.mjs": "node --test",
+    "../../scripts/qa/open-source-links.test.mjs": "node --test",
+    "../../scripts/qa/reading-test-run.test.mjs": "node --test",
+    "scripts/run-test-shard.test.mjs": "node --test",
+    "src/officePreview/officeFailureFeedback.test.ts": "node --import tsx",
+    "src/utils/safeMatter.test.ts": "npx tsx --test",
+    "src/voiceDictation/dictationDispatch.test.ts": "node --import tsx",
+    "webview/src/components/ai-sidebar/RenderedMarkdown.test.ts": "node --import tsx",
+    "webview/src/components/ai-sidebar/dictatedText.test.ts": "node --import tsx",
+    "webview/src/components/ai-sidebar/team/roleMention.test.ts": "npx tsx --tsconfig webview/tsconfig.json",
+    "webview/src/components/ai-sidebar/team/roleStep.test.ts": "npx tsx --tsconfig webview/tsconfig.json",
+    "webview/src/components/comment/commentDictation.test.ts": "npx tsx --tsconfig webview/tsconfig.json",
+    "webview/src/components/decks/publishFailureFeedback.test.ts": "node --import tsx",
+    "webview/src/office/officeFailureFeedback.test.ts": "node --import tsx"
+  },
+  "exclude": {
+    "src/agent/windows-bootstrap.test.ts": "Fails on macOS: the legacy .cmd assertion expects shell: true while the current spawn helper returns false. Tracked in #1346",
+    "src/flows/nodes/ClaudeCodeNodeExecutor.integration.test.ts": "Requires an authenticated Claude Code session and calls the live service via test:integration.",
+    "src/flows/nodes/LLMNodeExecutor.integration.test.ts": "Requires provider API keys and calls live services via test:integration."
+  }
+}

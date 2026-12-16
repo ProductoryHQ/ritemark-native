@@ -53,6 +53,16 @@ function readReady() {
   state().handleExtensionMessage({ type: 'codex:status', status: { ...codexStatus, state: 'ready' } });
 }
 
+function claudeReady() {
+  state().handleExtensionMessage({
+    type: 'agent-setup:complete',
+    status: {
+      state: 'ready', cliInstalled: true, runnable: true, authenticated: true,
+      authMethod: 'claude-oauth', diagnostics: [], repairAction: null, error: null,
+    },
+  });
+}
+
 function sendIfReady(draft = text, dictating = false) {
   state().sendAfterComposerSignIn(draft, dictating, () => state().sendCodexMessage(draft.trim()));
 }
@@ -90,6 +100,46 @@ assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'claude-cod
 assert.equal(state().firstSignInRuntimeDecided, false, 'the first chat can still use a later readiness answer');
 
 reset();
+state().setComposerDraft(chatId, text);
+state().setComposerEmpty(false);
+claudeReady();
+assert.equal(state().activeConversationId, chatId);
+assert.equal(state().conversations[chatId].selectedAgent, 'claude-code');
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'claude-code');
+assert.equal(state().composerDrafts[chatId], text);
+assert.equal(sent().length, 0);
+
+reset();
+state().selectRuntimeModel('codex', '', { forSignIn: true });
+claudeReady();
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'codex', 'an explicit pick of the current AI sticks');
+
+reset();
+state().sendCodexMessage('An earlier message');
+assert.equal(state().conversations[chatId].codexConversation.length, 1);
+const newChatId = state().createConversation();
+assert.notEqual(newChatId, chatId);
+assert.equal(state().conversations[newChatId].pendingRuntime.runtimeId, 'codex');
+claudeReady();
+assert.equal(state().conversations[newChatId].pendingRuntime.runtimeId, 'claude-code', 'a new no-AI chat follows readiness too');
+state().switchConversation(chatId);
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'codex', 'a chat with messages keeps its AI');
+
+for (const end of ['stop', 'failed'] as const) {
+  reset();
+  const pending = press();
+  claudeReady();
+  assert.equal(state().composerSignIn, pending);
+  assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'codex');
+  if (end === 'stop') state().cancelComposerSignIn();
+  else state().handleExtensionMessage(result(end));
+  assert.equal(state().composerSignIn, null);
+  assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'claude-code');
+  assert.equal(state().composerDrafts[chatId], text);
+  assert.equal(sent().length, 0);
+}
+
+reset();
 state().handleExtensionMessage({ type: 'codex:status', status: { ...codexStatus, state: 'auth-in-progress' } });
 const { requestId, conversationId, runtimeId } = press();
 const browserOpened = { type: 'composer:sign-in-browser-state', requestId, conversationId, runtimeId, opened: true } as const;
@@ -103,6 +153,8 @@ state().reopenComposerSignIn();
 assert.deepEqual(posted[posted.length - 1], { type: 'composer:reopen-sign-in', requestId, conversationId, runtimeId });
 assert.equal(state().startComposerSignIn(text, false), false);
 assert.equal(posted.filter((message) => message.type === 'composer:sign-in').length, 1, 'a press during Home’s sign-in still asks the host to join');
+claudeReady();
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'codex', 'Claude cannot take over a pending ChatGPT send');
 state().handleExtensionMessage(result('ready', { runtimeId: 'claude-code' }));
 state().handleExtensionMessage(result('ready', { requestId: 'from-another-window' }));
 state().handleExtensionMessage(result('ready', { conversationId: 'another-chat' }));

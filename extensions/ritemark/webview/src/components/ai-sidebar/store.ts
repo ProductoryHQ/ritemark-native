@@ -17,7 +17,7 @@ import { answerFeedbackStore } from './answerFeedbackState';
 import { defaultCodexModelId } from './modelPresentation';
 import { RUNTIME_LABELS } from '../../../../src/runtime/availability';
 import { isAgentId, RUNTIME_ORDER } from '../../../../src/runtime/registry';
-import { deriveRuntimeAvailabilities, resolveAvailableRuntimeModel } from './runtimeAvailability';
+import { deriveRuntimeAvailabilities, resolveAvailableRuntimeModel, type RuntimeAvailabilities } from './runtimeAvailability';
 import { composerSendMode, firstSignInRuntime, hasUnknownReadiness } from './composerSignIn';
 import { dictationHoldsSend } from './dictatedText';
 import type { ComposerSignInRequest, ComposerSignInResult } from '../../../../src/views/agentSidebarProtocol';
@@ -303,6 +303,7 @@ interface AISidebarState {
   bootstrapGeneration: number;
   bootstrapError: string | null;
   sidebarStatusRevisions: Record<AgentId | 'discovery', number>;
+  signedInBefore: AgentId[];
   /**
    * Sprint 108: `phase` is the LAST KNOWN answer for a runtime — it only
    * moves to 'checking' when nothing has been learned yet (genuine first
@@ -732,6 +733,11 @@ function composerAvailabilities(state: AISidebarState) {
   return deriveRuntimeAvailabilities({ ...state, geminiAvailability: state.geminiAvailability ?? undefined });
 }
 
+function readyChatDefault(state: AISidebarState, availabilities: RuntimeAvailabilities): AgentId | undefined {
+  return availabilities[state.lastChosenAgent].usable ? state.lastChosenAgent
+    : RUNTIME_ORDER.find((id) => availabilities[id].usable);
+}
+
 /** The role's latest chat when it is loaded and free: an @role message lands there, else in a new chat. */
 function freeRoleChat(state: Pick<AISidebarState, 'conversations' | 'hostConversations'>, roleId: string): ConversationState | undefined {
   const latest = latestRoleConversationId(state, roleId);
@@ -810,6 +816,25 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     const partial = updater(conversation);
     if (!partial) return;
     commitConversation({ ...conversation, ...partial });
+  }
+
+  function followReadyChatDefault(): void {
+    const state = get();
+    const chat = activeConversation();
+    if (!chat?.usesNoAiDefault || state.composerSignIn || state.pendingLanding || state.landingPlaceholder
+      || !isConversationEmpty(chat) || chat.sentTo?.length || queueFor(state.promptQueues, chat.id).length
+      || roleIdOfConversation(state.conversations, state.hostConversations, chat.id)) return;
+
+    const runtimeId = readyChatDefault(state, composerAvailabilities(state));
+    if (!runtimeId) return;
+    const selection = runtimeId === chat.pendingRuntime.runtimeId ? undefined : plainChatSelection(state, runtimeId);
+    patchConversation(chat.id, () => ({
+      ...selection,
+      usesNoAiDefault: false,
+      ...(selection?.pendingRuntime ? {
+        pendingRuntime: { ...chat.pendingRuntime, runtimeId, modelId: selection.pendingRuntime.modelId },
+      } : {}),
+    }));
   }
 
   /** Patch the last turn of a conversation's Claude transcript. */
@@ -1580,8 +1605,15 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
 
       // Inherit the runtime/model selection so a new thread starts on whatever
       // the user was last using rather than resetting to the Claude default.
-      const signInRuntime = firstSignInRuntime(composerAvailabilities(state));
-      const conversation = createConversationState(generateId(), previousRole || signInRuntime ? plainChatSelection(state, signInRuntime) : {
+      const availabilities = composerAvailabilities(state);
+      const signInRuntime = firstSignInRuntime(availabilities);
+      const defaultRuntime = signInRuntime ?? (previousRole || previous?.usesNoAiDefault
+        ? readyChatDefault(state, availabilities)
+        : undefined);
+      const conversation = createConversationState(generateId(), previousRole || defaultRuntime ? {
+        ...plainChatSelection(state, defaultRuntime),
+        usesNoAiDefault: Boolean(signInRuntime),
+      } : {
         selectedAgent: previous?.selectedAgent ?? 'claude-code',
         selectedModel: previous?.selectedModel ?? '',
         codexSelectedModel: previous?.codexSelectedModel ?? '',
@@ -1614,6 +1646,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         activeConversationId: id,
         showHistoryPanel: false,
       });
+      followReadyChatDefault();
       focusComposerSoon();
     },
 
@@ -1717,6 +1750,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       if (!pending.ready) vscode.postMessage({
         type: 'composer:cancel-sign-in', requestId, conversationId, runtimeId,
       } satisfies ComposerSignInRequest);
+      followReadyChatDefault();
     },
     reopenComposerSignIn: () => {
       const pending = get().composerSignIn;
@@ -1739,6 +1773,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         composerDrafts: unchanged ? clearSlot(state.composerDrafts, chat.id) : setSlot(state.composerDrafts, chat.id, text),
       });
       if (unchanged) send();
+      else followReadyChatDefault();
     },
 
     setComposerDraft: (conversationId, text) => {
@@ -1763,7 +1798,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
 
     selectAgent: (agentId) => {
       set({ lastChosenAgent: agentId });
-      patchConversation(get().activeConversationId, () => ({ selectedAgent: agentId }));
+      patchConversation(get().activeConversationId, () => ({ selectedAgent: agentId, usesNoAiDefault: false }));
       vscode.postMessage({ type: 'ai-select-agent', agentId, conversationId: get().activeConversationId });
     },
 
@@ -1800,6 +1835,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         : modelId;
 
       patchConversation(conversation.id, (current) => ({
+        usesNoAiDefault: false,
         selectedAgent: runtimeId,
         selectedModel: runtimeId === 'claude-code' && modelId ? modelId : current.selectedModel,
         codexSelectedModel: runtimeId === 'codex' && modelId ? modelId : current.codexSelectedModel,
@@ -2335,6 +2371,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
 
     geminiModels: [],
     geminiAvailability: null,
+    signedInBefore: [],
 
     sendOpenCodeMessage: (prompt, attachments?, options?) => {
       const conversation = activeConversation();
@@ -3426,6 +3463,13 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           break;
         }
 
+        case 'agent:sign-in-history': {
+          const known = get().signedInBefore;
+          const added = message.runtimeIds.filter((id) => !known.includes(id));
+          if (added.length) set({ signedInBefore: [...known, ...added] });
+          break;
+        }
+
         case 'agent:bootstrap':
         case 'agent:config': {
           const bootstrap = message.type === 'agent:bootstrap' ? message : null;
@@ -3467,6 +3511,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
               ?? (newClaudeModels[0]?.id || conversation.selectedModel);
             const isActiveBlankConversation = applyHostDefault
               && conversation.id === activeId
+              && conversation.usesNoAiDefault === undefined
               && isConversationEmpty(conversation);
             // Sprint 139 (#417): a chat keeps its OpenCode model while a configured provider offers it,
             // else the first configured one, as a restored chat does.
@@ -4485,13 +4530,14 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         if (!hasUnknownReadiness(availabilities)) {
           set({ firstSignInRuntimeDecided: true });
           const chat = activeConversation();
-          if (chat?.id === initialConversation.id && isConversationEmpty(chat) && current.composerEmpty
+          if (chat?.id === initialConversation.id && chat.usesNoAiDefault === undefined && isConversationEmpty(chat)
             && !current.composerSignIn && !chat.roleId && !current.pendingLanding && !current.landingPlaceholder) {
             const runtime = firstSignInRuntime(availabilities);
-            if (runtime) patchConversation(chat.id, () => plainChatSelection(current, runtime));
+            if (runtime) patchConversation(chat.id, () => ({ ...plainChatSelection(current, runtime), usesNoAiDefault: true }));
           }
         }
       }
+      if (current !== state) followReadyChatDefault();
       // Sprint 133 (R6): a landing that waits for its runtime's model tries again after each message.
       if (get().pendingLanding) get().applyPendingLanding();
     },

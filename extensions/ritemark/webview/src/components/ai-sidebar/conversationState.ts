@@ -105,6 +105,8 @@ export interface ConversationState {
   legacyConversation: LegacyRitemarkConversationRun | null;
 
   // ── Runtime binding + model selection (per thread, spec R14) ──
+  /** True while the chat uses the no-AI fallback. False once a selection is established. */
+  usesNoAiDefault?: boolean;
   selectedAgent: AgentId;
   selectedModel: string;
   codexSelectedModel: string;

@@ -26,6 +26,8 @@ export interface StepSchedulerDeps {
   runs(): TaskResult[];
   run(step: RoleStep, options: { late: boolean }): Promise<StepRunReport>;
   record(report: StepRunReport): Promise<void>;
+  /** After a pass that ran steps: the reports, for writes first (Sprint 194 R7). */
+  afterPass?(reports: StepRunReport[]): Promise<void>;
   now?(): Date;
   enabled?(): boolean;
 }
@@ -107,6 +109,8 @@ export class StepScheduler {
         reports.push(report);
         await this.deps.record(report);
       }
+      // Every pass, even one that ran nothing: things that waited may be posted now (review of #1342).
+      await this.deps.afterPass?.(reports);
     } finally {
       this.busy = false;
     }

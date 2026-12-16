@@ -21,6 +21,7 @@ import { Button } from '../../ui/button';
 import { Icon } from '../../ui/Icon';
 import { Input } from '../../ui/input';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '../../ui/popover';
+import { Switch } from '../../ui/switch';
 import { Textarea } from '../../ui/textarea';
 import { Tooltip } from '../../ui/tooltip';
 import { useAISidebarStore } from '../store';
@@ -33,6 +34,10 @@ export const NEVER_LINE = 'Ritemark tells the AI this; your approval setting sti
 
 const FIELD = 'mt-1';
 const LABEL = 'block text-[12px] font-medium text-[var(--r-ink-body)]';
+
+/** Sprint 194 R8: the Writes first switch's two states (on is the default). */
+export const WRITES_FIRST_ON = 'On: it writes to you when it has something you can act on, at most once a day.';
+export const WRITES_FIRST_OFF = 'Only when I ask: what it drafts still waits for you, and its face shows it.';
 
 const blank: RoleFieldsV1 = { name: '', face: 'aria', startsWithSkills: [], never: '', body: '' };
 
@@ -140,7 +145,7 @@ export function RoleSheet() {
     let next: RoleFieldsV1 = blank;
     if (sheet.mode === 'edit') {
       const role = roles.find((r) => r.id === sheet.roleId);
-      if (role) next = { name: role.name, serves: role.serves, face: role.face, ...(role.runsOn ? { runsOn: role.runsOn } : {}), startsWithSkills: role.startsWithSkills, never: role.never, body: role.body };
+      if (role) next = { name: role.name, serves: role.serves, face: role.face, ...(role.runsOn ? { runsOn: role.runsOn } : {}), startsWithSkills: role.startsWithSkills, never: role.never, body: role.body, writesFirst: role.writesFirst !== false };
     } else if (sheet.starter) {
       const s = STARTERS[sheet.starter];
       next = { name: s.name, face: s.face, startsWithSkills: s.startsWithSkills, never: s.never, body: s.body };
@@ -223,6 +228,13 @@ export function RoleSheet() {
               <label className={LABEL} htmlFor="role-never">Never</label>
               <Textarea id="role-never" rows={3} value={fields.never} onChange={(e) => set('never', e.target.value)} className={FIELD} />
               <p className="mt-1 text-[11px] text-[var(--r-ink-muted)]">{NEVER_LINE}</p>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <label className={LABEL} htmlFor="role-writes-first">Writes first</label>
+                <p className="text-[11px] text-[var(--r-ink-muted)]">{fields.writesFirst === false ? WRITES_FIRST_OFF : WRITES_FIRST_ON}</p>
+              </div>
+              <Switch id="role-writes-first" checked={fields.writesFirst !== false} onCheckedChange={(on) => set('writesFirst', on)} />
             </div>
           </DialogBody>
           <DialogFooter className={save?.error ? 'flex-wrap justify-between' : 'justify-between'}>
