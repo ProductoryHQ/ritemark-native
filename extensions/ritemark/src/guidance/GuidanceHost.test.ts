@@ -114,6 +114,7 @@ async function main(t: TestContext): Promise<void> {
   const { GuidanceHost } = await import('./GuidanceHost');
   const { GuidanceStore } = await import('./guidanceStore');
   const { localDay } = await import('./guidanceState');
+  const { RuntimeSignIn } = await import('../runtime/RuntimeSignIn');
   const { CodexRuntime } = await import('../codex/CodexRuntime');
   const { emitCodexStatusInvalidated } = await import('../codex/codexStatusEvents');
   const { emitClaudeStatusInvalidated, onClaudeStatusInvalidated } = await import('../agent/claudeStatusEvents');
@@ -172,6 +173,18 @@ async function main(t: TestContext): Promise<void> {
     cancel: () => { const login = claudeLogin; claudeLogin = null; login?.onCancel?.(); return Boolean(login); },
   };
 
+  const signIn = new RuntimeSignIn({
+    onDidChangeReadiness: onDidChangeReadiness as never,
+    claudeSetup: claudeSignIn.setupStatus,
+    beginClaude: claudeSignIn.begin,
+    cancelClaude: claudeSignIn.cancel,
+    startCodex: startCodexSignIn,
+    stopCodex: stopCodexSignIn,
+    readCodex: async () => usable.codex,
+    openPage: async (page) => vscodeStub.env.openExternal(page),
+    openSettings: async () => {},
+  });
+
   const state = new Map<string, unknown>();
   const secrets = new Map<string, string>();
   const globalState = { get: <T>(key: string) => state.get(key) as T | undefined, update: async (key: string, value: unknown) => { state.set(key, value); } };
@@ -192,14 +205,12 @@ async function main(t: TestContext): Promise<void> {
     runtimeAvailability: availability as never,
     onDidChangeReadiness: onDidChangeReadiness as never,
     startChat: async (request) => { chats.push(request); },
-    startCodexSignIn,
-    stopCodexSignIn,
+    signIn,
     give: async () => null,
     hasWorkingTurn: () => false,
     setStartingPlace: () => {},
     onTurnAccepted: none,
     onChatOrigin: none,
-    claudeSignIn,
   };
   const host = new GuidanceHost(deps);
   const input = {
