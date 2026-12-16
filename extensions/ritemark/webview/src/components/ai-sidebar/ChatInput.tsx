@@ -44,6 +44,7 @@ import { dragCeiling } from './composerResize';
 import { ModelMenu, type ModelMenuGroup } from './ModelMenu';
 import { roleIdOfConversation } from './team/teamModel';
 import { EFFORT_LABELS, MODE_WORDS, modeLine, planFirstPlaceholder, type ComposerModeValue } from './composerWords';
+import { askPlaceholder } from '../../../../src/runtime/composerPlaceholder';
 import { isAgentId } from '../../../../src/runtime/registry';
 import { deriveRuntimeAvailabilities, RUNTIME_LABELS } from './runtimeAvailability';
 import { AgentMentionPopup, type AgentMentionPopupHandle } from './AgentMentionPopup';
@@ -359,6 +360,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     byokProviderModels,
   }), [runtimeHydration, geminiAvailability, setupStatus, codexStatus, opencodeEnabled, acpProviders, byokProviderModels]);
   const operationalStatus = runtimeAvailabilities[pendingRuntime.runtimeId];
+  const signedInBefore = useAISidebarStore((s) => s.signedInBefore.includes(pendingRuntime.runtimeId));
+  const firstSignIn = operationalStatus.state === 'needs-auth' && !signedInBefore;
   const sendMode = composerSendMode(pendingRuntime.runtimeId, runtimeAvailabilities, Boolean(pendingSignIn));
   const signInSend = sendMode !== 'send';
   // Sprint 186 R8: a role runs on its own AI (or this chat's, when it names none); one not ready is greyed in @.
@@ -425,7 +428,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     && codexConversation.length === 0
     ? landing.text
     : null;
-  const placeholder = signInSend ? `Ask ${runtimeLabel}…` : isRuntimeChecking
+  const normalPlaceholder = askPlaceholder(pendingRuntime.runtimeId);
+  const placeholder = signInSend || firstSignIn ? normalPlaceholder : isRuntimeChecking
     ? `Checking ${runtimeLabel}…`
     : isRuntimeError
       ? `${runtimeLabel} is unavailable — try again above`
@@ -438,19 +442,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     : composerPolicy.planFirst && planCapable
       ? planFirstPlaceholder(aiLineName)
       // Sprint 133 (R6): the welcome's landing, until this new chat has its first message.
-      : landingText
-        ? landingText
-      : isClaudeCode
-        ? 'Ask Claude... (type @ to mention an agent, / for commands)'
-        : isCodex
-          // Visible words say ChatGPT, never Codex (Sprint 133, the Experience lead).
-          ? 'Ask ChatGPT... (type / for commands)'
-          : isOpenCode
-            ? 'Ask OpenCode... (type / for commands)'
-            // Sprint 180 PR 6 (the Experience lead): each AI's box names it
-            : isGemini
-              ? 'Ask Gemini... (type / for commands)'
-              : 'Ask anything... (type / for commands)';
+      : landingText ?? normalPlaceholder;
   const hasSelectedContext = !selection.isEmpty && !!selection.text;
 
   const [queueFullNotice, setQueueFullNotice] = useState(false);

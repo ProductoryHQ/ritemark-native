@@ -148,6 +148,7 @@ export function RuntimeAvailabilityNotice({
   }
 
   const progress = availability.state === 'auth-in-progress';
+  const firstSignIn = availability.state === 'needs-auth' && !signedInBefore;
   const words = availability.state === 'needs-auth'
     ? signInRecoveryWords(RUNTIME_LABELS[runtimeId], alternativeRuntime ? RUNTIME_LABELS[alternativeRuntime] : null, signedInBefore)
     : { title: stateTitle(runtimeId, availability), message: stateMessage(runtimeId, availability, alternativeRuntime) };
@@ -155,13 +156,13 @@ export function RuntimeAvailabilityNotice({
     <div className="px-3 pb-2">
       <div className={runtimeId === 'codex' && ring ? `${ring} rounded-xl` : undefined}>
       <RuntimeNotice
-        tone={progress ? 'progress' : 'warning'}
-        feedback={['needs-auth', 'error', 'broken'].includes(availability.state)}
+        tone={firstSignIn ? 'info' : progress ? 'progress' : 'warning'}
+        feedback={!firstSignIn && ['needs-auth', 'error', 'broken'].includes(availability.state)}
         title={words.title}
         message={words.message}
         statusLabel={progress ? 'Waiting for sign-in…' : undefined}
-        secondaryAction={alternativeAction ? recoveryAction : undefined}
-        primaryAction={alternativeAction ?? recoveryAction}
+        secondaryAction={firstSignIn ? alternativeAction : alternativeAction ? recoveryAction : undefined}
+        primaryAction={firstSignIn ? recoveryAction : alternativeAction ?? recoveryAction}
       />
       </div>
     </div>

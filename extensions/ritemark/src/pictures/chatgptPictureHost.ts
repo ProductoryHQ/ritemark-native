@@ -22,6 +22,7 @@ import type { AgentId } from '../agent/types';
 import { createRuntime } from '../runtime/runtimeFactory';
 import { ONE_SHOT_CANCELLED, runOneShotTurnResult, type OneShotSettings, type OneShotTurnResult } from '../runtime/oneShotTurn';
 import type { RuntimeAvailability } from '../runtime/availability';
+import { askPlaceholder } from '../runtime/composerPlaceholder';
 import { deckPictureFolderName } from '../decks/deckFileName';
 import { PICTURE_PROBLEMS, decodePictureRequest, generatedImagesFolder, makePicture, type PictureMakerDeps, type PictureTurn } from './chatgptPicture';
 
@@ -37,7 +38,7 @@ export interface PictureSheet {
 
 export const PICTURE_STANDIN_SETTING = 'RITEMARK_PICTURE_STANDIN';
 /** The sheet's message box, once ChatGPT's sign-in card has been opened from a picture. */
-const SIGN_IN_PLACEHOLDER = 'Ask ChatGPT about this project';
+const SIGN_IN_PLACEHOLDER = askPlaceholder('codex');
 
 /** The dev run's stand-in picture, or null: only in a development build. */
 export function pictureStandIn(env: NodeJS.ProcessEnv): string | null {

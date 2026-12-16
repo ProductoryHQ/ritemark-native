@@ -26,7 +26,7 @@ interface RuntimeNoticeProps {
    * `checking` (Sprint 152, the Experience lead's check of #632): a check that is taking long, which is work in
    * progress, not an alarm: the kit's turning mark in ink on the quiet chip, read out politely (`role="status"`).
    */
-  tone?: 'warning' | 'progress' | 'checking' | 'success' | 'error';
+  tone?: 'warning' | 'progress' | 'checking' | 'success' | 'error' | 'info';
   primaryAction?: RuntimeNoticeAction;
   secondaryAction?: RuntimeNoticeAction;
   statusLabel?: string;
@@ -46,6 +46,7 @@ export function RuntimeNotice({
   detail,
 }: RuntimeNoticeProps) {
   const visual = {
+    info: { icon: 'info' as const, background: 'var(--r-accent-soft)', color: 'var(--r-accent)' },
     warning: { icon: 'warning' as const, background: 'var(--r-warning-soft)', color: 'var(--r-warning)' },
     // Sprint 146: working is ink, not indigo (kit: .spin), on the quiet chip, as the done check is
     progress: { icon: 'circle-notch' as const, background: 'var(--r-done-chip)', color: 'var(--r-ink-strong)' },
@@ -61,7 +62,7 @@ export function RuntimeNotice({
 
   return (
     <div
-      role={tone === 'progress' || tone === 'checking' || tone === 'success' ? 'status' : 'alert'}
+      role={tone === 'warning' || tone === 'error' ? 'alert' : 'status'}
       aria-label={title}
       className="overflow-hidden rounded-lg border border-[var(--r-hairline)] bg-[var(--r-surface)] shadow-[0_1px_2px_rgba(30,27,75,0.04)]"
     >
