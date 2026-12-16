@@ -410,6 +410,9 @@ start_run() {
 		return 0
 	fi
 
+	# Rebuild the webview of the checkout that supplies the running extension.
+	bash "$ROOT/scripts/build-dev-webview-if-needed.sh" "$build_root/extensions/ritemark" >&2
+
 	# exec all the way down (nohup, env and arch each exec), so $! is the instance itself and no shell is left
 	# holding this script's stdout open (a caller's $(...) would wait on it for ever).
 	(cd "$build_root/vscode" && exec nohup "${cmd[@]}") > "$run_dir/stdout.log" 2>&1 < /dev/null &
