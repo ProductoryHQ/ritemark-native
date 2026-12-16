@@ -61,7 +61,8 @@ export function createStepScheduler(options: {
         const runtimeId = stepRuntime(report.step, runsOn(report.step.roleId)) ?? undefined;
         const item: WritesFirstItem | null = report.outcome.kind === 'drafted'
           ? { kind: 'drafted', what: report.step.what, ...(runtimeId ? { runtimeId } : {}) }
-          : report.outcome.kind === 'dropped' ? { kind: 'dropped', what: report.step.what, why: report.outcome.why, ...(runtimeId ? { runtimeId } : {}) } : null;
+          : report.outcome.kind === 'dropped' ? { kind: 'dropped', what: report.step.what, why: report.outcome.why, ...(runtimeId ? { runtimeId } : {}) }
+          : report.outcome.kind === 'asked' ? { kind: 'asked', what: report.step.what, question: report.outcome.question, ...(runtimeId ? { runtimeId } : {}) } : null;
         runtimeOf.set(report.step.roleId, report.step);
         if (item) byRole.set(report.step.roleId, [...(byRole.get(report.step.roleId) ?? []), item]);
       }

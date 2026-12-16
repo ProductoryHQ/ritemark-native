@@ -336,6 +336,9 @@ interface AISidebarState {
   /** Sprint 134 (R20): the share question about the page in front, waiting above the message box. */
   browserShareQuestion: { pageId: string; title: string } | null;
   answerBrowserShareQuestion: (answer: 'share' | 'notNow', withoutAsking: boolean) => void;
+  /** Sprint 194 R2: a booking's consent question, shown in the chat it was asked in, above the message box. */
+  stepConsentQuestion: { conversationId: string; line: string; ask: string; allow: string; here: string } | null;
+  answerStepConsent: (answer: 'allow' | 'only-when-here') => void;
 
   // ── Conversations (Sprint 99 R5 — the source of truth) ──
   /** Every OPEN conversation, keyed by id. */
@@ -1424,6 +1427,13 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       if (!question) return;
       set({ browserShareQuestion: null });
       vscode.postMessage({ type: 'browser:share-answer', pageId: question.pageId, answer, withoutAsking });
+    },
+
+    stepConsentQuestion: null,
+    answerStepConsent: (answer) => {
+      if (!get().stepConsentQuestion) return;
+      set({ stepConsentQuestion: null });
+      vscode.postMessage({ type: 'role/consent-answer', answer });
     },
 
     conversations: { [initialConversation.id]: initialConversation },
@@ -3743,6 +3753,17 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
 
         case 'browser:share-question-clear':
           set({ browserShareQuestion: null });
+          break;
+
+        // Sprint 194 R2: a booking asked whether booked steps may run while the person is away; any answer clears it.
+        case 'role/consent-question':
+          if (typeof message.conversationId === 'string' && typeof message.line === 'string') {
+            set({ stepConsentQuestion: { conversationId: message.conversationId, line: message.line, ask: message.ask, allow: message.allow, here: message.here } });
+          }
+          break;
+
+        case 'role/consent-decided':
+          set({ stepConsentQuestion: null });
           break;
 
         case 'ai-streaming':

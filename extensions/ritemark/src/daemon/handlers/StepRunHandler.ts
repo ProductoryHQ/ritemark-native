@@ -47,6 +47,7 @@ export interface StepRunDeps {
 export type StepRunOutcome =
   | { kind: 'drafted'; draft: string }
   | { kind: 'dropped'; why: string }
+  | { kind: 'asked'; question: string }
   | { kind: 'no-draft' }
   | { kind: 'cannot-run'; reason: string };
 
@@ -203,6 +204,12 @@ export async function runStep(
   if (page.stepRun.dropped) {
     saveStep(workspace, { ...step, status: 'dropped', extra: { ...step.extra, ran: startedAt, dropped: page.stepRun.dropped } });
     return finish({ kind: 'dropped', why: page.stepRun.dropped });
+  }
+
+  // Sprint 194 R7: it couldn't go on without the person; the question is on the card, and the role writes first.
+  if (page.stepRun.asked) {
+    saveStep(workspace, { ...step, status: 'done', extra: { ...step.extra, ran: startedAt, asked: page.stepRun.asked } });
+    return finish({ kind: 'asked', question: page.stepRun.asked });
   }
 
   const hashAfter = draft ? sha256OfFile(draft) : null;

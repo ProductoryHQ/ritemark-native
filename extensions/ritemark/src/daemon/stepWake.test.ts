@@ -189,6 +189,25 @@ async function main(): Promise<void> {
       assert.deepEqual(seen.approved, []); // nothing is written after drop_step
     }
 
+    // ── R7: a woken step that asks the person ends there, and says so ──
+    {
+      const pa = project('asked');
+      const step = bookStep(pa, { roleId: 'writer', when: '2026-12-18', what: 'Send it', card: 'n12abc', by: 'claude-code' }, { now: wednesday });
+      const deps = fakeDeps([], { approved: [], refused: [], recorded: [] });
+      const asking = { ...deps, createRuntime: (id: never) => {
+        const rt = deps.createRuntime(id);
+        return { ...rt, createSession: async (sid: string, config: RuntimeSessionConfig) => {
+          const session = await rt.createSession(sid, config) as unknown as { prompt: () => Promise<void> };
+          const prompt = session.prompt;
+          session.prompt = async () => { config.browserPage!.stepRun!.asked = 'Which address?'; await prompt(); };
+          return session as never;
+        } } as unknown as AgentRuntime;
+      } };
+      const report = await runStep(pa, step, { late: false }, asking);
+      assert.deepEqual(report.outcome, { kind: 'asked', question: 'Which address?' });
+      assert.equal(listRoleSteps(pa, 'writer')[0].status, 'done');
+    }
+
     // ── S8: writes elsewhere are refused and recorded; the draft still lands ──
     {
       const p8 = project('s8');

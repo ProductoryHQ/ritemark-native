@@ -28,8 +28,8 @@
 
 ## PR 3: Writes first
 
-- [ ] The consent card in the booking reply (spec R2): Allow / Only when I'm here — split into PR 3b
-- [ ] PR 3b: writes first for an `ask_user` from a woken run (spec R7.1, third trigger), moved here in the review of #1342
+- [x] The consent card in the booking reply (spec R2): Allow / Only when I'm here — split into PR 3b
+- [x] PR 3b: writes first for an `ask_user` from a woken run (spec R7.1, third trigger), moved here in the review of #1342
 - [x] `ConversationController.postRoleMessage`: one finished turn with a `role-first` header, unread unless in front
 - [x] `writesFirst.ts`: fold the items, one message a day, respect the switch
 - [x] The badge counts unread role chats
@@ -38,6 +38,7 @@
 
 ## PR 4: Scheduled rows and the line below a signed card
 
+- [x] (PR 3b) Quiet drafts that land while the role's chat is in front keep their mark until the chat is next opened (review of #1342)
 - [ ] No "Done" chip under a role's unasked message; the thumbs stay (Experience lead, 16 December)
 - [ ] Home's Waiting for you says "<Role> wrote to you" for a role's message, the chat header's words; "<AI> replied in …" stays for real replies (Experience lead, 16 December)
 - [ ] The history icon's amber unread dot: check whether role messages light it; if so, unread is the accent and a yes is red, with no fourth colour (Experience lead, 16 December)

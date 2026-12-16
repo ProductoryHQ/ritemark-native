@@ -32,6 +32,7 @@ import type { AgentId, ExtensionMessage } from './types';
 import { sendConversationRequest } from '../../bridge';
 import { RuntimeAvailabilityNotice } from './RuntimeAvailabilityNotice';
 import { ShareQuestionCard } from './ShareQuestionCard';
+import { StepConsentCard } from './StepConsentCard';
 import { RUNTIME_LABEL } from './threadStatus';
 import { deriveRuntimeAvailabilities, listReadyAlternatives, RUNTIME_LABELS } from './runtimeAvailability';
 import { START_EXTRAS_GRACE_MS, START_SLOW_AFTER_MS, startLook } from './startLook';
@@ -157,6 +158,9 @@ export function AISidebar() {
   const opencodeEnabled = useAISidebarStore((s) => s.opencodeEnabled);
   const browserShareQuestion = useAISidebarStore((s) => s.browserShareQuestion);
   const answerBrowserShareQuestion = useAISidebarStore((s) => s.answerBrowserShareQuestion);
+  const stepConsentQuestion = useAISidebarStore((s) => s.stepConsentQuestion);
+  const answerStepConsent = useAISidebarStore((s) => s.answerStepConsent);
+  const activeConversationIdForConsent = useAISidebarStore((s) => s.activeConversationId);
   const conversationRolloutMode = useAISidebarStore((s) => s.conversationRolloutMode);
   const startConversationsPending = useAISidebarStore((s) => s.startConversationsPending);
   const isClaudeCode = selectedAgent === 'claude-code';
@@ -376,6 +380,15 @@ export function AISidebar() {
                   runtimeId={selectedAgent}
                   availability={selectedRuntimeAvailability}
                   alternativeRuntime={readyAlternatives[0] ?? null}
+                />
+              )}
+              {stepConsentQuestion && stepConsentQuestion.conversationId === activeConversationIdForConsent && (
+                <StepConsentCard
+                  line={stepConsentQuestion.line}
+                  ask={stepConsentQuestion.ask}
+                  allow={stepConsentQuestion.allow}
+                  here={stepConsentQuestion.here}
+                  onAnswer={answerStepConsent}
                 />
               )}
               {browserShareQuestion && (

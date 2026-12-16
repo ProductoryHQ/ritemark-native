@@ -127,6 +127,20 @@ async function run(): Promise<void> {
     setWritesFirstMemory(null);
   }
 
+  // ── Spec R7, third trigger: a woken step that needs the person ──
+  assert.equal(
+    writesFirstMessage([{ kind: 'asked', what: 'Send the Northwind draft', question: 'Which address should it go to?' }]),
+    'I need your answer before I go on with "Send the Northwind draft": Which address should it go to? It\'s on the card.',
+  );
+  {
+    const asks: boolean[] = [];
+    await offerWritesFirst({ id: 'r', name: 'R', runtimeId: 'codex' }, [{ kind: 'asked', what: 'A', question: 'B' }], {
+      lastPosted: () => undefined, setLastPosted: async () => undefined, writesFirstOn: () => true,
+      post: async (input) => { asks.push(input.waitsForYes); return true; },
+    });
+    assert.deepEqual(asks, [true]);
+  }
+
   // ── A role name is capped; it never reaches a model as the person's words ──
   assert.equal(parseRole('x', `---\nname: ${'N'.repeat(500)}\n---\n`).name.length, ROLE_NAME_LIMIT);
 
