@@ -1,6 +1,6 @@
 # Release Plan — v2.7.0
 
-**Status:** draft. The Development manager wrote it on 16 December 2026, at the Chief of Staff's request that day. It carries Jarmo's 2.7 scope as the Chief of Staff relayed it. It waits for Jarmo's approval; no 2.7 sprint starts before he gives it. 2.6.0 was published on 15 December, and the Microsoft Store is reviewing it.<br>
+**Status:** approved by Jarmo, 16 December 2026 ("jah kinnitan"), with both of his decisions as recommended: the phone is set up through Telegram's QR log-in, with no server of ours and the terms checked first; and both teams' own 2.7 roadmap lines move to 2.8. The Development manager drafted it the same day at the Chief of Staff's request; 2.6.0 was published on 15 December.<br>
 **Target:** v2.7.0<br>
 **Milestone:** v2.7.0<br>
 **Tier:** Shell. The bundled agent runtimes are bumped (#1308, `extensions/ritemark/binaries/`).<br>
