@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { approvalLine, effortStops, effortSuffix, MODE_WORDS, modeLine, planFirstPlaceholder } from './composerWords';
+import { askPlaceholder } from '../../../../src/runtime/composerPlaceholder';
 import type { ThinkingEffortCapability } from './types';
 
 const capability = (selectable: ThinkingEffortCapability['selectable']): ThinkingEffortCapability => ({
@@ -14,6 +15,13 @@ const capability = (selectable: ThinkingEffortCapability['selectable']): Thinkin
   source: 'model-catalog',
   supportsAppliedValue: false,
 });
+
+assert.deepEqual((['claude-code', 'codex', 'opencode', 'gemini'] as const).map(askPlaceholder), [
+  'Ask Claude… (@ for a role, / for commands)',
+  'Ask ChatGPT… (@ for a role, / for commands)',
+  'Ask OpenCode… (@ for a role, / for commands)',
+  'Ask Gemini… (@ for a role, / for commands)',
+]);
 
 // ── The mode: "Asks first" or "Auto", and "Plans first" for an AI that can plan; "Manual" never shows ──
 assert.deepEqual(MODE_WORDS, { ask: 'Asks first', auto: 'Auto', plan: 'Plans first' });
@@ -51,6 +59,8 @@ assert.equal(effortSuffix('high', null), '');
 // ── The source: the words are what the row shows ──
 const source = (file: string): string => readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf-8');
 const chatInput = source('./ChatInput.tsx');
+assert.match(chatInput, /const placeholder = signInSend \|\| firstSignIn \? normalPlaceholder/,
+  'Sign in and send and the first sign-in card both show the normal Ask placeholder');
 const modelMenu = source('./ModelMenu.tsx');
 assert.ok(!/['>]Manual['<]/.test(chatInput), 'The word "Manual" never shows');
 assert.ok(!chatInput.includes('ThinkingEffortControl'), 'Effort is no longer its own ✦ control');

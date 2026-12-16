@@ -92,6 +92,7 @@ export interface AgentSidebarRuntimeStatusErrorMessage {
 
 export type AgentSidebarProtocolMessage =
   | AgentSidebarBootstrapMessage
+  | { type: 'agent:sign-in-history'; runtimeIds: AgentId[] }
   | AgentSidebarBootstrapErrorMessage
   | AgentSidebarDiscoveryMessage
   | AgentSidebarStatusCheckingMessage

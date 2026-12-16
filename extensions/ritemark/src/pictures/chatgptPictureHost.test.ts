@@ -223,7 +223,7 @@ async function main(): Promise<void> {
     ringing.handle(doc, view, { type: 'picture/check', requestId: 'c4' });
     await until(() => posted.length === 1);
     assert.equal(posted[0].state, 'sign-in');
-    assert.equal(rung.length, 1, 'the card is opened with its ring');
+    assert.deepEqual(rung, ['Ask ChatGPT… (@ for a role, / for commands)'], 'the card is opened with its ring and the standard placeholder');
     console.log('✓ not signed in: ChatGPT\'s card is opened with its ring');
   }
 

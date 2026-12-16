@@ -5,6 +5,8 @@
  */
 
 import type { WelcomeProvider } from '../analytics/events';
+import { askPlaceholder } from '../runtime/composerPlaceholder';
+import { runtimeOfProvider } from './welcomeState';
 
 export const LANDING_KEY = 'ritemark.welcome.landing.v1';
 
@@ -92,12 +94,7 @@ export function whyNoLanding(input: {
   return null;
 }
 
-/** "Ask Claude about this project" (R6): the AI the person signed in with, by its own name. */
+/** The composer names the AI the person signed in with. */
 export function landingPlaceholder(provider: WelcomeProvider | null): string | null {
-  switch (provider) {
-    case 'claude': return 'Ask Claude about this project';
-    case 'chatgpt': return 'Ask ChatGPT about this project';
-    case 'opencode': return 'Ask OpenCode about this project';
-    default: return null;
-  }
+  return provider ? askPlaceholder(runtimeOfProvider(provider)) : null;
 }

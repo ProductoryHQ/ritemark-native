@@ -28,11 +28,12 @@ const { parse } = await import('node-html-parser')
 const { useAISidebarStore } = await import('./store')
 const { createConversationState } = await import('./conversationState')
 const { RuntimeNotice } = await import('./RuntimeNotice')
+const { RuntimeAvailabilityNotice } = await import('./RuntimeAvailabilityNotice')
 const { TurnFailureCard } = await import('./TurnFailureCard')
 const { Icon } = await import('../ui/Icon')
 
 /** An icon's drawing, to tell `check` from `check-circle` in the notice's markup. */
-const drawing = (name: 'check' | 'check-circle' | 'warning') => parse(renderToStaticMarkup(createElement(Icon, { name, size: 14, tone: 'inherit' }))).querySelector('svg')!.innerHTML
+const drawing = (name: 'check' | 'check-circle' | 'warning' | 'info') => parse(renderToStaticMarkup(createElement(Icon, { name, size: 14, tone: 'inherit' }))).querySelector('svg')!.innerHTML
 
 /** The notice's icon chip: the first span holding an svg. */
 function chipOf(markup: string) {
@@ -99,5 +100,32 @@ assert.ok(parse(waiting).text.includes('Use Claude Default'), 'and offers the sw
 const warningChip = chipOf(waiting)
 assert.match(warningChip.getAttribute('style') ?? '', /background:var\(--r-warning-soft\);color:var\(--r-warning\)/, 'the warning card is unchanged')
 assert.equal(warningChip.querySelector('svg')!.innerHTML, drawing('warning'), 'the warning card keeps its warning icon')
+
+function signInCard(signedInBefore: boolean) {
+  initial.signedInBefore = signedInBefore ? ['codex'] : []
+  return renderToStaticMarkup(createElement(RuntimeAvailabilityNotice, {
+    runtimeId: 'codex',
+    availability: { state: 'needs-auth', usable: false, detail: null },
+    alternativeRuntime: 'claude-code',
+  }))
+}
+
+const firstSignIn = signInCard(false)
+const firstChip = chipOf(firstSignIn)
+assert.equal(firstChip.querySelector('svg')!.innerHTML, drawing('info'))
+assert.match(firstChip.getAttribute('style') ?? '', /background:var\(--r-accent-soft\);color:var\(--r-accent\)/)
+const firstButtons = parse(firstSignIn).querySelectorAll('button')
+assert.deepEqual(firstButtons.map(button => button.text), ['Use Claude', 'Sign in'])
+assert.ok(firstButtons[0].classList.contains('bg-secondary'))
+assert.ok(firstButtons[1].classList.contains('bg-primary'))
+
+const endedSignIn = signInCard(true)
+const endedChip = chipOf(endedSignIn)
+assert.equal(endedChip.querySelector('svg')!.innerHTML, drawing('warning'))
+assert.match(endedChip.getAttribute('style') ?? '', /background:var\(--r-warning-soft\);color:var\(--r-warning\)/)
+const endedButtons = parse(endedSignIn).querySelectorAll('button')
+assert.deepEqual(endedButtons.map(button => button.text), ['Tell us about this', 'Sign in', 'Use Claude'])
+assert.ok(endedButtons[1].classList.contains('bg-secondary'))
+assert.ok(endedButtons[2].classList.contains('bg-primary'))
 
 console.log("RuntimeNotice: a failed turn's done card is a check in ink on a quiet chip, with no green")

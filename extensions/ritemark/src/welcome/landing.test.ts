@@ -31,8 +31,9 @@ assert.equal(isLandingRecord(record), true);
 assert.equal(isLandingRecord({ ...record, provider: 'codex' }), false, 'providers by the names people know');
 assert.equal(isLandingRecord({ ...record, provider: null }), true, 'skipped: no AI');
 
-assert.equal(landingPlaceholder('claude'), 'Ask Claude about this project');
-assert.equal(landingPlaceholder('chatgpt'), 'Ask ChatGPT about this project');
+assert.equal(landingPlaceholder('claude'), 'Ask Claude… (@ for a role, / for commands)');
+assert.equal(landingPlaceholder('chatgpt'), 'Ask ChatGPT… (@ for a role, / for commands)');
+assert.equal(landingPlaceholder('opencode'), 'Ask OpenCode… (@ for a role, / for commands)');
 assert.equal(landingPlaceholder(null), null);
 
 // Sprint 143 (#551, R2, S7): why there is no landing, for the log.
