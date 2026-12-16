@@ -82,7 +82,7 @@ export function AIFirstUseDisclosure({ identity, onOpen, onDismiss }: AIFirstUse
       aria-label="AI disclosure"
     >
       <p className="min-w-0 flex-1 break-words text-[11px] leading-snug">
-        You're working with {identity.runtimeLabel} · {identity.providerLabel} · {identity.modelLabel}. AI can be wrong; check its work.{' '}
+        You're working with {identity.runtimeLabel} · {identity.providerLabel} · <span className="whitespace-nowrap">{identity.modelLabel}</span>. AI can be wrong; check its work.{' '}
         <Tooltip asChild label="See what may be shared" side="top">
           <Button
             type="button"
