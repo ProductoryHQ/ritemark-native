@@ -99,6 +99,7 @@ echo "Installing webview dependencies from package-lock.json..."
 
 echo "Rebuilding committed webview and extension bundles..."
 (cd extensions/ritemark/webview && npm run build)
+./scripts/check-webview-bundles.sh extensions/ritemark/media
 # Sprint 119: a release compile must carry the Google OAuth client (from the
 # environment or ~/.config/ritemark/release.env); esbuild refuses without it.
 # shellcheck source=scripts/google-oauth-release-env.sh
