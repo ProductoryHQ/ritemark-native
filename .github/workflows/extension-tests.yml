@@ -37,9 +37,17 @@ concurrency:
 
 jobs:
   webview-bundle:
-    name: webview bundle
-    runs-on: macos-15
-    timeout-minutes: 15
+    # #1302: the same build on Mac and Windows must give the committed bytes, the proof #1302 PR 5 needs.
+    name: webview bundle (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout Ritemark
         uses: actions/checkout@v5
