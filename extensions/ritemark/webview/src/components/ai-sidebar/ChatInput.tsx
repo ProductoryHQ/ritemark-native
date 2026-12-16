@@ -34,6 +34,7 @@ import { includesBrowserContext, resolveAIIdentity, skipsBrowserContext } from '
 import { defaultCodexModelId, modelDisplayName } from './modelPresentation';
 import { composerEffortCapability, composerModelItems, composerOpenCodeModels, type ComposerModelCatalogs } from './composerModels';
 import { shouldQueueInsteadOfSend } from './composerQueue';
+import { sendButtonClass } from './sendButtonClass';
 import { queueFor } from './promptQueue';
 import { QueuePanel } from './QueuePanel';
 import { composerBounds, forgetComposerHeight, rememberComposerHeight, rememberedComposerHeight } from '../comment/ResizableComposer';
@@ -1222,6 +1223,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const imageCount = attachments.filter((a) => a.kind === 'image').length;
   const fileCount = attachmentCount - imageCount;
 
+  const hasWords = Boolean(value.trim());
+  const sendDisabled = !hasWords || !isOnline || !isRuntimeOperational || dictating;
   let sendTitle = 'Send';
   if (attachmentCount > 0 || pathChips.length > 0) {
     const parts: string[] = [];
@@ -1856,7 +1859,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                         ? 'You are offline'
                         : dictating
                           ? 'Stop dictation to send'
-                          : !value.trim()
+                          : !hasWords
                           ? 'Type a message to send'
                           : sendTitle}
               >
@@ -1864,9 +1867,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  className={`${FOOTER_ICON_BUTTON} border border-[var(--r-hairline)] bg-[var(--r-surface-soft)] text-[var(--r-ink-body)] hover:bg-[var(--r-surface-muted)] hover:text-[var(--r-ink-strong)] disabled:opacity-45`}
+                  className={`${FOOTER_ICON_BUTTON} ${sendButtonClass(hasWords, sendDisabled)}`}
                   aria-label="Send"
-                  disabled={!value.trim() || !isOnline || !isRuntimeOperational || dictating}
+                  disabled={sendDisabled}
                   onClick={() => handleSend()}
                 >
                   <Icon name="paper-plane-right" size={14} className="size-3.5" />

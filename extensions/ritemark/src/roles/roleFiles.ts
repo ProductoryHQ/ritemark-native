@@ -90,6 +90,15 @@ export function roleDir(projectRoot: string, id: string): string | null {
 }
 
 /**
+ * Sprint 194: a folder inside a role's folder (`steps`), with the same rules as `roleDir`:
+ * null when the id isn't a role id, or any part that exists is a link or not a folder.
+ */
+export function roleSubDir(projectRoot: string, id: string, sub: 'steps'): string | null {
+  if (!isRoleId(id)) return null;
+  return safeUnderRealRoot(projectRoot, [...ROLES_DIR.split(path.sep), id, sub]);
+}
+
+/**
  * `<project>/<parts…>`, or null when one of the parts that exists is
  * a link or not a folder (lstat, never followed), or the result leaves the project.
  * Parts that don't exist yet are fine: mkdir makes them as folders.
@@ -291,7 +300,7 @@ export function saveRole(projectRoot: string, role: Omit<RoleFile, 'id'> & { id?
 /** O_EXCL | O_NOFOLLOW where the platform has it: a new file, never one that exists, never through a link. */
 const NEW_FILE_FLAGS = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW ?? 0);
 
-function writeNewFile(file: string, text: string): void {
+export function writeNewFile(file: string, text: string): void {
   const fd = fs.openSync(file, NEW_FILE_FLAGS, 0o666);
   try {
     fs.writeFileSync(fd, text, 'utf8');
