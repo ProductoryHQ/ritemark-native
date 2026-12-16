@@ -1341,7 +1341,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           // Ritemark's own tools this turn (Sprint 130, W5): the browser with its
           // flag, the task board whenever this window has one. OpenCode gets the
           // same groups through its adapter, fixed for its process.
-          const toolGroups = toolGroupsFor({ browser: browserEnabled });
+          // Sprint 194 (D1): a turn run as a role also gets the roles tools (book_step).
+          const toolGroups = toolGroupsFor({ browser: browserEnabled, role: !!roleTurn?.ok });
           const codexDynamicTools = isCodex ? _toolsInjector.codexDynamicTools(toolGroups) : undefined;
 
           // ── Per-turn context injection (parity with the pre-Sprint-79 handlers;
@@ -1417,6 +1418,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           // else the browser page in front now (none with a document in front). Found by id from here on, so a tab or
           // desk brought to the front during the turn never moves the AI's actions.
           const browserPage = browserTurnPageFor(conversationId);
+          browserPage.roleId = roleTurn?.ok ? roleTurn.roleId : undefined;
           browserPage.setFileWriteApproval(approvalMode === 'ask' || planFirst, async ({ filePath, diff }) => {
             this._runConversationCheckpoint(conversationId, () => this._conversationController.attentionRuntimeTurn({
               conversationId,

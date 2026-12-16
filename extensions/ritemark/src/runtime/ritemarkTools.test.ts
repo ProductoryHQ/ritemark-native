@@ -832,6 +832,62 @@ async function main(): Promise<void> {
     }
   }
 
+  // ── Sprint 194: the roles tools, only for a turn run as a role ──
+  {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const { BrowserTurnPage } = await import('../browser/BrowserActionTools');
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-roles-tools-'));
+    let consent: 'granted' | 'declined' | 'undecided' = 'granted';
+    const cards = [{ id: 'n12abc' }];
+    const board = { snapshot: async () => ({ cards }) } as unknown as BoardController;
+    const now = new Date(2026, 11, 16, 10, 0); // Wednesday
+    const group = tools.createRolesToolGroup(() => ({ workspacePath: () => project, consent: () => consent }), () => board, () => now);
+    const book = group.tools.find((tool) => tool.name === 'book_step')!;
+    try {
+      // Not offered without a host or without a role turn.
+      assert.equal(toolGroupsFor({ browser: false, role: true }).some((g) => g.id === 'roles'), false);
+      tools.setRoleToolHost(() => ({ workspacePath: () => project, consent: () => consent }));
+      assert.equal(toolGroupsFor({ browser: false }).some((g) => g.id === 'roles'), false);
+      assert.equal(toolGroupsFor({ browser: false, role: true }).some((g) => g.id === 'roles'), true);
+      assert.equal(toolGroupById('roles')?.id, 'roles');
+      // The same tool in each runtime's shape.
+      assert.equal(claudeAllowName(group, book), 'mcp__ritemark_roles__book_step');
+      assert.ok(codexDynamicTools([group]).some((tool) => tool.name === 'ritemark_roles_book_step'));
+      assert.deepEqual(Object.keys((mcpToolDefinition(book).inputSchema as { properties: object }).properties).sort(), ['card', 'what', 'when']);
+
+      const plain = new BrowserTurnPage('c1');
+      const asWriter = new BrowserTurnPage('c2');
+      asWriter.roleId = 'writer';
+      fs.mkdirSync(path.join(project, '.agents', 'roles', 'writer'), { recursive: true });
+
+      let r = await runTool(book, { when: '2026-12-18', what: 'Check whether Northwind replied' }, { runtimeId: 'claude-code', browserPage: plain });
+      assert.equal(r.isError, true);
+      assert.match(r.text, /Only a role can book a step/);
+
+      r = await runTool(book, { when: '2026-12-18', what: 'Check whether Northwind replied', card: 'n12abc' }, { runtimeId: 'claude-code', browserPage: asWriter });
+      assert.equal(r.isError, undefined, r.text);
+      assert.equal(r.text, 'Booked for Friday 9:00: "Check whether Northwind replied". You will wake then, draft the follow-up and never send it.');
+      assert.ok(fs.existsSync(path.join(project, '.agents', 'roles', 'writer', 'steps', '2026-12-18-check-whether-northwind-replied.md')));
+
+      r = await runTool(book, { when: '2026-12-19', what: 'Again', card: 'n12abc' }, { runtimeId: 'claude-code', browserPage: asWriter });
+      assert.match(r.text, /already has a step booked for Friday 9:00; drop that one first/);
+      r = await runTool(book, { when: '2026-12-19', what: 'Again', card: 'zzzzzz' }, { runtimeId: 'claude-code', browserPage: asWriter });
+      assert.match(r.text, /There is no card zzzzzz/);
+
+      // Gemini can't run on its own; a declined folder waits for the person (spec R6).
+      r = await runTool(book, { when: '2026-12-17T14:30', what: 'Read the reply' }, { runtimeId: 'gemini', browserPage: asWriter });
+      assert.equal(r.text, "Booked for tomorrow at 14:30. Gemini can't run on its own, so this waits until the person opens this chat.");
+      consent = 'declined';
+      r = await runTool(book, { when: '2026-12-17T15:00', what: 'Read it again' }, { runtimeId: 'codex', browserPage: asWriter });
+      assert.match(r.text, /runs steps only while the person is here/);
+    } finally {
+      tools.setRoleToolHost(() => null);
+      fs.rmSync(project, { recursive: true, force: true });
+    }
+  }
+
   console.log('runtime/ritemarkTools: all assertions passed');
 }
 

@@ -1,11 +1,11 @@
 # Sprint 194: A role books its next step and writes first
 
-Track: plan first. The Development manager approves this plan; spec.md, scenarios.md, technical-plan.md and tasks.md follow before PR 1.
+Track: SDD. [spec.md](spec.md), [scenarios.md](scenarios.md), [technical-plan.md](technical-plan.md), [tasks.md](tasks.md).
 Release: v2.7.0 (`release-plan.md`, approved by Jarmo on 16 December 2026: "jah kinnitan")
 Release tier: extension (see Tier below)
 Owner: Agents team
 Branch: sprint-194-writes-first
-Status: DRAFT, waiting for the Development manager's approval. Written as a pencil draft in ritemark-dev `agents-team/drafts/2026-12-11-writes-first.md` on 11 December 2026 and moved here unchanged in scope when 2.7 opened. It comes first in the Agents team: Sprint 193 reuses its step file, wake path and folder consent (release plan, Order 1).
+Status: APPROVED by the Development manager on 16 December 2026 (native #1332, Review record issuecomment-7778091432). Written as a pencil draft in ritemark-dev `agents-team/drafts/2026-12-11-writes-first.md` on 11 December 2026 and moved here unchanged in scope when 2.7 opened. It comes first in the Agents team: Sprint 193 reuses its step file, wake path and folder consent (release plan, Order 1).
 
 ## Goal
 
@@ -131,6 +131,6 @@ Extension-tier, as planned: everything is in `out/**/*.js`, `media/webview.js` a
 ## Approval
 
 - [x] The 2.7 release plan carries this sprint (Jarmo, 16 December 2026: "jah kinnitan")
-- [ ] The Development manager approves this sprint plan
+- [x] The Development manager approves this sprint plan (16 December 2026)
 - [x] The Experience lead's words for questions 1, 3 and 5 (11 December)
 - [x] The Development manager's decisions on questions 2 and 4 (11 December). The 2.7 release plan is drafted by them once 2.6 reaches RC, with this sprint in it, and goes to Jarmo then.
