@@ -240,3 +240,28 @@ export function bookStep(
   saveStep(projectRoot, step);
   return step;
 }
+
+/**
+ * Spec R6: due steps that wait for the person, taken into the role's next turn with them. A step is taken when its
+ * AI can't run on its own, or when it has been due for longer than `graceMs` without a woken run having started
+ * (the folder runs steps only while the person is here, or the caps held it). Each is marked done here, so it is
+ * taken once. Returns the lines the turn starts with.
+ */
+export function takeWaitingSteps(
+  projectRoot: string,
+  roleId: string,
+  options: { now?: Date; canRunAlone: boolean; graceMs?: number },
+): string[] {
+  const now = options.now ?? new Date();
+  const grace = options.graceMs ?? 120_000;
+  const lines: string[] = [];
+  for (const step of listRoleSteps(projectRoot, roleId)) {
+    if (step.status !== 'booked' || step.extra.ran) continue;
+    const dueFor = now.getTime() - Date.parse(step.when);
+    if (dueFor < 0 || (options.canRunAlone && dueFor < grace)) continue;
+    const day = new Date(step.when).toLocaleDateString('en-GB', { weekday: 'long' });
+    lines.push(`This was due on ${day}: ${step.what.replace(/[.!?]+$/, '')}.`);
+    saveStep(projectRoot, { ...step, status: 'done', extra: { ...step.extra, ran: localIso(now), withPerson: true } });
+  }
+  return lines;
+}

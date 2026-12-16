@@ -178,6 +178,7 @@ import {
 } from '../conversations/runtimeAttachmentPolicy';
 import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
+import { takeWaitingSteps } from '../roles/roleSteps';
 import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
 import { isRoleId } from '../roles/roleId';
 import { roleTaskSelection } from '../roles/roleTaskSelection';
@@ -1349,6 +1350,19 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           //    Sprint 79 unifies the plumbing, NOT the behavior — see architecture.md) ──
           let prompt: string = message.prompt;
           let turnAttachments = attachments;
+          // Sprint 194 (R6): a role's due steps that waited for the person run in this turn, said first.
+          if (roleTurn?.ok) {
+            try {
+              const due = takeWaitingSteps(this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', roleTurn.roleId, {
+                canRunAlone: capabilitiesFor(agentId as AgentId).unattendedRun,
+              });
+              if (due.length) {
+                prompt = `[Steps you booked that waited for the person. Begin your answer with these lines, then do them, drafting into each card and never sending.]\n${due.join('\n')}\n\n${prompt}`;
+              }
+            } catch (error) {
+              console.warn('[Ritemark] booked steps could not be read:', error);
+            }
+          }
 
           // @mentioned agent definitions prepended as hidden context (Claude Code).
           if (isClaudeCode && Array.isArray(mentionedAgentPaths) && mentionedAgentPaths.length > 0) {

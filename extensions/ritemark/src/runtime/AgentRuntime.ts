@@ -282,6 +282,11 @@ export interface UnifiedApprovalRequest {
   conversationId?: string;
   kind: 'file-write' | 'shell-command' | 'permission' | 'plan';
   filePath?: string;
+  /**
+   * Sprint 194 (R4): every file this change would write, when the runtime knows them (Codex's patch, an OpenCode
+   * edit with several locations). A woken step checks each one; the card shows `filePath` as before.
+   */
+  filePaths?: string[];
   diff?: string;
   command?: string;
   workingDir?: string;

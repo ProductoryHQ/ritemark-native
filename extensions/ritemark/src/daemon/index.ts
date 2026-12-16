@@ -6,12 +6,16 @@ import { DaemonStatusEvents } from './DaemonStatusEvents';
 import { isEnabled } from '../features/featureGate';
 import { getConsentState, setConsentState, type ConsentState } from './workspaceConsent';
 import { setRoleToolHost } from '../runtime/ritemarkTools';
+import { createStepScheduler } from './stepHost';
+import type { StepScheduler } from './StepScheduler';
 
 export interface DaemonController {
   store: DaemonResultStore;
   /** Register a listener fired whenever run history changes (for UI refresh). */
   onRunsChanged(listener: () => void): void;
   scheduler?: Scheduler;
+  /** Sprint 194: wakes roles for the steps they booked. */
+  stepScheduler?: StepScheduler;
   /** Sprint 107 R2: per-workspace consent for schedule-triggered runs. */
   getConsent(): ConsentState;
   setConsent(state: ConsentState): Thenable<void>;
@@ -28,6 +32,7 @@ export interface ScheduledRunRevealer {
 }
 
 let scheduler: Scheduler | undefined;
+let stepScheduler: StepScheduler | undefined;
 
 export function initDaemon(
   context: vscode.ExtensionContext,
@@ -59,6 +64,15 @@ export function initDaemon(
       () => consentOf() === 'granted'
     );
     scheduler.start();
+    // Sprint 194: roles' booked steps, under the same consent and flag.
+    stepScheduler = createStepScheduler({
+      workspace: workspacePath,
+      store,
+      consentGranted: () => consentOf() === 'granted',
+      enabled: () => isEnabled('scheduled-tasks-daemon'),
+      onRunsChanged: () => runsChanged.fire(),
+    });
+    stepScheduler.start();
 
     // One-shot, non-blocking opt-in toast: only when this workspace defines
     // schedule-eligible agents and no decision has been made yet.
@@ -171,12 +185,13 @@ export function initDaemon(
           break;
       }
     }),
-    { dispose: () => scheduler?.stop() }
+    { dispose: () => { scheduler?.stop(); stepScheduler?.stop(); } }
   );
 
   return {
     store,
     scheduler,
+    stepScheduler,
     onRunsChanged: (listener) => {
       context.subscriptions.push(runsChanged.event(listener));
     },

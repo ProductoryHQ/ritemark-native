@@ -305,7 +305,7 @@ export function createBoardToolGroup(controller: () => BoardController | null): 
     id: 'board',
     server: 'ritemark_board',
     codexPrefix: 'ritemark_board_',
-    tools: [
+    tools: readOnlyInStepRun([
       {
         name: 'list_cards',
         description:
@@ -444,7 +444,7 @@ export function createBoardToolGroup(controller: () => BoardController | null): 
           return answerText(answer, 'The decision is on the card under Your calls. End your turn; the answer comes back here.');
         },
       },
-    ],
+    ]),
   };
 }
 
@@ -783,6 +783,17 @@ export function createDeckToolGroup(host: () => DeckToolHost | null): RitemarkTo
   };
 }
 
+/** Sprint 194 (R4): a woken step reads the board and may ask the person; it never changes a card itself. */
+const STEP_RUN_BOARD_TOOLS = new Set(['list_cards', 'read_card', 'ask_user']);
+function readOnlyInStepRun(list: RitemarkTool[]): RitemarkTool[] {
+  return list.map((tool) => STEP_RUN_BOARD_TOOLS.has(tool.name) ? tool : {
+    ...tool,
+    run: (args, context) => context.browserPage?.stepRun
+      ? Promise.resolve({ text: 'A booked step only reads cards and writes its own draft; Ritemark records the result.', isError: true })
+      : tool.run(args, context),
+  });
+}
+
 /** The chat a tool call came from: its conversation's turn holder knows it (all three runtimes pass it). */
 function conversationOf(context: ToolContext): string | null {
   return context.browserPage?.conversationId ?? null;
@@ -823,6 +834,7 @@ export function createRolesToolGroup(
       async run(args, context) {
         const roleId = context.browserPage?.roleId;
         if (!roleId) return { text: 'Only a role can book a step. This chat is not running as a role.', isError: true };
+        if (context.browserPage?.stepRun) return { text: 'A booked step never books another one.', isError: true };
         const current = host();
         const workspace = current?.workspacePath();
         if (!current || !workspace) return { text: 'Open a project folder to book a step.', isError: true };
@@ -856,6 +868,18 @@ export function createRolesToolGroup(
           throw error;
         }
       },
+    }, {
+      name: 'drop_step',
+      description: 'Only while running a step you booked: drop it because it no longer matters. Give one short line saying why. Nothing is written.',
+      input: {
+        why: z.string().min(1).max(200).describe('One short line: why this step no longer matters.'),
+      },
+      async run(args, context) {
+        const run = context.browserPage?.stepRun;
+        if (!run) return { text: 'There is no booked step running here to drop.', isError: true };
+        run.dropped = String(args.why).replace(/\s+/g, ' ').trim();
+        return { text: 'Dropped. Stop here; do not write a draft.' };
+      },
     }],
   };
 }
@@ -872,6 +896,11 @@ export function setBoardToolController(provider: () => BoardController | null): 
 }
 
 export const BOARD_TOOL_GROUP: RitemarkToolGroup = createBoardToolGroup(() => boardController());
+
+/** Sprint 194: the board a woken step records its draft on, if this window has one. */
+export function currentBoardController(): BoardController | null {
+  return boardController();
+}
 
 /** This window has a task board, so agents get the board tools. */
 export function boardToolsAvailable(): boolean {

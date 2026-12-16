@@ -15,6 +15,7 @@
  * only the destination lookup inside each callback became thread-aware.
  */
 
+import { codexChangedPaths } from '../daemon/stepWrite';
 import type { DocumentReadReason } from '../documents/documentRead';
 import { commandStep } from '../runtime/commandStep';
 import { declinedStep, isDocumentReadTool, toolStepResult, type ToolStep } from '../runtime/toolStep';
@@ -1260,7 +1261,8 @@ export class CodexRuntime implements AgentRuntime {
         if (routed.type === 'command') {
           req = { requestId, agentId: 'codex', kind: 'shell-command', command: routed.command, workingDir: routed.workingDir };
         } else {
-          req = { requestId, agentId: 'codex', kind: 'file-write', diff: JSON.stringify(routed.fileChanges, null, 2) };
+          const filePaths = codexChangedPaths(routed.fileChanges);
+          req = { requestId, agentId: 'codex', kind: 'file-write', diff: JSON.stringify(routed.fileChanges, null, 2), ...(filePaths.length ? { filePaths } : {}) };
         }
         session.config.onApprovalRequest(req);
       },

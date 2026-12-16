@@ -882,6 +882,22 @@ async function main(): Promise<void> {
       consent = 'declined';
       r = await runTool(book, { when: '2026-12-17T15:00', what: 'Read it again' }, { runtimeId: 'codex', browserPage: asWriter });
       assert.match(r.text, /runs steps only while the person is here/);
+      // A woken step: book_step refuses, drop_step records why, and the board only reads and asks.
+      const woken = new BrowserTurnPage('step:writer/x');
+      woken.roleId = 'writer';
+      woken.stepRun = { stepId: 'x' };
+      r = await runTool(book, { when: '2026-12-17T16:00', what: 'More' }, { runtimeId: 'claude-code', browserPage: woken });
+      assert.match(r.text, /never books another one/);
+      const drop = group.tools.find((tool) => tool.name === 'drop_step')!;
+      r = await runTool(drop, { why: 'They  replied.' }, { runtimeId: 'claude-code', browserPage: woken });
+      assert.equal(woken.stepRun.dropped, 'They replied.');
+      r = await runTool(drop, { why: 'x' }, { runtimeId: 'claude-code', browserPage: asWriter });
+      assert.equal(r.isError, true);
+      for (const name of ['add_card', 'update_card', 'move_card', 'report_result']) {
+        const tool = BOARD_TOOL_GROUP.tools.find((t) => t.name === name)!;
+        const refused = await runTool(tool, { card_id: 'n12abc', title: 't', summary: 's', stage: 'todo' }, { runtimeId: 'claude-code', browserPage: woken });
+        assert.match(refused.text, /only reads cards and writes its own draft/, name);
+      }
     } finally {
       tools.setRoleToolHost(() => null);
       fs.rmSync(project, { recursive: true, force: true });
