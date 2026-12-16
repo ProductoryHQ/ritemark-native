@@ -51,6 +51,8 @@ import { legacyDataToBlocks } from '../decks/blocks/legacyToBlocks';
 import { DECK_FONT_LIST } from '../decks/deckTheme';
 import type { AiThemeFields } from '../decks/themeChange';
 import type { DocumentKind, DocumentReadReason, DocumentReadRequest, DocumentReadResult } from '../documents/documentRead';
+import { capabilitiesFor } from './capabilities';
+import { StepError, bookStep, stepTimeWords } from '../roles/roleSteps';
 
 export interface ToolResult {
   reason?: DocumentReadReason;
@@ -74,7 +76,7 @@ export interface RitemarkTool {
   run(args: Record<string, unknown>, context: ToolContext): Promise<ToolResult>;
 }
 
-export type ToolGroupId = 'browser' | 'board' | 'deck' | 'documents';
+export type ToolGroupId = 'browser' | 'board' | 'deck' | 'documents' | 'roles';
 
 export interface RitemarkToolGroup {
   id: ToolGroupId;
@@ -786,6 +788,80 @@ function conversationOf(context: ToolContext): string | null {
   return context.browserPage?.conversationId ?? null;
 }
 
+// ── Roles (Sprint 194) ──────────────────────────────────────────────────────
+
+export interface RoleToolHost {
+  /** The project folder the roles live in. */
+  workspacePath(): string | undefined;
+  /** The folder's consent for scheduled runs (Sprint 107). */
+  consent(): 'granted' | 'declined' | 'undecided';
+}
+
+/**
+ * The roles tools. A turn gets the group only when it runs as a role (Claude, Codex);
+ * OpenCode's process has it always, so each tool also refuses a call from a chat with no role.
+ */
+export function createRolesToolGroup(
+  host: () => RoleToolHost | null,
+  board: () => BoardController | null,
+  now: () => Date = () => new Date(),
+): RitemarkToolGroup {
+  return {
+    id: 'roles',
+    server: 'ritemark_roles',
+    codexPrefix: 'ritemark_roles_',
+    tools: [{
+      name: 'book_step',
+      description:
+        "Book your own next step: a time to come back to this work on your own, such as \"on Friday, check whether Northwind replied\". When the time comes you wake with your notes, first decide whether it still matters, and if it does, draft the follow-up into the card's draft for the person to review. You never send anything. At most 7 days ahead, and one open step per card.",
+      input: {
+        when: z.string().min(1).describe('A date (2026-12-18, meaning 9:00) or a date and time (2026-12-18T09:00), in the person\'s local time.'),
+        what: z.string().min(1).describe('One plain sentence: what to do then.'),
+        card: z.string().regex(/^[a-z0-9]{6}$/).optional().describe('The card this step belongs to (from list_cards), if any.'),
+      },
+      requiresConversation: true,
+      async run(args, context) {
+        const roleId = context.browserPage?.roleId;
+        if (!roleId) return { text: 'Only a role can book a step. This chat is not running as a role.', isError: true };
+        const current = host();
+        const workspace = current?.workspacePath();
+        if (!current || !workspace) return { text: 'Open a project folder to book a step.', isError: true };
+        const at = now();
+        const card = typeof args.card === 'string' ? args.card : undefined;
+        if (card) {
+          const current = board();
+          if (!current) return { text: 'This window has no task board, so the step cannot name a card. Book it without one.', isError: true };
+          const { cards } = await current.snapshot();
+          if (!cards.some((c) => c.id === card)) return { text: `There is no card ${card} on the board.`, isError: true };
+        }
+        try {
+          const step = bookStep(workspace, {
+            roleId,
+            when: String(args.when),
+            what: String(args.what),
+            ...(card ? { card } : {}),
+            by: context.runtimeId,
+          }, { now: at });
+          const time = stepTimeWords(new Date(step.when), at);
+          // Spec R6: the step can't run on its own; say so when it is booked (the Experience lead's words, 11 December).
+          if (!capabilitiesFor(context.runtimeId).unattendedRun) {
+            return { text: `Booked for ${time}. ${AI_NAMES[context.runtimeId] ?? 'This AI'} can't run on its own, so this waits until the person opens this chat.` };
+          }
+          if (current.consent() === 'declined') {
+            return { text: `Booked for ${time}. This folder runs steps only while the person is here, so this waits until they open this chat.` };
+          }
+          return { text: `Booked for ${time}: "${step.what.replace(/[.!?]+$/, '')}". You will wake then, draft the follow-up and never send it.` };
+        } catch (error) {
+          if (error instanceof StepError) return { text: error.message, isError: true };
+          throw error;
+        }
+      },
+    }],
+  };
+}
+
+const AI_NAMES: Partial<Record<AgentId, string>> = { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode', gemini: 'Gemini' };
+
 // ── Which groups a turn gets ────────────────────────────────────────────────
 
 let boardController: () => BoardController | null = () => null;
@@ -858,19 +934,32 @@ export function createDocumentToolGroup(host: () => DocumentToolHost | null): Ri
 
 const DOCUMENT_TOOL_GROUP = createDocumentToolGroup(() => documentToolHost());
 
-/** The groups for one turn (Claude, Codex) or one OpenCode process. */
-export function toolGroupsFor(options: { browser: boolean }): RitemarkToolGroup[] {
+let roleToolHost: () => RoleToolHost | null = () => null;
+
+/** The roles host hands the project folder and the folder's consent to the roles tools (Sprint 194). */
+export function setRoleToolHost(provider: () => RoleToolHost | null): void {
+  roleToolHost = provider;
+}
+
+export const ROLES_TOOL_GROUP: RitemarkToolGroup = createRolesToolGroup(() => roleToolHost(), () => boardController());
+
+/**
+ * The groups for one turn (Claude, Codex) or one OpenCode process. `role`: the turn runs as a role, so it gets
+ * the roles tools; an OpenCode process passes true, and the tools refuse a chat with no role (Sprint 194, D1).
+ */
+export function toolGroupsFor(options: { browser: boolean; role?: boolean }): RitemarkToolGroup[] {
   return [
     ...(options.browser ? [BROWSER_TOOL_GROUP] : []),
     ...(boardToolsAvailable() ? [BOARD_TOOL_GROUP] : []),
     ...(deckToolsAvailable() ? [DECK_TOOL_GROUP] : []),
     ...(documentToolHost() ? [DOCUMENT_TOOL_GROUP] : []),
+    ...(options.role && roleToolHost() ? [ROLES_TOOL_GROUP] : []),
   ];
 }
 
 /** Every group Ritemark can offer, whether or not this window offers it now (for recognising its tools by name). */
 export function allRitemarkToolGroups(): RitemarkToolGroup[] {
-  return [BROWSER_TOOL_GROUP, BOARD_TOOL_GROUP, DECK_TOOL_GROUP, DOCUMENT_TOOL_GROUP];
+  return [BROWSER_TOOL_GROUP, BOARD_TOOL_GROUP, DECK_TOOL_GROUP, DOCUMENT_TOOL_GROUP, ROLES_TOOL_GROUP];
 }
 
 /** The name Google's agent gives one of Ritemark's tools: `mcp_<server>_<tool>` (Sprint 180, run 04). */
@@ -883,5 +972,6 @@ export function toolGroupById(id: string): RitemarkToolGroup | null {
   if (id === BOARD_TOOL_GROUP.id) return BOARD_TOOL_GROUP;
   if (id === DECK_TOOL_GROUP.id) return DECK_TOOL_GROUP;
   if (id === DOCUMENT_TOOL_GROUP.id && documentToolHost()) return DOCUMENT_TOOL_GROUP;
+  if (id === ROLES_TOOL_GROUP.id && roleToolHost()) return ROLES_TOOL_GROUP;
   return null;
 }

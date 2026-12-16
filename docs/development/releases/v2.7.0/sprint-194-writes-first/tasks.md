@@ -4,16 +4,15 @@
 
 - [x] Sprint plan approved by the Development manager (16 December 2026, #1332)
 - [x] spec.md, scenarios.md, technical-plan.md, tasks.md
-- [ ] The Development manager's answer on D4a, where the draft file lives (needed before PR 2, not PR 1)
+- [x] The Development manager's answer on D4a: `.ritemark/tasks/drafts/<card-id>.md`, added to `card.files`, the host records the result line (16 December)
 
 ## PR 1: `book_step` and the steps files
 
-- [ ] `ToolContext` gets `roleId` and `workspacePath`, passed at the injector's three call sites
-- [ ] `BrowserTurnPage` gets `roleId` for OpenCode and Gemini
-- [ ] `src/roles/roleSteps.ts`: book, list, read, set status, record the draft hash; link-safe, atomic
-- [ ] A `roles` group with `book_step` in `ritemarkTools.ts`, added to `allRitemarkToolGroups` and `toolGroupById`
-- [ ] `toolGroupsFor({ role })`, and the OpenCode process includes the group
-- [ ] Tests: the refusals in R1.4, the tool shape for Claude, Codex and the adapter, link-safety, and unknown fields surviving
+- [x] The turn's role reaches the tools on the conversation's page holder: `BrowserTurnPage.roleId`, set when the turn starts. All three runtimes already pass that holder, so `ToolContext` needs no new field. The folder comes from a host setter, as the board's does
+- [x] `src/roles/roleSteps.ts`: book, list, read, set status, record the draft hash; link-safe, atomic
+- [x] A `roles` group with `book_step` in `ritemarkTools.ts`, added to `allRitemarkToolGroups` and `toolGroupById`
+- [x] `toolGroupsFor({ role })`, and the OpenCode process includes the group
+- [x] Tests: the refusals in R1.4, the tool shape for Claude, Codex and the adapter, link-safety, and unknown fields surviving
 - [ ] `npm test` green, and the pre-commit hook passes
 
 ## PR 2: Waking (High tier)
@@ -29,6 +28,7 @@
 
 ## PR 3: Writes first
 
+- [ ] The consent card in the booking reply (spec R2): Allow / Only when I'm here
 - [ ] `ConversationController.appendRoleMessage`
 - [ ] `writesFirst.ts`: fold the items, one message a day, respect the switch
 - [ ] The badge counts unread role chats

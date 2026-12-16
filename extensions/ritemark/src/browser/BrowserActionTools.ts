@@ -213,6 +213,12 @@ export class BrowserTurnPage {
 
   fileWriteApproval?: FileWriteApproval;
 
+  /**
+   * Sprint 194 (D1): the role this conversation's turn runs as, set when the turn starts; undefined for a chat
+   * with no role. Every runtime passes this holder to Ritemark's tools, so the roles tools know who books.
+   */
+  roleId?: string;
+
   setFileWriteApproval(askInProject: boolean, ask: FileWriteApproval): void {
     this.fileWriteApproval = request => (request.outsideProject || askInProject) ? ask(request) : Promise.resolve(true);
   }

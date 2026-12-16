@@ -5,6 +5,7 @@ import { DaemonResultStore } from './DaemonResultStore';
 import { DaemonStatusEvents } from './DaemonStatusEvents';
 import { isEnabled } from '../features/featureGate';
 import { getConsentState, setConsentState, type ConsentState } from './workspaceConsent';
+import { setRoleToolHost } from '../runtime/ritemarkTools';
 
 export interface DaemonController {
   store: DaemonResultStore;
@@ -46,6 +47,9 @@ export function initDaemon(
   // armed only with per-workspace consent; existing run history counts as
   // consent (grandfathered).
   const consentOf = () => getConsentState(context.workspaceState, store);
+  // Sprint 194: the roles tools (book_step) book into this folder and tell the role whether its step can run alone.
+  setRoleToolHost(() => (workspacePath ? { workspacePath: () => workspacePath, consent: consentOf } : null));
+  context.subscriptions.push({ dispose: () => setRoleToolHost(() => null) });
 
   let status: DaemonStatusEvents | undefined;
   if (workspacePath && isEnabled('scheduled-tasks-daemon')) {
