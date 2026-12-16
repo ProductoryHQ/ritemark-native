@@ -14,8 +14,8 @@ export const PROVIDER_NAMES: Record<WelcomeProviderId, string> = {
 
 export type SignInProblem = 'failed' | 'timed-out' | 'could-not-start' | 'not-ready' | 'not-opened';
 
-export function signInProblem(provider: WelcomeProviderId, problem: SignInProblem): string {
-  const name = PROVIDER_NAMES[provider];
+export function signInProblem(provider: WelcomeProviderId | 'gemini', problem: SignInProblem): string {
+  const name = provider === 'gemini' ? 'Gemini' : PROVIDER_NAMES[provider];
   switch (problem) {
     case 'failed': return `The sign-in to ${name} didn’t finish. Sign in again when you’re ready.`;
     case 'timed-out': return `The sign-in page wasn’t finished in time. Sign in again when you’re ready.`;

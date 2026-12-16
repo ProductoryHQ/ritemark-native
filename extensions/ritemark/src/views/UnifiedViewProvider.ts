@@ -72,10 +72,13 @@ import type { ThemeAi } from '../decks/themeAi';
 import { browserTurnPageFor, chooseTurnPage, contextAfterShareWait } from '../browser/BrowserActionTools';
 import {
   decodeBrowserShareAnswer,
+  decodeComposerSignInRequest,
   decodeSheetSignInRequest,
   sheetLineForCodexPollEnd,
   type BrowserShareQuestionClearMessage,
   type BrowserShareQuestionMessage,
+  type ComposerSignInBrowserState,
+  type ComposerSignInResult,
   type SheetSignInAi,
   type SheetSignInAttentionMessage,
   type SheetSignInLine,
@@ -93,6 +96,7 @@ import { claudeApiKey, readByokKeys } from '../ai/providerKeys';
 import { TRANSCRIPT_WORKBENCH_VIEW_TYPE, transcriptDocumentFor } from '../speech/activeTranscript';
 // Sprint 79: runtime adapter wrappers + registry (registry created here; dispatch wired in W2)
 import { RuntimeSignIn } from '../runtime/RuntimeSignIn';
+import { startComposerSignIn, type ComposerSignInSession } from './composerSignInSession';
 import { RuntimeRegistry } from '../runtime/RuntimeRegistry';
 import { createRuntime } from '../runtime/runtimeFactory';
 import { RitemarkToolsInjector } from '../runtime/RitemarkToolsInjector';
@@ -485,6 +489,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     /** Sprint 156: the profile's global state, where a sign-out from the sheet forgets the AI last seen ready. */
     private readonly _globalState?: MementoLike,
     private readonly _dictationContext?: vscode.ExtensionContext,
+    private readonly _waitForComposerSettings?: (ai: AgentId, signal: AbortSignal, isReady: () => boolean) => Promise<boolean>,
   ) {
     this._disposeCodexStatusListener = onCodexStatusInvalidated((event) => {
       if (event.reason === 'login-started') this._followSheetSignIn('chatgpt');
@@ -631,8 +636,61 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
 
     // Sprint 182: the prompt box's dictation, on the editor's engine; made on the first dictation message
     let dictationRouting: DictationRouting | undefined;
+    let composerSignIn: ComposerSignInSession | undefined;
     // Handle messages from the webview
     webviewView.webview.onDidReceiveMessage(async (message) => {
+      if (message.type === 'composer:sign-in' || message.type === 'composer:cancel-sign-in'
+        || message.type === 'composer:reopen-sign-in') {
+        const request = decodeComposerSignInRequest(message);
+        const isCurrent = () => this._isCurrentSidebarView(webviewView.webview, viewGeneration);
+        if (!request || !isCurrent()) return;
+        const { runtimeId, requestId, conversationId } = request;
+        if (request.type !== 'composer:sign-in') {
+          if (composerSignIn?.request.requestId === requestId
+            && composerSignIn.request.conversationId === conversationId
+            && composerSignIn.request.runtimeId === runtimeId) {
+            if (request.type === 'composer:cancel-sign-in') await composerSignIn.attempt.cancel();
+            else if (runtimeId === 'codex' && composerSignIn.attempt.phase === 'waiting') {
+              await composerSignIn.attempt.reopenPage();
+            }
+          }
+          return;
+        }
+        const usesSettings = runtimeId === 'gemini' || runtimeId === 'opencode';
+        const pending = startComposerSignIn(this.signIn, request, usesSettings
+          ? async (signal) => {
+            await this.readiness(runtimeId);
+            return this._waitForComposerSettings?.(runtimeId, signal, () =>
+              this._readinessHub.last(runtimeId)?.usable === true) ?? false;
+          }
+          : undefined, composerSignIn);
+        if (pending) composerSignIn = pending;
+        const postBrowserState = (opened: boolean) => {
+          void webviewView.webview.postMessage({
+            type: 'composer:sign-in-browser-state', requestId, conversationId, runtimeId, opened,
+          } satisfies ComposerSignInBrowserState);
+        };
+        if (pending && runtimeId === 'codex') {
+          void pending.attempt.launched.then(() => {
+            if (isCurrent() && composerSignIn === pending && pending.attempt.phase === 'waiting'
+              && this.signIn.getAttempt(runtimeId) === pending.attempt) {
+              postBrowserState(true);
+            }
+          });
+        }
+        const outcome = pending ? await pending.attempt.outcome : 'could-not-start';
+        if (pending && composerSignIn === pending) composerSignIn = undefined;
+        if (outcome === 'ready' && isCurrent() && runtimeId !== 'gemini') {
+          if (runtimeId === 'codex') postBrowserState(false);
+          await this._sendRuntimeStatus(runtimeId);
+        }
+        if (isCurrent()) {
+          void webviewView.webview.postMessage({
+            type: 'composer:sign-in-result', requestId, conversationId, runtimeId, outcome,
+          } satisfies ComposerSignInResult);
+        }
+        return;
+      }
       if (message.type === 'voice:availability') {
         void webviewView.webview.postMessage({ type: 'voice:availability', available: isEnabled('voice-dictation') });
         return;
@@ -2428,6 +2486,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       if (webviewView.visible) modelCatalog.pollFeedIfStale();
     });
     webviewView.onDidDispose(() => {
+      void composerSignIn?.dispose();
+      composerSignIn = undefined;
       dictationRouting?.dispose(webviewView.webview);
       if (this._endViewResolve?.generation === viewGeneration) this._endViewResolve.end();
       for (const listener of activeFileListeners) listener.dispose();

@@ -51,7 +51,7 @@ export interface RuntimeAvailabilityInput {
   opencodeEnabled: boolean;
   acpProviders: AcpProviderFlags;
   byokProviderModels?: Record<string, ByokModelOption[]>;
-  /** Sprint 180 PR 6: Gemini's readiness from the host; absent before the first, when Gemini reads disabled. */
+  /** Gemini's readiness from the host, absent until the first report. */
   geminiAvailability?: RuntimeAvailability;
 }
 
@@ -80,7 +80,10 @@ export interface RuntimeModelCatalogs {
 export function deriveRuntimeAvailabilities(
   input: RuntimeAvailabilityInput,
 ): RuntimeAvailabilities {
-  return deriveSharedRuntimeAvailabilities(input);
+  return deriveSharedRuntimeAvailabilities({
+    ...input,
+    geminiAvailability: input.geminiAvailability ?? { state: 'checking', usable: false, detail: null },
+  });
 }
 
 /**

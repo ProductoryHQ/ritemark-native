@@ -24,6 +24,9 @@ export const PLAN_LINES: Record<WelcomeProviderId, string> = {
   opencode: 'Open models, with an API key of your own.',
 }
 
+export const REOPEN_PROMPT = 'Did nothing open?'
+export const REOPEN_ACTION = 'Open the page again'
+
 export const COPY = {
   freshTitle: 'Welcome to Ritemark',
   freshLine: 'Ritemark turns a folder on your computer into a workspace where ChatGPT, Claude or open models work with you.',
@@ -37,7 +40,7 @@ export const COPY = {
   moreThanOne: 'You can use more than one.',
   apiKeys: 'API keys',
   skip: 'Skip for now',
-  reopen: 'Did nothing open? Open the page again',
+  reopen: `${REOPEN_PROMPT} ${REOPEN_ACTION}`,
   privacyLine: 'Your documents stay on this computer. An AI reads only what you work on with it.',
   whereIsWork: 'Where is your work?',
   whereToStart: 'Where do you want to start?',

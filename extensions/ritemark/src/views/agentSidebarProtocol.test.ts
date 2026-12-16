@@ -7,7 +7,7 @@
  * Run: npx tsx src/views/agentSidebarProtocol.test.ts
  */
 import assert from 'node:assert/strict';
-import { decodeSheetSignInRequest, sheetLineForCodexPollEnd } from './agentSidebarProtocol';
+import { decodeComposerSignInRequest, decodeSheetSignInRequest, sheetLineForCodexPollEnd } from './agentSidebarProtocol';
 
 assert.deepEqual(decodeSheetSignInRequest({ type: 'onboarding:cancel-sign-in', ai: 'claude' }), { type: 'onboarding:cancel-sign-in', ai: 'claude' });
 assert.deepEqual(decodeSheetSignInRequest({ type: 'onboarding:reopen-sign-in', ai: 'chatgpt', extra: 1 }), { type: 'onboarding:reopen-sign-in', ai: 'chatgpt' }, 'only the known fields');
@@ -20,5 +20,13 @@ assert.equal(sheetLineForCodexPollEnd('gave-up', true), 'timed-out', 'the page o
 assert.equal(sheetLineForCodexPollEnd('gave-up', false), null, 'a login with no page here (Settings\') just ends');
 assert.equal(sheetLineForCodexPollEnd('ready', true), null);
 assert.equal(sheetLineForCodexPollEnd('stopped', true), null, 'a Cancel or a sign-out leaves no line');
+
+const signIn = { type: 'composer:sign-in', requestId: 'press', conversationId: 'chat', runtimeId: 'codex' };
+assert.deepEqual(decodeComposerSignInRequest({ ...signIn, text: 'stays in the webview' }), signIn);
+assert.equal(decodeComposerSignInRequest({ ...signIn, conversationId: '' }), null);
+assert.equal(decodeComposerSignInRequest({ ...signIn, runtimeId: 'openai' }), null);
+assert.equal(decodeComposerSignInRequest({ ...signIn, requestId: null }), null);
+const reopen = { ...signIn, type: 'composer:reopen-sign-in' };
+assert.deepEqual(decodeComposerSignInRequest({ ...reopen, page: 'https://example.test/other' }), reopen);
 
 console.log('agentSidebarProtocol.test.ts: the sheet\'s sign-in messages and lines');

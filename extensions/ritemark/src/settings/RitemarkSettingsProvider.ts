@@ -171,7 +171,7 @@ const RITEMARK_THEMES = [
 ];
 
 /** Settings sections other features can open the page at. */
-export type SettingsSection = 'google-docs' | 'transcription' | 'usage-data' | 'google-ai-key' | 'openai-api-key' | 'web-pages' | 'gemini-sign-in';
+export type SettingsSection = 'google-docs' | 'transcription' | 'usage-data' | 'google-ai-key' | 'openai-api-key' | 'web-pages' | 'gemini-sign-in' | 'opencode-setup';
 
 export function isSettingsSection(value: unknown): value is SettingsSection {
   return value === 'google-docs' || value === 'transcription' || value === 'usage-data'
@@ -182,7 +182,8 @@ export function isSettingsSection(value: unknown): value is SettingsSection {
     // Sprint 149, PR 4 (Codex's review of #668): the bar's Unpublish asking to connect Cloudflare again
     || value === 'web-pages'
     // Sprint 180 PR 5: Gemini's signed-out card opens Settings at Gemini and starts its sign-in
-    || value === 'gemini-sign-in';
+    || value === 'gemini-sign-in'
+    || value === 'opencode-setup';
 }
 
 export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
@@ -347,6 +348,28 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
   public async deserializeWebviewPanel(panel: vscode.WebviewPanel): Promise<void> {
     settingsTimingStart('restored');
     await this.resolvePanel(panel);
+  }
+
+  /** Read the answer at disposal of this particular sheet. Stopping the wait leaves Settings open. */
+  public async openUntilClosed(
+    section: SettingsSection | undefined,
+    signal: AbortSignal,
+    isReady: () => boolean,
+  ): Promise<boolean> {
+    if (signal.aborted) return false;
+    await this.open(section);
+    const panel = RitemarkSettingsProvider.panel;
+    if (!panel || signal.aborted) return false;
+    return new Promise((resolve) => {
+      const finish = (ready: boolean) => {
+        subscription.dispose();
+        signal.removeEventListener('abort', abort);
+        resolve(ready);
+      };
+      const abort = () => finish(false);
+      const subscription = panel.onDidDispose(() => finish(isReady()));
+      signal.addEventListener('abort', abort, { once: true });
+    });
   }
 
   /**

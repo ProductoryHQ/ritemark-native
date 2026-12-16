@@ -199,7 +199,9 @@ export function AISidebar() {
     hasConversation: hasAnyRuntimeConversation,
     inlineRecoveryAvailable,
   };
-  const sidebarView = sidebarGate(sidebarGateInput(sidebarFacts));
+  const gate = sidebarGateInput(sidebarFacts);
+  const signingInForSend = useAISidebarStore((s) => Boolean(s.composerSignIn));
+  const sidebarView = signingInForSend ? 'chat' : sidebarGate(gate);
 
   // Sprint 152 (R5, #624): the view draws once. Until the messages make its look certain it shows the turning mark it
   // took over from the shell; then the gate's look, which stays (a later re-check never brings the mark back).
@@ -369,7 +371,7 @@ export function AISidebar() {
                   onDismiss={() => dismissCurrentPlan(visibleCurrentPlan.key)}
                 />
               )}
-              {!inlineRecoveryAvailable && (
+              {!inlineRecoveryAvailable && !gate.signInAndSend && !signingInForSend && (
                 <RuntimeAvailabilityNotice
                   runtimeId={selectedAgent}
                   availability={selectedRuntimeAvailability}

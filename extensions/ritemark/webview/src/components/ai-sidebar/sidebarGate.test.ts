@@ -3,7 +3,8 @@
  * renders the chat composer directly; there is no welcome-card state at all.
  */
 import assert from 'node:assert/strict'
-import { hasUndismissedInlineRecovery, sidebarGate } from './sidebarGate'
+import { hasUndismissedInlineRecovery, sidebarGate, sidebarGateInput } from './sidebarGate'
+import type { RuntimeAvailability } from './runtimeAvailability'
 
 const base = {
   ready: true,
@@ -54,12 +55,29 @@ assert.equal(
   false,
 )
 
-// First-run onboarding wins over everything else.
+// First-run onboarding is still available when this chat cannot sign in.
 assert.equal(sidebarGate({ ...base, onboardingNeeded: true, needsSetup: true }), 'onboarding')
 assert.equal(
   sidebarGate({ ...base, onboardingNeeded: true, needsSetup: true, hasConversation: true }),
   'chat',
 )
+
+const missing: RuntimeAvailability = { state: 'not-installed', usable: false, detail: null }
+const signedOut: RuntimeAvailability = { state: 'needs-auth', usable: false, detail: null }
+const facts = {
+  ready: true,
+  selectedAgent: 'codex' as const,
+  availabilities: { 'claude-code': missing, codex: signedOut, gemini: missing, opencode: missing },
+  onboardingStatusKnown: true,
+  onboardingDismissed: false,
+  hasConversation: false,
+  inlineRecoveryAvailable: false,
+}
+assert.equal(sidebarGate(sidebarGateInput(facts)), 'chat')
+const noSignIn = { ...facts, availabilities: { ...facts.availabilities, codex: missing } }
+assert.equal(sidebarGate(sidebarGateInput(noSignIn)), 'onboarding')
+assert.equal(sidebarGate(sidebarGateInput({ ...noSignIn, hasConversation: true })), 'chat')
+assert.equal(sidebarGate(sidebarGateInput({ ...noSignIn, onboardingDismissed: true })), 'codex-setup')
 
 // Codex / OpenCode setup branches unaffected.
 assert.equal(sidebarGate({ ...base, showCodexSetup: true }), 'codex-setup')

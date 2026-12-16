@@ -22,10 +22,15 @@ export interface RuntimeSignInDependencies {
 }
 
 interface SignInOptions {
+  /** A composer send can wait for a sign-in that another surface started. */
+  joinExisting?: boolean;
   /** The AI column can explicitly switch accounts, even when the current credentials read ready. */
   switchAccount?: boolean;
   /** The column presents its own install or repair state. */
   fallbackToSettings?: boolean;
+  reportBrowserOpenFailure?: boolean;
+  /** Composer-only Settings attempt. Its answer is sampled when that sheet closes. */
+  waitForSettings?: (signal: AbortSignal) => Promise<boolean>;
   claudeSetup?: () => Promise<ClaudeSetup>;
   onClaudeStarted?(result: ClaudeLoginStartResult): void;
   onClaudeUrl?(url: string): void;
@@ -39,23 +44,48 @@ export interface SignInAttempt {
   /** The browser or Settings has opened, or the attempt ended before it could launch. */
   readonly launched: Promise<void>;
   readonly outcome: Promise<SignInOutcome>;
+  reopenPage(): Promise<boolean>;
   cancel(): Promise<void>;
 }
 
-interface RunningSignIn {
+interface RunningSignIn extends SignInAttempt {
   settle(outcome: SignInOutcome): void;
-  cancel(): Promise<void>;
 }
 
 /** One sign-in per AI in this window, shared by Home and the AI column. */
 export class RuntimeSignIn {
   private readonly running = new Map<AgentId, RunningSignIn>();
+  private readonly listeners = new Set<(ai: AgentId, phase: Phase | null) => void>();
 
   constructor(private readonly deps: RuntimeSignInDependencies) {}
 
-  /** A duplicate press starts nothing and does not receive another caller's result. */
+  getAttempt(ai: AgentId): SignInAttempt | undefined {
+    return this.running.get(ai);
+  }
+
+  get firstRunningAi(): AgentId | undefined {
+    return this.running.keys().next().value;
+  }
+
+  onDidChange(listener: (ai: AgentId, phase: Phase | null) => void): { dispose(): void } {
+    this.listeners.add(listener);
+    return { dispose: () => { this.listeners.delete(listener); } };
+  }
+
+  private announce(ai: AgentId, phase: Phase | null): void {
+    for (const listener of [...this.listeners]) {
+      try {
+        listener(ai, phase);
+      } catch (error) {
+        console.error('[ritemark] A sign-in listener failed:', error);
+      }
+    }
+  }
+
+  /** A duplicate press starts nothing. Callers can opt in to sharing its result. */
   start(ai: AgentId, options: SignInOptions = {}): SignInAttempt | undefined {
-    if (this.running.has(ai)) return undefined;
+    const existing = this.running.get(ai);
+    if (existing) return options.joinExisting ? existing : undefined;
 
     let phase: Phase = 'starting';
     let page: string | null = null;
@@ -64,6 +94,7 @@ export class RuntimeSignIn {
     let codexStarting: Promise<string | null> | undefined;
     let checkingCodex = false;
     let stopping = false;
+    const settings = options.waitForSettings ? new AbortController() : undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let wakeRetry: (() => void) | undefined;
     let finish!: (outcome: SignInOutcome) => void;
@@ -72,18 +103,29 @@ export class RuntimeSignIn {
     const settle = (result: SignInOutcome) => {
       if (this.running.get(ai) !== running) return;
       this.running.delete(ai);
+      settings?.abort();
       subscription?.dispose();
       wait?.cancel();
       if (retry) clearTimeout(retry);
       wakeRetry?.();
       finish(result);
+      this.announce(ai, null);
     };
-    const running = { settle, cancel: () => cancel() };
+    const running: RunningSignIn = {
+      get phase() { return phase; },
+      get page() { return page; },
+      get launched() { return launched; },
+      outcome,
+      settle,
+      reopenPage: async () => current() && page !== null && this.deps.openPage(page).catch(() => false),
+      cancel: () => cancel(),
+    };
     this.running.set(ai, running);
 
     const waiting = () => {
       phase = 'waiting';
       options.onWaiting?.();
+      this.announce(ai, phase);
     };
     const toSettings = async () => {
       if (options.fallbackToSettings === false) return settle('could-not-start');
@@ -118,7 +160,7 @@ export class RuntimeSignIn {
         settle('ready');
       }
     });
-    const cancel = async () => {
+    const cancel = async (result: 'stopped' | 'could-not-start' = 'stopped') => {
       if (!current()) return;
       stopping = true;
       if (ai === 'claude-code') this.deps.cancelClaude();
@@ -129,11 +171,17 @@ export class RuntimeSignIn {
           await this.deps.stopCodex().catch(() => undefined);
         }
       }
-      settle('stopped');
+      settle(result);
     };
     const launch = async () => {
       if (!current()) return;
-      if (ai === 'gemini' || ai === 'opencode') return toSettings();
+      if (ai === 'gemini' || ai === 'opencode') {
+        if (!options.waitForSettings || !settings) return toSettings();
+        waiting();
+        const ready = await options.waitForSettings(settings.signal);
+        if (current()) settle(ready ? 'ready' : 'stopped');
+        return;
+      }
       if (ai === 'claude-code') {
         const status = await (options.claudeSetup ?? this.deps.claudeSetup)().catch(() => null);
         if (!current()) return;
@@ -183,7 +231,7 @@ export class RuntimeSignIn {
       wait.arm();
       const opened = await this.deps.openPage(page);
       if (!current()) return;
-      if (!opened) return cancel();
+      if (!opened) return cancel(options.reportBrowserOpenFailure ? 'could-not-start' : 'stopped');
       waiting();
     };
     const launched = Promise.resolve().then(launch).catch(async (error: unknown) => {
@@ -195,7 +243,8 @@ export class RuntimeSignIn {
       }
       settle('could-not-start');
     });
-    return { get phase() { return phase; }, get page() { return page; }, launched, outcome, cancel };
+    this.announce(ai, phase);
+    return running;
   }
 
   async cancel(ai: AgentId): Promise<boolean> {
@@ -207,5 +256,6 @@ export class RuntimeSignIn {
 
   dispose(): void {
     for (const attempt of this.running.values()) attempt.settle('stopped');
+    this.listeners.clear();
   }
 }

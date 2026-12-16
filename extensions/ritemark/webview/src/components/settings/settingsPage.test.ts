@@ -347,7 +347,7 @@ assert.match(whenText(Date.now()), /^today at /)
 
 // I61: today's five names land on the new places, each on a row the page draws (and Web pages', Sprint 149 PR 4)
 // Sprint 180 PR 5: Gemini's signed-out card's way in lands on AI accounts and starts Gemini's sign-in (no anchor)
-assert.deepEqual(Object.keys(LEGACY_SECTION_LANDINGS).sort(), ['gemini-sign-in', 'google-ai-key', 'google-docs', 'openai-api-key', 'transcription', 'usage-data', 'web-pages'])
+assert.deepEqual(Object.keys(LEGACY_SECTION_LANDINGS).sort(), ['gemini-sign-in', 'google-ai-key', 'google-docs', 'openai-api-key', 'opencode-setup', 'transcription', 'usage-data', 'web-pages'])
 assert.deepEqual(LEGACY_SECTION_LANDINGS['gemini-sign-in'], { section: 'ai-accounts', signIn: 'gemini' })
 for (const [name, landing] of Object.entries(LEGACY_SECTION_LANDINGS)) {
   if (!landing.anchor) continue
@@ -379,6 +379,7 @@ assert.match(readFileSync(join(HERE, 'RitemarkSettings.tsx'), 'utf8'), /if \(!is
 const host = readFileSync(join(HERE, '../../../../src/settings/RitemarkSettingsProvider.ts'), 'utf8')
 const hostNames = (/export type SettingsSection = ([^;]+);/.exec(host)?.[1] ?? '').match(/'[^']+'/g)?.map((name) => name.slice(1, -1)).sort()
 assert.deepEqual(hostNames, Object.keys(LEGACY_SECTION_LANDINGS).sort(), 'every name the host opens Settings at has a landing')
+assert.deepEqual(landingFor('opencode-setup'), { section: 'ai-accounts', anchor: 'settings-section-opencode' })
 
 // R9: no native select, hand-rolled button or bare link left on the page's sources
 const sources = readdirSync(HERE).filter((file) => file.endsWith('.tsx')).map((file) => [file, readFileSync(join(HERE, file), 'utf8')] as const)
