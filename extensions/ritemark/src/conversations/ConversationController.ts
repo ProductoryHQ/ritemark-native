@@ -23,6 +23,7 @@ import {
   type ConversationCheckpointV1,
   type ConversationRecordV1,
   type DispatchReceiptStateV1,
+  type ConversationEventV1,
 } from './types';
 import type { ConversationRolloutMode } from './ConversationCutoverState';
 import { AGENTS, type AgentId } from '../agent/types';
@@ -688,6 +689,67 @@ export class ConversationController {
         }],
       };
     });
+    this.emitChanged(record);
+    return record;
+  }
+
+  /**
+   * Sprint 194 R7 (writes first): a role writes in its own chat, unasked, with no turn running. Appends one finished
+   * turn: a host-written header (`origin: 'role-first'`) and the role's message. The role's latest free chat gets it,
+   * else a new chat for the role. Unread unless that chat is in front. Returns the chat, or null when the role's
+   * latest chat is busy (working or waiting on the person); the caller tries again later.
+   */
+  async postRoleMessage(input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string }): Promise<ConversationRecordV1 | null> {
+    if (this.disposed) throw new Error('Conversation controller is disposed');
+    const scope = this.dependencies.currentScope();
+    const summaries = (await this.dependencies.store.list(scope.scopeId))
+      .filter((summary) => summary.integrity === 'verified' && summary.roleId === input.roleId)
+      .sort((a, b) => Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt));
+    const latest = summaries[0];
+    if (latest && (latest.lifecycle.state === 'working' || latest.lifecycle.state === 'needs-user')) return null;
+    const occurredAt = this.now().toISOString();
+    const turnId = this.randomId();
+    const events = (sequence: number): ConversationEventV1[] => [
+      {
+        kind: 'user-message', eventId: this.randomId(), turnId, sequence, occurredAt, runtimeId: input.runtimeId,
+        text: input.header, mode: null, attachments: [], origin: 'role-first',
+      },
+      {
+        kind: 'assistant-message', eventId: this.randomId(), turnId, sequence: sequence + 1, occurredAt,
+        runtimeId: input.runtimeId, content: input.text, terminalStatus: 'completed',
+      },
+    ];
+    const unreadMark = new Date(Date.parse(occurredAt) - 1).toISOString();
+    let record: ConversationRecordV1;
+    if (latest) {
+      record = await this.mutateLatest(latest.conversationId, latest.bindingGeneration, (current) => {
+        if (current.lifecycle.state === 'working' || current.lifecycle.state === 'needs-user') return null;
+        const sequence = (current.events[current.events.length - 1]?.sequence ?? -1) + 1;
+        const inFront = this.dependencies.isInFront?.(current.conversationId);
+        return {
+          lifecycle: { state: 'idle' as const },
+          appendEvents: events(sequence),
+          ...(inFront ? { readAt: occurredAt } : current.readAt ? {} : { readAt: unreadMark }),
+        };
+      });
+      if (record.events[record.events.length - 1]?.turnId !== turnId) return null;
+    } else {
+      record = await this.dependencies.store.create({
+        scopeId: scope.scopeId,
+        scope: scope.descriptor,
+        title: input.title,
+        lifecycle: { state: 'idle' },
+        events: events(0),
+        roleId: input.roleId,
+      });
+      // A new chat has no read marker: set one just before the message, so it counts as unread.
+      record = await this.dependencies.store.checkpoint({
+        conversationId: record.conversationId,
+        bindingGeneration: record.bindingGeneration,
+        expectedRevision: record.revision,
+        readAt: unreadMark,
+      });
+    }
     this.emitChanged(record);
     return record;
   }

@@ -107,7 +107,9 @@ function normalizeTurns(events: ConversationEventV1[]): ContextTurn[] {
   let ownerTurnId: string | null = null;
   for (const event of events) {
     if (event.kind !== 'user-message') continue;
-    if (!event.origin) {
+    // Sprint 194: a role's unasked message starts its own entry (its header says so), so it reaches the model even
+    // in a chat that has nothing before it.
+    if (!event.origin || event.origin === 'role-first') {
       ownerTurnId = event.turnId;
       continue;
     }
@@ -119,7 +121,7 @@ function normalizeTurns(events: ConversationEventV1[]): ContextTurn[] {
       : { ...followUp, turnId: ownerTurnId });
   }
   return events
-    .filter((event): event is UserMessageEventV1 => event.kind === 'user-message' && !event.origin && Boolean(event.text.trim()))
+    .filter((event): event is UserMessageEventV1 => event.kind === 'user-message' && (!event.origin || event.origin === 'role-first') && Boolean(event.text.trim()))
     .map((user) => {
       const assistant = assistants.get(user.turnId);
       const unanswered = !assistant;

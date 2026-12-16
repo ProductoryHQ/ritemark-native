@@ -12,7 +12,11 @@ import { RitemarkToolsInjector } from '../runtime/RitemarkToolsInjector';
 import { BOARD_TOOL_GROUP, ROLES_TOOL_GROUP, boardToolsAvailable, currentBoardController } from '../runtime/ritemarkTools';
 import { ACTOR_OF_RUNTIME } from '../taskBoard/cardTypes';
 import type { DaemonResultStore } from './DaemonResultStore';
-import { runStep } from './handlers/StepRunHandler';
+import { runStep, stepRuntime, type StepRunReport } from './handlers/StepRunHandler';
+import { offerWritesFirst, roleMessagePoster, type WritesFirstItem } from '../roles/writesFirst';
+
+/** workspaceState: the local day each role last wrote first (Sprint 194 R7). */
+const WRITES_FIRST_KEY = 'ritemark.writesFirst.lastPosted';
 import { StepScheduler } from './StepScheduler';
 
 const CATALOG: Record<AgentId, 'anthropic' | 'codex' | 'opencode' | null> = {
@@ -25,6 +29,8 @@ const CATALOG: Record<AgentId, 'anthropic' | 'codex' | 'opencode' | null> = {
 export function createStepScheduler(options: {
   workspace: string;
   store: DaemonResultStore;
+  /** Where writes first remembers the day each role last wrote (workspace state). */
+  memory: { get<T>(key: string): T | undefined; update(key: string, value: unknown): Thenable<void> | Promise<void> };
   consentGranted(): boolean;
   enabled(): boolean;
   onRunsChanged(): void;
@@ -43,6 +49,33 @@ export function createStepScheduler(options: {
     record: async (report) => {
       await options.store.append(report.result);
       options.onRunsChanged();
+    },
+    afterPass: async (reports) => {
+      const post = roleMessagePoster();
+      if (!post) return;
+      const byRole = new Map<string, WritesFirstItem[]>();
+      const stepOf = new Map<string, StepRunReport['step']>();
+      for (const report of reports) {
+        const item: WritesFirstItem | null = report.outcome.kind === 'drafted'
+          ? { kind: 'drafted', what: report.step.what }
+          : report.outcome.kind === 'dropped' ? { kind: 'dropped', what: report.step.what, why: report.outcome.why } : null;
+        if (!item) continue;
+        byRole.set(report.step.roleId, [...(byRole.get(report.step.roleId) ?? []), item]);
+        stepOf.set(report.step.roleId, report.step);
+      }
+      const posted = options.memory.get<Record<string, string>>(WRITES_FIRST_KEY) ?? {};
+      for (const [roleId, items] of byRole) {
+        const entry = readRole(options.workspace, roleId);
+        if (!entry.ok) continue;
+        const runtimeId = stepRuntime(stepOf.get(roleId)!, entry.role.runsOn);
+        if (!runtimeId) continue;
+        await offerWritesFirst({ id: roleId, name: entry.role.name, runtimeId }, items, {
+          lastPosted: (id) => posted[id],
+          setLastPosted: async (id, day) => { posted[id] = day; await options.memory.update(WRITES_FIRST_KEY, { ...posted }); },
+          writesFirstOn: () => entry.role.writesFirst !== false,
+          post: (input) => post(input),
+        });
+      }
     },
     run: (step, runOptions) => runStep(options.workspace, step, runOptions, {
       createRuntime,

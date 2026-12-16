@@ -68,6 +68,7 @@ export function initDaemon(
     stepScheduler = createStepScheduler({
       workspace: workspacePath,
       store,
+      memory: context.workspaceState,
       consentGranted: () => consentOf() === 'granted',
       enabled: () => isEnabled('scheduled-tasks-daemon'),
       onRunsChanged: () => runsChanged.fire(),

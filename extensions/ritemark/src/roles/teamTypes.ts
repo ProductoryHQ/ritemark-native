@@ -26,6 +26,8 @@ export interface TeamRoleV1 {
   /** The date at the start of the newest note, when it starts with one (YYYY-MM-DD). */
   lastNoteDate?: string;
   notesTruncated: boolean;
+  /** Sprint 194 R8: false when the role writes only when asked; absent (older hosts) means true. */
+  writesFirst?: boolean;
 }
 
 export interface UnreadableRoleV1 {
@@ -55,6 +57,8 @@ export interface RoleFieldsV1 {
   startsWithSkills: string[];
   never: string;
   body: string;
+  /** Sprint 194 R8: the Writes first switch. Absent leaves the saved value as it is. */
+  writesFirst?: boolean;
 }
 
 /** Sprint 186 (R3): told to the rail when a role's turn starts (the "read its notes" step). */

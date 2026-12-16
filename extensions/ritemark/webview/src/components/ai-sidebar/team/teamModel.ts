@@ -30,33 +30,38 @@ export interface RoleStatus {
   working: boolean;
   /** Approval cards open in this role's chats (only approvals in 186). */
   waitingCount: number;
+  /** Sprint 194 R7: one of this role's chats has a reply the person hasn't read (it wrote first). */
+  unread?: boolean;
 }
 
 export function roleStatus(
   roleId: string,
-  hostConversations: Pick<ConversationSummaryV1, 'conversationId' | 'roleId' | 'lifecycle'>[],
+  hostConversations: (Pick<ConversationSummaryV1, 'conversationId' | 'roleId' | 'lifecycle'> & Partial<Pick<ConversationSummaryV1, 'readAt' | 'lastReplyAt'>>)[],
   conversations: Record<string, LocalConversation>,
 ): RoleStatus {
   let working = false;
   let waitingCount = 0;
+  let unread = false;
   const seen = new Set<string>();
   for (const summary of hostConversations) {
     if (summary.roleId !== roleId) continue;
     seen.add(summary.conversationId);
     if (summary.lifecycle.state === 'working') working = true;
     if (summary.lifecycle.state === 'needs-user' && summary.lifecycle.attentionKind === 'approval') waitingCount += 1;
+    if (summary.readAt && summary.lastReplyAt && summary.lastReplyAt > summary.readAt) unread = true;
   }
   for (const conversation of Object.values(conversations)) {
     if (conversation.roleId !== roleId || seen.has(conversation.id)) continue;
     if (conversation.agentConversation.some((t) => t.isRunning) || conversation.codexConversation.some((t) => t.isRunning)) working = true;
   }
-  return { working, waitingCount };
+  return { working, waitingCount, ...(unread ? { unread } : {}) };
 }
 
 /** The face's tooltip: name and status in words, so colour is never the only signal. */
 export function roleTooltip(name: string, status: RoleStatus): string {
   if (status.waitingCount > 0) return `${name} · waiting for your yes`;
   if (status.working) return `${name} · working`;
+  if (status.unread) return `${name} · wrote to you`;
   return name;
 }
 

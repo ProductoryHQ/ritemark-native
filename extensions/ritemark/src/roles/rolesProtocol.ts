@@ -19,7 +19,7 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
     if ('cloudOnly' in entry) {
       roles.push({
         id: entry.id, name: entry.id, cloudOnly: true, face: '', startsWithSkills: [],
-        never: '', body: '', notesCount: 0, notesTruncated: false,
+        never: '', body: '', notesCount: 0, notesTruncated: false, writesFirst: true,
       });
       continue;
     }
@@ -42,6 +42,7 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
       notesCount: notes.count,
       ...(date ? { lastNoteDate: date } : {}),
       notesTruncated: notes.truncated,
+      writesFirst: role.writesFirst !== false,
     });
   }
   return { type: 'roles/list', roles, unreadable, skills: listFolderSkills(projectRoot) };
@@ -73,6 +74,8 @@ export function roleFieldsFrom(value: unknown, isAgentId: (v: unknown) => v is A
       : [],
     never: text(v.never),
     body: typeof v.body === 'string' ? v.body.slice(0, MAX_BODY) : '',
+    // Never an explicit undefined: the host spreads these over the saved role, and that would wipe it.
+    ...(typeof v.writesFirst === 'boolean' ? { writesFirst: v.writesFirst } : {}),
   };
 }
 

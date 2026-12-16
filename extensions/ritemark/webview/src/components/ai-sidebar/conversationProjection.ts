@@ -138,6 +138,7 @@ export function projectionToConversation(
         id: user.turnId,
         conversationId: projection.conversationId,
         userPrompt: user.text,
+        ...(user.origin ? { origin: user.origin } : {}),
         ...(user.from ? { from: user.from } : {}),
         activities: [],
         ...(terminalEvent ? { result: {
@@ -174,6 +175,7 @@ export function projectionToConversation(
         conversationId: projection.conversationId,
         runtime,
         userPrompt: user.text,
+        ...(user.origin === 'role-first' ? { origin: 'role-first' as const } : {}),
         ...(user.from ? { from: user.from } : {}),
         requestedPlanMode: user.mode === 'plan',
         streamingText: assistantContent,

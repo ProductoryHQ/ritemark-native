@@ -179,6 +179,7 @@ import {
 import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
 import { takeWaitingSteps } from '../roles/roleSteps';
+import { setRoleMessagePoster } from '../roles/writesFirst';
 import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
 import { isRoleId } from '../roles/roleId';
 import { roleTaskSelection } from '../roles/roleTaskSelection';
@@ -533,6 +534,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       markHostAuthority: () => conversationCutover.establishHostAuthority(),
       migrator: new LegacyConversationMigrator(conversationStore),
     });
+    // Sprint 194 R7: a role writes first into its own chat, through this controller.
+    setRoleMessagePoster(async (input) => (await this._conversationController.postRoleMessage(input)) !== null);
     this._answerFeedback = new AnswerFeedbackHost({
       guidance: guidanceStore,
       activeConversation: () => this._activeConversationId,
@@ -3425,6 +3428,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
 
   public dispose() {
     this._disposeAllRuntimeSessions();
+    setRoleMessagePoster(null);
     this._conversationController.dispose();
     this._turnOwners.dispose();
     this._runtimeRegistry.get('opencode')?.dispose();

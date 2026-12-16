@@ -28,12 +28,12 @@
 
 ## PR 3: Writes first
 
-- [ ] The consent card in the booking reply (spec R2): Allow / Only when I'm here
-- [ ] `ConversationController.appendRoleMessage`
-- [ ] `writesFirst.ts`: fold the items, one message a day, respect the switch
-- [ ] The badge counts unread role chats
-- [ ] `writesFirst` in `role.md`, and the switch on the role's card
-- [ ] Tests from scenarios S13–S15
+- [ ] The consent card in the booking reply (spec R2): Allow / Only when I'm here — split into PR 3b
+- [x] `ConversationController.postRoleMessage`: one finished turn with a `role-first` header, unread unless in front
+- [x] `writesFirst.ts`: fold the items, one message a day, respect the switch
+- [x] The badge counts unread role chats
+- [x] `writesFirst` in `role.md`, and the switch in the role's sheet
+- [x] Tests from scenarios S13–S15
 
 ## PR 4: Scheduled rows and the line below a signed card
 

@@ -89,6 +89,7 @@ export function TeamSection() {
             tooltip={roleTooltip(role.name, statuses.get(role.id) ?? { working: false, waitingCount: 0 })}
             working={statuses.get(role.id)?.working ?? false}
             waitingCount={statuses.get(role.id)?.waitingCount ?? 0}
+            unread={statuses.get(role.id)?.unread === true}
             onOpen={() => openRoleChat(role.id)}
             onNew={() => openRoleChat(role.id, { fresh: true })}
             onEdit={() => openRoleSheet({ mode: 'edit', roleId: role.id })}
@@ -175,13 +176,15 @@ export function TeamSection() {
 }
 
 function RoleFace({
-  role, active, tooltip, working, waitingCount, onOpen, onNew, onEdit, onRemove,
+  role, active, tooltip, working, waitingCount, unread, onOpen, onNew, onEdit, onRemove,
 }: {
   role: TeamRoleV1;
   active: boolean;
   tooltip: string;
   working: boolean;
   waitingCount: number;
+  /** Sprint 194 R7: the role wrote and the person hasn't opened it yet. */
+  unread: boolean;
   onOpen: () => void;
   onNew: () => void;
   onEdit: () => void;
@@ -204,6 +207,9 @@ function RoleFace({
               <FaceAvatar faceId={role.face} size={32} />
             </Button>
           </ConversationTooltip>
+          {!working && waitingCount === 0 && unread && (
+            <span aria-hidden="true" data-team-unread="" className="pointer-events-none absolute right-0 top-0 box-border h-3 w-3 rounded-full border-2 bg-[var(--r-error)]" style={RAIL_RING} />
+          )}
           {working && waitingCount === 0 && (
             <span aria-hidden="true" data-team-dot="" className="pointer-events-none absolute bottom-0 right-0 box-border h-3.5 w-3.5 rounded-full border-2 bg-[var(--r-success)]" style={RAIL_RING} />
           )}

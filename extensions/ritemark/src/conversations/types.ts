@@ -90,7 +90,11 @@ export interface UserMessageEventV1 extends ConversationEventBaseV1 {
    * something the user said: it is shown as the turn's header and never sent
    * to a model as context. Older clients ignore the field (Phase 0 D7).
    */
-  origin?: 'background-task';
+  /**
+   * Sprint 194 R7: 'role-first' when a role wrote first, unasked (writes first). Its text is the host-written header
+   * ("Writer wrote first"); the answer is the role's message.
+   */
+  origin?: 'background-task' | 'role-first';
   /**
    * Sprint 186 R8: @Writer sent this message here from another chat; its chip "From: <title>" opens that chat.
    * Display only; older builds drop it.
@@ -564,7 +568,7 @@ export function decodeConversationEventV1(value: unknown, path = 'event'): Conve
         };
       }),
       thinkingEffort,
-      ...(input.origin === 'background-task' ? { origin: 'background-task' as const } : {}),
+      ...(input.origin === 'background-task' || input.origin === 'role-first' ? { origin: input.origin } : {}),
       ...(sourceRefOf(input.from) ? { from: sourceRefOf(input.from)! } : {}),
     };
   }
