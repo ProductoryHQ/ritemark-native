@@ -123,11 +123,14 @@ const ACP_CANCEL_WRITE_MS = 1_000;
  * Pictures (Sprint 192, #1233): when the agent takes pictures (`takesImages`), each image attachment goes as an ACP
  * image block and the text carries only its name. When it doesn't, the text carries only the picture's name, never its
  * data, and `nameOnlyImageCount` counts them for the turn's line (the Experience lead, 13 December 2026).
+ *
+ * PDFs (#1283): a PDF's data is base64, so the text carries only its name and `nameOnlyPdfCount` counts them for the
+ * turn's line. Only a `text` attachment goes with its content.
  */
 export function buildAcpPromptText(
   turn: RuntimeTurnConfig,
   opts: { capabilityContext?: string; takesImages?: boolean } = {},
-): { text: string; images: AcpPromptImage[]; nameOnlyImageCount: number } {
+): { text: string; images: AcpPromptImage[]; nameOnlyImageCount: number; nameOnlyPdfCount: number } {
   let promptText = turn.prompt;
   // Active file context — same `[Currently editing: …]` preamble Claude Code and
   // Codex inject, so "edit this file" prompts know the target.
@@ -136,9 +139,15 @@ export function buildAcpPromptText(
   }
   const images: AcpPromptImage[] = [];
   let nameOnlyImageCount = 0;
+  let nameOnlyPdfCount = 0;
   if (turn.attachments && turn.attachments.length > 0) {
     const blocks = turn.attachments.map((a) => {
-      if (a.kind !== 'image') return `**Attachment: ${a.name}**\n\`\`\`\n${a.data}\n\`\`\``;
+      if (a.kind === 'text') return `**Attachment: ${a.name}**\n\`\`\`\n${a.data}\n\`\`\``;
+      if (a.kind === 'pdf') {
+        // #1283: a PDF's data is base64, never readable text. Send its name only, as for pictures.
+        nameOnlyPdfCount += 1;
+        return `**Attachment: ${a.name}**`;
+      }
       if (opts.takesImages) images.push({ data: a.data, mimeType: a.mediaType });
       else nameOnlyImageCount += 1;
       return `**Attachment: ${a.name}**`;
@@ -150,7 +159,7 @@ export function buildAcpPromptText(
   if (opts.capabilityContext && opts.capabilityContext.trim()) {
     promptText = `${opts.capabilityContext}\n\n${promptText}`;
   }
-  return { text: promptText, images, nameOnlyImageCount };
+  return { text: promptText, images, nameOnlyImageCount, nameOnlyPdfCount };
 }
 
 /** Whether pictures go as image blocks: the agent says it takes them and its profile sends them (#1233). */
@@ -167,6 +176,12 @@ export function nameOnlyImagesLine(agentName: string, count: number, why: 'model
   return why === 'ritemark'
     ? `${agentName} doesn't get pictures in Ritemark, so ${got}`
     : `${agentName} can't see pictures with this model, so ${got}`;
+}
+
+/** The turn's line when the agent got only the PDFs' names (#1283), in the words of the pictures' `ritemark` line. */
+export function nameOnlyPdfsLine(agentName: string, count: number): string {
+  const got = count === 1 ? "it got the PDF's name instead." : "it got the PDFs' names instead.";
+  return `${agentName} doesn't get PDFs in Ritemark, so ${got}`;
 }
 
 /**
@@ -311,7 +326,7 @@ export class AcpSession implements RuntimeSession {
       const capabilityContext = this._capabilityContextInjected ? undefined : config.extraSystemPrompt;
       const imageCapability = picturesAccepted(this._runtime.profile, manager.takesImages?.());
       const takesImages = imageCapability === true;
-      const { text: rawPromptText, images, nameOnlyImageCount } = buildAcpPromptText(turn, { capabilityContext, takesImages });
+      const { text: rawPromptText, images, nameOnlyImageCount, nameOnlyPdfCount } = buildAcpPromptText(turn, { capabilityContext, takesImages });
       const continuationContext = this._continuationContext;
       this._continuationContext = undefined;
       const promptText = frameRuntimePrompt(rawPromptText, continuationContext);
@@ -321,6 +336,9 @@ export class AcpSession implements RuntimeSession {
       if (nameOnlyImageCount > 0) {
         const why = this._runtime.profile.sendsPictures === true ? 'model' : 'ritemark';
         config.onProgress({ type: 'text', message: nameOnlyImagesLine(this.agentName, nameOnlyImageCount, why), timestamp: Date.now() });
+      }
+      if (nameOnlyPdfCount > 0) {
+        config.onProgress({ type: 'text', message: nameOnlyPdfsLine(this.agentName, nameOnlyPdfCount), timestamp: Date.now() });
       }
 
       // Apply model for this turn (strip 'opencode:' composite prefix if present).
