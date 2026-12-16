@@ -38,6 +38,10 @@
 
 ## PR 4: Scheduled rows and the line below a signed card
 
+- [ ] No "Done" chip under a role's unasked message; the thumbs stay (Experience lead, 16 December)
+- [ ] Home's Waiting for you says "<Role> wrote to you" for a role's message, the chat header's words; "<AI> replied in …" stays for real replies (Experience lead, 16 December)
+- [ ] The history icon's amber unread dot: check whether role messages light it; if so, unread is the accent and a yes is red, with no fourth colour (Experience lead, 16 December)
+- [ ] Shots of the Home line and a message without "Done", Light and Dark
 - [ ] The card's line when the person's edit stopped a write (spec R4.2; the step file notes `edited-by-person`)
 - [ ] "Waits until tomorrow" from `StepScheduler.waits`
 - [ ] Open steps in the Toolbox with Open card, Run now and Drop
