@@ -46,6 +46,7 @@ Module._resolveFilename = function (request: string, ...rest: [unknown, boolean]
 // ── Now safe to import vscode-dependent modules ──────────────────────────────
 import * as assert from 'assert';
 import { CODEX_APPROVAL_METHODS } from './codexApproval';
+import { CODEX_LOGIN_POLL_MS } from './codexStatusEvents';
 import * as os from 'os';
 import * as fs from 'fs';
 import { snapshotTestKeys } from '../ai/providerKeys';
@@ -1120,7 +1121,66 @@ async function run() {
     rt.dispose();
   }
   console.log('✓ Test 24: a ChatGPT read overtaken by a sign-out is never noted as current');
-  console.log('\nAll 24 CodexRuntime tests passed!');
+  // A poll or hub read can observe the new account before its login notification.
+  {
+    const { onCodexStatusInvalidated } = require('./codexStatusEvents') as typeof import('./codexStatusEvents');
+    const rt = new CodexRuntime();
+    const runtime = rt as any;
+    runtime._ensureAppServer();
+    const auth = runtime._auth;
+    auth.startLogin = async () => ({ loginId: 'test-login', authUrl: 'https://example.test/sign-in' });
+    await rt.beginLogin();
+    let restarts = 0;
+    const offStatus = onCodexStatusInvalidated(({ reason }) => {
+      if (reason === 'login-finished') restarts++;
+    });
+    const heard: string[] = [];
+    const offReadiness = rt.onDidChangeReadiness(({ state }) => heard.push(state));
+    try {
+      assert.equal(rt.completePendingBrowserLogin(), true);
+      auth.emit('loginComplete', { success: true }); // arrives during session release
+      assert.equal(restarts, 1, 'login completion is reported once');
+      rt.resetConnection();
+      auth.emit('loginComplete', { success: true }); // arrives from the disposed connection
+      assert.equal(restarts, 1, 'the retired connection cannot trigger another restart');
+      runtime._readCodexSidebarStatus = async () => ({ state: 'ready', authMethod: 'chatgpt' });
+      assert.equal((await rt.readiness()).usable, true);
+      assert.deepEqual(heard, ['ready'], 'the hub still hears the new connection');
+    } finally {
+      offStatus();
+      offReadiness();
+      rt.dispose();
+    }
+  }
+  console.log('✓ Test 25: ChatGPT restarts once and keeps readiness listeners');
+
+  {
+    const { mock } = await import('node:test');
+    mock.timers.enable({ apis: ['setInterval'] });
+    const rt = new CodexRuntime();
+    const runtime = rt as any;
+    runtime._ensureAppServer();
+    runtime._auth.startLogin = async () => ({ loginId: 'test-login', authUrl: 'https://example.test/sign-in' });
+    runtime._readCodexSidebarStatus = async () => ({ state: 'ready', authMethod: 'chatgpt' });
+    try {
+      await rt.beginLogin(true);
+      const heard: string[] = [];
+      rt.startLoginPolling(() => {});
+      rt.listenToLoginPoll(({ state }) => heard.push(state), (end) => heard.push(end));
+      mock.timers.tick(CODEX_LOGIN_POLL_MS);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.deepEqual(heard, [], 'the account already in use does not finish the browser sign-in');
+      assert.equal(rt.completePendingBrowserLogin(), false);
+      assert.equal(rt.signInPage(), 'https://example.test/sign-in');
+      runtime._auth.emit('loginComplete', { success: true });
+      assert.deepEqual(heard, ['ready'], 'the new browser sign-in completes from Codex’s notification');
+    } finally {
+      rt.dispose();
+      mock.timers.reset();
+    }
+  }
+  console.log('✓ Test 26: switching ChatGPT accounts waits for the browser login');
+  console.log('\nAll 26 CodexRuntime tests passed!');
 }
 
 run().then(

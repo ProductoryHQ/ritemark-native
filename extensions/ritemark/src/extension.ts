@@ -597,8 +597,7 @@ export function activate(context: vscode.ExtensionContext) {
     runtimeAvailability: (runtimeId) => unifiedViewProvider.runtimeAvailability(runtimeId),
     onDidChangeReadiness: (listener) => unifiedViewProvider.onDidChangeReadiness(listener),
     startChat: (request) => unifiedViewProvider.startChat(request),
-    startCodexSignIn: (onStatus, onEnd) => unifiedViewProvider.startCodexSignIn(onStatus, onEnd),
-    stopCodexSignIn: () => unifiedViewProvider.stopCodexSignIn(),
+    signIn: unifiedViewProvider.signIn,
     give: async (cardId, runtimeId) => {
       const board = isEnabled('task-board') ? taskBoard?.controller ?? null : null;
       if (!board) return null;
