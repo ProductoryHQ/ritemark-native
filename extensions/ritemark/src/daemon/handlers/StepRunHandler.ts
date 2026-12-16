@@ -16,6 +16,7 @@ import * as path from 'path';
 import type { AgentId } from '../../agent/types';
 import type { RuntimeSession, RuntimeTurnResult, UnifiedApprovalRequest, AgentRuntime } from '../../runtime/AgentRuntime';
 import { capabilitiesFor } from '../../runtime/capabilities';
+import { isAgentId } from '../../runtime/registry';
 import { BrowserTurnPage } from '../../browser/BrowserActionTools';
 import type { RitemarkTool, RitemarkToolGroup } from '../../runtime/ritemarkTools';
 import type { RitemarkToolsInjector } from '../../runtime/RitemarkToolsInjector';
@@ -55,8 +56,8 @@ export interface StepRunReport {
 
 /** The AI a role's step runs on: the role's own, else the one that booked it. */
 export function stepRuntime(step: RoleStep, runsOn: RoleRunsOn | undefined): AgentId | null {
-  const id = (runsOn?.runtime ?? step.by) as AgentId;
-  return id === 'claude-code' || id === 'codex' || id === 'opencode' || id === 'gemini' ? id : null;
+  const id = runsOn?.runtime ?? step.by;
+  return isAgentId(id) ? id : null;
 }
 
 export async function runStep(
