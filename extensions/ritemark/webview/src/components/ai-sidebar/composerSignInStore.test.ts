@@ -16,11 +16,25 @@ const onboardingStatus = {
   gitRequired: false, nodeRequired: false, claudeCliInstalled: false, claudeCliAuthenticated: false,
   codexCliInstalled: true, codexCliAuthenticated: false, hasOpenAiKey: false, hasAnthropicKey: false, anyAgentReady: false,
 } as const;
+const signedOut = { state: 'needs-auth', usable: false, detail: null } as const;
+const geminiReady = { state: 'ready', usable: true, detail: null } as const;
 
-function reset() {
+function beginReadiness() {
   useAISidebarStore.setState(initial, true);
+  state().handleExtensionMessage({
+    type: 'agent-setup:complete',
+    status: {
+      state: 'not-installed', cliInstalled: false, runnable: false, authenticated: false,
+      authMethod: null, diagnostics: [], repairAction: null, error: null,
+    },
+  });
   state().handleExtensionMessage({ type: 'codex:status', status: codexStatus });
   state().handleExtensionMessage({ type: 'onboarding:status', status: onboardingStatus });
+}
+
+function reset() {
+  beginReadiness();
+  state().handleExtensionMessage({ type: 'gemini:availability', availability: signedOut });
   assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'codex');
   posted.length = 0;
 }
@@ -44,6 +58,27 @@ function sendIfReady(draft = text, dictating = false) {
 }
 
 const sent = () => posted.filter((message) => message.type === 'agent-execute');
+
+beginReadiness();
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'claude-code', 'no Gemini report yet');
+state().handleExtensionMessage({
+  type: 'gemini:availability', availability: { state: 'checking', usable: false, detail: null },
+});
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'claude-code', 'Gemini still checking');
+state().handleExtensionMessage({ type: 'gemini:availability', availability: geminiReady });
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'claude-code', 'Gemini is the only ready AI');
+state().handleExtensionMessage({ type: 'gemini:availability', availability: signedOut });
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'claude-code', 'the first-chat decision is made once');
+
+beginReadiness();
+useAISidebarStore.setState({ opencodeEnabled: true });
+state().handleExtensionMessage({ type: 'gemini:availability', availability: signedOut });
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'claude-code', 'OpenCode providers have not arrived');
+state().handleExtensionMessage({
+  type: 'acp-providers', enabled: true,
+  providers: { google: false, openai: false, anthropic: false, openrouter: false },
+});
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'codex', 'the last report can enable the first-chat default');
 
 reset();
 press();

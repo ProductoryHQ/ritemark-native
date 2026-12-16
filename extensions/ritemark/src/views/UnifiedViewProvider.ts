@@ -639,7 +639,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           return;
         }
         const usesSettings = runtimeId === 'gemini' || runtimeId === 'opencode';
-        const attempt = composerSignIn ? undefined : this.signIn.start(runtimeId, {
+        const canSignIn = !composerSignIn || composerSignIn.request.runtimeId === runtimeId;
+        const attempt = canSignIn ? this.signIn.start(runtimeId, {
+          joinExisting: true,
           fallbackToSettings: false,
           reportBrowserOpenFailure: true,
           waitForSettings: usesSettings
@@ -649,10 +651,11 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
                 this._readinessHub.last(runtimeId)?.usable === true) ?? false;
             }
             : undefined,
-        });
-        if (attempt) composerSignIn = { request, attempt };
+        }) : undefined;
+        const pending = attempt ? { request, attempt } : undefined;
+        if (pending) composerSignIn = pending;
         const outcome = attempt ? await attempt.outcome : 'could-not-start';
-        if (attempt && composerSignIn?.attempt === attempt) composerSignIn = undefined;
+        if (pending && composerSignIn === pending) composerSignIn = undefined;
         if (outcome === 'ready' && isCurrent() && runtimeId !== 'gemini') await this._sendRuntimeStatus(runtimeId);
         if (isCurrent()) {
           void webviewView.webview.postMessage({

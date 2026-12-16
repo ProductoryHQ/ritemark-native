@@ -88,6 +88,17 @@ test('the readiness event alone can finish ChatGPT when the poll went quiet', as
   assert.equal(await attempt.outcome, 'ready');
 });
 
+test('the composer joins an existing sign-in for the same AI and receives its outcome', async () => {
+  const f = fixture();
+  const home = f.signIn.start('codex')!;
+  const composer = f.signIn.start('codex', { joinExisting: true });
+  assert.equal(composer, home);
+  await composer.launched;
+  assert.deepEqual([f.calls.codex, f.calls.pages], [1, 1]);
+  f.pollStatus('ready');
+  assert.equal(await composer.outcome, 'ready');
+});
+
 test('switching ChatGPT accounts does not complete on an existing readiness event', async () => {
   const f = fixture();
   const attempt = f.signIn.start('codex', { switchAccount: true })!;

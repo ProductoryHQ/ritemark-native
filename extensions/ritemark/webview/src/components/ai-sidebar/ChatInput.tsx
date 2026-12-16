@@ -1265,7 +1265,12 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const fileCount = attachmentCount - imageCount;
 
   const hasWords = Boolean(value.trim());
-  const signInDisabled = !hasWords || !isOnline || dictating;
+  const sendDisabledReason = !isOnline
+    ? 'You are offline'
+    : dictating
+      ? 'Stop dictation to send'
+      : !hasWords ? 'Type a message to send' : null;
+  const signInDisabled = sendDisabledReason !== null;
   const sendDisabled = signInDisabled || !isRuntimeOperational;
   const signInTooltip = isCodex
     ? 'Sign in with ChatGPT. Any plan works, free included.'
@@ -1364,7 +1369,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       ...item, value: `${runtime}:${item.value}`,
     }));
     if (signInSend && !roleRuntime) {
-      return (['codex', 'claude-code', 'gemini', 'opencode'] as const).map((runtime) => {
+      const runtimes: AgentId[] = ['codex', 'claude-code', 'gemini'];
+      if (opencodeEnabled) runtimes.push('opencode');
+      return runtimes.map((runtime) => {
         const label = RUNTIME_LABELS[runtime];
         const status = runtimeAvailabilities[runtime];
         const items = itemsFor(runtime);
@@ -1933,13 +1940,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                     ? 'Runtime check failed — try again above'
                     : !isRuntimeOperational
                       ? `${runtimeLabel} is not ready — choose another model or use the action above`
-                      : !isOnline
-                        ? 'You are offline'
-                        : dictating
-                          ? 'Stop dictation to send'
-                          : !hasWords
-                          ? 'Type a message to send'
-                          : sendTitle}
+                      : sendDisabledReason ?? sendTitle}
               >
                 <Button
                   type="button"
@@ -1957,7 +1958,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           </div>
           {signInSend && !isLoading && (
             <Tooltip
-              label={pendingSignIn ? 'Stop signing in' : signInTooltip}
+              label={pendingSignIn ? 'Stop signing in' : sendDisabledReason ?? signInTooltip}
               side="top"
               className="ml-auto shrink-0 max-[298px]:w-full"
             >

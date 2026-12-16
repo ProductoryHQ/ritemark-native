@@ -356,6 +356,7 @@ for (const ended of ['failed', 'timed-out', 'could-not-start'] as const) {
       setupStatus: setup(setupState) as never,
       codexStatus: codex(codexState) as never,
       opencodeEnabled: false,
+      geminiAvailability: { state: 'not-installed', usable: false, detail: null },
       acpProviders: { google: false, openai: false, anthropic: false, openrouter: false },
     }),
     onboardingStatusKnown: true,

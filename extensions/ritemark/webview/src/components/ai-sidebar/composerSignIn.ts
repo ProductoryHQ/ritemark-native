@@ -7,8 +7,17 @@ export function canSignInFromComposer(runtimeId: AgentId, availabilities: Runtim
     || (runtimeId === 'opencode' && state === 'needs-configuration');
 }
 
+export function hasUnknownReadiness(availabilities: RuntimeAvailabilities): boolean {
+  return Object.values(availabilities).some((availability) => availability.state === 'checking');
+}
+
+function allKnownAndNoneReady(availabilities: RuntimeAvailabilities): boolean {
+  return !hasUnknownReadiness(availabilities)
+    && !Object.values(availabilities).some((availability) => availability.usable);
+}
+
 export function firstSignInRuntime(availabilities: RuntimeAvailabilities): AgentId | undefined {
-  if (Object.values(availabilities).some((availability) => availability.usable)) return;
+  if (!allKnownAndNoneReady(availabilities)) return;
   return (['codex', 'claude-code'] as const).find((id) => canSignInFromComposer(id, availabilities));
 }
 
@@ -18,6 +27,6 @@ export function composerSendMode(
   waiting: boolean,
 ): 'send' | 'sign-in-and-send' | 'waiting' {
   if (waiting) return 'waiting';
-  return !Object.values(availabilities).some((availability) => availability.usable)
+  return allKnownAndNoneReady(availabilities)
     && canSignInFromComposer(runtimeId, availabilities) ? 'sign-in-and-send' : 'send';
 }

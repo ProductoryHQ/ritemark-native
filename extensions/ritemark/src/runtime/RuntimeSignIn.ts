@@ -22,6 +22,8 @@ export interface RuntimeSignInDependencies {
 }
 
 interface SignInOptions {
+  /** A composer send can wait for a sign-in that another surface started. */
+  joinExisting?: boolean;
   /** The AI column can explicitly switch accounts, even when the current credentials read ready. */
   switchAccount?: boolean;
   /** The column presents its own install or repair state. */
@@ -45,9 +47,8 @@ export interface SignInAttempt {
   cancel(): Promise<void>;
 }
 
-interface RunningSignIn {
+interface RunningSignIn extends SignInAttempt {
   settle(outcome: SignInOutcome): void;
-  cancel(): Promise<void>;
 }
 
 /** One sign-in per AI in this window, shared by Home and the AI column. */
@@ -56,9 +57,10 @@ export class RuntimeSignIn {
 
   constructor(private readonly deps: RuntimeSignInDependencies) {}
 
-  /** A duplicate press starts nothing and does not receive another caller's result. */
+  /** A duplicate press starts nothing. Callers can opt in to sharing its result. */
   start(ai: AgentId, options: SignInOptions = {}): SignInAttempt | undefined {
-    if (this.running.has(ai)) return undefined;
+    const existing = this.running.get(ai);
+    if (existing) return options.joinExisting ? existing : undefined;
 
     let phase: Phase = 'starting';
     let page: string | null = null;
@@ -83,7 +85,14 @@ export class RuntimeSignIn {
       wakeRetry?.();
       finish(result);
     };
-    const running = { settle, cancel: () => cancel() };
+    const running: RunningSignIn = {
+      get phase() { return phase; },
+      get page() { return page; },
+      get launched() { return launched; },
+      outcome,
+      settle,
+      cancel: () => cancel(),
+    };
     this.running.set(ai, running);
 
     const waiting = () => {
@@ -206,7 +215,7 @@ export class RuntimeSignIn {
       }
       settle('could-not-start');
     });
-    return { get phase() { return phase; }, get page() { return page; }, launched, outcome, cancel };
+    return running;
   }
 
   async cancel(ai: AgentId): Promise<boolean> {

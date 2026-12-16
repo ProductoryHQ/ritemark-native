@@ -18,7 +18,7 @@ import { defaultCodexModelId } from './modelPresentation';
 import { RUNTIME_LABELS } from '../../../../src/runtime/availability';
 import { isAgentId, RUNTIME_ORDER } from '../../../../src/runtime/registry';
 import { deriveRuntimeAvailabilities, resolveAvailableRuntimeModel } from './runtimeAvailability';
-import { composerSendMode, firstSignInRuntime } from './composerSignIn';
+import { composerSendMode, firstSignInRuntime, hasUnknownReadiness } from './composerSignIn';
 import { dictationHoldsSend } from './dictatedText';
 import type { ComposerSignInRequest, ComposerSignInResult } from '../../../../src/views/agentSidebarProtocol';
 import { vscode } from '../../lib/vscode';
@@ -512,6 +512,7 @@ interface AISidebarState {
 
   // ── Onboarding state (APP-GLOBAL) ──
   onboardingStatus: OnboardingStatus | null;
+  firstSignInRuntimeDecided: boolean;
   onboardingDismissed: boolean;
   onboardingInstallStates: Record<OnboardingDependency, OnboardingInstallState>;
   /**
@@ -1378,7 +1379,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       'claude-code': { phase: 'checking', error: null, refreshing: false },
       codex: { phase: 'checking', error: null, refreshing: false },
       opencode: { phase: 'checking', error: null, refreshing: false },
-      // Sprint 180: nothing to wait for; Gemini reads disabled until its answer comes (Sprint 181 PR 2c, 180 PR 6)
+      // Gemini's own availability report carries its checking state.
       gemini: { phase: 'ready', error: null, refreshing: false },
     },
 
@@ -1465,6 +1466,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     claudeSdkVersion: null,
 
     onboardingStatus: null,
+    firstSignInRuntimeDecided: false,
     onboardingDismissed: false,
     onboardingInstallStates: {
       'git': 'unknown',
@@ -1777,6 +1779,9 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       }
 
       if (isRuntimeHandoff(conversation, runtimeId)) get().cancelRequest();
+      if (conversation.id === initialConversation.id && !get().firstSignInRuntimeDecided) {
+        set({ firstSignInRuntimeDecided: true });
+      }
 
       const openCodeComposite = runtimeId === 'opencode' && modelId
         ? (modelId.startsWith('opencode:') ? modelId : `opencode:${modelId}`)
@@ -4433,13 +4438,6 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           if (s.nodeInstalled) installStates.node = 'installed';
           if (s.claudeCliInstalled) installStates['claude-cli'] = 'installed';
           if (s.codexCliInstalled) installStates['codex-cli'] = 'installed';
-          const chat = activeConversation();
-          const signInRuntime = state.onboardingStatus === null && chat?.id === initialConversation.id
-            && isConversationEmpty(chat) && state.composerEmpty && !state.composerSignIn
-            && !chat.roleId && !state.pendingLanding && !state.landingPlaceholder
-            ? firstSignInRuntime(composerAvailabilities(state))
-            : undefined;
-          if (signInRuntime && chat) patchConversation(chat.id, () => plainChatSelection(state, signInRuntime));
           set({ onboardingStatus: s, onboardingInstallStates: installStates });
           break;
         }
@@ -4468,6 +4466,20 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           break;
       }
 
+      // Onboarding can arrive before Gemini or OpenCode answers. Decide the first chat's default once.
+      const current = get();
+      if (current !== state && current.onboardingStatus && !current.firstSignInRuntimeDecided) {
+        const availabilities = composerAvailabilities(current);
+        if (!hasUnknownReadiness(availabilities)) {
+          set({ firstSignInRuntimeDecided: true });
+          const chat = activeConversation();
+          if (chat?.id === initialConversation.id && isConversationEmpty(chat) && current.composerEmpty
+            && !current.composerSignIn && !chat.roleId && !current.pendingLanding && !current.landingPlaceholder) {
+            const runtime = firstSignInRuntime(availabilities);
+            if (runtime) patchConversation(chat.id, () => plainChatSelection(current, runtime));
+          }
+        }
+      }
       // Sprint 133 (R6): a landing that waits for its runtime's model tries again after each message.
       if (get().pendingLanding) get().applyPendingLanding();
     },

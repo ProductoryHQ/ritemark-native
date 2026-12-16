@@ -5,6 +5,7 @@ import type { RuntimeAvailability } from './runtimeAvailability';
 const unavailable: RuntimeAvailability = { state: 'not-installed', usable: false, detail: null };
 const signedOut: RuntimeAvailability = { state: 'needs-auth', usable: false, detail: null };
 const ready: RuntimeAvailability = { state: 'ready', usable: true, detail: null };
+const checking: RuntimeAvailability = { state: 'checking', usable: false, detail: null };
 const allSignedOut = {
   'claude-code': signedOut,
   codex: signedOut,
@@ -22,4 +23,15 @@ assert.equal(composerSendMode('codex', { ...allSignedOut, codex: unavailable }, 
 assert.equal(composerSendMode('codex', { ...allSignedOut, gemini: ready }, false), 'send');
 assert.equal(composerSendMode('codex', { ...allSignedOut, codex: ready }, false), 'send');
 assert.equal(composerSendMode('codex', { ...allSignedOut, codex: ready }, true), 'waiting');
+for (const availabilities of [
+  { ...allSignedOut, gemini: checking },
+  { ...allSignedOut, opencode: checking },
+  { ...allSignedOut, gemini: ready, opencode: checking },
+]) {
+  assert.equal(firstSignInRuntime(availabilities), undefined);
+  assert.equal(composerSendMode('codex', availabilities, false), 'send');
+}
+const openCodeOff = { ...allSignedOut, opencode: { ...unavailable, state: 'disabled' } as const };
+assert.equal(firstSignInRuntime(openCodeOff), 'codex');
+assert.equal(composerSendMode('codex', openCodeOff, false), 'sign-in-and-send');
 console.log('composer sign-in modes passed');
