@@ -66,5 +66,11 @@ Jarmo's three role items fill both teams for one release. This plan moves both h
 
 The plan is approved with Jarmo's own word. Two choices are his; the message to him carries them, each with an explanation and a recommendation:
 
-1. **How the phone reaches the role without a cloud of our own.** Recommended: each person gets their own Telegram bot, and Ritemark makes it feel like one step. In Ritemark, **Connect your phone** shows a QR code. The phone opens Telegram's BotFather with the bot's name already filled in, and one tap creates the bot. Ritemark then takes the bot's key from a paste or a second scan and keeps it in the computer's keychain. A last QR code opens the chat with the role, so the role is a contact. Ritemark runs no server. Claude Code's Telegram channel uses the same pattern, one's own bot. Sprint 195 measures the whole flow on a phone, and the goal is under a minute. If Telegram does not allow the prefilled step, the sprint comes back to Jarmo before it builds anything. A shared Ritemark bot would need a server of ours in the middle. The strategy rules that out ("Not now: a cloud of Ritemark's own").
+1. **How the phone reaches the role without a cloud of our own.** The Experience lead's design: ritemark-dev `product/design/experience/experiences/phone/README.md` (ea4d22b), section "For the Development manager". Each person gets their own Telegram bot, and Ritemark runs no server. Telegram's Managed Bots would hand the new bot's key to a manager bot, and a manager bot needs a server, so they don't fit. The route that fits:
+   1. The person scans Telegram's own log-in QR code in Ritemark. This gives Ritemark one session on their Telegram account.
+   2. In that session, Ritemark asks @BotFather for the bot, reads its key and sets the bot to answer only that person.
+   3. Ritemark logs the session out at once and keeps nothing from it.
+   4. From then on the Mac fetches the messages itself. Telegram holds them for up to 24 hours.
+
+   For that one moment Ritemark holds the person's whole Telegram account, so the screen says so plainly before the scan. **Sprint 195 starts with a check, before anything is built:** that Telegram's terms allow BotFather to be driven through a user session, and that the free library for it is safe to bundle. If the check fails, the fallback is BotFather by hand with a pasted key. That makes the first minute worse, so it goes to Jarmo before it ships.
 2. **Team A's and the Agents team's own 2.7 lines move to 2.8.** Recommended: yes.
