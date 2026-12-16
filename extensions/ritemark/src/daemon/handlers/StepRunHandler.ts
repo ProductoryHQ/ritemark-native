@@ -151,6 +151,8 @@ export async function runStep(
           // write still comes to the approval below, and nothing can fetch or send (review of #1340, finding 1).
           settingSources: [],
           availableTools: [...STEP_CLAUDE_TOOLS],
+          // Tools of any other MCP server (a claude.ai account's, a managed policy's) are refused (round 2 condition).
+          onlyMcpServers: groups.map((group) => group.server),
           ...(groups.length ? {
             mcpServers: await deps.injector.claudeMcpServers(groups, page),
             allowedTools: deps.injector.claudeAllowedTools(groups),

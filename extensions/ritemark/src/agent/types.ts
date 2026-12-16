@@ -385,6 +385,11 @@ export interface AgentSessionConfig {
   excludedFolders?: string[];
   /** Built-in Claude tools exposed to the model. Omitted keeps the SDK default; [] removes them. */
   tools?: string[];
+  /**
+   * Sprint 194 (review of #1340): the only MCP servers whose tools may run. Any other `mcp__` tool, such as one a
+   * claude.ai account or a managed policy brings, is refused. Omitted: no limit.
+   */
+  onlyMcpServers?: string[];
   allowedTools?: string[];
   settingSources?: AgentSettingSource[];
   model?: string;

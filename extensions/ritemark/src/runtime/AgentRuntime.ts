@@ -129,6 +129,8 @@ export interface RuntimeSessionConfig {
   excludedFolders?: string[];
   extraSystemPrompt?: string;
   mcpServers?: Record<string, unknown>;
+  /** Sprint 194: Claude only. The only MCP servers whose tools may run; any other `mcp__` tool is refused. */
+  onlyMcpServers?: string[];
   /**
    * #658: the conversation's browser page holder, the page its browser tools
    * act in. Claude and Codex get it with their tools; OpenCode, whose adapter

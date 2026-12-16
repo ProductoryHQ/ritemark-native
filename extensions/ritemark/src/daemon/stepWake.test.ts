@@ -151,6 +151,19 @@ async function main(): Promise<void> {
     // Claude runs with none of the person's settings and only reading, Write and Edit (review of #1340, finding 1).
     assert.deepEqual(lastConfig?.settingSources, []);
     assert.deepEqual(lastConfig?.availableTools, ['Read', 'Glob', 'Grep', 'Write', 'Edit']);
+    assert.deepEqual(lastConfig?.onlyMcpServers, []);
+    {
+      const { mcpToolAllowed } = await import('../agent/AgentRunner');
+      const servers = ['ritemark_board', 'ritemark_roles'];
+      assert.equal(mcpToolAllowed('mcp__ritemark_board__read_card', servers), true);
+      assert.equal(mcpToolAllowed('mcp__ritemark_roles__drop_step', servers), true);
+      assert.equal(mcpToolAllowed('mcp__claude_ai_Gmail__send_message', servers), false);
+      assert.equal(mcpToolAllowed('mcp__ritemark_boardx__read_card', servers), false);
+      assert.equal(mcpToolAllowed('mcp__ritemark_board', servers), false);
+      assert.equal(mcpToolAllowed('mcp__anything__x', []), false);
+      assert.equal(mcpToolAllowed('Read', servers), true);
+      assert.equal(mcpToolAllowed('mcp__anything__x', undefined), true);
+    }
 
     // A second step on the same card may update the draft the first one wrote (the hash is per card; nit 5).
     {
