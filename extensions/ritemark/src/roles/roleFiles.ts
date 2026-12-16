@@ -24,6 +24,8 @@ import { isAgentId } from '../runtime/registry';
 
 export const ROLES_DIR = path.join('.agents', 'roles');
 export const ROLE_FILE = 'role.md';
+/** A role's name, at most (the sheet's limit). */
+export const ROLE_NAME_LIMIT = 80;
 export const NOTES_FILE = 'notes.md';
 /** Only the last 16 KB of notes are read (Development manager, 9 December 2026). */
 export const NOTES_READ_LIMIT = 16 * 1024;
@@ -37,7 +39,7 @@ const yamlEngine = (matterEngines as {
 
 type Fields = Record<string, unknown>;
 
-const KNOWN_FIELDS = new Set(['name', 'serves', 'runsOn', 'startsWithSkills', 'never', 'getsWorkFrom', 'signedBy', 'face']);
+const KNOWN_FIELDS = new Set(['name', 'serves', 'runsOn', 'startsWithSkills', 'never', 'getsWorkFrom', 'signedBy', 'face', 'writesFirst']);
 
 export interface RoleFile {
   id: string;
@@ -51,6 +53,8 @@ export interface RoleFile {
   getsWorkFrom: string;
   signedBy: string;
   face: string;
+  /** Sprint 194 R8: false = the role writes only when asked. Missing means true; only false is written. */
+  writesFirst?: boolean;
   /** The role's instructions (Markdown after the frontmatter). */
   body: string;
   /** Fields Ritemark does not know, kept as written when it saves. */
@@ -154,7 +158,8 @@ export function parseRole(id: string, text: string): RoleFile {
   if (!/^---[ \t]*\n/.test(normalized)) throw new Error('no frontmatter');
   const parsed = safeMatter(normalized);
   const fm: Fields = parsed.data && typeof parsed.data === 'object' ? (parsed.data as Fields) : {};
-  const name = str(fm, 'name').trim();
+  // The sheet allows 80 characters; a hand-edited role.md is held to the same (review of #1342).
+  const name = str(fm, 'name').trim().slice(0, ROLE_NAME_LIMIT).trim();
   if (!name) throw new Error('no name');
   const extra: Fields = {};
   for (const [k, v] of Object.entries(fm)) if (!KNOWN_FIELDS.has(k)) extra[k] = v;
@@ -168,6 +173,7 @@ export function parseRole(id: string, text: string): RoleFile {
     getsWorkFrom: str(fm, 'getsWorkFrom') || 'you',
     signedBy: str(fm, 'signedBy') || 'you',
     face: str(fm, 'face'),
+    ...(fm.writesFirst === false || fm.writesFirst === 'false' ? { writesFirst: false } : {}),
     body: parsed.content.replace(/^\n+/, ''),
     extra,
   };
@@ -186,6 +192,7 @@ export function serializeRole(role: RoleFile): string {
   fm.getsWorkFrom = role.getsWorkFrom || 'you';
   fm.signedBy = role.signedBy || 'you';
   if (role.face) fm.face = role.face;
+  if (role.writesFirst === false) fm.writesFirst = false;
   for (const [k, v] of Object.entries(role.extra)) if (!KNOWN_FIELDS.has(k)) fm[k] = v;
   const yaml = yamlEngine.stringify(fm, { lineWidth: -1, noRefs: true }).replace(/\n+$/, '');
   const body = role.body.replace(/\r\n/g, '\n').replace(/^\n+/, '');

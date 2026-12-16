@@ -14,7 +14,7 @@ import { AgentQuestion } from './AgentQuestion';
 import { AgentPlanApproval } from './AgentPlanApproval';
 import { ApprovalCard } from './CodexView';
 import { SubagentCard } from './SubagentCard';
-import { AIResponseBubble, UserPromptBubble } from './ChatBubbles';
+import { AIResponseBubble, UserPromptBubble, RoleFirstHeader } from './ChatBubbles';
 import type { AgentConversationTurn, AgentProgress } from './types';
 import { RUNTIME_TURN_HEADER } from './backgroundWork';
 
@@ -79,6 +79,8 @@ export function AgentTurnBlock({
           <Icon name="robot" size={12} />
           <span>{RUNTIME_TURN_HEADER}</span>
         </div>
+      ) : turn.origin === 'role-first' ? (
+        <RoleFirstHeader>{turn.userPrompt}</RoleFirstHeader>
       ) : (
         <UserPromptBubble attachments={turn.attachments} activeFilePath={turn.activeFilePath} activeFileLabel={turn.activeFileLabel} from={turn.from}>
           {turn.userPrompt}

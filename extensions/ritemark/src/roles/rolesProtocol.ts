@@ -2,6 +2,7 @@
  * Sprint 186 R6, R7: what the rail is told about the team, and what it asks.
  * Pure: the provider reads the files with `roleFiles` and posts this.
  */
+import { quietDrafts } from './writesFirst';
 import { listRoles, readNotes, type RoleEntry } from './roleFiles';
 import { listFolderSkills } from '../agent/discovery';
 import type { AgentId } from '../agent/types';
@@ -19,7 +20,7 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
     if ('cloudOnly' in entry) {
       roles.push({
         id: entry.id, name: entry.id, cloudOnly: true, face: '', startsWithSkills: [],
-        never: '', body: '', notesCount: 0, notesTruncated: false,
+        never: '', body: '', notesCount: 0, notesTruncated: false, writesFirst: true,
       });
       continue;
     }
@@ -42,6 +43,8 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
       notesCount: notes.count,
       ...(date ? { lastNoteDate: date } : {}),
       notesTruncated: notes.truncated,
+      writesFirst: role.writesFirst !== false,
+      ...(quietDrafts(role.id) ? { quietDrafts: quietDrafts(role.id) } : {}),
     });
   }
   return { type: 'roles/list', roles, unreadable, skills: listFolderSkills(projectRoot) };
@@ -73,6 +76,8 @@ export function roleFieldsFrom(value: unknown, isAgentId: (v: unknown) => v is A
       : [],
     never: text(v.never),
     body: typeof v.body === 'string' ? v.body.slice(0, MAX_BODY) : '',
+    // Never an explicit undefined: the host spreads these over the saved role, and that would wipe it.
+    ...(typeof v.writesFirst === 'boolean' ? { writesFirst: v.writesFirst } : {}),
   };
 }
 
