@@ -91,6 +91,33 @@ jobs:
         working-directory: r/vscode/extensions/ritemark
         run: npm ci --legacy-peer-deps
 
+      - name: Build the webview bundles
+        shell: bash
+        working-directory: r/vscode/extensions/ritemark/webview
+        run: |
+          npm ci --legacy-peer-deps
+          rm -f ../media/{webview,office-preview}.{js,NOTICES.txt}
+          npm run build
+          # Keep webview build dependencies out of the VS Code packager.
+          rm -rf node_modules
+
+      - name: Check the built bundles and notices
+        working-directory: r
+        run: ./scripts/check-webview-bundles.sh vscode/extensions/ritemark/media
+
+      # TODO(#1302 PR5): Remove the committed-byte comparison when bundles are untracked.
+      - name: Compare with the committed bundles
+        shell: bash
+        working-directory: r
+        run: |
+          for output in webview.js office-preview.js webview.NOTICES.txt office-preview.NOTICES.txt; do
+            path="extensions/ritemark/media/$output"
+            if ! git show "HEAD:$path" | cmp -s "vscode/$path" -; then
+              echo "::error::$path: the bundle built on macOS differs from the committed one"
+              exit 1
+            fi
+          done
+
       - name: Remove non-x64-darwin binaries from claude-agent-sdk
         working-directory: r/vscode/extensions/ritemark
         run: |
