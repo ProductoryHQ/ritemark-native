@@ -1487,15 +1487,16 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           </Tooltip>
         </div>
       ) : pendingSignIn?.browserOpened && !isLoading ? (
-        <div className="mb-2 flex flex-wrap items-baseline gap-x-1 text-[11px] text-[var(--r-ink-muted)]">
-          <span role="status">{browserOpened('chatgpt')}</span>
-          <span>{REOPEN_PROMPT}</span>
+        <p className="mb-2 text-[11px] leading-snug text-[var(--r-ink-muted)]">
+          {/* One sentence flow with ordinary spaces (Experience lead, 16 Dec: no wide gap between "page." and "Did"). */}
+          <span role="status">{browserOpened('chatgpt').trim()}</span>{' '}
+          {REOPEN_PROMPT.trim()}{' '}
           <Tooltip label={reopenTip('chatgpt')} side="top">
-            <Button type="button" variant="link" className="h-auto p-0 text-[11px]" onClick={reopenSignIn}>
+            <Button type="button" variant="link" className="h-auto p-0 text-[11px] align-baseline" onClick={reopenSignIn}>
               {REOPEN_ACTION}
             </Button>
           </Tooltip>
-        </div>
+        </p>
       ) : notice && <div className="mb-2">{notice}</div>}
 
       {/* Sprint 64 bonus track (S5): docked selected-text context tab.
