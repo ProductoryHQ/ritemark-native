@@ -40,7 +40,8 @@ function packageDirOf(id: string): string | null {
  * (branding/ATTRIBUTION.md, media/fonts/OFL.txt).
  */
 function webviewAssets(): string {
-  const ofl = fs.readFileSync(path.resolve(__dirname, '../media/fonts/OFL.txt'), 'utf8')
+  // #1302: a Windows checkout may give the file CRLF line endings; the notices are LF on every OS.
+  const ofl = fs.readFileSync(path.resolve(__dirname, '../media/fonts/OFL.txt'), 'utf8').replace(/\r\n/g, '\n')
   const licence = ofl.slice(ofl.indexOf('SIL OPEN FONT LICENSE Version 1.1')).trim()
   return [
     'Assets in this bundle',
@@ -119,7 +120,7 @@ function thirdPartyNotices(outFile: string, kind: keyof typeof NOTICE_HEADERS) {
           .readdirSync(dir)
           .filter((name) => LICENSE_FILE.test(name))
           .sort(byCodeUnit)
-          .map((name) => fs.readFileSync(path.join(dir, name), 'utf8').trim())
+          .map((name) => fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n').trim())
         // No licence file: the declared licence's standard text with the holder, or an explicit marker, never a
         // bare header (review of #1264).
         const fallback = texts.length > 0
