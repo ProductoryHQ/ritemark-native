@@ -3,6 +3,7 @@
  * Run with: npx tsx webview/src/components/ai-sidebar/aiDisclosure.test.ts
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   AI_DISCLOSURE_STORAGE_KEY,
   acknowledgeFirstUseDisclosure,
@@ -27,11 +28,26 @@ class MemoryStorage implements DisclosureStorage {
 }
 
 function testFirstUseDisclosureState() {
+  const legacyKey = 'ritemark.ai-disclosure.acknowledged.v1';
+  assert.equal(AI_DISCLOSURE_STORAGE_KEY, legacyKey);
+
   const storage = new MemoryStorage();
   assert.equal(shouldShowFirstUseDisclosure(storage), true, 'fresh profiles must see the disclosure');
   acknowledgeFirstUseDisclosure(storage);
-  assert.equal(storage.getItem(AI_DISCLOSURE_STORAGE_KEY), '1');
+  assert.equal(storage.getItem(legacyKey), '1', 'dismissing the notice writes the original key');
   assert.equal(shouldShowFirstUseDisclosure(storage), false, 'acknowledged disclosure must not repeat');
+
+  const existingProfile = new MemoryStorage();
+  existingProfile.setItem(legacyKey, '1');
+  assert.equal(shouldShowFirstUseDisclosure(existingProfile), false, 'the old acknowledgement still hides the notice');
+}
+
+function testDismissButtonUsesExistingAcknowledgement() {
+  const information = readFileSync(new URL('./AIInformation.tsx', import.meta.url), 'utf8');
+  const composer = readFileSync(new URL('./ChatInput.tsx', import.meta.url), 'utf8');
+  assert.match(information, /<Button\b[^>]*onClick=\{onDismiss\}[^>]*>\s*<Icon name="x"/);
+  assert.match(composer, /<AIFirstUseDisclosure\b[\s\S]*?onDismiss=\{aiInformation\.acknowledge\}/);
+  assert.match(information, /const acknowledge = \(\) => \{\s*acknowledgeFirstUseDisclosure\(\);\s*setShowFirstUse\(false\);/);
 }
 
 function testClaudeIdentity() {
@@ -162,6 +178,7 @@ function testBrowserContextFollowsShareConsent() {
 
 function main() {
   testFirstUseDisclosureState();
+  testDismissButtonUsesExistingAcknowledgement();
   testClaudeIdentity();
   testCodexIdentityUsesPendingSelection();
   testRuntimeSwitchIgnoresStalePendingModel();

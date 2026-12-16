@@ -77,38 +77,35 @@ export function useAIInformationDisclosure() {
 export function AIFirstUseDisclosure({ identity, onOpen, onDismiss }: AIFirstUseDisclosureProps) {
   return (
     <div
-      className="mb-2 rounded-lg border border-[var(--r-hairline)] bg-[var(--r-accent-soft)] px-2.5 py-2 text-[var(--r-ink-body)]"
+      className="mb-2 flex items-center gap-1 rounded-lg border border-[var(--r-hairline)] bg-[var(--r-accent-soft)] px-2 py-1 text-[var(--r-ink-body)]"
       role="status"
       aria-label="AI disclosure"
     >
-      <div className="flex items-start gap-2">
-        <Icon name="info" size={14} tone="active" className="mt-0.5 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <div className="text-[11px] font-semibold text-[var(--r-ink-strong)]">
-            You are interacting with AI
-          </div>
-          <div className="mt-0.5 text-[10px] leading-snug text-[var(--r-ink-muted)]">
-            {identity.runtimeLabel} · {identity.providerLabel} · {identity.modelLabel}. AI can be wrong—review its output and changes.
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <button
-              type="button"
-              onClick={onOpen}
-              className="bg-transparent p-0 text-[10px] font-semibold text-[var(--r-accent-deep)] hover:underline rm-focus-ring"
-            >
-              What may be shared?
-            </button>
-            <button
-              type="button"
-              onClick={onDismiss}
-              className="inline-flex items-center gap-1 bg-transparent p-0 text-[10px] font-medium text-[var(--r-ink-muted)] hover:text-[var(--r-ink-strong)] hover:underline rm-focus-ring"
-            >
-              <Icon name="check-square" size={12} />
-              Don’t show again
-            </button>
-          </div>
-        </div>
-      </div>
+      <p className="min-w-0 flex-1 break-words text-[11px] leading-snug">
+        You're working with {identity.runtimeLabel} · {identity.providerLabel} · {identity.modelLabel}. AI can be wrong; check its work.{' '}
+        <Tooltip asChild label="See what may be shared" side="top">
+          <Button
+            type="button"
+            variant="link"
+            onClick={onOpen}
+            className="h-auto rounded-sm p-0 text-[11px] font-semibold leading-snug text-[var(--r-accent-deep)]"
+          >
+            What may be shared?
+          </Button>
+        </Tooltip>
+      </p>
+      <Tooltip asChild label="Hide this notice" side="top">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-2xs"
+          aria-label="Hide this notice"
+          onClick={onDismiss}
+          className="text-[var(--r-ink-muted)]"
+        >
+          <Icon name="x" size={14} />
+        </Button>
+      </Tooltip>
     </div>
   );
 }
