@@ -92,6 +92,7 @@ import { byokProviderFlags, buildByokEnv, BYOK_SECRET_KEYS, type ByokKeys, type 
 import { claudeApiKey, readByokKeys } from '../ai/providerKeys';
 import { TRANSCRIPT_WORKBENCH_VIEW_TYPE, transcriptDocumentFor } from '../speech/activeTranscript';
 // Sprint 79: runtime adapter wrappers + registry (registry created here; dispatch wired in W2)
+import { RuntimeSignIn } from '../runtime/RuntimeSignIn';
 import { RuntimeRegistry } from '../runtime/RuntimeRegistry';
 import { createRuntime } from '../runtime/runtimeFactory';
 import { RitemarkToolsInjector } from '../runtime/RitemarkToolsInjector';
@@ -450,6 +451,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   private _runtimeRegistry: RuntimeRegistry;
   /** Sprint 181: the one readiness answer for every AI, over the interactive runtimes. */
   private readonly _readinessHub: ReadinessHub;
+  readonly signIn: RuntimeSignIn;
+  private _codexRestart: Promise<void> | undefined;
   private _approvalGate: UnifiedApprovalGate;
   private readonly _conversationController: ConversationController;
   private readonly _answerFeedback: AnswerFeedbackHost;
@@ -497,6 +500,20 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       RUNTIME_ORDER.map((id): [AgentId, AgentRuntime] => [id, createRuntime(id)]),
     ));
     this._readinessHub = new ReadinessHub((id) => this._runtimeRegistry.get(id));
+    this.signIn = new RuntimeSignIn({
+      onDidChangeReadiness: (listener) => this.onDidChangeReadiness(listener),
+      claudeSetup: () => getSetupStatus({ refresh: true }),
+      beginClaude: beginClaudeLogin,
+      cancelClaude: cancelClaudeLogin,
+      startCodex: (onStatus, onEnd) => this.startCodexSignIn(onStatus, onEnd),
+      stopCodex: () => this.stopCodexSignIn(),
+      readCodex: (afterLogin) => this._readCodexSignInReadiness(afterLogin),
+      openPage: async (page) => vscode.env.openExternal(vscode.Uri.parse(page)),
+      openSettings: async (ai) => {
+        if (ai === 'gemini') await vscode.commands.executeCommand('ritemark.aiSettings', 'gemini-sign-in');
+        else await vscode.commands.executeCommand('ritemark.aiSettings');
+      },
+    });
     this._approvalGate = new UnifiedApprovalGate((req) => {
       this._view?.webview.postMessage({ type: 'agent-approval-request', ...req });
     });
@@ -2631,6 +2648,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
    * poll; it returns the page to open, or null when Codex cannot start.
    */
   public async startCodexSignIn(onStatus: (state: CodexSidebarStatus['state']) => void, onEnd?: (end: LoginPollEnd) => void): Promise<string | null> {
+    await this._codexRestart;
     const rt = this._runtimeRegistry.get('codex') as CodexRuntime;
     const status = await rt.getCodexSidebarStatus();
     if (status.state === 'broken-install' || status.state === 'disabled') return null;
@@ -2639,7 +2657,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     // The sheet's own poll callback, which its `login-started` listener restarts
     rt.startLoginPolling((next) => this._postCodexSidebarStatus(next));
     try {
-      const authUrl = await rt.beginLogin();
+      const authUrl = await rt.beginLogin(status.state === 'ready' && status.authMethod === 'chatgpt');
       // The caller hears every poll until the sign-in stops, through that restart too, and how it ended (Sprint 156,
       // #694); registered once the login has started, so a login that couldn't start ends only by its throw
       rt.listenToLoginPoll((next) => onStatus(next.state), onEnd);
@@ -2669,6 +2687,22 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   public async verifyCodexSignIn(): Promise<boolean> {
     const rt = this._runtimeRegistry.get('codex') as CodexRuntime;
     return rt.verifySignIn();
+  }
+
+  private async _readCodexSignInReadiness(afterLogin: boolean): Promise<boolean> {
+    const rt = this._runtimeRegistry.get('codex') as CodexRuntime;
+    const last = this._readinessHub.last('codex');
+    if (afterLogin && last?.usable && last.how === 'plan') rt.completePendingBrowserLogin();
+
+    // A read can announce ready from the old server just as login-finished arrives. Repeat it on the new server.
+    let restart = this._codexRestart;
+    while (true) {
+      await restart;
+      const readiness = await this._readinessHub.read('codex');
+      if (readiness.how === 'plan' && readiness.usable) rt.completePendingBrowserLogin();
+      if (this._codexRestart === restart) return readiness.usable && (!afterLogin || readiness.how === 'plan');
+      restart = this._codexRestart;
+    }
   }
 
   // ── Sprint 160 (#696): the sheet's sign-in cards ("Almost there!") ──
@@ -2738,7 +2772,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       let cancelled: boolean;
       this._sheetCancelsClaudeLogin = true;
       try {
-        cancelled = cancelClaudeLogin();
+        cancelled = await this.signIn.cancel('claude-code') || cancelClaudeLogin();
       } finally {
         this._sheetCancelsClaudeLogin = false;
       }
@@ -2748,7 +2782,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
         emitClaudeStatusInvalidated('status-refresh');
       }
     } else {
-      await this.stopCodexSignIn().catch((error: unknown) => console.warn('[ritemark] Could not stop the ChatGPT sign-in:', error));
+      if (!await this.signIn.cancel('codex')) {
+        await this.stopCodexSignIn().catch((error: unknown) => console.warn('[ritemark] Could not stop the ChatGPT sign-in:', error));
+      }
     }
     this._setSheetSignInLine(ai, null);
   }
@@ -3421,6 +3457,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     this._secretsChangeListener?.dispose();
     for (const watcher of this._agentFileWatchers.splice(0)) watcher.dispose();
     if (this._agentDiscoveryTimer) clearTimeout(this._agentDiscoveryTimer);
+    this.signIn.dispose();
     this._readinessHub.dispose();
     this._runtimeRegistry.dispose(); // Sprint 79
     if (this._browserContextPoll) {
@@ -3805,8 +3842,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       rt.startLoginPolling((s) => this._postCodexSidebarStatus(s));
     } else if (reason === 'logout' || reason === 'login-finished') {
       rt.stopLoginPolling(reason === 'login-finished' ? 'ready' : 'stopped');
-      await this._releaseRuntimeSessionsForAgent('codex');
-      rt.dispose();
+      // A caller waiting to send must read from the new connection, after session release has finished.
+      this._codexRestart = this._releaseRuntimeSessionsForAgent('codex').then(() => rt.resetConnection());
+      await this._codexRestart;
     }
     const codexStatus = await this._sendCodexSidebarStatus();
     if (codexStatus) void this._sendOnboardingStatus({ codexStatus });
@@ -3959,22 +3997,18 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
 
   private async _handleCodexLogin(): Promise<void> {
     const rt = this._runtimeRegistry.get('codex') as CodexRuntime;
-    try {
-      const status = await rt.getCodexSidebarStatus();
-      if (status.state === 'broken-install') { this._postCodexSidebarStatus(status); return; }
-      rt.setLoginInProgress(true);
-      this._postCodexSidebarStatus({ ...status, state: 'auth-in-progress', error: null });
-      rt.startLoginPolling((s) => this._postCodexSidebarStatus(s));
-      const authUrl = await rt.beginLogin();
-      await vscode.env.openExternal(vscode.Uri.parse(authUrl));
-      emitCodexStatusInvalidated('login-started');
-    } catch (error) {
-      rt.stopLoginPolling();
-      // Sprint 160 (#696): the sign-in is over here, so a login Codex did start is not handed to the next press
-      rt.setLoginInProgress(false);
+    let error: unknown;
+    const attempt = this.signIn.start('codex', {
+      switchAccount: true,
+      fallbackToSettings: false,
+      onError: (reason) => { error = reason; },
+    });
+    if (!attempt || await attempt.outcome !== 'could-not-start') return;
+    if (error === undefined) {
+      this._postCodexSidebarStatus(await rt.getCodexSidebarStatus());
+    } else {
       const message = error instanceof Error ? error.message : String(error);
       this._postCodexSidebarStatus({ enabled: true, state: 'needs-auth', version: null, authMethod: null, email: null, plan: null, error: message, diagnostics: [], repairCommand: null, binaryPath: null, compatibility: null });
-      // Sprint 160 (#696): the sheet's card says so in the welcome's words
       this._setSheetSignInLine('chatgpt', 'could-not-start');
     }
   }
@@ -4110,88 +4144,74 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
    * Handle Claude login request from webview.
    */
   private async _handleClaudeLogin() {
-    const status = await getSetupStatus({ refresh: true });
-    const environmentStatus = await getAgentEnvironmentStatus({ setupStatus: status });
-
-    if (status.state === 'not-installed' || status.state === 'broken-install' || !status.binaryPath || !status.runnable) {
-      this._view?.webview.postMessage({
-        type: 'agent-setup:error',
-        error: status.error ?? 'Claude is not ready yet. Install or repair it first.',
-      });
-      this._view?.webview.postMessage({ type: 'agent-setup:complete', status, environmentStatus });
-      await this._sendClaudeSidebarStatus();
-      return;
-    }
-
-    const startResult = beginClaudeLogin(status.binaryPath, {
-      onUrl: (url) => {
+    let setupUnavailable = false;
+    let loginError: unknown;
+    const attempt = this.signIn.start('claude-code', {
+      switchAccount: true,
+      fallbackToSettings: false,
+      claudeSetup: async () => {
+        const status = await getSetupStatus({ refresh: true });
+        const environmentStatus = await getAgentEnvironmentStatus({ setupStatus: status });
+        if (status.state === 'not-installed' || status.state === 'broken-install' || !status.binaryPath || !status.runnable) {
+          setupUnavailable = true;
+          this._view?.webview.postMessage({
+            type: 'agent-setup:error',
+            error: status.error ?? 'Claude is not ready yet. Install or repair it first.',
+          });
+          this._view?.webview.postMessage({ type: 'agent-setup:complete', status, environmentStatus });
+          await this._sendClaudeSidebarStatus();
+        }
+        return status;
+      },
+      onClaudeUrl: (url) => {
         vscode.window.showInformationMessage(
           'Sign-in opened in your browser. Authorize to finish.',
           'Copy backup link'
         ).then((action) => {
-          if (action === 'Copy backup link') {
-            void vscode.env.clipboard.writeText(url);
-          }
+          if (action === 'Copy backup link') void vscode.env.clipboard.writeText(url);
         });
       },
-      onComplete: () => {
-        void (async () => {
-          const completedStatus = await getSetupStatus({ refresh: true });
-          const completedEnvironmentStatus = await getAgentEnvironmentStatus({ setupStatus: completedStatus });
-          this._view?.webview.postMessage({
-            type: 'agent-setup:complete',
-            status: completedStatus,
-            environmentStatus: completedEnvironmentStatus,
-          });
-        })();
-      },
-      onError: (msg) => {
+      onClaudeStarted: (result) => {
         this._view?.webview.postMessage({
-          type: 'agent-setup:error',
-          error: `Claude sign-in failed: ${msg}`,
+          type: 'agent-setup:progress',
+          progress: {
+            stage: 'login',
+            message: result === 'already-running'
+              ? 'Claude sign-in is already open. Finish it in your browser.'
+              : 'Finish Claude.ai sign-in in your browser. Ritemark will update automatically.',
+          },
         });
       },
-      onTimeout: () => {
-        this._view?.webview.postMessage({
-          type: 'agent-setup:error',
-          error: 'Claude sign-in timed out after 5 minutes. Please try again.',
-        });
-      },
-      onCancel: () => {
-        // Sprint 160 (#696): the sheet's own Cancel settles quietly, as Home's does; the store already stopped waiting
-        if (this._sheetCancelsClaudeLogin) return;
-        this._view?.webview.postMessage({
-          type: 'agent-setup:error',
-          error: 'Claude sign-in was cancelled.',
-        });
-      },
+      onError: (error) => { loginError = error; },
     });
-
-    if (startResult === 'already-running') {
-      this._view?.webview.postMessage({
-        type: 'agent-setup:progress',
-        progress: {
-          stage: 'login',
-          message: 'Claude sign-in is already open. Finish it in your browser.',
-        },
-      });
-      return;
+    if (!attempt) return;
+    switch (await attempt.outcome) {
+      case 'ready': {
+        const status = await getSetupStatus({ refresh: true });
+        const environmentStatus = await getAgentEnvironmentStatus({ setupStatus: status });
+        this._view?.webview.postMessage({ type: 'agent-setup:complete', status, environmentStatus });
+        break;
+      }
+      case 'failed':
+        this._view?.webview.postMessage({ type: 'agent-setup:error', error: `Claude sign-in failed: ${loginError}` });
+        break;
+      case 'timed-out':
+        this._view?.webview.postMessage({ type: 'agent-setup:error', error: 'Claude sign-in timed out after 5 minutes. Please try again.' });
+        break;
+      case 'stopped':
+        // The card's own Cancel has already cleared the store's waiting state.
+        if (!this._sheetCancelsClaudeLogin) {
+          this._view?.webview.postMessage({ type: 'agent-setup:error', error: 'Claude sign-in was cancelled.' });
+        }
+        break;
+      case 'could-not-start':
+        if (setupUnavailable) break;
+        if (loginError !== undefined) {
+          this._view?.webview.postMessage({ type: 'agent-setup:error', error: `Claude sign-in failed: ${loginError}` });
+        }
+        this._setSheetSignInLine('claude', 'could-not-start');
+        break;
     }
-
-    if (startResult === 'failed-to-start') {
-      // Sprint 160 (#696): the sheet's card says so in the welcome's words
-      this._setSheetSignInLine('claude', 'could-not-start');
-      return;
-    }
-
-    this._view?.webview.postMessage({
-      type: 'agent-setup:progress',
-      progress: {
-        stage: 'login',
-        message: 'Finish Claude.ai sign-in in your browser. Ritemark will update automatically.',
-      },
-    });
-
   }
 
   private _sendChatFontSize() {
