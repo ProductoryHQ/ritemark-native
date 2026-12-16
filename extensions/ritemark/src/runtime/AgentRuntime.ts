@@ -287,6 +287,8 @@ export interface UnifiedApprovalRequest {
    * edit with several locations). A woken step checks each one; the card shows `filePath` as before.
    */
   filePaths?: string[];
+  /** Sprint 194: the change moves or deletes a file (Codex's patch); a woken step refuses it. */
+  movesOrDeletes?: boolean;
   diff?: string;
   command?: string;
   workingDir?: string;

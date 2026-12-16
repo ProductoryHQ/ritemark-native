@@ -898,6 +898,16 @@ async function main(): Promise<void> {
         const refused = await runTool(tool, { card_id: 'n12abc', title: 't', summary: 's', stage: 'todo' }, { runtimeId: 'claude-code', browserPage: woken });
         assert.match(refused.text, /only reads cards and writes its own draft/, name);
       }
+      // OpenCode's process has every group; a woken step's page gets only board and roles (review of #1340, finding 2).
+      {
+        const injector = new RitemarkToolsInjector();
+        const listed = await injector.handleIpc({ op: 'list', group: 'browser' } as never, 'opencode', woken);
+        assert.deepEqual(listed, { tools: [] });
+        const called = await injector.handleIpc({ op: 'call', group: 'browser', tool: 'browser_navigate', params: { url: 'https://example.com' } } as never, 'opencode', woken);
+        assert.match((called as { text: string }).text, /only read the board and write its draft/);
+        const rolesList = await injector.handleIpc({ op: 'list', group: 'roles' } as never, 'opencode', woken);
+        assert.ok((rolesList as { tools: unknown[] }).tools.length > 0);
+      }
     } finally {
       tools.setRoleToolHost(() => null);
       fs.rmSync(project, { recursive: true, force: true });

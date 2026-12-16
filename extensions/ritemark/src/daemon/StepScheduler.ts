@@ -15,7 +15,7 @@ import type { RoleRunsOn } from '../roles/teamTypes';
 import { capabilitiesFor } from '../runtime/capabilities';
 import type { TaskResult } from './ScheduledTask';
 import { stepRuntime, type StepRunReport } from './handlers/StepRunHandler';
-import { stepCapReached } from './stepRun';
+import { stepCapReached, stepTaskId } from './stepRun';
 
 export const STEP_TICK_MS = 30_000;
 
@@ -57,11 +57,31 @@ export class StepScheduler {
     this.timer = undefined;
   }
 
+  private allSteps(): RoleStep[] {
+    const ids = listRoles(this.deps.workspace).flatMap((entry) => (entry.ok ? [entry.role.id] : []));
+    return ids.flatMap((id) => listRoleSteps(this.deps.workspace, id));
+  }
+
+  /**
+   * Runs that started but left no result (a crash or a reload) still count against today's caps: a stand-in
+   * result for each step whose `ran` has no stored run.
+   */
+  private unrecordedRuns(runs: TaskResult[]): TaskResult[] {
+    const recorded = new Set(runs.map((r) => r.taskId));
+    return this.allSteps().flatMap((step) => {
+      const ran = typeof step.extra.ran === 'string' ? step.extra.ran : '';
+      const taskId = stepTaskId(step.roleId, step.id);
+      if (!ran || recorded.has(taskId) || step.extra.withPerson) return [];
+      return [{ taskId, runId: `unrecorded:${taskId}`, outcome: 'errored' as const, startedAt: new Date(ran).toISOString(), finishedAt: new Date(ran).toISOString(), durationMs: 0 }];
+    });
+  }
+
   /** Open steps of every role, oldest first. */
   openSteps(): RoleStep[] {
-    const ids = listRoles(this.deps.workspace).flatMap((entry) => (entry.ok ? [entry.role.id] : []));
-    return ids.flatMap((id) => listRoleSteps(this.deps.workspace, id))
-      .filter((step) => step.status === 'booked')
+    // A step whose run started (`ran`) is never run again, even when a crash or a reload left it booked
+    // (review of #1340, finding 4).
+    return this.allSteps()
+      .filter((step) => step.status === 'booked' && !step.extra.ran)
       .sort((a, b) => Date.parse(a.when) - Date.parse(b.when));
   }
 
@@ -80,7 +100,8 @@ export class StepScheduler {
         if (!runtime || !capabilitiesFor(runtime).unattendedRun) { this.waits.set(key, 'runs-with-person'); continue; }
         if (!this.deps.consentGranted()) { this.waits.set(key, 'no-consent'); continue; }
         // `record` has stored each earlier run of this pass, so `runs()` already counts it.
-        const cap = stepCapReached(this.deps.runs(), step.roleId, now);
+        const runs = this.deps.runs();
+        const cap = stepCapReached([...runs, ...this.unrecordedRuns(runs)], step.roleId, now);
         if (cap) { this.waits.set(key, cap === 'role' ? 'cap-role' : 'cap-project'); continue; }
         const report = await this.deps.run(step, { late: Date.parse(step.when) < this.startedAt.getTime() });
         reports.push(report);

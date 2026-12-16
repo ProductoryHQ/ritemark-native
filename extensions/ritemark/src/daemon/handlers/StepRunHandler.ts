@@ -22,10 +22,13 @@ import type { RitemarkTool, RitemarkToolGroup } from '../../runtime/ritemarkTool
 import type { RitemarkToolsInjector } from '../../runtime/RitemarkToolsInjector';
 import type { RoleRunsOn } from '../../roles/teamTypes';
 import type { ThinkingEffort } from '../../runtime/thinkingEffort';
-import { saveStep, type RoleStep } from '../../roles/roleSteps';
+import { lastDraftHash, saveStep, type RoleStep } from '../../roles/roleSteps';
 import type { BlockedActionDetail, TaskResult } from '../ScheduledTask';
 import { checkStepWrite, draftPathFor, ensureDraftsDir, sha256OfFile, type StepWriteRefusal } from '../stepWrite';
 import { STEP_MAX_TOOL_TURNS, draftedLine, stepPrompt, stepTaskId } from '../stepRun';
+
+/** Claude's built-in tools in a woken step: reading, and the two writes the approval checks. */
+export const STEP_CLAUDE_TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit'] as const;
 
 export interface StepRunDeps {
   createRuntime(id: AgentId): AgentRuntime;
@@ -103,6 +106,8 @@ export async function runStep(
     return finish({ kind: 'cannot-run', reason: 'drafts-folder-is-a-link' });
   }
   const hashBefore = draft ? sha256OfFile(draft) : null;
+  // The hash of the draft Ritemark last wrote for this card, by any step of any role (review of #1340, nit 5).
+  const expectedHash = step.card ? lastDraftHash(workspace, step.card) : undefined;
 
   const page = new BrowserTurnPage(`step:${step.roleId}/${step.id}`);
   page.roleId = step.roleId;
@@ -141,9 +146,15 @@ export async function runStep(
         extraSystemPrompt,
         ...(selection.modelId ? { model: selection.modelId } : {}),
         browserPage: page,
-        ...(runtimeId === 'claude-code' && groups.length ? {
-          mcpServers: await deps.injector.claudeMcpServers(groups, page),
-          allowedTools: deps.injector.claudeAllowedTools(groups),
+        ...(runtimeId === 'claude-code' ? {
+          // None of the person's own settings, MCP servers or allow rules, and only these built-in tools: every
+          // write still comes to the approval below, and nothing can fetch or send (review of #1340, finding 1).
+          settingSources: [],
+          availableTools: [...STEP_CLAUDE_TOOLS],
+          ...(groups.length ? {
+            mcpServers: await deps.injector.claudeMcpServers(groups, page),
+            allowedTools: deps.injector.claudeAllowedTools(groups),
+          } : {}),
         } : {}),
         ...(runtimeId === 'codex' ? {
           // Read-only, so every patch asks and comes through the one-write rule below.
@@ -156,8 +167,9 @@ export async function runStep(
         } : {}),
         onProgress: () => { /* headless */ },
         onApprovalRequest: (req: UnifiedApprovalRequest) => {
-          const verdict = spend()
-            ? checkStepWrite(req, { projectRoot: workspace, draft: draft ?? path.join(workspace, '\0no-draft'), ...(step.draftHash ? { expectedHash: step.draftHash } : {}) })
+          // After drop_step nothing more is written (review of #1340, nit 7).
+          const verdict = spend() && !page.stepRun?.dropped
+            ? checkStepWrite(req, { projectRoot: workspace, draft: draft ?? path.join(workspace, '\0no-draft'), ...(expectedHash ? { expectedHash } : {}) })
             : { allow: false as const, reason: 'not-a-write' as const };
           if (verdict.allow && draft) {
             session?.respondToApproval(req.requestId, true, false);

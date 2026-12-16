@@ -15,7 +15,7 @@
  * only the destination lookup inside each callback became thread-aware.
  */
 
-import { codexChangedPaths } from '../daemon/stepWrite';
+import { codexPatchTargets } from '../daemon/stepWrite';
 import type { DocumentReadReason } from '../documents/documentRead';
 import { commandStep } from '../runtime/commandStep';
 import { declinedStep, isDocumentReadTool, toolStepResult, type ToolStep } from '../runtime/toolStep';
@@ -196,6 +196,8 @@ export class CodexSession implements RuntimeSession {
   private readonly _openRequestIds = new Set<string>();
   /** The Codex item each approval card is for, and the items the person said no to (#1230). */
   readonly _approvalItems = new Map<string, string>();
+  /** Sprint 194: each `fileChange` item's changes from `item/started`, by item id; the approval names only the item. */
+  readonly _fileChangeItems = new Map<string, unknown>();
   readonly _declinedItems = new Set<string>();
 
   constructor(
@@ -224,6 +226,7 @@ export class CodexSession implements RuntimeSession {
     this._threadApprovalKey = '';
     this._runtime._clearRequestsFor(this.conversationId, this._openRequestIds, false);
     this._approvalItems.clear();
+    this._fileChangeItems.clear();
   }
 
   async prompt(turn: RuntimeTurnConfig): Promise<void> {
@@ -450,6 +453,7 @@ export class CodexSession implements RuntimeSession {
     // already did this; cancel() did not.
     this._runtime._clearRequestsFor(this.conversationId, this._openRequestIds, true);
     this._approvalItems.clear();
+    this._fileChangeItems.clear();
   }
 
   respondToApproval(requestId: string, approved: boolean, _alwaysAllow: boolean): void {
@@ -479,6 +483,7 @@ export class CodexSession implements RuntimeSession {
     // dangling on the shared app-server.
     this._runtime._clearRequestsFor(this.conversationId, this._openRequestIds, true);
     this._approvalItems.clear();
+    this._fileChangeItems.clear();
     this._clearThread();
     this._threadApprovalKey = '';
   }
@@ -513,6 +518,7 @@ export class CodexSession implements RuntimeSession {
   /** @internal — the app-server died; drop this conversation's thread state. */
   _onServerExit(): void {
     this._approvalItems.clear();
+    this._fileChangeItems.clear();
     this._declinedItems.clear();
     this._clearThread();
     this._threadApprovalKey = '';
@@ -1007,6 +1013,7 @@ export class CodexRuntime implements AgentRuntime {
         const itemType = params.item?.type;
         // A new assistant message starts: the last one is no longer the last.
         if (itemType === 'agentMessage') session._lastAgentMessage = { itemId: params.item.id ?? null, text: '' };
+        if (itemType === 'fileChange' && params.item.id) session._fileChangeItems.set(params.item.id, (params.item as { changes?: unknown }).changes);
         if (itemType && itemType !== 'userMessage' && itemType !== 'reasoning' && !isDocumentReadTool(params.item.tool)) {
           const label = itemType === 'agentMessage' ? 'Thinking...' : `Running: ${itemType}`;
           const step: ToolStep | undefined = itemType === 'commandExecution'
@@ -1261,8 +1268,16 @@ export class CodexRuntime implements AgentRuntime {
         if (routed.type === 'command') {
           req = { requestId, agentId: 'codex', kind: 'shell-command', command: routed.command, workingDir: routed.workingDir };
         } else {
-          const filePaths = codexChangedPaths(routed.fileChanges);
-          req = { requestId, agentId: 'codex', kind: 'file-write', diff: JSON.stringify(routed.fileChanges, null, 2), ...(filePaths.length ? { filePaths } : {}) };
+          // The current schema names only the item; its changes came with item/started (review of #1340, finding 3).
+          const fromApproval = codexPatchTargets(routed.fileChanges);
+          const target = fromApproval.paths.length || typeof itemId !== 'string'
+            ? fromApproval
+            : codexPatchTargets(session._fileChangeItems.get(itemId));
+          req = {
+            requestId, agentId: 'codex', kind: 'file-write', diff: JSON.stringify(routed.fileChanges, null, 2),
+            ...(target.paths.length ? { filePaths: target.paths } : {}),
+            ...(target.movesOrDeletes ? { movesOrDeletes: true } : {}),
+          };
         }
         session.config.onApprovalRequest(req);
       },

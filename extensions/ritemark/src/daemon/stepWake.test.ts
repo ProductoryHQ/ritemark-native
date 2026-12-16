@@ -21,7 +21,7 @@ moduleAny._load = (request: string, parent: unknown, isMain?: boolean): unknown 
     : originalLoad(request, parent, isMain);
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { checkStepWrite, codexChangedPaths, draftPathFor, ensureDraftsDir, sha256OfFile } = require('./stepWrite') as typeof import('./stepWrite');
+const { checkStepWrite, codexPatchTargets, draftPathFor, ensureDraftsDir, sha256OfFile } = require('./stepWrite') as typeof import('./stepWrite');
 const { STEP_CAP_PER_PROJECT, STEP_CAP_PER_ROLE, stepCapReached, stepTaskId } = require('./stepRun') as typeof import('./stepRun');
 const { runStep } = require('./handlers/StepRunHandler') as typeof import('./handlers/StepRunHandler');
 const { StepScheduler } = require('./StepScheduler') as typeof import('./StepScheduler');
@@ -44,10 +44,12 @@ const friday = new Date(2026, 11, 18, 9, 1);
 const write = (filePath: string): UnifiedApprovalRequest => ({ requestId: 'r', agentId: 'claude-code', kind: 'file-write', filePath });
 
 /** A fake AI: each step of `script` is an approval it asks for; an approved write writes `text` to that file. */
+let lastConfig: RuntimeSessionConfig | undefined;
 function fakeDeps(script: Array<{ req: UnifiedApprovalRequest; text?: string } | { drop: string }>, seen: { approved: string[]; refused: string[]; recorded: string[] }): StepRunDeps {
   return {
     createRuntime: () => ({
       createSession: async (_id: string, config: RuntimeSessionConfig) => {
+        lastConfig = config;
         const pending = new Map<string, { file?: string; text?: string }>();
         const session = {
           prompt: async () => {
@@ -76,7 +78,7 @@ function fakeDeps(script: Array<{ req: UnifiedApprovalRequest; text?: string } |
     role: () => ({ ok: true, name: 'Writer', context: 'You are Writer.' }),
     select: () => ({ modelId: null, thinkingEffort: 'auto' }),
     groups: () => [],
-    injector: {} as never,
+    injector: { claudeMcpServers: async () => undefined, claudeAllowedTools: () => [] } as never,
     recordDraft: async (cardId, rel, _runtime, line) => { seen.recorded.push(`${cardId}|${rel}|${line}`); },
     now: () => friday,
   };
@@ -114,11 +116,22 @@ async function main(): Promise<void> {
     fs.mkdirSync(path.join(pl, '.ritemark', 'tasks'), { recursive: true });
     fs.symlinkSync(tmp, path.join(pl, '.ritemark', 'tasks', 'drafts'));
     assert.equal(ensureDraftsDir(pl), null);
-    // Codex's patch names its files as keys, or as `path` in a list.
-    assert.deepEqual(codexChangedPaths({ 'a.md': { add: {} }, 'b.md': {} }), ['a.md', 'b.md']);
-    assert.deepEqual(codexChangedPaths([{ path: 'a.md' }, { kind: 'x' }]), ['a.md']);
-    assert.deepEqual(codexChangedPaths({ 0: { path: 'a.md' } }), ['a.md']);
-    assert.deepEqual(codexChangedPaths('nonsense'), []);
+    // Codex's patch: keys (older app-servers) or the item's `changes` list; moves and deletes are flagged.
+    assert.deepEqual(codexPatchTargets({ 'a.md': { type: 'add' }, 'b.md': { type: 'update', move_path: null } }), { paths: ['a.md', 'b.md'], movesOrDeletes: false });
+    assert.deepEqual(codexPatchTargets([{ path: 'a.md', kind: { type: 'update', move_path: '../../notes.md' } }]), { paths: ['a.md', '../../notes.md'], movesOrDeletes: true });
+    assert.deepEqual(codexPatchTargets([{ path: 'a.md', kind: { type: 'delete' } }]).movesOrDeletes, true);
+    assert.deepEqual(codexPatchTargets({ 0: { path: 'a.md', kind: { type: 'add' } } }).paths, ['a.md']);
+    assert.deepEqual(codexPatchTargets('nonsense'), { paths: [], movesOrDeletes: false });
+    // A move (even onto the draft), a plan, and a hard-linked draft are refused (review of #1340).
+    const fresh = project('rule2');
+    const draft2 = draftPathFor(fresh, 'n12abc')!;
+    ensureDraftsDir(fresh);
+    const opts2 = { projectRoot: fresh, draft: draft2 };
+    assert.deepEqual(checkStepWrite({ ...write(draft2), filePaths: [draft2], movesOrDeletes: true }, opts2), { allow: false, reason: 'moves-or-deletes' });
+    assert.deepEqual(checkStepWrite({ requestId: 'r', agentId: 'codex', kind: 'plan' }, opts2), { allow: false, reason: 'not-a-write' });
+    fs.writeFileSync(draft2, 'x');
+    fs.linkSync(draft2, path.join(fresh, 'other-name.md'));
+    assert.deepEqual(checkStepWrite(write(draft2), { ...opts2, expectedHash: sha256OfFile(draft2)! }), { allow: false, reason: 'link' });
 
     // ── S6: a due step drafts the follow-up ──
     {
@@ -135,16 +148,32 @@ async function main(): Promise<void> {
       assert.equal(after.draftHash, sha256OfFile(path.join(p6, '.ritemark/tasks/drafts/n12abc.md')));
     }
 
+    // Claude runs with none of the person's settings and only reading, Write and Edit (review of #1340, finding 1).
+    assert.deepEqual(lastConfig?.settingSources, []);
+    assert.deepEqual(lastConfig?.availableTools, ['Read', 'Glob', 'Grep', 'Write', 'Edit']);
+
+    // A second step on the same card may update the draft the first one wrote (the hash is per card; nit 5).
+    {
+      const p6b = project('s6b');
+      const first = bookStep(p6b, { roleId: 'writer', when: '2026-12-18', what: 'First', card: 'n12abc', by: 'claude-code' }, { now: wednesday });
+      await runStep(p6b, first, { late: false }, fakeDeps([{ req: write('.ritemark/tasks/drafts/n12abc.md'), text: 'v1' }], { approved: [], refused: [], recorded: [] }));
+      const second = bookStep(p6b, { roleId: 'writer', when: '2026-12-19', what: 'Second', card: 'n12abc', by: 'claude-code' }, { now: wednesday });
+      const r2 = await runStep(p6b, second, { late: false }, fakeDeps([{ req: write('.ritemark/tasks/drafts/n12abc.md'), text: 'v2' }], { approved: [], refused: [], recorded: [] }));
+      assert.equal(r2.outcome.kind, 'drafted');
+      assert.equal(fs.readFileSync(path.join(p6b, '.ritemark/tasks/drafts/n12abc.md'), 'utf8'), 'v2');
+    }
+
     // ── S7: the matter has passed ──
     {
       const p7 = project('s7');
       const step = bookStep(p7, { roleId: 'writer', when: '2026-12-18', what: 'Check', card: 'n12abc', by: 'claude-code' }, { now: wednesday });
       const seen = { approved: [] as string[], refused: [] as string[], recorded: [] as string[] };
-      const report = await runStep(p7, step, { late: false }, fakeDeps([{ drop: 'Northwind replied on Thursday.' }], seen));
+      const report = await runStep(p7, step, { late: false }, fakeDeps([{ drop: 'Northwind replied on Thursday.' }, { req: write('.ritemark/tasks/drafts/n12abc.md'), text: 'after the drop' }], seen));
       assert.deepEqual(report.outcome, { kind: 'dropped', why: 'Northwind replied on Thursday.' });
       assert.equal(listRoleSteps(p7, 'writer')[0].status, 'dropped');
       assert.equal(fs.existsSync(path.join(p7, '.ritemark/tasks/drafts/n12abc.md')), false);
       assert.deepEqual(seen.recorded, []);
+      assert.deepEqual(seen.approved, []); // nothing is written after drop_step
     }
 
     // ── S8: writes elsewhere are refused and recorded; the draft still lands ──
@@ -229,6 +258,30 @@ async function main(): Promise<void> {
       // Restarting doesn't run them again.
       assert.equal((await scheduler.runDue()).length, 0);
     }
+    // A run that crashed (ran set, no result) never runs again, and still counts against today's cap (finding 4).
+    {
+      const pc = project('crash');
+      for (const what of ['A', 'B', 'C']) bookStep(pc, { roleId: 'writer', when: '2026-12-18T08:00', what, by: 'claude-code' }, { now: wednesday });
+      const steps = listRoleSteps(pc, 'writer');
+      const { saveStep } = await import('../roles/roleSteps');
+      saveStep(pc, { ...steps[0], extra: { ran: friday.toISOString() } });
+      saveStep(pc, { ...steps[1], extra: { ran: friday.toISOString() } });
+      const ran: string[] = [];
+      const store: TaskResult[] = [];
+      const s2 = new StepScheduler({
+        workspace: pc, consentGranted: () => true, runsOn: () => ({ runtime: 'claude-code' }), runs: () => store,
+        run: async (step, o) => { ran.push(step.what); return runStep(pc, step, o, fakeDeps([], { approved: [], refused: [], recorded: [] })); },
+        record: async (r) => { store.push(r.result); }, now: () => friday,
+      });
+      await s2.runDue();
+      assert.deepEqual(ran, ['C']);
+      // Two crashed runs and C make three: a fourth step today waits for the role cap.
+      bookStep(pc, { roleId: 'writer', when: '2026-12-18T08:30', what: 'D', by: 'claude-code' }, { now: wednesday });
+      await s2.runDue();
+      assert.deepEqual(ran, ['C']);
+      assert.deepEqual([...s2.waits.values()], ['cap-role']);
+    }
+
     // The project cap counts every role's woken runs today; skipped runs don't count.
     const today = (role: string, n: number, outcome: TaskResult['outcome'] = 'completed'): TaskResult[] =>
       Array.from({ length: n }, (_, i) => ({ taskId: stepTaskId(role, `s${i}`), runId: `${role}${i}`, outcome, startedAt: friday.toISOString(), finishedAt: friday.toISOString(), durationMs: 0 }));

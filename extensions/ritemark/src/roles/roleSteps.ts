@@ -12,7 +12,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { matterEngines, safeMatter } from '../utils/safeMatter';
-import { isRoleId, renameWithRetry, roleSubDir, writeNewFile } from './roleFiles';
+import { isRoleId, listRoles, renameWithRetry, roleSubDir, writeNewFile } from './roleFiles';
 
 export const STEP_STATUSES = ['booked', 'done', 'dropped', 'late'] as const;
 export type StepStatus = (typeof STEP_STATUSES)[number];
@@ -264,4 +264,21 @@ export function takeWaitingSteps(
     saveStep(projectRoot, { ...step, status: 'done', extra: { ...step.extra, ran: localIso(now), withPerson: true } });
   }
   return lines;
+}
+
+/**
+ * The sha256 of the draft Ritemark last wrote for a card: the newest `draftHash` on any role's step for it.
+ * The draft belongs to the card, so a later step on the same card may update its own earlier draft.
+ */
+export function lastDraftHash(projectRoot: string, cardId: string): string | undefined {
+  let best: { at: number; hash: string } | undefined;
+  for (const entry of listRoles(projectRoot)) {
+    if (!entry.ok) continue;
+    for (const step of listRoleSteps(projectRoot, entry.role.id)) {
+      if (step.card !== cardId || !step.draftHash) continue;
+      const at = Date.parse(String(step.extra.ran ?? step.when));
+      if (!best || at > best.at) best = { at, hash: step.draftHash };
+    }
+  }
+  return best?.hash;
 }

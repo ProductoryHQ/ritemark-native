@@ -14,7 +14,7 @@ import type { UnifiedApprovalRequest } from '../runtime/AgentRuntime';
 
 export const DRAFTS_DIR = path.join('.ritemark', 'tasks', 'drafts');
 
-export type StepWriteRefusal = 'not-a-write' | 'no-path' | 'elsewhere' | 'link' | 'edited-by-person' | 'not-ritemarks';
+export type StepWriteRefusal = 'not-a-write' | 'no-path' | 'elsewhere' | 'link' | 'edited-by-person' | 'not-ritemarks' | 'moves-or-deletes';
 export type StepWriteVerdict = { allow: true } | { allow: false; reason: StepWriteRefusal };
 
 /** The draft file's path for a card, or null when the card id isn't a card id. */
@@ -55,8 +55,9 @@ export function checkStepWrite(
   req: UnifiedApprovalRequest,
   options: { projectRoot: string; draft: string; expectedHash?: string },
 ): StepWriteVerdict {
-  if (req.kind === 'plan') return { allow: true };
+  // A plan writes nothing, but a woken step has no plan to approve (review of #1340, nit 9).
   if (req.kind !== 'file-write') return { allow: false, reason: 'not-a-write' };
+  if (req.movesOrDeletes) return { allow: false, reason: 'moves-or-deletes' };
   const paths = approvalPaths(req);
   if (!paths.length) return { allow: false, reason: 'no-path' };
   const want = realTarget(options.projectRoot, options.draft);
@@ -79,7 +80,8 @@ export function checkStepWrite(
     st = null;
   }
   if (!st) return { allow: true }; // a new draft
-  if (st.isSymbolicLink() || !st.isFile()) return { allow: false, reason: 'link' };
+  // A hard link would change the other name too (review of #1340, nit 6).
+  if (st.isSymbolicLink() || !st.isFile() || st.nlink > 1) return { allow: false, reason: 'link' };
   if (!options.expectedHash) return { allow: false, reason: 'not-ritemarks' };
   return sha256OfFile(want) === options.expectedHash ? { allow: true } : { allow: false, reason: 'edited-by-person' };
 }
@@ -108,15 +110,30 @@ export function ensureDraftsDir(projectRoot: string): string | null {
 }
 
 /**
- * Codex names a patch's files as the keys of `fileChanges`, or, in the newer protocol, as `path` on each
- * change in a list. Anything else gives no paths, and the write is refused.
+ * The files a Codex patch would touch, and whether it moves or deletes one. The patch comes as the approval's
+ * `fileChanges` (older app-servers: a record keyed by path, each `{ type, move_path }`) or, in the current schema,
+ * only on the `fileChange` item that `item/started` announced (`changes: [{ path, kind: { type, move_path } }]`).
+ * Anything it can't read gives no paths, and the write is refused.
  */
-export function codexChangedPaths(fileChanges: unknown): string[] {
-  if (Array.isArray(fileChanges)) {
-    return fileChanges.flatMap((c) => (c && typeof c === 'object' && typeof (c as { path?: unknown }).path === 'string' ? [(c as { path: string }).path] : []));
+export function codexPatchTargets(changes: unknown): { paths: string[]; movesOrDeletes: boolean } {
+  const paths: string[] = [];
+  let movesOrDeletes = false;
+  const take = (p: unknown, kind: unknown) => {
+    if (typeof p !== 'string' || !p) return;
+    paths.push(p);
+    const k = (kind && typeof kind === 'object' ? kind : {}) as { type?: unknown; move_path?: unknown };
+    if (k.type === 'delete') movesOrDeletes = true;
+    if (typeof k.move_path === 'string' && k.move_path) {
+      movesOrDeletes = true;
+      paths.push(k.move_path);
+    }
+  };
+  if (Array.isArray(changes)) {
+    for (const c of changes) if (c && typeof c === 'object') take((c as { path?: unknown }).path, (c as { kind?: unknown }).kind);
+  } else if (changes && typeof changes === 'object') {
+    const entries = Object.entries(changes as Record<string, unknown>);
+    if (entries.length && entries.every(([key]) => /^\d+$/.test(key))) return codexPatchTargets(entries.map(([, v]) => v));
+    for (const [key, value] of entries) take(key, value);
   }
-  if (!fileChanges || typeof fileChanges !== 'object') return [];
-  const entries = Object.entries(fileChanges as Record<string, unknown>);
-  if (entries.every(([key]) => /^\d+$/.test(key))) return codexChangedPaths(entries.map(([, v]) => v));
-  return entries.map(([key]) => key);
+  return { paths, movesOrDeletes };
 }
