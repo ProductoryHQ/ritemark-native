@@ -29,6 +29,7 @@
 ## PR 3: Writes first
 
 - [ ] The consent card in the booking reply (spec R2): Allow / Only when I'm here — split into PR 3b
+- [ ] PR 3b: writes first for an `ask_user` from a woken run (spec R7.1, third trigger), moved here in the review of #1342
 - [x] `ConversationController.postRoleMessage`: one finished turn with a `role-first` header, unread unless in front
 - [x] `writesFirst.ts`: fold the items, one message a day, respect the switch
 - [x] The badge counts unread role chats

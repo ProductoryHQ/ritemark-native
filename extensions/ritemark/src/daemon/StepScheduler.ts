@@ -109,7 +109,8 @@ export class StepScheduler {
         reports.push(report);
         await this.deps.record(report);
       }
-      if (reports.length) await this.deps.afterPass?.(reports);
+      // Every pass, even one that ran nothing: things that waited may be posted now (review of #1342).
+      await this.deps.afterPass?.(reports);
     } finally {
       this.busy = false;
     }

@@ -28,6 +28,8 @@ export interface TeamRoleV1 {
   notesTruncated: boolean;
   /** Sprint 194 R8: false when the role writes only when asked; absent (older hosts) means true. */
   writesFirst?: boolean;
+  /** Sprint 194 R8.3: drafts waiting for the person's yes while the switch is off; the face alone shows them. */
+  quietDrafts?: number;
 }
 
 export interface UnreadableRoleV1 {

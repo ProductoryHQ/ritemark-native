@@ -13,11 +13,11 @@ import { BOARD_TOOL_GROUP, ROLES_TOOL_GROUP, boardToolsAvailable, currentBoardCo
 import { ACTOR_OF_RUNTIME } from '../taskBoard/cardTypes';
 import type { DaemonResultStore } from './DaemonResultStore';
 import { runStep, stepRuntime, type StepRunReport } from './handlers/StepRunHandler';
-import { offerWritesFirst, roleMessagePoster, type WritesFirstItem } from '../roles/writesFirst';
+import { rolesWithPending, roleMessagePoster, settleWritesFirst, type WritesFirstItem } from '../roles/writesFirst';
+import { StepScheduler } from './StepScheduler';
 
 /** workspaceState: the local day each role last wrote first (Sprint 194 R7). */
 const WRITES_FIRST_KEY = 'ritemark.writesFirst.lastPosted';
-import { StepScheduler } from './StepScheduler';
 
 const CATALOG: Record<AgentId, 'anthropic' | 'codex' | 'opencode' | null> = {
   'claude-code': 'anthropic',
@@ -54,22 +54,24 @@ export function createStepScheduler(options: {
       const post = roleMessagePoster();
       if (!post) return;
       const byRole = new Map<string, WritesFirstItem[]>();
-      const stepOf = new Map<string, StepRunReport['step']>();
+      const runtimeOf = new Map<string, StepRunReport['step']>();
       for (const report of reports) {
         const item: WritesFirstItem | null = report.outcome.kind === 'drafted'
           ? { kind: 'drafted', what: report.step.what }
           : report.outcome.kind === 'dropped' ? { kind: 'dropped', what: report.step.what, why: report.outcome.why } : null;
-        if (!item) continue;
-        byRole.set(report.step.roleId, [...(byRole.get(report.step.roleId) ?? []), item]);
-        stepOf.set(report.step.roleId, report.step);
+        runtimeOf.set(report.step.roleId, report.step);
+        if (item) byRole.set(report.step.roleId, [...(byRole.get(report.step.roleId) ?? []), item]);
       }
+      // Roles with things still waiting from an earlier pass get another try too (review of #1342).
+      for (const roleId of rolesWithPending()) if (!byRole.has(roleId)) byRole.set(roleId, []);
       const posted = options.memory.get<Record<string, string>>(WRITES_FIRST_KEY) ?? {};
       for (const [roleId, items] of byRole) {
         const entry = readRole(options.workspace, roleId);
         if (!entry.ok) continue;
-        const runtimeId = stepRuntime(stepOf.get(roleId)!, entry.role.runsOn);
+        const step = runtimeOf.get(roleId);
+        const runtimeId = step ? stepRuntime(step, entry.role.runsOn) : entry.role.runsOn?.runtime;
         if (!runtimeId) continue;
-        await offerWritesFirst({ id: roleId, name: entry.role.name, runtimeId }, items, {
+        await settleWritesFirst({ id: roleId, name: entry.role.name, runtimeId }, items, {
           lastPosted: (id) => posted[id],
           setLastPosted: async (id, day) => { posted[id] = day; await options.memory.update(WRITES_FIRST_KEY, { ...posted }); },
           writesFirstOn: () => entry.role.writesFirst !== false,

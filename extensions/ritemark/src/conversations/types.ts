@@ -95,6 +95,8 @@ export interface UserMessageEventV1 extends ConversationEventBaseV1 {
    * ("Writer wrote first"); the answer is the role's message.
    */
   origin?: 'background-task' | 'role-first';
+  /** Sprint 194: a `role-first` message that leaves the person something to say yes to (a draft to review). */
+  waitsForYes?: true;
   /**
    * Sprint 186 R8: @Writer sent this message here from another chat; its chip "From: <title>" opens that chat.
    * Display only; older builds drop it.
@@ -328,6 +330,8 @@ export interface ConversationSummaryV1 {
   lastFailure?: ConversationLastFailureV1;
   /** Sprint 186 (R6): the record's `roleId`, so the rail marks the chat with the role's face from the index. */
   roleId?: string;
+  /** Sprint 194: the newest message the role wrote unasked waits for the person's yes (its face's mark is red). */
+  roleWaitsForYes?: true;
 }
 
 /** Sprint 160 (#686): the kind of the failure that ended a chat's last turn, and whose turn it was. */
@@ -569,6 +573,7 @@ export function decodeConversationEventV1(value: unknown, path = 'event'): Conve
       }),
       thinkingEffort,
       ...(input.origin === 'background-task' || input.origin === 'role-first' ? { origin: input.origin } : {}),
+      ...(input.origin === 'role-first' && input.waitsForYes === true ? { waitsForYes: true as const } : {}),
       ...(sourceRefOf(input.from) ? { from: sourceRefOf(input.from)! } : {}),
     };
   }
@@ -1062,6 +1067,7 @@ export function summarizeConversationRecord(record: ConversationRecordV1, verifi
   const titleIsFirstMessage = Boolean(firstMessage?.trim()) && record.title === fallbackTitleFromPrompt(firstMessage!);
   const changedFiles = changedFilesOf(record.events);
   const lastFailure = lastFailureOf(record);
+  const lastRoleFirst = [...record.events].reverse().find((event): event is UserMessageEventV1 => event.kind === 'user-message' && event.origin === 'role-first');
   return {
     conversationId: record.conversationId,
     scopeId: record.scopeId,
@@ -1081,5 +1087,6 @@ export function summarizeConversationRecord(record: ConversationRecordV1, verifi
     ...(titleIsFirstMessage ? { titleIsFirstMessage: true as const } : {}),
     ...(changedFiles.length ? { changedFiles } : {}),
     ...(lastFailure ? { lastFailure } : {}),
+    ...(lastRoleFirst?.waitsForYes ? { roleWaitsForYes: true as const } : {}),
   };
 }

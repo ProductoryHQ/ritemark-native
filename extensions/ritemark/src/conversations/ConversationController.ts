@@ -699,7 +699,7 @@ export class ConversationController {
    * else a new chat for the role. Unread unless that chat is in front. Returns the chat, or null when the role's
    * latest chat is busy (working or waiting on the person); the caller tries again later.
    */
-  async postRoleMessage(input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string }): Promise<ConversationRecordV1 | null> {
+  async postRoleMessage(input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string; waitsForYes?: boolean }): Promise<ConversationRecordV1 | null> {
     if (this.disposed) throw new Error('Conversation controller is disposed');
     const scope = this.dependencies.currentScope();
     const summaries = (await this.dependencies.store.list(scope.scopeId))
@@ -713,6 +713,7 @@ export class ConversationController {
       {
         kind: 'user-message', eventId: this.randomId(), turnId, sequence, occurredAt, runtimeId: input.runtimeId,
         text: input.header, mode: null, attachments: [], origin: 'role-first',
+        ...(input.waitsForYes ? { waitsForYes: true as const } : {}),
       },
       {
         kind: 'assistant-message', eventId: this.randomId(), turnId, sequence: sequence + 1, occurredAt,

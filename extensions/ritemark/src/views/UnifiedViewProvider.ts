@@ -179,7 +179,7 @@ import {
 import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
 import { takeWaitingSteps } from '../roles/roleSteps';
-import { setRoleMessagePoster } from '../roles/writesFirst';
+import { clearQuietDrafts, onQuietDraftsChanged, setRoleMessagePoster } from '../roles/writesFirst';
 import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
 import { isRoleId } from '../roles/roleId';
 import { roleTaskSelection } from '../roles/roleTaskSelection';
@@ -460,6 +460,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   private readonly _turnsLeftByRestart: Promise<void>;
   /** The conversations this window runs turns in, for other windows' sweeps. */
   private readonly _turnOwners: TurnOwners;
+  /** Sprint 194 R8.3: hears quiet drafts change, to send the roles again. */
+  private _quietDraftsListener: { dispose(): void } | undefined;
   private readonly _conversationTitleGenerator: ConversationTitleGenerator;
   private _continuationHostSecretPromise: Promise<string> | null = null;
   /** Sprint 160 (#696): each sign-in card's line on the sheet ("didn't finish", "didn't open"), until the next sign-in. */
@@ -536,6 +538,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     });
     // Sprint 194 R7: a role writes first into its own chat, through this controller.
     setRoleMessagePoster(async (input) => (await this._conversationController.postRoleMessage(input)) !== null);
+    // Sprint 194 R8.3: a role whose switch is off shows its waiting drafts on its face; the rail hears each change.
+    this._quietDraftsListener = onQuietDraftsChanged(() => this._sendRoles());
     this._answerFeedback = new AnswerFeedbackHost({
       guidance: guidanceStore,
       activeConversation: () => this._activeConversationId,
@@ -3116,6 +3120,10 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   private _markInFrontRead(): void {
     const conversationId = this._activeConversationId;
     if (!conversationId || this._view?.visible !== true) return;
+    // Sprint 194 R8.3: opening a role's chat is seeing what it left; its face's quiet mark goes.
+    void this._conversationController.runtimeConversation(conversationId)
+      .then((record) => (record.roleId ? clearQuietDrafts(record.roleId) : false))
+      .catch(() => false);
     void this._conversationController.markRead(conversationId).catch((error) => {
       console.warn('[Conversations] Could not mark a chat read:', error);
     });
@@ -3429,6 +3437,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   public dispose() {
     this._disposeAllRuntimeSessions();
     setRoleMessagePoster(null);
+    this._quietDraftsListener?.dispose();
     this._conversationController.dispose();
     this._turnOwners.dispose();
     this._runtimeRegistry.get('opencode')?.dispose();

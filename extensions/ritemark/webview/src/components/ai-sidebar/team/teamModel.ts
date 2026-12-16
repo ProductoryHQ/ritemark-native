@@ -30,36 +30,47 @@ export interface RoleStatus {
   working: boolean;
   /** Approval cards open in this role's chats (only approvals in 186). */
   waitingCount: number;
-  /** Sprint 194 R7: one of this role's chats has a reply the person hasn't read (it wrote first). */
+  /** Sprint 194 R7: one of this role's chats has a reply the person hasn't read (it wrote to them). */
   unread?: boolean;
+  /** Sprint 194: and that unread message waits for the person's yes (a draft): the mark is red, not the accent. */
+  unreadWaitsForYes?: boolean;
 }
 
 export function roleStatus(
   roleId: string,
-  hostConversations: (Pick<ConversationSummaryV1, 'conversationId' | 'roleId' | 'lifecycle'> & Partial<Pick<ConversationSummaryV1, 'readAt' | 'lastReplyAt'>>)[],
+  hostConversations: (Pick<ConversationSummaryV1, 'conversationId' | 'roleId' | 'lifecycle'> & Partial<Pick<ConversationSummaryV1, 'readAt' | 'lastReplyAt' | 'roleWaitsForYes'>>)[],
   conversations: Record<string, LocalConversation>,
+  /** Sprint 194 R8.3: drafts waiting while the role's Writes first switch is off; the face alone shows them. */
+  quietDrafts = 0,
 ): RoleStatus {
   let working = false;
   let waitingCount = 0;
   let unread = false;
+  let unreadWaitsForYes = quietDrafts > 0;
+  if (unreadWaitsForYes) unread = true;
   const seen = new Set<string>();
   for (const summary of hostConversations) {
     if (summary.roleId !== roleId) continue;
     seen.add(summary.conversationId);
     if (summary.lifecycle.state === 'working') working = true;
     if (summary.lifecycle.state === 'needs-user' && summary.lifecycle.attentionKind === 'approval') waitingCount += 1;
-    if (summary.readAt && summary.lastReplyAt && summary.lastReplyAt > summary.readAt) unread = true;
+    if (summary.readAt && summary.lastReplyAt && summary.lastReplyAt > summary.readAt) {
+      unread = true;
+      if (summary.roleWaitsForYes) unreadWaitsForYes = true;
+    }
   }
   for (const conversation of Object.values(conversations)) {
     if (conversation.roleId !== roleId || seen.has(conversation.id)) continue;
     if (conversation.agentConversation.some((t) => t.isRunning) || conversation.codexConversation.some((t) => t.isRunning)) working = true;
   }
-  return { working, waitingCount, ...(unread ? { unread } : {}) };
+  return { working, waitingCount, ...(unread ? { unread } : {}), ...(unreadWaitsForYes ? { unreadWaitsForYes } : {}) };
 }
 
 /** The face's tooltip: name and status in words, so colour is never the only signal. */
 export function roleTooltip(name: string, status: RoleStatus): string {
   if (status.waitingCount > 0) return `${name} · waiting for your yes`;
+  // The Experience lead (16 December 2026): a message that waits for a yes says so; any other says it wrote.
+  if (status.unreadWaitsForYes) return `${name} · waits for your yes`;
   if (status.working) return `${name} · working`;
   if (status.unread) return `${name} · wrote to you`;
   return name;

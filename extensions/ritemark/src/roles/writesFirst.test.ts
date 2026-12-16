@@ -13,8 +13,8 @@ import { resolveProjectScope } from '../conversations/projectScope';
 import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { projectConversation } from '../conversations/protocol';
 import { decodeConversationRecordV1, hasUnreadReply, summarizeConversationRecord } from '../conversations/types';
-import { offerWritesFirst, writesFirstMessage, type WritesFirstDeps } from './writesFirst';
-import { parseRole, serializeRole } from './roleFiles';
+import { offerWritesFirst, pendingItems, quietDrafts, clearQuietDrafts, setWritesFirstMemory, settleWritesFirst, writesFirstMessage, type WritesFirstDeps } from './writesFirst';
+import { ROLE_NAME_LIMIT, parseRole, serializeRole } from './roleFiles';
 import { roleFieldsFrom } from './rolesProtocol';
 import { roleStatus, roleTooltip } from '../../webview/src/components/ai-sidebar/team/teamModel';
 import { projectionToConversation } from '../../webview/src/components/ai-sidebar/conversationProjection';
@@ -26,7 +26,7 @@ async function run(): Promise<void> {
   // ── The message: one thing, or several folded into one (S13) ──
   assert.equal(
     writesFirstMessage([{ kind: 'drafted', what: 'Check whether Northwind replied.' }]),
-    'I drafted the follow-up for "Check whether Northwind replied". It\'s in Waiting for you to review; nothing was sent.',
+    'I drafted the follow-up to "Check whether Northwind replied". Nothing was sent; it\'s in Waiting for you.',
   );
   const three = writesFirstMessage([
     { kind: 'drafted', what: 'Northwind' },
@@ -57,7 +57,8 @@ async function run(): Promise<void> {
   assert.equal(await offerWritesFirst(writer, item, deps), 'busy');
   busy = false;
   assert.equal(await offerWritesFirst(writer, item, deps), 'posted');
-  assert.equal(posts[0].split('|')[0], 'Writer wrote first');
+  assert.equal(posts[0].split('|')[0], 'Writer wrote to you');
+  assert.match(writesFirstMessage([{ kind: 'dropped', what: 'Call Acme', why: 'They replied.' }]), /^I didn't do "Call Acme": They replied\. Tell me if I should\.$/);
   assert.equal(await offerWritesFirst(writer, item, deps), 'already-today');
   clock = new Date(2026, 11, 19, 9, 5);
   on = false;
@@ -65,6 +66,46 @@ async function run(): Promise<void> {
   on = true;
   assert.equal(await offerWritesFirst(writer, item, deps), 'posted');
   assert.equal(posts.length, 2);
+
+  // ── What can't be posted waits; with the switch off the face shows the drafts (review of #1342, S15) ──
+  {
+    const store: Record<string, unknown> = {};
+    setWritesFirstMemory({ get: <T,>(k: string) => store[k] as T | undefined, update: async (k, v) => { store[k] = v; } });
+    const day: Record<string, string> = {};
+    let switchOn = true;
+    let chatBusy = true;
+    const sent: string[] = [];
+    const d2: WritesFirstDeps = {
+      lastPosted: (r) => day[r], setLastPosted: async (r, v) => { day[r] = v; }, writesFirstOn: () => switchOn,
+      post: async (input) => { if (chatBusy) return false; sent.push(input.text); return true; },
+      now: () => new Date(2026, 11, 20, 9, 0),
+    };
+    const checker = { id: 'checker', name: 'Checker', runtimeId: 'claude-code' as const };
+    assert.equal(await settleWritesFirst(checker, [{ kind: 'drafted', what: 'A' }], d2), 'busy');
+    assert.equal(pendingItems('checker').length, 1);
+    chatBusy = false;
+    assert.equal(await settleWritesFirst(checker, [{ kind: 'drafted', what: 'B' }], d2), 'posted');
+    assert.match(sent[0], /^2 things since you were last here:/);
+    assert.equal(pendingItems('checker').length, 0);
+    // A second thing the same day waits for tomorrow instead of being lost.
+    assert.equal(await settleWritesFirst(checker, [{ kind: 'dropped', what: 'C', why: 'gone' }], d2), 'already-today');
+    assert.equal(pendingItems('checker').length, 1);
+    // Off: nothing is posted, and the drafts show on the face until the chat is opened.
+    switchOn = false;
+    day.checker = '';
+    assert.equal(await settleWritesFirst(checker, [{ kind: 'drafted', what: 'D' }, { kind: 'drafted', what: 'E' }], d2), 'off');
+    assert.equal(sent.length, 1);
+    assert.equal(quietDrafts('checker'), 2);
+    const quiet = roleStatus('checker', [], {}, quietDrafts('checker'));
+    assert.equal(quiet.unreadWaitsForYes, true);
+    assert.equal(roleTooltip('Checker', quiet), 'Checker · waits for your yes');
+    assert.equal(await clearQuietDrafts('checker'), true);
+    assert.equal(quietDrafts('checker'), 0);
+    setWritesFirstMemory(null);
+  }
+
+  // ── A role name is capped; it never reaches a model as the person's words ──
+  assert.equal(parseRole('x', `---\nname: ${'N'.repeat(500)}\n---\n`).name.length, ROLE_NAME_LIMIT);
 
   // ── role.md keeps the switch; the sheet's fields carry it without wiping it (R8) ──
   const role = parseRole('writer', '---\nname: Writer\nwritesFirst: false\nmine: keep\n---\nWrites.\n');
@@ -85,7 +126,7 @@ async function run(): Promise<void> {
   let inFront: string | null = null;
   const controller = new ConversationController({ store, currentScope: () => scope, randomId: () => uuid(id++), now, isInFront: (c) => c === inFront });
   try {
-    const first = await controller.postRoleMessage({ roleId: 'writer', runtimeId: 'codex', header: 'Writer wrote first', text: 'I drafted the follow-up.', title: 'Writer' });
+    const first = await controller.postRoleMessage({ roleId: 'writer', runtimeId: 'codex', header: 'Writer wrote to you', text: 'I drafted the follow-up.', title: 'Writer', waitsForYes: true });
     assert.ok(first);
     assert.equal(first.roleId, 'writer');
     assert.equal(first.lifecycle.state, 'idle');
@@ -98,20 +139,29 @@ async function run(): Promise<void> {
     // A second message goes to the same chat; in front, it is read at once.
     t += 60_000;
     inFront = first.conversationId;
-    const second = await controller.postRoleMessage({ roleId: 'writer', runtimeId: 'codex', header: 'Writer wrote first', text: 'Again.', title: 'Writer' });
+    const second = await controller.postRoleMessage({ roleId: 'writer', runtimeId: 'codex', header: 'Writer wrote to you', text: 'Again.', title: 'Writer' });
     assert.equal(second?.conversationId, first.conversationId);
     assert.equal(hasUnreadReply(summarizeConversationRecord(second!, now().toISOString())), false);
     // The model sees it (as the role's own message after a header), never as words the person said.
-    const pack = buildNormalizedContextPack(second!);
-    assert.ok(JSON.stringify(pack).includes('I drafted the follow-up.'));
+    const pack = JSON.stringify(buildNormalizedContextPack(second!));
+    assert.ok(pack.includes('I drafted the follow-up.'));
+    // The header names the role and is host-written: it is never sent as a user request (review of #1342).
+    assert.equal(pack.includes('Writer wrote to you'), false);
+    assert.equal(pack.includes('[User request'), false);
+    assert.ok(pack.includes('[No user request: the role wrote first, unasked'));
     // The transcript draws a header, not a user bubble (Claude and Codex both).
     const projected = projectionToConversation(projectConversation(second!));
     assert.equal(projected.codexConversation[0].origin, 'role-first');
     // The face's mark and tooltip.
     const unreadSummary = { ...summary };
+    assert.equal(summary.roleWaitsForYes, true);
     const status = roleStatus('writer', [unreadSummary], {});
     assert.equal(status.unread, true);
-    assert.equal(roleTooltip('Writer', status), 'Writer · wrote to you');
+    assert.equal(status.unreadWaitsForYes, true);
+    assert.equal(roleTooltip('Writer', status), 'Writer · waits for your yes');
+    const readOnly = roleStatus('writer', [{ ...unreadSummary, roleWaitsForYes: undefined }], {});
+    assert.equal(readOnly.unreadWaitsForYes, undefined);
+    assert.equal(roleTooltip('Writer', readOnly), 'Writer · wrote to you');
     assert.equal(roleStatus('writer', [{ ...unreadSummary, readAt: unreadSummary.lastReplyAt }], {}).unread, undefined);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });

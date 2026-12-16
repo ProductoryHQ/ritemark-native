@@ -20,6 +20,11 @@ interface ContextMessage {
   text: string;
   unanswered: boolean;
   dispatchState: DispatchReceiptStateV1 | 'unknown';
+  /**
+   * Sprint 194 (review of #1342): the turn a role opened itself. Its header is host-written and names the role, so
+   * it is never sent as the person's words: the entry carries a fixed label and no text.
+   */
+  roleFirst?: true;
 }
 
 interface ContextTurn {
@@ -121,7 +126,7 @@ function normalizeTurns(events: ConversationEventV1[]): ContextTurn[] {
       : { ...followUp, turnId: ownerTurnId });
   }
   return events
-    .filter((event): event is UserMessageEventV1 => event.kind === 'user-message' && (!event.origin || event.origin === 'role-first') && Boolean(event.text.trim()))
+    .filter((event): event is UserMessageEventV1 => event.kind === 'user-message' && (event.origin === 'role-first' || (!event.origin && Boolean(event.text.trim()))))
     .map((user) => {
       const assistant = assistants.get(user.turnId);
       const unanswered = !assistant;
@@ -134,7 +139,8 @@ function normalizeTurns(events: ConversationEventV1[]): ContextTurn[] {
           sequence: user.sequence,
           role: 'user',
           runtimeId: user.runtimeId,
-          text: user.text,
+          text: user.origin === 'role-first' ? '' : user.text,
+          ...(user.origin === 'role-first' ? { roleFirst: true as const } : {}),
           unanswered,
           dispatchState: receipts.get(user.turnId) ?? 'unknown',
         },
@@ -155,6 +161,7 @@ function normalizeTurns(events: ConversationEventV1[]): ContextTurn[] {
 }
 
 function renderMessage(message: ContextMessage, maxMessageBytes: number): string {
+  if (message.roleFirst) return `[No user request: the role wrote first, unasked · runtime=${message.runtimeId}]`;
   const label = message.role === 'user'
     ? `[User request · runtime=${message.runtimeId} · dispatch=${message.dispatchState}${message.unanswered ? ' · unanswered' : ''}]`
     : `[Assistant final · runtime=${message.runtimeId}]`;

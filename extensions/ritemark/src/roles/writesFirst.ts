@@ -19,12 +19,16 @@ export interface WritesFirstDeps {
   /** The role's switch: false means only when asked. */
   writesFirstOn(roleId: string): boolean;
   /** Post in the role's chat; false when its chat is busy (try again on a later pass). */
-  post(input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string }): Promise<boolean>;
+  post(input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string; waitsForYes: boolean }): Promise<boolean>;
   now?(): Date;
 }
 
 export type WritesFirstOutcome = 'posted' | 'already-today' | 'off' | 'nothing' | 'busy';
 
+/**
+ * The person's local calendar day: "once a day" is the day as they live it (the Mac's time zone), not UTC, so a
+ * role that wrote at 23:50 may write again at 00:10. The review of #1342 asked for this to be said.
+ */
 function localDay(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -34,9 +38,11 @@ const trimEnd = (text: string) => text.trim().replace(/[.!?]+$/, '');
 
 /** One line for one thing (the Experience lead's register: what happened, where it is, plain). */
 export function writesFirstLine(item: WritesFirstItem): string {
+  // The Experience lead's words (16 December 2026): what was not sent first, then where it is; a step not done
+  // gives the person the action.
   return item.kind === 'drafted'
-    ? `I drafted the follow-up for "${trimEnd(item.what)}". It's in Waiting for you to review; nothing was sent.`
-    : `I dropped "${trimEnd(item.what)}": ${trimEnd(item.why)}.`;
+    ? `I drafted the follow-up to "${trimEnd(item.what)}". Nothing was sent; it's in Waiting for you.`
+    : `I didn't do "${trimEnd(item.what)}": ${trimEnd(item.why)}. Tell me if I should.`;
 }
 
 /** The whole message: one line, or a short list when several things fold into it. */
@@ -57,7 +63,10 @@ export async function offerWritesFirst(
   const posted = await deps.post({
     roleId: role.id,
     runtimeId: role.runtimeId,
-    header: `${role.name} wrote first`,
+    // The name is capped where role.md is read (ROLE_NAME_LIMIT); it is shown, never sent to a model as words.
+    header: `${role.name} wrote to you`,
+    // A draft waits for the person's yes (its face's mark is red); a step not done alone never does.
+    waitsForYes: items.some((item) => item.kind === 'drafted'),
     text: writesFirstMessage(items),
     title: role.name,
   });
@@ -66,9 +75,96 @@ export async function offerWritesFirst(
   return 'posted';
 }
 
+// ── What waits between passes, and what the face shows when the role doesn't write (review of #1342) ──
+
+/** A Memento-like store (the folder's workspace state). */
+export interface WritesFirstMemory {
+  get<T>(key: string): T | undefined;
+  update(key: string, value: unknown): Thenable<void> | Promise<void>;
+}
+
+const PENDING_KEY = 'ritemark.writesFirst.pending';
+const QUIET_KEY = 'ritemark.writesFirst.quiet';
+/** At most this many things wait per role; the oldest go first. */
+const PENDING_LIMIT = 20;
+
+let memory: WritesFirstMemory | null = null;
+const quietListeners = new Set<() => void>();
+
+/** The daemon hands over the folder's workspace state (null when it goes away). */
+export function setWritesFirstMemory(next: WritesFirstMemory | null): void {
+  memory = next;
+}
+
+/** Things a role couldn't post yet (already wrote today, or its chat was busy), kept for the next pass. */
+export function pendingItems(roleId: string): WritesFirstItem[] {
+  return memory?.get<Record<string, WritesFirstItem[]>>(PENDING_KEY)?.[roleId] ?? [];
+}
+
+export async function setPendingItems(roleId: string, items: readonly WritesFirstItem[]): Promise<void> {
+  if (!memory) return;
+  const all = { ...(memory.get<Record<string, WritesFirstItem[]>>(PENDING_KEY) ?? {}) };
+  if (items.length) all[roleId] = items.slice(-PENDING_LIMIT);
+  else delete all[roleId];
+  await memory.update(PENDING_KEY, all);
+}
+
+export function rolesWithPending(): string[] {
+  return Object.keys(memory?.get<Record<string, WritesFirstItem[]>>(PENDING_KEY) ?? {});
+}
+
+/**
+ * Spec R8.3: with the switch off the role writes nothing, and its face alone shows what waits for the person's yes.
+ * The count of such drafts per role, until the person opens that role's chat.
+ */
+export function quietDrafts(roleId: string): number {
+  return memory?.get<Record<string, number>>(QUIET_KEY)?.[roleId] ?? 0;
+}
+
+export async function addQuietDrafts(roleId: string, count: number): Promise<void> {
+  if (!memory || count <= 0) return;
+  const all = { ...(memory.get<Record<string, number>>(QUIET_KEY) ?? {}) };
+  all[roleId] = (all[roleId] ?? 0) + count;
+  await memory.update(QUIET_KEY, all);
+  for (const listener of quietListeners) listener();
+}
+
+export async function clearQuietDrafts(roleId: string): Promise<boolean> {
+  if (!memory || !quietDrafts(roleId)) return false;
+  const all = { ...(memory.get<Record<string, number>>(QUIET_KEY) ?? {}) };
+  delete all[roleId];
+  await memory.update(QUIET_KEY, all);
+  for (const listener of quietListeners) listener();
+  return true;
+}
+
+export function onQuietDraftsChanged(listener: () => void): { dispose(): void } {
+  quietListeners.add(listener);
+  return { dispose: () => quietListeners.delete(listener) };
+}
+
+/**
+ * One pass for one role: what waited plus what is new. Posted: nothing waits any more. Off: nothing is posted, and
+ * the drafts among them show on the face. Already today, or a busy chat: everything waits for a later pass.
+ */
+export async function settleWritesFirst(
+  role: { id: string; name: string; runtimeId: AgentId },
+  fresh: readonly WritesFirstItem[],
+  deps: WritesFirstDeps,
+): Promise<WritesFirstOutcome> {
+  const items = [...pendingItems(role.id), ...fresh];
+  const outcome = await offerWritesFirst(role, items, deps);
+  if (outcome === 'posted' || outcome === 'nothing') await setPendingItems(role.id, []);
+  else if (outcome === 'off') {
+    await setPendingItems(role.id, []);
+    await addQuietDrafts(role.id, items.filter((item) => item.kind === 'drafted').length);
+  } else await setPendingItems(role.id, items);
+  return outcome;
+}
+
 // ── The host's chat, handed over once the AI sidebar exists ──
 
-type RoleMessagePoster = (input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string }) => Promise<boolean>;
+type RoleMessagePoster = (input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string; waitsForYes: boolean }) => Promise<boolean>;
 
 let poster: RoleMessagePoster | null = null;
 

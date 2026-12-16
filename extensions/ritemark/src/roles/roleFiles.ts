@@ -24,6 +24,8 @@ import { isAgentId } from '../runtime/registry';
 
 export const ROLES_DIR = path.join('.agents', 'roles');
 export const ROLE_FILE = 'role.md';
+/** A role's name, at most (the sheet's limit). */
+export const ROLE_NAME_LIMIT = 80;
 export const NOTES_FILE = 'notes.md';
 /** Only the last 16 KB of notes are read (Development manager, 9 December 2026). */
 export const NOTES_READ_LIMIT = 16 * 1024;
@@ -156,7 +158,8 @@ export function parseRole(id: string, text: string): RoleFile {
   if (!/^---[ \t]*\n/.test(normalized)) throw new Error('no frontmatter');
   const parsed = safeMatter(normalized);
   const fm: Fields = parsed.data && typeof parsed.data === 'object' ? (parsed.data as Fields) : {};
-  const name = str(fm, 'name').trim();
+  // The sheet allows 80 characters; a hand-edited role.md is held to the same (review of #1342).
+  const name = str(fm, 'name').trim().slice(0, ROLE_NAME_LIMIT).trim();
   if (!name) throw new Error('no name');
   const extra: Fields = {};
   for (const [k, v] of Object.entries(fm)) if (!KNOWN_FIELDS.has(k)) extra[k] = v;

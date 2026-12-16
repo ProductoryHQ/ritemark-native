@@ -2,6 +2,7 @@
  * Sprint 186 R6, R7: what the rail is told about the team, and what it asks.
  * Pure: the provider reads the files with `roleFiles` and posts this.
  */
+import { quietDrafts } from './writesFirst';
 import { listRoles, readNotes, type RoleEntry } from './roleFiles';
 import { listFolderSkills } from '../agent/discovery';
 import type { AgentId } from '../agent/types';
@@ -43,6 +44,7 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
       ...(date ? { lastNoteDate: date } : {}),
       notesTruncated: notes.truncated,
       writesFirst: role.writesFirst !== false,
+      ...(quietDrafts(role.id) ? { quietDrafts: quietDrafts(role.id) } : {}),
     });
   }
   return { type: 'roles/list', roles, unreadable, skills: listFolderSkills(projectRoot) };
