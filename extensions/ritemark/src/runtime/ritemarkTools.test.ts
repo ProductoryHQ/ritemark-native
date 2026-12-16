@@ -882,6 +882,32 @@ async function main(): Promise<void> {
       consent = 'declined';
       r = await runTool(book, { when: '2026-12-17T15:00', what: 'Read it again' }, { runtimeId: 'codex', browserPage: asWriter });
       assert.match(r.text, /runs steps only while the person is here/);
+      // A woken step: book_step refuses, drop_step records why, and the board only reads and asks.
+      const woken = new BrowserTurnPage('step:writer/x');
+      woken.roleId = 'writer';
+      woken.stepRun = { stepId: 'x' };
+      r = await runTool(book, { when: '2026-12-17T16:00', what: 'More' }, { runtimeId: 'claude-code', browserPage: woken });
+      assert.match(r.text, /never books another one/);
+      const drop = group.tools.find((tool) => tool.name === 'drop_step')!;
+      r = await runTool(drop, { why: 'They  replied.' }, { runtimeId: 'claude-code', browserPage: woken });
+      assert.equal(woken.stepRun.dropped, 'They replied.');
+      r = await runTool(drop, { why: 'x' }, { runtimeId: 'claude-code', browserPage: asWriter });
+      assert.equal(r.isError, true);
+      for (const name of ['add_card', 'update_card', 'move_card', 'report_result']) {
+        const tool = BOARD_TOOL_GROUP.tools.find((t) => t.name === name)!;
+        const refused = await runTool(tool, { card_id: 'n12abc', title: 't', summary: 's', stage: 'todo' }, { runtimeId: 'claude-code', browserPage: woken });
+        assert.match(refused.text, /only reads cards and writes its own draft/, name);
+      }
+      // OpenCode's process has every group; a woken step's page gets only board and roles (review of #1340, finding 2).
+      {
+        const injector = new RitemarkToolsInjector();
+        const listed = await injector.handleIpc({ op: 'list', group: 'browser' } as never, 'opencode', woken);
+        assert.deepEqual(listed, { tools: [] });
+        const called = await injector.handleIpc({ op: 'call', group: 'browser', tool: 'browser_navigate', params: { url: 'https://example.com' } } as never, 'opencode', woken);
+        assert.match((called as { text: string }).text, /only read the board and write its draft/);
+        const rolesList = await injector.handleIpc({ op: 'list', group: 'roles' } as never, 'opencode', woken);
+        assert.ok((rolesList as { tools: unknown[] }).tools.length > 0);
+      }
     } finally {
       tools.setRoleToolHost(() => null);
       fs.rmSync(project, { recursive: true, force: true });

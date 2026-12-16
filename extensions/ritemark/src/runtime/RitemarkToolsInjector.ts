@@ -49,6 +49,9 @@ function mcpContent(result: ToolResult): McpContent {
   };
 }
 
+/** The groups a woken step may use (Sprint 194). */
+const STEP_RUN_GROUPS = new Set<string>(['board', 'roles']);
+
 export class RitemarkToolsInjector {
   /**
    * New in-process SDK MCP servers, one per group, keyed by server name.
@@ -113,6 +116,10 @@ export class RitemarkToolsInjector {
   async handleIpc(request: RitemarkIpcRequest, runtimeId: AgentId = 'opencode', browserPage?: BrowserTurnPage): Promise<RitemarkIpcResult> {
     const group = toolGroupById(request.group);
     if (!group) return { text: `Unknown tool group: ${String(request.group)}`, isError: true };
+    // A woken step gets only the board and roles tools; OpenCode's process has every group (review of #1340, finding 2).
+    if (browserPage?.stepRun && !STEP_RUN_GROUPS.has(group.id)) {
+      return request.op === 'list' ? { tools: [] } : { text: 'A booked step can only read the board and write its draft.', isError: true };
+    }
     if (request.op === 'list') return { tools: group.tools.map(mcpToolDefinition) };
     const tool = group.tools.find((item) => item.name === request.tool);
     if (!tool) return { text: `Unknown tool: ${String(request.tool)}`, isError: true };

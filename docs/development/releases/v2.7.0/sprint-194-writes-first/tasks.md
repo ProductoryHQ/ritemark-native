@@ -17,14 +17,14 @@
 
 ## PR 2: Waking (High tier)
 
-- [ ] The scheduler ignores `.agents/roles/**` for cron, and gets a steps watcher
-- [ ] One-shot timers; late steps run once at start
-- [ ] Caps of 3 per role and 10 per project a day, counted from the result store
-- [ ] `StepRunHandler`: role context, model and effort, board tools, at most 15 tool turns
-- [ ] The one-write allow-list: real path, no symlink leaf, hash check
-- [ ] After the run: the card's files, the result line, the step done or dropped
-- [ ] The R6 path for Gemini and for declined consent: the first line of the next turn
-- [ ] Tests from scenarios S6–S12
+- [x] The scheduler ignores `.agents/roles/**` for cron, and gets a steps watcher
+- [x] Due steps run from a 30 s tick (StepScheduler), not one timer each; late steps run once at start
+- [x] Caps of 3 per role and 10 per project a day, counted from the result store
+- [x] `StepRunHandler`: role context, model and effort, board tools, at most 15 tool turns
+- [x] The one-write allow-list: real path, no symlink leaf, hash check
+- [x] After the run: the card's files, the result line, the step done or dropped
+- [x] The R6 path for Gemini and for declined consent: the first line of the next turn
+- [x] Tests from scenarios S6–S12
 
 ## PR 3: Writes first
 
@@ -37,6 +37,8 @@
 
 ## PR 4: Scheduled rows and the line below a signed card
 
+- [ ] The card's line when the person's edit stopped a write (spec R4.2; the step file notes `edited-by-person`)
+- [ ] "Waits until tomorrow" from `StepScheduler.waits`
 - [ ] Open steps in the Toolbox with Open card, Run now and Drop
 - [ ] The step's line below a signed card
 - [ ] Shots to the Experience lead before the merge

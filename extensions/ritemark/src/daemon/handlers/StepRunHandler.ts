@@ -1,0 +1,230 @@
+/**
+ * Sprint 194 R3, R4, R5: a woken step. A role's booked step came due; this runs it once, headless, on the role's
+ * own AI, with the role's context and notes first, and lets it write exactly one file: its card's draft.
+ *
+ * Built like AgentTaskHandler (a fresh runtime per run, never the sidebar's; 'ask' mode so every write and command
+ * comes to `onApprovalRequest`), with three differences:
+ *   - the role's context goes first (`extraSystemPrompt`), and the role's model and effort are used;
+ *   - Ritemark's board and roles tools are given, on a page holder marked as a step run: the board only reads and
+ *     asks, book_step refuses, drop_step records why the step no longer matters;
+ *   - the one-write rule (`checkStepWrite`): only the card's draft file, never through a link, never over a person's
+ *     edit. Codex runs in a read-only sandbox so its patches come to the approval too.
+ * At most STEP_MAX_TOOL_TURNS tool calls and approvals; the run is then cancelled.
+ */
+import * as crypto from 'crypto';
+import * as path from 'path';
+import type { AgentId } from '../../agent/types';
+import type { RuntimeSession, RuntimeTurnResult, UnifiedApprovalRequest, AgentRuntime } from '../../runtime/AgentRuntime';
+import { capabilitiesFor } from '../../runtime/capabilities';
+import { isAgentId } from '../../runtime/registry';
+import { BrowserTurnPage } from '../../browser/BrowserActionTools';
+import type { RitemarkTool, RitemarkToolGroup } from '../../runtime/ritemarkTools';
+import type { RitemarkToolsInjector } from '../../runtime/RitemarkToolsInjector';
+import type { RoleRunsOn } from '../../roles/teamTypes';
+import type { ThinkingEffort } from '../../runtime/thinkingEffort';
+import { lastDraftHash, saveStep, type RoleStep } from '../../roles/roleSteps';
+import type { BlockedActionDetail, TaskResult } from '../ScheduledTask';
+import { checkStepWrite, draftPathFor, ensureDraftsDir, sha256OfFile, type StepWriteRefusal } from '../stepWrite';
+import { STEP_MAX_TOOL_TURNS, draftedLine, stepPrompt, stepTaskId } from '../stepRun';
+
+/** Claude's built-in tools in a woken step: reading, and the two writes the approval checks. */
+export const STEP_CLAUDE_TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit'] as const;
+
+export interface StepRunDeps {
+  createRuntime(id: AgentId): AgentRuntime;
+  /** The role's name, context (role file and notes) and where it runs. */
+  role(workspace: string, roleId: string): { ok: true; name: string; context: string; runsOn?: RoleRunsOn } | { ok: false; reason: string };
+  /** The role's model and effort on this runtime. */
+  select(runtime: AgentId, runsOn: RoleRunsOn | undefined): { modelId: string | null; thinkingEffort: ThinkingEffort };
+  /** Ritemark's board and roles groups, when this window offers them. */
+  groups(): RitemarkToolGroup[];
+  injector: Pick<RitemarkToolsInjector, 'claudeMcpServers' | 'claudeAllowedTools' | 'codexDynamicTools' | 'codexToolCall'>;
+  /** After a draft landed: list it on the card and record the result line, by the role's AI. */
+  recordDraft(cardId: string, draftRelPath: string, runtime: AgentId, line: string): Promise<void>;
+  now?(): Date;
+}
+
+export type StepRunOutcome =
+  | { kind: 'drafted'; draft: string }
+  | { kind: 'dropped'; why: string }
+  | { kind: 'no-draft' }
+  | { kind: 'cannot-run'; reason: string };
+
+export interface StepRunReport {
+  result: TaskResult;
+  outcome: StepRunOutcome;
+  /** Every write and command the run was refused (the first one is the result's blockedAction). */
+  refused: Array<{ detail: BlockedActionDetail; reason: StepWriteRefusal }>;
+}
+
+/** The AI a role's step runs on: the role's own, else the one that booked it. */
+export function stepRuntime(step: RoleStep, runsOn: RoleRunsOn | undefined): AgentId | null {
+  const id = runsOn?.runtime ?? step.by;
+  return isAgentId(id) ? id : null;
+}
+
+export async function runStep(
+  workspace: string,
+  step: RoleStep,
+  options: { late: boolean },
+  deps: StepRunDeps,
+): Promise<StepRunReport> {
+  const now = deps.now ?? (() => new Date());
+  const startedAt = now().toISOString();
+  const runId = crypto.randomUUID();
+  const base = { taskId: stepTaskId(step.roleId, step.id), runId, startedAt };
+  const refused: StepRunReport['refused'] = [];
+  const finish = (outcome: StepRunOutcome, extra: Partial<TaskResult> = {}): StepRunReport => {
+    const finishedAt = now().toISOString();
+    const kind: TaskResult['outcome'] = outcome.kind === 'cannot-run' ? 'skipped' : refused.length ? 'blocked' : 'completed';
+    return {
+      result: {
+        ...base,
+        finishedAt,
+        durationMs: Date.parse(finishedAt) - Date.parse(startedAt),
+        outcome: kind,
+        ...(refused[0] ? { blockedAction: refused[0].detail } : {}),
+        ...(outcome.kind === 'cannot-run' ? { skipReason: outcome.reason } : {}),
+        ...extra,
+      },
+      outcome,
+      refused,
+    };
+  };
+
+  const role = deps.role(workspace, step.roleId);
+  if (!role.ok) return finish({ kind: 'cannot-run', reason: `role-unreadable: ${role.reason}` });
+  const runtimeId = stepRuntime(step, role.runsOn);
+  if (!runtimeId || !capabilitiesFor(runtimeId).unattendedRun) return finish({ kind: 'cannot-run', reason: 'runs-only-with-person' });
+
+  // The step is marked before the run starts, so a crash or a restart can never run it twice (spec R3.5).
+  saveStep(workspace, { ...step, status: options.late ? 'late' : step.status, extra: { ...step.extra, ran: startedAt } });
+
+  const draft = step.card ? draftPathFor(workspace, step.card) : null;
+  if (draft && !ensureDraftsDir(workspace)) {
+    saveStep(workspace, { ...step, status: 'done', extra: { ...step.extra, ran: startedAt, note: 'drafts folder is a link' } });
+    return finish({ kind: 'cannot-run', reason: 'drafts-folder-is-a-link' });
+  }
+  const hashBefore = draft ? sha256OfFile(draft) : null;
+  // The hash of the draft Ritemark last wrote for this card, by any step of any role (review of #1340, nit 5).
+  const expectedHash = step.card ? lastDraftHash(workspace, step.card) : undefined;
+
+  const page = new BrowserTurnPage(`step:${step.roleId}/${step.id}`);
+  page.roleId = step.roleId;
+  page.stepRun = { stepId: step.id, ...(step.card ? { cardId: step.card } : {}) };
+
+  let turns = 0;
+  let session: RuntimeSession | undefined;
+  const spend = (): boolean => {
+    turns += 1;
+    if (turns > STEP_MAX_TOOL_TURNS) {
+      void session?.cancel();
+      return false;
+    }
+    return true;
+  };
+  const groups = deps.groups().map((group) => countingGroup(group, spend));
+  const selection = deps.select(runtimeId, role.runsOn);
+  const runtime = deps.createRuntime(runtimeId);
+  let turnResult: RuntimeTurnResult | undefined;
+  const extraSystemPrompt = [
+    role.context,
+    stepPrompt({
+      what: step.what,
+      booked: step.booked || 'an earlier day',
+      ...(step.card ? { cardId: step.card } : {}),
+      ...(draft ? { draftPath: path.relative(workspace, draft) } : {}),
+      late: options.late,
+    }),
+  ].join('\n\n');
+
+  try {
+    try {
+      session = await runtime.createSession(runId, {
+        workspacePath: workspace,
+        approvalMode: 'ask',
+        extraSystemPrompt,
+        ...(selection.modelId ? { model: selection.modelId } : {}),
+        browserPage: page,
+        ...(runtimeId === 'claude-code' ? {
+          // None of the person's own settings, MCP servers or allow rules, and only these built-in tools: every
+          // write still comes to the approval below, and nothing can fetch or send (review of #1340, finding 1).
+          settingSources: [],
+          availableTools: [...STEP_CLAUDE_TOOLS],
+          // Tools of any other MCP server (a claude.ai account's, a managed policy's) are refused (round 2 condition).
+          onlyMcpServers: groups.map((group) => group.server),
+          ...(groups.length ? {
+            mcpServers: await deps.injector.claudeMcpServers(groups, page),
+            allowedTools: deps.injector.claudeAllowedTools(groups),
+          } : {}),
+        } : {}),
+        ...(runtimeId === 'codex' ? {
+          // Read-only, so every patch asks and comes through the one-write rule below.
+          codexSandboxMode: 'read-only',
+          codexApprovalPolicy: 'untrusted',
+          ...(groups.length ? {
+            codexDynamicTools: deps.injector.codexDynamicTools(groups),
+            onDynamicToolCall: (name: string, args: Record<string, unknown>) => deps.injector.codexToolCall(groups, name, args, page),
+          } : {}),
+        } : {}),
+        onProgress: () => { /* headless */ },
+        onApprovalRequest: (req: UnifiedApprovalRequest) => {
+          // After drop_step nothing more is written (review of #1340, nit 7).
+          const verdict = spend() && !page.stepRun?.dropped
+            ? checkStepWrite(req, { projectRoot: workspace, draft: draft ?? path.join(workspace, '\0no-draft'), ...(expectedHash ? { expectedHash } : {}) })
+            : { allow: false as const, reason: 'not-a-write' as const };
+          if (verdict.allow && draft) {
+            session?.respondToApproval(req.requestId, true, false);
+            return;
+          }
+          const reason = verdict.allow ? 'elsewhere' : verdict.reason;
+          refused.push({
+            detail: req.kind === 'file-write'
+              ? { kind: 'file-write', target: req.filePath ?? req.filePaths?.join(', ') ?? '' }
+              : { kind: 'shell-command', target: req.command ?? req.permissionLabel ?? '' },
+            reason,
+          });
+          session?.respondToApproval(req.requestId, false, false);
+        },
+        onComplete: (result: RuntimeTurnResult) => { turnResult = result; },
+      });
+    } catch (err) {
+      saveStep(workspace, { ...step, status: 'done', extra: { ...step.extra, ran: startedAt, note: 'the AI could not start' } });
+      return finish({ kind: 'cannot-run', reason: 'agent-runtime-unavailable' }, { errorMessage: err instanceof Error ? err.message : String(err) });
+    }
+    await session.prompt({ prompt: 'Run the step you booked now.', timeoutMinutes: 10, thinkingEffort: selection.thinkingEffort });
+  } finally {
+    runtime.dispose();
+  }
+
+  if (page.stepRun.dropped) {
+    saveStep(workspace, { ...step, status: 'dropped', extra: { ...step.extra, ran: startedAt, dropped: page.stepRun.dropped } });
+    return finish({ kind: 'dropped', why: page.stepRun.dropped });
+  }
+
+  const hashAfter = draft ? sha256OfFile(draft) : null;
+  if (draft && step.card && hashAfter && hashAfter !== hashBefore) {
+    saveStep(workspace, { ...step, status: 'done', draftHash: hashAfter, extra: { ...step.extra, ran: startedAt } });
+    const rel = path.relative(workspace, draft).split(path.sep).join('/');
+    const day = new Date(step.when).toLocaleDateString('en-GB', { weekday: 'long' });
+    await deps.recordDraft(step.card, rel, runtimeId, draftedLine(role.name, day));
+    return finish({ kind: 'drafted', draft: rel }, turnResult?.error ? { errorMessage: turnResult.error } : {});
+  }
+  // Spec R4.2: the person's edit stopped the write; the Toolbox and the card show it from this note (PR 4).
+  const edited = refused.some((r) => r.reason === 'edited-by-person');
+  saveStep(workspace, { ...step, status: 'done', extra: { ...step.extra, ran: startedAt, ...(edited ? { note: 'edited-by-person' } : {}) } });
+  return finish({ kind: 'no-draft' }, turnResult?.error ? { errorMessage: turnResult.error } : {});
+}
+
+/** The group with each tool counted against the run's tool turns; past the limit a tool refuses. */
+function countingGroup(group: RitemarkToolGroup, spend: () => boolean): RitemarkToolGroup {
+  return {
+    ...group,
+    tools: group.tools.map((tool): RitemarkTool => ({
+      ...tool,
+      run: (args, context) => spend()
+        ? tool.run(args, context)
+        : Promise.resolve({ text: `This step has used its ${STEP_MAX_TOOL_TURNS} tool turns. Stop now.`, isError: true }),
+    })),
+  };
+}
