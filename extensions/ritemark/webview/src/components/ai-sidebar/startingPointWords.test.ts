@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import { fillOf, pickOrigin, readyPointOf, startingPointsFor, startingSentence } from './startingPointWords'
 
+import { READY_REQUEST_TEXT, startingReadyRequest } from '../../../../src/guidance/readyRequest'
 import { READ_KINDS_PASSED, startingPlacesForAgents } from '../../../../src/guidance/startingPlace'
 import { createConversationState } from './conversationState'
 import { hydrateConversations, selectStartingPlace, useAISidebarStore } from './store'
@@ -18,7 +19,7 @@ assert.deepEqual(labels('project'), ['What is here?', 'Find what I wrote about�
 assert.deepEqual(labels('project', true), ['What is here?', 'Find what I wrote about…'], 'S41: About this project exists')
 assert.deepEqual(labels('empty_project'), ['This project is for…', 'Plan a first document with me'], 'S34')
 assert.deepEqual(labels('word_or_pdf'), ['Summarise this in five points', 'Turn this into a one-page brief', 'What does this say about…?'], 'S35')
-assert.deepEqual(labels('short_text'), ['Fill in the outline', 'Write a first draft from my notes'], 'S36')
+assert.deepEqual(labels('short_text'), ['Write a first draft from my notes', 'What is missing?'], 'short text without a ready request')
 assert.deepEqual(labels('long_text'), ['Tighten this for a client', 'What is missing?', 'Add a summary at the top'], 'S36')
 assert.deepEqual(labels('table'), ['What stands out here?', 'Write a short summary of this table'], 'S37')
 assert.deepEqual(labels('sample', true), ['Draft Module 4 from the brief', 'Summarise the call with the HR lead', 'What is here?'], 'S38')
@@ -29,7 +30,8 @@ for (const place of ['project', 'empty_project', 'word_or_pdf', 'short_text', 'l
 
 // Sprint 183 PR 8 (experience 35, "After 2.4", point 2): while the ready request is due it is the first point, whatever is
 // open; a click fills the box with the card's own request; the place's own points drop to two, so never more than three
-const filesRequest = { kind: 'files' as const, text: 'What can you do here? Look at the names first…', cursor: 47 }
+const filesRequest = startingReadyRequest('files', true)
+assert.ok(filesRequest)
 const emptyRequest = { kind: 'empty' as const, text: 'This project is for \nThen write About this project from it, and a first outline as a document.', cursor: 20 }
 const readyLabels = (place: Parameters<typeof startingPointsFor>[0], readyRequest: Parameters<typeof startingPointsFor>[1]['readyRequest']) =>
   startingPointsFor(place, { hasAbout: false, readyRequest }).map((point) => point.label)
@@ -42,10 +44,11 @@ assert.deepEqual(pickOrigin(startingPointsFor('long_text', { hasAbout: false, re
 assert.deepEqual(pickOrigin(startingPointsFor('long_text', { hasAbout: false, readyRequest: filesRequest })[1], 'long_text'), { startingPoint: 'long_text' }, 'a document\'s own point still counts')
 assert.deepEqual(pickOrigin(startingPointsFor('empty_project', { hasAbout: false, readyRequest: emptyRequest })[0], 'empty_project'), { readyRequest: 'what_for' })
 assert.deepEqual(pickOrigin(startingPointsFor('empty_project', { hasAbout: false })[0], 'empty_project'), { startingPoint: 'empty_project' }, 'not due: This project is for… counts as before')
-assert.deepEqual(startingPointsFor('long_text', { hasAbout: false, readyRequest: filesRequest })[0], { label: 'Sum up this folder', text: filesRequest.text, cursor: 47, ready: 'files' }, 'the same request the card sends')
+assert.deepEqual(startingPointsFor('long_text', { hasAbout: false, readyRequest: filesRequest })[0], { label: 'Sum up this folder', text: READY_REQUEST_TEXT.files, cursor: READY_REQUEST_TEXT.files.length, ready: 'files' }, 'the same request the card sends')
 assert.deepEqual(readyLabels('empty_project', emptyRequest), ['This project is for…', 'Plan a first document with me'], 'the empty project: its own point gives way, no twin')
 assert.deepEqual(startingPointsFor('empty_project', { hasAbout: false, readyRequest: emptyRequest })[0], { label: 'This project is for…', text: emptyRequest.text, cursor: 20, ready: 'empty' }, 'the two lines, the cursor after the lead')
-assert.deepEqual(readyLabels('short_text', emptyRequest), ['This project is for…', 'Fill in the outline', 'Write a first draft from my notes'])
+assert.deepEqual(readyLabels('short_text', filesRequest), ['Sum up this folder', 'Write a first draft from my notes', 'What is missing?'], 'short text with a folder request due')
+assert.deepEqual(readyLabels('short_text', emptyRequest), ['This project is for…', 'Write a first draft from my notes', 'What is missing?'])
 assert.deepEqual(readyLabels('word_or_pdf', { kind: 'sample' }), ['Draft Module 4 from the brief', 'Summarise this in five points', 'Turn this into a one-page brief'], 'the sample\'s own request')
 assert.deepEqual(startingPointsFor('sample', { hasAbout: false, readyRequest: { kind: 'sample' } }).map((point) => point.label), ['Draft Module 4 from the brief', 'Summarise the call with the HR lead', 'What is here?'], 'the sample on Home: no twin')
 assert.deepEqual(startingPointsFor('table', { hasAbout: false, readyRequest: { kind: 'sample' } })[0], { label: 'Draft Module 4 from the brief', text: 'Draft Module 4 from the brief', cursor: 29, ready: 'sample' })

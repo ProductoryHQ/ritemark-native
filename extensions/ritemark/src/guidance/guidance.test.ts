@@ -139,7 +139,7 @@ for (const file of ['Brief.docx', 'CLAUDE.md', 'AGENTS.md', '.DS_Store', 'Sub/Pl
     hide: 'Hide this in Leadership programme',
     busy: { button: 'Giving it to OpenCode…', note: 'It shows in Doing in a moment.' },
   });
-  assert.equal(READY_REQUEST_TEXT.files, 'What can you do here? Look at the names first, read only the five newest documents, say in a paragraph what is here, and end with two things you could do next.', 'frame 2 redrawn, then led by what the AI can do (6 November)');
+  assert.equal(READY_REQUEST_TEXT.files, 'Sum up this folder: look at the names first, read only the five newest documents, say in a paragraph what is here, and end with two things you could do next.', 'the folder request starts with the chat label');
   // Frame 3 redrawn: the person's sentence after "This project is for ", then the card's promise on the next line
   assert.equal(READY_REQUEST_TEXT.empty, 'This project is for \nThen write About this project from it, and a first outline as a document.');
   assert.equal(READY_REQUEST_CURSOR_EMPTY, 'This project is for '.length);

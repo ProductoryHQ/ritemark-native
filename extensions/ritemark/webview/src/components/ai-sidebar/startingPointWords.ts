@@ -24,7 +24,7 @@ const POINTS: Record<StartingPlace, readonly string[]> = {
   project: ['What is here?', 'Find what I wrote about…', WRITE_ABOUT],
   empty_project: ['This project is for…', 'Plan a first document with me'],
   word_or_pdf: ['Summarise this in five points', 'Turn this into a one-page brief', 'What does this say about…?'],
-  short_text: ['Fill in the outline', 'Write a first draft from my notes'],
+  short_text: ['Write a first draft from my notes', 'What is missing?'],
   long_text: ['Tighten this for a client', 'What is missing?', 'Add a summary at the top'],
   table: ['What stands out here?', 'Write a short summary of this table'],
   sample: ['Draft Module 4 from the brief', 'Summarise the call with the HR lead', 'What is here?'],
