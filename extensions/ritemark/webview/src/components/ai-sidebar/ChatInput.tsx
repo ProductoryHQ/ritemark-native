@@ -1980,22 +1980,24 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           </div>
         </div>
       </div>
-      {/* AI information, as a quiet line under the box (borrowed from Claude's and ChatGPT's line under theirs): the
-          chat's AI, then the link that opens today's AI information panel. Shorter below a 360 px webview, the link
-          alone below 260 px. Always there, so the information stays one click from the message box. */}
-      <p className="mt-1 flex flex-wrap items-baseline justify-center gap-x-1 px-2 text-center text-[10px] leading-snug text-[var(--r-ink-faint)]">
-        <span className="max-[259px]:hidden">
-          {aiLineName} can make mistakes.<span className="max-[359px]:hidden"> Check its work.</span>
-        </span>
-        <Button
-          type="button"
-          variant="link"
-          className="h-auto rounded-sm p-0 text-[10px] font-normal text-[var(--r-ink-muted)] underline decoration-[var(--r-hairline-strong)] underline-offset-2 hover:text-[var(--r-ink-strong)]"
-          onClick={() => aiInformation.setOpen(true)}
-        >
-          AI info
-        </Button>
-      </p>
+      {/* AI information, as a quiet line under the box after the first-use notice is hidden. */}
+      {!aiInformation.showFirstUse && (
+        <p className="mt-1 flex flex-wrap items-baseline justify-center gap-x-1 px-2 text-center text-[10px] leading-snug text-[var(--r-ink-faint)]">
+          <span className="max-[259px]:hidden">
+            {aiLineName} can make mistakes.<span className="max-[359px]:hidden"> Check its work.</span>
+          </span>
+          <Tooltip asChild label="Open AI information" side="top">
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto rounded-sm p-0 text-[10px] font-normal text-[var(--r-ink-muted)] underline decoration-[var(--r-hairline-strong)] underline-offset-2 hover:text-[var(--r-ink-strong)]"
+              onClick={() => aiInformation.setOpen(true)}
+            >
+              AI info
+            </Button>
+          </Tooltip>
+        </p>
+      )}
       <AIInformationDialog
         identity={aiIdentity}
         context={{

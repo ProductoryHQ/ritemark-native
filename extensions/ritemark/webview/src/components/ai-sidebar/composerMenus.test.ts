@@ -208,8 +208,10 @@ assert.ok(
 
 // AI information: a quiet line under the box, naming the chat's AI, with the link that opens the panel.
 const lineAt = chatInput.indexOf('{aiLineName} can make mistakes.');
-assert.ok(lineAt > chatInput.indexOf('{/* AI information, as a quiet line under the box'), 'The line sits under the box');
-const line = chatInput.slice(lineAt - 200, lineAt + 700);
+const lineStart = chatInput.indexOf('{/* AI information, as a quiet line under the box');
+assert.ok(lineStart >= 0 && lineAt > lineStart, 'The line sits under the box');
+const line = chatInput.slice(lineStart, chatInput.indexOf('<AIInformationDialog', lineAt));
+assert.match(line, /\{!aiInformation\.showFirstUse && \(\s*<p\b[\s\S]*<\/p>\s*\)\}/, 'The line only shows once the notice is hidden');
 assert.ok(line.includes('<span className="max-[259px]:hidden">'), 'Below 260 px the line is its link alone');
 assert.ok(line.includes('<span className="max-[359px]:hidden"> Check its work.</span>'), 'Below 360 px the line drops "Check its work."');
 assert.ok(line.includes('onClick={() => aiInformation.setOpen(true)}') && line.includes('AI info'), 'AI info opens the AI information panel');

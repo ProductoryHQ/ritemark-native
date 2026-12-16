@@ -12,7 +12,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { matterEngines, safeMatter } from '../utils/safeMatter';
-import { isRoleId, renameWithRetry, roleSubDir, writeNewFile } from './roleFiles';
+import { isRoleId, listRoles, renameWithRetry, roleSubDir, writeNewFile } from './roleFiles';
 
 export const STEP_STATUSES = ['booked', 'done', 'dropped', 'late'] as const;
 export type StepStatus = (typeof STEP_STATUSES)[number];
@@ -221,9 +221,11 @@ export function bookStep(
   }
   const day = localIso(date).slice(0, 10);
   const base = `${day}-${slugOf(what)}`;
-  const taken = new Set(listRoleSteps(projectRoot, input.roleId).map((s) => s.id));
+  // Every name on disk is taken, parsable or not: a step the person hand-edited into a broken state is never overwritten.
+  const dir = stepsDir(projectRoot, input.roleId);
+  const taken = (name: string) => lstatOrNull(path.join(dir, `${name}.md`)) !== null;
   let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  for (let n = 2; taken(id); n++) id = `${base}-${n}`;
   const step: RoleStep = {
     id,
     roleId: input.roleId,
@@ -237,4 +239,46 @@ export function bookStep(
   };
   saveStep(projectRoot, step);
   return step;
+}
+
+/**
+ * Spec R6: due steps that wait for the person, taken into the role's next turn with them. A step is taken when its
+ * AI can't run on its own, or when it has been due for longer than `graceMs` without a woken run having started
+ * (the folder runs steps only while the person is here, or the caps held it). Each is marked done here, so it is
+ * taken once. Returns the lines the turn starts with.
+ */
+export function takeWaitingSteps(
+  projectRoot: string,
+  roleId: string,
+  options: { now?: Date; canRunAlone: boolean; graceMs?: number },
+): string[] {
+  const now = options.now ?? new Date();
+  const grace = options.graceMs ?? 120_000;
+  const lines: string[] = [];
+  for (const step of listRoleSteps(projectRoot, roleId)) {
+    if (step.status !== 'booked' || step.extra.ran) continue;
+    const dueFor = now.getTime() - Date.parse(step.when);
+    if (dueFor < 0 || (options.canRunAlone && dueFor < grace)) continue;
+    const day = new Date(step.when).toLocaleDateString('en-GB', { weekday: 'long' });
+    lines.push(`This was due on ${day}: ${step.what.replace(/[.!?]+$/, '')}.`);
+    saveStep(projectRoot, { ...step, status: 'done', extra: { ...step.extra, ran: localIso(now), withPerson: true } });
+  }
+  return lines;
+}
+
+/**
+ * The sha256 of the draft Ritemark last wrote for a card: the newest `draftHash` on any role's step for it.
+ * The draft belongs to the card, so a later step on the same card may update its own earlier draft.
+ */
+export function lastDraftHash(projectRoot: string, cardId: string): string | undefined {
+  let best: { at: number; hash: string } | undefined;
+  for (const entry of listRoles(projectRoot)) {
+    if (!entry.ok) continue;
+    for (const step of listRoleSteps(projectRoot, entry.role.id)) {
+      if (step.card !== cardId || !step.draftHash) continue;
+      const at = Date.parse(String(step.extra.ran ?? step.when));
+      if (!best || at > best.at) best = { at, hash: step.draftHash };
+    }
+  }
+  return best?.hash;
 }
