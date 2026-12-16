@@ -21,6 +21,18 @@ function displayFileName(path: string): string {
   return segments[segments.length - 1] || path;
 }
 
+// ── A role wrote first (Sprint 194 R7) ──
+
+/** The muted line above a message a role wrote unasked: no user bubble, because the person said nothing. */
+export function RoleFirstHeader({ children }: { children: ReactNode }) {
+  return (
+    <div data-role-first className="flex items-center gap-1.5 select-none text-[11px] text-[var(--r-ink-muted)]">
+      <Icon name="chat-circle" size={12} />
+      <span>{children}</span>
+    </div>
+  );
+}
+
 // ── User Prompt ──
 
 interface UserPromptBubbleProps {

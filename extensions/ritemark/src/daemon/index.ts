@@ -7,6 +7,7 @@ import { isEnabled } from '../features/featureGate';
 import { getConsentState, setConsentState, type ConsentState } from './workspaceConsent';
 import { setRoleToolHost } from '../runtime/ritemarkTools';
 import { createStepScheduler } from './stepHost';
+import { setWritesFirstMemory } from '../roles/writesFirst';
 import type { StepScheduler } from './StepScheduler';
 
 export interface DaemonController {
@@ -65,9 +66,11 @@ export function initDaemon(
     );
     scheduler.start();
     // Sprint 194: roles' booked steps, under the same consent and flag.
+    setWritesFirstMemory(context.workspaceState);
     stepScheduler = createStepScheduler({
       workspace: workspacePath,
       store,
+      memory: context.workspaceState,
       consentGranted: () => consentOf() === 'granted',
       enabled: () => isEnabled('scheduled-tasks-daemon'),
       onRunsChanged: () => runsChanged.fire(),
@@ -185,7 +188,7 @@ export function initDaemon(
           break;
       }
     }),
-    { dispose: () => { scheduler?.stop(); stepScheduler?.stop(); } }
+    { dispose: () => { scheduler?.stop(); stepScheduler?.stop(); setWritesFirstMemory(null); } }
   );
 
   return {

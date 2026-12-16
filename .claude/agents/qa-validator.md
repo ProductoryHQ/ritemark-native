@@ -103,9 +103,9 @@ cd extensions/ritemark && npm test; echo "test_exit=$?"
 # Must print test_exit=0
 ```
 
-`npm test` runs the `pretest` chain, then the `test` chain in `extensions/ritemark/package.json`. Each entry is a standalone `npx tsx <file>.test.ts`, joined with `&&`: the first failing file stops the run and the exit code is non-zero. Exit 0 therefore means every file ran and passed, including `FlowIntegration.test.ts`. The last file in the `test` string is the last one that runs.
+`npm test` runs the extension suite through `scripts/run-test-shard.mjs`. Name new files `*.test.ts` beside their source so the glob finds them. The runner reports every top-level failure and exits non-zero if any command fails. Each npm group still stops at its first failure.
 
-The default suite is hermetic. It needs no Claude login, no API keys, no network and no extension host. `SaveFileNodeExecutor.integration.test.ts` belongs in it because it stubs `vscode` and writes only to a temp directory. Tests that call real services live in `npm run test:integration`, which is **not** part of this gate. Never add a test that needs a live environment to `test` or `pretest`. A file that always fails there hides every file after it, which is how about 50 test files went unrun until 2026-09-22.
+The default suite is hermetic. It needs no Claude login, no API keys, no network and no extension host. `SaveFileNodeExecutor.integration.test.ts` belongs in it because it stubs `vscode` and writes only to a temp directory. Tests that call real services live in `npm run test:integration`. Give each live test an exclusion reason in `scripts/test-config.json` so glob discovery skips it.
 
 **When to run:** If any of these are modified:
 - `src/flows/**/*.ts`
@@ -118,8 +118,7 @@ The default suite is hermetic. It needs no Claude login, no API keys, no network
 ```
 FAILED: Extension test suite
 
-npm test stopped at the first failing file (the last test output printed).
-Files after it in the chain did not run.
+npm test lists failed commands in its final summary. For a failed npm group, find the first failing file in that group’s output.
 
 For flow files, a failure usually means:
 - Flow validation errors

@@ -6,12 +6,12 @@
 //
 //   node scripts/run-touched-tests.mjs <base-ref> [--dry-run]      e.g. origin/main
 //
-// The tests come from package.json's "test" chain, so a test outside the chain never runs here.
-// A `npm run test:x` group in the chain runs whole when any of its files is touched. Every
+// A configured `npm run test:x` group runs whole when any of its files is touched. Every
 // selected command runs, even after a failure, so one red run names every failing file.
 import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, normalize } from 'node:path';
+import { getTestUnits } from './test-commands.mjs';
 
 const [base, flag] = process.argv.slice(2);
 const dryRun = flag === '--dry-run';
@@ -20,21 +20,8 @@ if (!base || (flag && !dryRun)) {
 	process.exit(2);
 }
 
-const scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
-const split = (chain) => chain.split(' && ').map((c) => c.trim()).filter(Boolean);
-const fileOf = (command) => command.match(/(\S+\.test\.[cm]?[jt]sx?)\b/)?.[1];
-
-// The test files one command covers; an `npm run test:x` line covers its group's files, nested groups included.
-function filesOf(command, seen = new Set()) {
-	const group = command.match(/^npm run (test:\S+)$/)?.[1];
-	if (!group) return [...command.matchAll(/(\S+\.test\.[cm]?[jt]sx?)\b/g)].map((m) => m[1]);
-	if (seen.has(group)) return [];
-	seen.add(group);
-	return split(scripts[group] ?? '').flatMap((c) => filesOf(c, seen));
-}
-
-// Each runnable command in the chain, with the test files it covers.
-const units = split(scripts.test).map((command) => ({ command, files: filesOf(command).map((f) => normalize(f)) }));
+const isTestFile = (file) => /\.test\.[cm]?[jt]sx?$/.test(file);
+const units = getTestUnits().map(({ command, files }) => ({ command, files: files.map((f) => normalize(f)) }));
 
 // What the PR changed, relative to extensions/ritemark/.
 const diff = spawnSync('git', ['diff', '--name-only', '--diff-filter=ACMR', `${base}...HEAD`, '--', '.'], { encoding: 'utf8' });
@@ -46,7 +33,7 @@ const prefix = spawnSync('git', ['rev-parse', '--show-prefix'], { encoding: 'utf
 const changed = diff.stdout.split('\n').filter(Boolean).map((f) => normalize(f.startsWith(prefix) ? f.slice(prefix.length) : f));
 const changedSet = new Set(changed);
 const stripExt = (p) => p.replace(/\.(d\.)?[cm]?[jt]sx?$/, '').replace(/\/index$/, '');
-const changedModules = new Set(changed.filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !fileOf(f)).map(stripExt));
+const changedModules = new Set(changed.filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !isTestFile(f)).map(stripExt));
 
 // Does this test file import a changed module directly (relative imports only; deeper chains wait for the daily set)?
 function importsChanged(testFile) {
@@ -59,13 +46,13 @@ function importsChanged(testFile) {
 }
 
 const selected = units.filter((u) => u.files.some((f) => changedSet.has(f) || importsChanged(f)));
-const inChain = new Set(units.flatMap((u) => u.files));
-const outside = changed.filter((f) => fileOf(f) && !inChain.has(f));
+const inSuite = new Set(units.flatMap((u) => u.files));
+const outside = changed.filter((f) => isTestFile(f) && !inSuite.has(f));
 
 console.log(`${changed.length} changed files; ${selected.length} of ${units.length} test commands touched`);
 const untested = changed.filter((f) => !/\.[cm]?[jt]sx?$/.test(f) && f !== 'package.json' && f !== 'package-lock.json');
 for (const f of untested) console.log(`! ${f} is not code; tests that read it run in the daily set, not here`);
-for (const f of outside) console.log(`! ${f} is not in package.json's test chain, so it does not run here or in the daily set`);
+for (const f of outside) console.log(`! ${f} is outside the default test suite`);
 
 if (dryRun) {
 	for (const { command } of selected) console.log(`would run: ${command}`);

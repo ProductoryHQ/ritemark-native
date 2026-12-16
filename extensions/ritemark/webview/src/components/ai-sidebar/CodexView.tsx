@@ -14,7 +14,7 @@ import { useRef, useEffect, useState } from 'react';
 import { useAISidebarStore, useActiveConversation } from './store';
 import { Icon } from '../ui/Icon';
 import { Button } from '../ui/button';
-import { UserPromptBubble, AIResponseBubble } from './ChatBubbles';
+import { UserPromptBubble, RoleFirstHeader, AIResponseBubble } from './ChatBubbles';
 import { AgentQuestion } from './AgentQuestion';
 import { PlanReviewCard } from './PlanReviewCard';
 import { RenderedMarkdown } from './RenderedMarkdown';
@@ -182,10 +182,14 @@ export function CodexTurn({
         </div>
       )}
 
-      {/* User message */}
-      <UserPromptBubble attachments={turn.attachments} activeFilePath={turn.activeFilePath} activeFileLabel={turn.activeFileLabel} from={turn.from}>
-        {turn.userPrompt}
-      </UserPromptBubble>
+      {/* User message, or the line above a message the role wrote first (Sprint 194) */}
+      {turn.origin === 'role-first' ? (
+        <RoleFirstHeader>{turn.userPrompt}</RoleFirstHeader>
+      ) : (
+        <UserPromptBubble attachments={turn.attachments} activeFilePath={turn.activeFilePath} activeFileLabel={turn.activeFileLabel} from={turn.from}>
+          {turn.userPrompt}
+        </UserPromptBubble>
+      )}
 
       {/* Collapsible activities */}
       {hasNamedSteps && turn.isRunning && <ActivityDetails activities={turn.activities} running />}

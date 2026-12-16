@@ -28,15 +28,20 @@
 
 ## PR 3: Writes first
 
-- [ ] The consent card in the booking reply (spec R2): Allow / Only when I'm here
-- [ ] `ConversationController.appendRoleMessage`
-- [ ] `writesFirst.ts`: fold the items, one message a day, respect the switch
-- [ ] The badge counts unread role chats
-- [ ] `writesFirst` in `role.md`, and the switch on the role's card
-- [ ] Tests from scenarios S13–S15
+- [ ] The consent card in the booking reply (spec R2): Allow / Only when I'm here — split into PR 3b
+- [ ] PR 3b: writes first for an `ask_user` from a woken run (spec R7.1, third trigger), moved here in the review of #1342
+- [x] `ConversationController.postRoleMessage`: one finished turn with a `role-first` header, unread unless in front
+- [x] `writesFirst.ts`: fold the items, one message a day, respect the switch
+- [x] The badge counts unread role chats
+- [x] `writesFirst` in `role.md`, and the switch in the role's sheet
+- [x] Tests from scenarios S13–S15
 
 ## PR 4: Scheduled rows and the line below a signed card
 
+- [ ] No "Done" chip under a role's unasked message; the thumbs stay (Experience lead, 16 December)
+- [ ] Home's Waiting for you says "<Role> wrote to you" for a role's message, the chat header's words; "<AI> replied in …" stays for real replies (Experience lead, 16 December)
+- [ ] The history icon's amber unread dot: check whether role messages light it; if so, unread is the accent and a yes is red, with no fourth colour (Experience lead, 16 December)
+- [ ] Shots of the Home line and a message without "Done", Light and Dark
 - [ ] The card's line when the person's edit stopped a write (spec R4.2; the step file notes `edited-by-person`)
 - [ ] "Waits until tomorrow" from `StepScheduler.waits`
 - [ ] Open steps in the Toolbox with Open card, Run now and Drop
