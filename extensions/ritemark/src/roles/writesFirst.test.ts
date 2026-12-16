@@ -13,7 +13,7 @@ import { resolveProjectScope } from '../conversations/projectScope';
 import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { projectConversation } from '../conversations/protocol';
 import { decodeConversationRecordV1, hasUnreadReply, summarizeConversationRecord } from '../conversations/types';
-import { offerWritesFirst, pendingItems, quietDrafts, clearQuietDrafts, setWritesFirstMemory, settleWritesFirst, writesFirstMessage, type WritesFirstDeps } from './writesFirst';
+import { clearQuietForFront, escapeMarkdown, offerWritesFirst, writesFirstRuntime, addQuietDrafts, pendingItems, quietDrafts, clearQuietDrafts, setWritesFirstMemory, settleWritesFirst, writesFirstMessage, type WritesFirstDeps } from './writesFirst';
 import { ROLE_NAME_LIMIT, parseRole, serializeRole } from './roleFiles';
 import { roleFieldsFrom } from './rolesProtocol';
 import { roleStatus, roleTooltip } from '../../webview/src/components/ai-sidebar/team/teamModel';
@@ -101,6 +101,29 @@ async function run(): Promise<void> {
     assert.equal(roleTooltip('Checker', quiet), 'Checker · waits for your yes');
     assert.equal(await clearQuietDrafts('checker'), true);
     assert.equal(quietDrafts('checker'), 0);
+    setWritesFirstMemory(null);
+  }
+
+  // ── Review of #1342, round 2 ──
+  {
+    // A role with no Runs on still posts what waited: the AI is kept with the item.
+    assert.equal(writesFirstRuntime(null, undefined, [{ kind: 'drafted', what: 'A', runtimeId: 'codex' }]), 'codex');
+    assert.equal(writesFirstRuntime('claude-code', 'codex', []), 'claude-code');
+    assert.equal(writesFirstRuntime(null, 'gemini', []), 'gemini');
+    assert.equal(writesFirstRuntime(null, undefined, [{ kind: 'drafted', what: 'A' }]), undefined);
+    // The step's words and the reason can't make a link or a picture.
+    const line = writesFirstMessage([{ kind: 'dropped', what: '![x](https://evil.example/p.png)', why: '[click](https://evil.example)' }]);
+    assert.doesNotMatch(line, /(^|[^\\])!\[|(^|[^\\])\]\(/);
+    assert.equal(escapeMarkdown('a*b_c'), 'a\\*b\\_c');
+    // The quiet mark clears by role id while that role is in front, even with no saved chat.
+    const store: Record<string, unknown> = {};
+    setWritesFirstMemory({ get: <T,>(k: string) => store[k] as T | undefined, update: async (k, v) => { store[k] = v; } });
+    await addQuietDrafts('writer', 2);
+    assert.equal(await clearQuietForFront(undefined, true), false);
+    assert.equal(await clearQuietForFront('writer', false), false);
+    assert.equal(quietDrafts('writer'), 2);
+    assert.equal(await clearQuietForFront('writer', true), true);
+    assert.equal(quietDrafts('writer'), 0);
     setWritesFirstMemory(null);
   }
 

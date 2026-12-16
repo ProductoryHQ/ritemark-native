@@ -9,8 +9,10 @@
 import type { AgentId } from '../agent/types';
 
 export type WritesFirstItem =
-  | { kind: 'drafted'; what: string }
-  | { kind: 'dropped'; what: string; why: string };
+  | { kind: 'drafted'; what: string; runtimeId?: AgentId }
+  | { kind: 'dropped'; what: string; why: string; runtimeId?: AgentId };
+// `runtimeId`: the AI the step ran on, kept with the item so a later pass can post it for a role with no Runs on
+// (review of #1342, round 2).
 
 export interface WritesFirstDeps {
   /** The local day (`yyyy-mm-dd`) the role last wrote first, if ever. */
@@ -36,19 +38,41 @@ function localDay(d: Date): string {
 
 const trimEnd = (text: string) => text.trim().replace(/[.!?]+$/, '');
 
+/**
+ * The step's sentence and the drop reason came from a role's file and an AI; the message is drawn as Markdown, so
+ * they are escaped and can't make a link or a picture (review of #1342: the webview allows https images).
+ */
+export function escapeMarkdown(text: string): string {
+  return text.replace(/[\\`*_{}[\]()#+\-.!|<>~]/g, (c) => `\\${c}`).replace(/\s+/g, ' ');
+}
+
+const quoted = (text: string) => escapeMarkdown(trimEnd(text));
+
 /** One line for one thing (the Experience lead's register: what happened, where it is, plain). */
 export function writesFirstLine(item: WritesFirstItem): string {
   // The Experience lead's words (16 December 2026): what was not sent first, then where it is; a step not done
   // gives the person the action.
   return item.kind === 'drafted'
-    ? `I drafted the follow-up to "${trimEnd(item.what)}". Nothing was sent; it's in Waiting for you.`
-    : `I didn't do "${trimEnd(item.what)}": ${trimEnd(item.why)}. Tell me if I should.`;
+    ? `I drafted the follow-up to "${quoted(item.what)}". Nothing was sent; it's in Waiting for you.`
+    : `I didn't do "${quoted(item.what)}": ${quoted(item.why)}. Tell me if I should.`;
 }
 
 /** The whole message: one line, or a short list when several things fold into it. */
 export function writesFirstMessage(items: readonly WritesFirstItem[]): string {
   if (items.length === 1) return writesFirstLine(items[0]);
   return [`${items.length} things since you were last here:`, ...items.map((item) => `- ${writesFirstLine(item)}`)].join('\n');
+}
+
+/**
+ * The AI a role writes first on: the one its step just ran on, else its Runs on, else the one kept with a waiting
+ * item. A role with no Runs on still posts what waited (review of #1342, round 2).
+ */
+export function writesFirstRuntime(
+  fromStep: AgentId | null | undefined,
+  runsOn: AgentId | undefined,
+  items: readonly WritesFirstItem[],
+): AgentId | undefined {
+  return fromStep ?? runsOn ?? items.find((item) => item.runtimeId)?.runtimeId;
 }
 
 export async function offerWritesFirst(
@@ -136,6 +160,16 @@ export async function clearQuietDrafts(roleId: string): Promise<boolean> {
   await memory.update(QUIET_KEY, all);
   for (const listener of quietListeners) listener();
   return true;
+}
+
+/**
+ * The role whose chat is in front on a shown sidebar has nothing quiet left to show: clear its mark. Called when
+ * the front changes and when quiet drafts arrive (review of #1342, round 2: by role id, so a role whose chat isn't
+ * saved yet clears too).
+ */
+export async function clearQuietForFront(roleId: string | undefined, visible: boolean): Promise<boolean> {
+  if (!roleId || !visible) return false;
+  return clearQuietDrafts(roleId);
 }
 
 export function onQuietDraftsChanged(listener: () => void): { dispose(): void } {

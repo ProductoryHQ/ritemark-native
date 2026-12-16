@@ -5,7 +5,8 @@
  * + adds to the team or starts a chat without a role. With no roles, a faded
  * Writer offers itself.
  */
-import { useMemo, useState } from 'react';
+import { vscode } from '../../../lib/vscode';
+import { useMemo, useState, useEffect } from 'react';
 import { Button } from '../../ui/button';
 import { Icon } from '../../ui/Icon';
 import {
@@ -61,6 +62,10 @@ export function TeamSection() {
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
 
   const activeRoleId = roleIdOfConversation(conversations, summaries, activeId);
+  // Sprint 194 R8.3: the host clears a role's quiet mark while its chat is in front (review of #1342, round 2).
+  useEffect(() => {
+    vscode.postMessage({ type: 'roles/in-front', roleId: activeRoleId ?? null });
+  }, [activeRoleId]);
   const statuses = useMemo(
     () => new Map(roles.map((role) => [role.id, roleStatus(role.id, summaries, conversations, role.quietDrafts ?? 0)])),
     [roles, summaries, conversations],
