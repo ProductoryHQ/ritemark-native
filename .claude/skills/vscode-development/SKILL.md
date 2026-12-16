@@ -324,8 +324,8 @@ cd extensions/ritemark
 npm test                  # Default suite: hermetic unit tests, must exit 0
 npm run test:integration  # Live executor tests (API keys / Claude login); not in npm test
 ```
-- Ritemark does not use Mocha or the Extension Development Host test runner. Each test file is a standalone `npx tsx <file>.test.ts` script that exits non-zero on failure, chained with `&&` in `package.json` (`pretest` first, then `test`).
-- `npm test` must stay hermetic: no login, API key, network or real `vscode` module. A test that needs any of those goes in `test:integration`. One file that always fails in the `&&` chain hides every file after it.
+- Name a new test `*.test.ts` beside its source under `extensions/ritemark/src` or `extensions/ritemark/webview/src`. The runner finds it by glob and defaults to `npx tsx`. See `extensions/ritemark/scripts/test-config.json` for runner overrides. Use `node scripts/run-test-shard.mjs --list` from the extension directory to see the commands.
+- Keep `npm test` hermetic. Put tests that need a login, API key, network or real `vscode` module in `test:integration` and add a reason for excluding each one in `scripts/test-config.json`.
 - A test removes every temp folder it makes, pass or fail (17–18 Nov 2026: left-behind folders filled the disk twice). In a plain `main()` test, make them with `makeTempDir(prefix)` from `src/testing/tempDir.ts` (removed when the process exits); in a `node:test` file, use `after`/`t.after` or `try/finally`. `npm run test:temp-leftovers` runs the whole chain with a temp folder of its own and fails if anything is left in it (`scripts/qa/test-temp-leftovers.mjs`; it also takes `-- <command>` for one file).
 - Flow and integration-tier details: `.claude/skills/flow-testing/SKILL.md`.
 
