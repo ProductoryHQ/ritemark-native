@@ -295,7 +295,8 @@ export interface AgentConversationTurn {
    * background work finished. It has no user prompt; the transcript shows a
    * muted header line instead of a user bubble.
    */
-  origin?: 'human' | 'background-task';
+  /** Sprint 194 R7: 'role-first' when a role wrote first, unasked; `userPrompt` is then the header line. */
+  origin?: 'human' | 'background-task' | 'role-first';
   /**
    * Sprint 99 (R5): the conversation this turn belongs to. Optional so
    * pre-Sprint-99 saved conversations still load; the store stamps it on
@@ -419,6 +420,8 @@ export interface CodexSidebarStatus {
 
 export interface CodexConversationTurn {
   id: string;
+  /** Sprint 194 R7: 'role-first' when a role wrote first, unasked; `userPrompt` is then the header line. */
+  origin?: 'role-first';
   /** Sprint 186 R8: @Writer sent this message here from another chat ("From: <title>"). */
   from?: { conversationId: string; title: string };
   /** Sprint 162 PR 5: the theme changes this turn made. */

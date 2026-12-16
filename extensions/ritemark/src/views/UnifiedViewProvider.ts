@@ -183,6 +183,8 @@ import {
 } from '../conversations/runtimeAttachmentPolicy';
 import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
+import { takeWaitingSteps } from '../roles/roleSteps';
+import { clearQuietForFront, onQuietDraftsChanged, setRoleMessagePoster } from '../roles/writesFirst';
 import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
 import { isRoleId } from '../roles/roleId';
 import { roleTaskSelection } from '../roles/roleTaskSelection';
@@ -465,6 +467,10 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   private readonly _turnsLeftByRestart: Promise<void>;
   /** The conversations this window runs turns in, for other windows' sweeps. */
   private readonly _turnOwners: TurnOwners;
+  /** Sprint 194 R8.3: hears quiet drafts change, to send the roles again. */
+  private _quietDraftsListener: { dispose(): void } | undefined;
+  /** Sprint 194 R8.3: the role whose chat the rail has in front, if any. */
+  private _frontRoleId: string | undefined;
   private readonly _conversationTitleGenerator: ConversationTitleGenerator;
   private _continuationHostSecretPromise: Promise<string> | null = null;
   /** Sprint 160 (#696): each sign-in card's line on the sheet ("didn't finish", "didn't open"), until the next sign-in. */
@@ -553,6 +559,13 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       rolloutMode: () => conversationCutover.resolve(isEnabled('durableAgentConversations')),
       markHostAuthority: () => conversationCutover.establishHostAuthority(),
       migrator: new LegacyConversationMigrator(conversationStore),
+    });
+    // Sprint 194 R7: a role writes first into its own chat, through this controller.
+    setRoleMessagePoster(async (input) => (await this._conversationController.postRoleMessage(input)) !== null);
+    // Sprint 194 R8.3: a role whose switch is off shows its waiting drafts on its face; the rail hears each change.
+    this._quietDraftsListener = onQuietDraftsChanged(() => {
+      this._sendRoles();
+      void clearQuietForFront(this._frontRoleId, this._view?.visible === true);
     });
     this._answerFeedback = new AnswerFeedbackHost({
       guidance: guidanceStore,
@@ -978,6 +991,13 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
         }
 
         // ── Sprint 186 (R2, R6, R7): the team ──
+        case 'roles/in-front': {
+          // Sprint 194 R8.3: the role whose chat the rail shows; its quiet mark clears while it's in front.
+          if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          this._frontRoleId = typeof message.roleId === 'string' && isRoleId(message.roleId) ? message.roleId : undefined;
+          void clearQuietForFront(this._frontRoleId, this._view?.visible === true);
+          break;
+        }
         case 'roles/list-request': {
           if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
           void webviewView.webview.postMessage(rolesListMessage(this._roleProjectRoot()));
@@ -1424,6 +1444,19 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           //    Sprint 79 unifies the plumbing, NOT the behavior — see architecture.md) ──
           let prompt: string = message.prompt;
           let turnAttachments = attachments;
+          // Sprint 194 (R6): a role's due steps that waited for the person run in this turn, said first.
+          if (roleTurn?.ok) {
+            try {
+              const due = takeWaitingSteps(this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', roleTurn.roleId, {
+                canRunAlone: capabilitiesFor(agentId as AgentId).unattendedRun,
+              });
+              if (due.length) {
+                prompt = `[Steps you booked that waited for the person. Begin your answer with these lines, then do them, drafting into each card and never sending.]\n${due.join('\n')}\n\n${prompt}`;
+              }
+            } catch (error) {
+              console.warn('[Ritemark] booked steps could not be read:', error);
+            }
+          }
 
           // @mentioned agent definitions prepended as hidden context (Claude Code).
           if (isClaudeCode && Array.isArray(mentionedAgentPaths) && mentionedAgentPaths.length > 0) {
@@ -3195,6 +3228,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   private _markInFrontRead(): void {
     const conversationId = this._activeConversationId;
     if (!conversationId || this._view?.visible !== true) return;
+    // Sprint 194 R8.3: the role in front has seen what it left; its face's quiet mark goes.
+    void clearQuietForFront(this._frontRoleId, true);
     void this._conversationController.markRead(conversationId).catch((error) => {
       console.warn('[Conversations] Could not mark a chat read:', error);
     });
@@ -3507,6 +3542,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
 
   public dispose() {
     this._disposeAllRuntimeSessions();
+    setRoleMessagePoster(null);
+    this._quietDraftsListener?.dispose();
     this._conversationController.dispose();
     this._turnOwners.dispose();
     this._runtimeRegistry.get('opencode')?.dispose();

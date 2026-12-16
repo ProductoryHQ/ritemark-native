@@ -4,7 +4,9 @@
  */
 import type { AgentId } from '../agent/types';
 import * as modelCatalog from '../ai/modelCatalog';
-import { readRole } from '../roles/roleFiles';
+import * as fs from 'fs';
+import * as path from 'path';
+import { readRole, roleDir } from '../roles/roleFiles';
 import { roleTaskSelection } from '../roles/roleTaskSelection';
 import { roleTurnFor } from '../roles/roleTurn';
 import { createRuntime } from '../runtime/runtimeFactory';
@@ -12,8 +14,12 @@ import { RitemarkToolsInjector } from '../runtime/RitemarkToolsInjector';
 import { BOARD_TOOL_GROUP, ROLES_TOOL_GROUP, boardToolsAvailable, currentBoardController } from '../runtime/ritemarkTools';
 import { ACTOR_OF_RUNTIME } from '../taskBoard/cardTypes';
 import type { DaemonResultStore } from './DaemonResultStore';
-import { runStep } from './handlers/StepRunHandler';
+import { runStep, stepRuntime, type StepRunReport } from './handlers/StepRunHandler';
+import { pendingItems, rolesWithPending, roleMessagePoster, setPendingItems, settleWritesFirst, writesFirstRuntime, type WritesFirstItem } from '../roles/writesFirst';
 import { StepScheduler } from './StepScheduler';
+
+/** workspaceState: the local day each role last wrote first (Sprint 194 R7). */
+const WRITES_FIRST_KEY = 'ritemark.writesFirst.lastPosted';
 
 const CATALOG: Record<AgentId, 'anthropic' | 'codex' | 'opencode' | null> = {
   'claude-code': 'anthropic',
@@ -25,6 +31,8 @@ const CATALOG: Record<AgentId, 'anthropic' | 'codex' | 'opencode' | null> = {
 export function createStepScheduler(options: {
   workspace: string;
   store: DaemonResultStore;
+  /** Where writes first remembers the day each role last wrote (workspace state). */
+  memory: { get<T>(key: string): T | undefined; update(key: string, value: unknown): Thenable<void> | Promise<void> };
   consentGranted(): boolean;
   enabled(): boolean;
   onRunsChanged(): void;
@@ -43,6 +51,45 @@ export function createStepScheduler(options: {
     record: async (report) => {
       await options.store.append(report.result);
       options.onRunsChanged();
+    },
+    afterPass: async (reports) => {
+      const post = roleMessagePoster();
+      if (!post) return;
+      const byRole = new Map<string, WritesFirstItem[]>();
+      const runtimeOf = new Map<string, StepRunReport['step']>();
+      for (const report of reports) {
+        const runtimeId = stepRuntime(report.step, runsOn(report.step.roleId)) ?? undefined;
+        const item: WritesFirstItem | null = report.outcome.kind === 'drafted'
+          ? { kind: 'drafted', what: report.step.what, ...(runtimeId ? { runtimeId } : {}) }
+          : report.outcome.kind === 'dropped' ? { kind: 'dropped', what: report.step.what, why: report.outcome.why, ...(runtimeId ? { runtimeId } : {}) } : null;
+        runtimeOf.set(report.step.roleId, report.step);
+        if (item) byRole.set(report.step.roleId, [...(byRole.get(report.step.roleId) ?? []), item]);
+      }
+      // Roles with things still waiting from an earlier pass get another try too (review of #1342).
+      for (const roleId of rolesWithPending()) if (!byRole.has(roleId)) byRole.set(roleId, []);
+      const posted = options.memory.get<Record<string, string>>(WRITES_FIRST_KEY) ?? {};
+      for (const [roleId, items] of byRole) {
+        // One role's failure never stops the others (review of #1342, round 2).
+        try {
+          const entry = readRole(options.workspace, roleId, true);
+          if (!entry.ok) {
+            // A role that is gone takes its waiting items with it; one that can't be read now keeps them.
+            if (!('cloudOnly' in entry) && roleIsGone(options.workspace, roleId)) await setPendingItems(roleId, []);
+            continue;
+          }
+          const step = runtimeOf.get(roleId);
+          const runtimeId = writesFirstRuntime(step ? stepRuntime(step, entry.role.runsOn) : null, entry.role.runsOn?.runtime, [...items, ...pendingItems(roleId)]);
+          if (!runtimeId) continue;
+          await settleWritesFirst({ id: roleId, name: entry.role.name, runtimeId }, items, {
+            lastPosted: (id) => posted[id],
+            setLastPosted: async (id, day) => { posted[id] = day; await options.memory.update(WRITES_FIRST_KEY, { ...posted }); },
+            writesFirstOn: () => entry.role.writesFirst !== false,
+            post: (input) => post(input),
+          });
+        } catch (error) {
+          console.warn(`[Ritemark] ${roleId} could not write first:`, error);
+        }
+      }
     },
     run: (step, runOptions) => runStep(options.workspace, step, runOptions, {
       createRuntime,
@@ -77,4 +124,10 @@ export function createStepScheduler(options: {
       },
     }),
   });
+}
+
+/** No role.md where the role was: it was removed from the team (a linked folder counts as gone too). */
+function roleIsGone(workspace: string, roleId: string): boolean {
+  const dir = roleDir(workspace, roleId);
+  return !dir || !fs.existsSync(path.join(dir, 'role.md'));
 }
