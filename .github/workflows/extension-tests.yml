@@ -15,10 +15,15 @@ on:
     paths:
       - 'extensions/ritemark/**'
       - '.github/workflows/extension-tests.yml'
+      - 'scripts/check-webview-bundles.sh'
+      - 'scripts/third-party-notices.test.mjs'
   push:
     branches: [main]
     paths:
       - 'extensions/ritemark/**'
+      - '.github/workflows/extension-tests.yml'
+      - 'scripts/check-webview-bundles.sh'
+      - 'scripts/third-party-notices.test.mjs'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +36,49 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  webview-bundle:
+    name: webview bundle
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Ritemark
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 22.22.1
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22.22.1'
+          cache: npm
+          cache-dependency-path: extensions/ritemark/webview/package-lock.json
+
+      - name: Install webview dependencies
+        working-directory: extensions/ritemark/webview
+        run: npm ci --legacy-peer-deps
+
+      - name: Build the webview bundles
+        working-directory: extensions/ritemark/webview
+        run: |
+          rm -f ../media/{webview,office-preview}.{js,NOTICES.txt}
+          npm run build
+
+      - name: Check the built bundles and notices
+        run: |
+          ./scripts/check-webview-bundles.sh extensions/ritemark/media
+          node --test scripts/third-party-notices.test.mjs
+
+      - name: Compare with the committed bundles
+        shell: bash
+        run: |
+          stale=0
+          for output in webview.js office-preview.js webview.NOTICES.txt office-preview.NOTICES.txt; do
+            path="extensions/ritemark/media/$output"
+            if ! git show "HEAD:$path" | cmp -s "$path" -; then
+              echo "ERROR: $path: the committed bundle is stale; rebuild with npm run build in extensions/ritemark/webview"
+              stale=1
+            fi
+          done
+          exit "$stale"
+
   shard:
     name: tests ${{ matrix.shard }}/4
     runs-on: macos-15

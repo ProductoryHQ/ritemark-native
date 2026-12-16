@@ -17,11 +17,6 @@ echo "Running pre-commit validation..."
 
 ERRORS=0
 
-# Cross-platform file size: BSD `stat -f%z` (macOS) vs GNU `stat -c%s` (linux)
-file_size() {
-  stat -f%z "$1" 2>/dev/null || stat -c%s "$1" 2>/dev/null || echo 0
-}
-
 # Check 1: Symlink integrity
 # Skip when the VS Code submodule isn't present (e.g. Claude Code on the web,
 # fresh clone before `git submodule update`) — there's nothing to symlink into.
@@ -33,17 +28,7 @@ if [[ -d "vscode" ]] && find vscode -mindepth 1 -maxdepth 1 -print -quit | grep 
 fi
 
 # Check 2: Webview bundle size
-WEBVIEW_SIZE=$(file_size "extensions/ritemark/media/webview.js")
-if [[ $WEBVIEW_SIZE -lt 500000 ]]; then
-  echo "ERROR: webview.js too small (${WEBVIEW_SIZE} bytes, need >500KB)"
-  ERRORS=$((ERRORS + 1))
-fi
-# Sprint 124: the Office preview (Word) has its own bundle.
-OFFICE_PREVIEW_SIZE=$(file_size "extensions/ritemark/media/office-preview.js")
-if [[ $OFFICE_PREVIEW_SIZE -lt 200000 ]]; then
-  echo "ERROR: office-preview.js too small (${OFFICE_PREVIEW_SIZE} bytes, need >200KB)"
-  ERRORS=$((ERRORS + 1))
-fi
+./scripts/check-webview-bundles.sh extensions/ritemark/media size || ERRORS=$((ERRORS + $?))
 
 # Check 3: Config files not empty
 if [[ ! -s "extensions/ritemark/webview/postcss.config.js" ]]; then
@@ -52,20 +37,7 @@ if [[ ! -s "extensions/ritemark/webview/postcss.config.js" ]]; then
 fi
 
 # Check 3b: each bundle ships its third-party notices (Sprint 186, review of #1264)
-for notices in webview.NOTICES.txt office-preview.NOTICES.txt; do
-  if [[ ! -s "extensions/ritemark/media/$notices" ]]; then
-    echo "ERROR: media/$notices missing or empty (run npm run build in extensions/ritemark/webview)"
-    ERRORS=$((ERRORS + 1))
-  fi
-done
-
-# Check 4: CSS processed (no raw @tailwind)
-for bundle in webview.js office-preview.js; do
-  if grep -q "@tailwind base" "extensions/ritemark/media/$bundle" 2>/dev/null; then
-    echo "ERROR: $bundle contains raw @tailwind (CSS not processed)"
-    ERRORS=$((ERRORS + 1))
-  fi
-done
+./scripts/check-webview-bundles.sh extensions/ritemark/media notices-and-css || ERRORS=$((ERRORS + $?))
 
 # Check 5: Webview bundle freshness (production inputs vs bundle)
 # Colocated tests are not Vite inputs. If production source, dependency locks,
@@ -128,42 +100,7 @@ if [[ -n "$STAGED_WEBVIEW_INPUTS" ]]; then
 fi
 
 # Check 6: Webview bundle contains key components
-# Sentinel: 'ai-sidebar' is a stable routing key for the AI sidebar / Agent Library
-# (introduced Sprint 53, anchored Sprint 54). If this string is missing, the bundle
-# is either stale, stubbed, or has lost the AI panel — block the commit.
-# The previous sentinel ('document-header') was retired in Sprint 54's toolbar redesign.
-if [[ -f "extensions/ritemark/media/webview.js" ]]; then
-  if ! grep -q "ai-sidebar" "extensions/ritemark/media/webview.js"; then
-    echo "ERROR: webview.js missing ai-sidebar routing key (bundle stale or AI panel removed)"
-    ERRORS=$((ERRORS + 1))
-  fi
-fi
-
-# Check 6b: the Office preview bundle (Sprint 124) carries the Word viewer, and
-# the shared bundle does not. 'ritemark-docx' is the Word viewer's root class;
-# 'lastRenderedPageBreak' is docx-preview's own vocabulary.
-if [[ -f "extensions/ritemark/media/office-preview.js" ]]; then
-  if ! grep -q "ritemark-docx" "extensions/ritemark/media/office-preview.js"; then
-    echo "ERROR: office-preview.js missing the Word viewer (ritemark-docx) - bundle stale or stubbed"
-    ERRORS=$((ERRORS + 1))
-  fi
-fi
-if grep -q "lastRenderedPageBreak" "extensions/ritemark/media/webview.js" 2>/dev/null; then
-  echo "ERROR: webview.js contains the Word renderer; it belongs in office-preview.js only"
-  ERRORS=$((ERRORS + 1))
-fi
-# Sprint 125: the same for PowerPoint. 'ritemark-pptx' is the PowerPoint viewer's root
-# class; 'data-pptx-background-image' is the renderer's own attribute.
-if [[ -f "extensions/ritemark/media/office-preview.js" ]]; then
-  if ! grep -q "ritemark-pptx" "extensions/ritemark/media/office-preview.js"; then
-    echo "ERROR: office-preview.js missing the PowerPoint viewer (ritemark-pptx) - bundle stale or stubbed"
-    ERRORS=$((ERRORS + 1))
-  fi
-fi
-if grep -q "data-pptx-background-image" "extensions/ritemark/media/webview.js" 2>/dev/null; then
-  echo "ERROR: webview.js contains the PowerPoint renderer; it belongs in office-preview.js only"
-  ERRORS=$((ERRORS + 1))
-fi
+./scripts/check-webview-bundles.sh extensions/ritemark/media routing-and-office || ERRORS=$((ERRORS + $?))
 
 # Check 7: Extension compiles (npm run compile = tsc --noEmit, then the esbuild bundle)
 # Runs in a subshell, like 7b. From Sprint 08 until 2026-10 this read
