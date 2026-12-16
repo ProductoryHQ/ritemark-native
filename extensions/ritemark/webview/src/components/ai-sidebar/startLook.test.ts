@@ -2,9 +2,8 @@
  * Sprint 152 (R5, #624): the AI view draws once.
  *
  * The messages arrive as A4 traced them (`research/ai-view-start.md`), in each order they can come in. At every step
- * the view either still shows its starting mark or shows the look it keeps: never the empty chat before "Almost
- * there!", never an AI's own sign-in screen before the chat. On `main` the view drew `sidebarGate`'s answer at every
- * step, which the last block shows is exactly that empty chat and that sign-in screen.
+ * the view either still shows its starting mark or shows the look it keeps. Sprint 196 settles into the composer
+ * when the selected AI can sign in, and into onboarding when none can sign in.
  *
  * Run: npx tsx webview/src/components/ai-sidebar/startLook.test.ts
  */
@@ -15,7 +14,7 @@ import { sidebarGate, sidebarGateInput, type SidebarView } from './sidebarGate'
 import { startLook, type StartLookInput } from './startLook'
 import type { AgentId } from './types'
 
-type Answer = 'checking' | 'ready' | 'needs-auth' | 'needs-configuration' | 'error'
+type Answer = 'checking' | 'ready' | 'needs-auth' | 'needs-configuration' | 'error' | 'not-installed'
 
 interface State {
   ready: boolean
@@ -53,9 +52,9 @@ function availabilities(state: State) {
       opencode: { phase: phase(state.opencode), error: state.opencode === 'error' ? 'OpenCode could not be checked.' : null },
       gemini: { phase: 'ready', error: null },
     },
-    setupStatus: state.claude === 'checking' || state.claude === 'error' ? null : { state: state.claude === 'ready' ? 'ready' : 'needs-auth', error: null },
-    codexStatus: { state: state.codex === 'ready' ? 'ready' : state.codex === 'needs-auth' ? 'needs-auth' : 'checking', error: null },
-    opencodeEnabled: true,
+    setupStatus: state.claude === 'checking' || state.claude === 'error' ? null : { state: state.claude === 'not-installed' ? 'not-installed' : state.claude === 'ready' ? 'ready' : 'needs-auth', error: null },
+    codexStatus: { state: state.codex === 'not-installed' ? 'broken-install' : state.codex === 'ready' ? 'ready' : state.codex === 'needs-auth' ? 'needs-auth' : 'checking', error: null },
+    opencodeEnabled: state.opencode !== 'not-installed',
     acpProviders: { google: state.opencode === 'ready', openai: false, anthropic: false, openrouter: false },
     byokProviderModels: state.opencode === 'ready' ? { google: [{ id: 'gemini' }] } : {},
   })
@@ -92,19 +91,21 @@ function play(...steps: Partial<State>[]): string[] {
 const bootstrap = { ready: true }
 const noConversation = { conversationOnItsWay: false }
 
-// Not signed in, Claude chosen (A4's first row): mark, then "Almost there!" once, in every order of the AIs' answers.
+// Signed out: mark, then the composer once, in every order of the AIs' answers.
 for (const order of [
   [{ claude: 'needs-auth' as const }, { codex: 'needs-auth' as const }, { opencode: 'needs-configuration' as const }],
   [{ opencode: 'needs-configuration' as const }, { codex: 'needs-auth' as const }, { claude: 'needs-auth' as const }],
   [{ codex: 'needs-auth' as const }, { claude: 'needs-auth' as const }, { opencode: 'needs-configuration' as const }],
 ]) {
-  assert.deepEqual(play(bootstrap, noConversation, ...order, { onboardingStatusKnown: true }), ['mark', 'onboarding'])
+  assert.deepEqual(play(bootstrap, noConversation, ...order, { onboardingStatusKnown: true }), ['mark', 'chat'])
   // The conversation store answering late changes nothing either
-  assert.deepEqual(play(bootstrap, ...order, { onboardingStatusKnown: true }, noConversation), ['mark', 'onboarding'])
+  assert.deepEqual(play(bootstrap, ...order, { onboardingStatusKnown: true }, noConversation), ['mark', 'chat'])
 }
 // ChatGPT or OpenCode chosen: the same.
-assert.deepEqual(play({ selectedAgent: 'codex' }, bootstrap, noConversation, { codex: 'needs-auth' }, { claude: 'needs-auth' }, { opencode: 'needs-configuration' }, { onboardingStatusKnown: true }), ['mark', 'onboarding'])
-assert.deepEqual(play({ selectedAgent: 'opencode' }, bootstrap, noConversation, { opencode: 'needs-configuration' }, { claude: 'needs-auth' }, { codex: 'needs-auth' }, { onboardingStatusKnown: true }), ['mark', 'onboarding'])
+assert.deepEqual(play({ selectedAgent: 'codex' }, bootstrap, noConversation, { codex: 'needs-auth' }, { claude: 'needs-auth' }, { opencode: 'needs-configuration' }, { onboardingStatusKnown: true }), ['mark', 'chat'])
+assert.deepEqual(play({ selectedAgent: 'opencode' }, bootstrap, noConversation, { opencode: 'needs-configuration' }, { claude: 'needs-auth' }, { codex: 'needs-auth' }, { onboardingStatusKnown: true }), ['mark', 'chat'])
+const noSignIn = { claude: 'not-installed', codex: 'not-installed', opencode: 'not-installed' } as const
+assert.deepEqual(play(bootstrap, noConversation, noSignIn, { onboardingStatusKnown: true }), ['mark', 'onboarding'])
 
 // Signed in: the chat as soon as the chosen AI answers ready, whatever is still being checked.
 assert.deepEqual(play(bootstrap, { claude: 'ready' }, { codex: 'needs-auth' }, noConversation), ['mark', 'chat'])
@@ -119,13 +120,13 @@ assert.deepEqual(play(bootstrap, { claude: 'needs-auth' }, { codex: 'needs-auth'
 
 // Another AI's check hangs after the chosen one answered: the grace, then the chosen AI's sign-in, not the mark for ever.
 assert.deepEqual(startLook({ ...start, ready: true, availabilities: availabilities({ ...start, claude: 'needs-auth', opencode: 'needs-configuration' }), onboardingDismissed: false, inlineRecoveryAvailable: false }), { look: 'starting', waitingFor: 'other-ai' })
-assert.deepEqual(play(bootstrap, noConversation, { claude: 'needs-auth' }, { opencode: 'needs-configuration' }, { extrasWaitOver: true }), ['mark', 'claude-setup'])
+assert.deepEqual(play(bootstrap, noConversation, { claude: 'not-installed' }, { opencode: 'needs-configuration' }, { extrasWaitOver: true }), ['mark', 'claude-setup'])
 // The chosen AI's own check is never cut short: it is the look's own answer.
 assert.deepEqual(play(bootstrap, noConversation, { codex: 'needs-auth' }, { opencode: 'needs-configuration' }, { extrasWaitOver: true }), ['mark'])
 
 // A lost answer doesn't keep the mark turning: after the grace the gate draws what is known.
-assert.deepEqual(play(bootstrap, noConversation, { claude: 'needs-auth' }, { codex: 'needs-auth' }, { opencode: 'needs-configuration' }, { extrasWaitOver: true }), ['mark', 'claude-setup'])
-assert.deepEqual(play(bootstrap, { claude: 'needs-auth' }, { codex: 'needs-auth' }, { opencode: 'needs-configuration' }, { onboardingStatusKnown: true }, { extrasWaitOver: true }), ['mark', 'onboarding'])
+assert.deepEqual(play(bootstrap, noConversation, noSignIn, { extrasWaitOver: true }), ['mark', 'claude-setup'])
+assert.deepEqual(play(bootstrap, noSignIn, { onboardingStatusKnown: true }, { extrasWaitOver: true }), ['mark', 'onboarding'])
 // A check that failed sends no onboarding status: nothing to wait for. The chat says the check failed (RuntimeAvailabilityNotice).
 assert.deepEqual(play(bootstrap, noConversation, { claude: 'error' }, { codex: 'needs-auth' }, { opencode: 'needs-configuration' }), ['mark', 'chat'])
 
@@ -145,7 +146,7 @@ function playGateAlone(...steps: Partial<State>[]): string[] {
   }
   return looks
 }
-assert.deepEqual(playGateAlone({ claude: 'needs-auth' }, { codex: 'needs-auth' }, { opencode: 'needs-configuration' }, { onboardingStatusKnown: true }), ['chat', 'claude-setup', 'onboarding'])
-assert.deepEqual(playGateAlone({ claude: 'needs-auth' }, { opencode: 'needs-configuration' }, { codex: 'ready' }), ['chat', 'claude-setup', 'chat'])
+assert.deepEqual(playGateAlone(noSignIn, { onboardingStatusKnown: true }), ['chat', 'claude-setup', 'onboarding'])
+assert.deepEqual(playGateAlone({ claude: 'not-installed' }, { opencode: 'needs-configuration' }, { codex: 'ready' }), ['chat', 'claude-setup', 'chat'])
 
 console.log('ai-sidebar/startLook: all assertions passed')

@@ -4,6 +4,33 @@ import type { ModelEntry } from '../ai/modelCatalog';
 import type { RuntimeCapabilities } from '../runtime/capabilities';
 import type { SignInProblem } from '../welcome/words';
 import type { LoginPollEnd } from '../codex/codexStatusEvents';
+import { isAgentId } from '../runtime/registry';
+import type { SignInOutcome } from '../runtime/RuntimeSignIn';
+
+export interface ComposerSignInRequest {
+  type: 'composer:sign-in' | 'composer:cancel-sign-in';
+  requestId: string;
+  conversationId: string;
+  runtimeId: AgentId;
+}
+
+export interface ComposerSignInResult {
+  type: 'composer:sign-in-result';
+  requestId: string;
+  conversationId: string;
+  runtimeId: AgentId;
+  outcome: SignInOutcome;
+}
+
+export function decodeComposerSignInRequest(value: unknown): ComposerSignInRequest | null {
+  if (!value || typeof value !== 'object') return null;
+  const { type, requestId, conversationId, runtimeId } = value as Record<string, unknown>;
+  if (type !== 'composer:sign-in' && type !== 'composer:cancel-sign-in') return null;
+  if (typeof requestId !== 'string' || !requestId || requestId.length > 128
+    || typeof conversationId !== 'string' || !conversationId || conversationId.length > 128
+    || typeof runtimeId !== 'string' || !isAgentId(runtimeId)) return null;
+  return { type, requestId, conversationId, runtimeId };
+}
 
 export interface AgentSidebarBootstrapMessage {
   type: 'agent:bootstrap';

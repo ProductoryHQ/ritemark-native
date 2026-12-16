@@ -151,9 +151,10 @@ const breakpoints = [
 ].sort((a, b) => b - a);
 assert.deepEqual(
   breakpoints,
-  [531, 359, 259],
-  'Compact up to a 531 px webview; the line under the box shortens below 360 px and is its link alone below 260 px; the row wraps by its contents, at no fixed width (Sprint 182, "⚡ and ✦ in words": the mode is a word and a raised level follows the name, so the least width depends on what the row shows)',
+  [531, 359, 298, 259],
+  'The usual controls wrap by their contents; Sign in and send takes the whole row below 299 px',
 );
+assert.match(chatInput, /max-\[298px\]:w-full[\s\S]*?\[@media\(width:299px\)\]:sr-only/, 'The narrow row keeps the words and the 299 px button uses the icon');
 assert.deepEqual(
   [...new Set([...modelMenu.matchAll(/max-\[(\d+)px\]:/g)].map((match) => Number(match[1])))],
   [531],

@@ -1132,6 +1132,8 @@ blocking `Checking ...` Composer immediately after the user selects it.
 
 **Shared sign-in (Sprint 196, PR 4).** Home and the AI column use the window's `runtime/RuntimeSignIn.ts` to start or cancel one attempt per AI. It follows Claude's callbacks, the welcome's ChatGPT poll, and the readiness hub. A ChatGPT success waits for session release and a new connection before reading readiness again. Home owns its card, sign-in counts and choice of AI after sign-in.
 
+**Sign in and send (Sprint 196, PR 5).** When no AI is usable, a chat on an AI that can sign in uses the composer. The chat's draft stays in the webview. `composer:sign-in`, `composer:cancel-sign-in` and `composer:sign-in-result` carry the request, chat and AI IDs. The store releases the matching draft through the composer's regular send after the shared attempt succeeds and the chat's AI reads ready. Switching chats or AIs cancels the pending send and keeps the draft. Gemini and OpenCode sample their readiness when the Settings page opened by that attempt closes.
+
 **Claude's input to it (Sprint 160, #703, #541).** `agent/setup.ts` decides
 Claude's sign-in method with one pure function, `detectClaudeAuthMethod`, from
 evidence the probe gathers (`probeClaudeAuth`): the CLI's own `claude auth status

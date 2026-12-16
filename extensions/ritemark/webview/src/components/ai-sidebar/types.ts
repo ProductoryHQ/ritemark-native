@@ -11,7 +11,7 @@ import type { RoleTurnContextMessageV1, RolesListMessageV1, TeamRoleV1 } from '.
 import type { ReachSnapshotV1 } from '../../../../src/runtime/reach';
 import type { StartingPlacesByAgent, StartingReadyRequest } from '../../../../src/guidance/startingPlace';
 import type { ToolStep } from '../../../../src/runtime/toolStep';
-import type { AgentSidebarProtocolMessage, SheetSignInAttentionMessage, SheetSignInMessage } from '../../../../src/views/agentSidebarProtocol';
+import type { AgentSidebarProtocolMessage, ComposerSignInResult, SheetSignInAttentionMessage, SheetSignInMessage } from '../../../../src/views/agentSidebarProtocol';
 import type { LiveDeckStep } from '../../../../src/conversations/types';
 import type { ChatDocumentView } from '../../../../src/views/chatDocuments';
 import type { RuntimeErrorDetail, RuntimeErrorKind } from '../../../../src/runtime/turnFailureCopy';
@@ -516,6 +516,7 @@ export interface ConversationScopedMessage {
 }
 
 export type ExtensionMessage =
+  | ComposerSignInResult
   | AgentSidebarProtocolMessage
   | AnswerFeedbackResult
   | OpenAnswerFeedbackResult

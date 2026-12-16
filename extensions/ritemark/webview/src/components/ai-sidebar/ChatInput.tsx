@@ -35,6 +35,7 @@ import { defaultCodexModelId, modelDisplayName } from './modelPresentation';
 import { composerEffortCapability, composerModelItems, composerOpenCodeModels, type ComposerModelCatalogs } from './composerModels';
 import { shouldQueueInsteadOfSend } from './composerQueue';
 import { sendButtonClass } from './sendButtonClass';
+import { canSignInFromComposer, composerSendMode } from './composerSignIn';
 import { queueFor } from './promptQueue';
 import { QueuePanel } from './QueuePanel';
 import { composerBounds, forgetComposerHeight, rememberComposerHeight, rememberedComposerHeight } from '../comment/ResizableComposer';
@@ -55,6 +56,7 @@ import { type AgentDefinition, parseMentions, findAgent } from './agentRegistry'
 import { type SlashCommand, type CommandAction, parseCommand, chatCommands } from './slashCommands';
 import type { AgentId, FileAttachment, PickChatFilesMessage } from './types';
 import { currentSlideChipLabel, currentSlideChipTooltip, type SlideAtSend } from '../../../../src/decks/currentSlide';
+import { signInProblem } from '../../../../src/welcome/words';
 
 import { vscode } from '../../lib/vscode';
 import { classifyFile, rebuildPickedFile } from './chatAttachments';
@@ -172,7 +174,10 @@ interface ChatInputProps {
 }
 
 export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(() => {
+    const state = useAISidebarStore.getState();
+    return state.activeConversationId ? state.composerDrafts[state.activeConversationId] ?? '' : '';
+  });
 
   // ── Sprint 99 (E5 / R14): the composer belongs to the ACTIVE thread ──
   //
@@ -186,6 +191,11 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const composerDrafts = useAISidebarStore((s) => s.composerDrafts);
   const enqueuePrompt = useAISidebarStore((s) => s.enqueuePrompt);
   const setComposerDraft = useAISidebarStore((s) => s.setComposerDraft);
+  const pendingSignIn = useAISidebarStore((s) => s.composerSignIn);
+  const signInFailure = useAISidebarStore((s) => s.composerSignInFailure);
+  const startSignIn = useAISidebarStore((s) => s.startComposerSignIn);
+  const cancelSignIn = useAISidebarStore((s) => s.cancelComposerSignIn);
+  const sendAfterSignIn = useAISidebarStore((s) => s.sendAfterComposerSignIn);
 
   // Sprint 104 (#162): the one-slot queuedPrompt is gone — the thread has a
   // bounded visible queue. The composer never locks while items are queued.
@@ -229,7 +239,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
 
   // #1217: the prompt box holds its own dictation, so its record bar can stop, cancel and send it. Sprint 182 PR 2b (the
   // Experience lead): while the microphone is busy, Send waits.
-  const dictation = useVoiceDictation(getLanguageName, insertDictation, voiceAvailable);
+  const dictation = useVoiceDictation(getLanguageName, insertDictation, voiceAvailable && !pendingSignIn);
   const dictating = dictation.state !== 'idle' && dictation.state !== 'error';
   const recordBar = recordBarView(dictation.state);
   // How the recording ends: Send sends once the words are in, Stop puts the cursor after them, Cancel takes them out
@@ -335,7 +345,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const isOpenCode = (pendingRuntime.runtimeId as string) === 'opencode';
   const isGemini = pendingRuntime.runtimeId === 'gemini';
   const isAgentMode = isAgentId(pendingRuntime.runtimeId);
-  const runtimeAvailabilities = deriveRuntimeAvailabilities({
+  const runtimeAvailabilities = useMemo(() => deriveRuntimeAvailabilities({
     runtimeHydration,
     geminiAvailability: geminiAvailability ?? undefined,
     setupStatus,
@@ -343,8 +353,10 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     opencodeEnabled,
     acpProviders,
     byokProviderModels,
-  });
+  }), [runtimeHydration, geminiAvailability, setupStatus, codexStatus, opencodeEnabled, acpProviders, byokProviderModels]);
   const operationalStatus = runtimeAvailabilities[pendingRuntime.runtimeId];
+  const sendMode = composerSendMode(pendingRuntime.runtimeId, runtimeAvailabilities, Boolean(pendingSignIn));
+  const signInSend = sendMode !== 'send';
   // Sprint 186 R8: a role runs on its own AI (or this chat's, when it names none); one not ready is greyed in @.
   const roleSendRuntime = useAISidebarStore((s) => s.roleSendRuntime);
   const roleReach = (role: TeamRoleV1): { usable: boolean; ai: string; note?: string } => {
@@ -409,7 +421,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     && codexConversation.length === 0
     ? landing.text
     : null;
-  const placeholder = isRuntimeChecking
+  const placeholder = signInSend ? `Ask ${runtimeLabel}…` : isRuntimeChecking
     ? `Checking ${runtimeLabel}…`
     : isRuntimeError
       ? `${runtimeLabel} is unavailable — try again above`
@@ -491,14 +503,21 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     return prompt;
   }, [value, pathChips]);
 
-  const handleSend = useCallback((overridePrompt?: string) => {
+  const handleSend = useCallback((overridePrompt?: string, afterSignIn = false) => {
     // Words still being spoken aren't in the box yet: nothing is sent until dictation stops (a send with its own prompt still goes)
     if (dictationHoldsSend(dictating, overridePrompt !== undefined)) return;
     const prompt = overridePrompt ?? buildFinalPrompt();
     if (!prompt) return;
+    if (!afterSignIn && signInSend) {
+      if (overridePrompt === undefined && !isLoading && startSignIn(value, dictating)) {
+        setShowMentionPopup(false);
+        setShowCommandPopup(false);
+      }
+      return;
+    }
     // Sprint 186 R8 (the Experience lead): @Writer takes the message to Writer's own chat, on Writer's AI. This chat
     // changes nothing; the host notes "Sent to Writer" in it.
-    if (mentionedRole && overridePrompt === undefined && mentionedRole.id !== activeConversation.roleId) {
+    if (!afterSignIn && mentionedRole && overridePrompt === undefined && mentionedRole.id !== activeConversation.roleId) {
       if (!roleReach(mentionedRole).usable) return;
       if (!sendToRole(mentionedRole.id, prompt, {
         attachments: attachments.length > 0 ? attachments : undefined,
@@ -600,7 +619,25 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     clearPinnedAgentDismissal();
     // The composer height follows `value` (layout effect below), so clearing
     // the text is what shrinks it back.
-  }, [mentionedRole, sendToRole, roleReach, activeConversation.roleId, setHideActiveFile, setHideBrowserContext, dictating, buildFinalPrompt, attachments, isOnline, isLoading, isRuntimeOperational, isAgentMode, isClaudeCode, isCodex, isOpenCode, openCodeHasNoKeys, hideActiveFile, skipBrowserContext, slideAtSend, pendingRuntime.mode, sendAgentMessage, sendCodexMessage, sendOpenCodeMessage, clearPinnedAgentContent, clearPinnedAgentDismissal, pinnedAgent, pinnedAgentContent, pinnedAgentDismissal, discoveredAgents, value]);
+  }, [signInSend, startSignIn, mentionedRole, sendToRole, roleReach, activeConversation.roleId, setHideActiveFile, setHideBrowserContext, dictating, buildFinalPrompt, attachments, isOnline, isLoading, isRuntimeOperational, isAgentMode, isClaudeCode, isCodex, isOpenCode, isGemini, openCodeHasNoKeys, hideActiveFile, skipBrowserContext, slideAtSend, pendingRuntime.mode, sendAgentMessage, sendCodexMessage, sendOpenCodeMessage, sendGeminiMessage, clearPinnedAgentContent, clearPinnedAgentDismissal, pinnedAgent, pinnedAgentContent, pinnedAgentDismissal, discoveredAgents, value]);
+
+  useEffect(() => {
+    if (!pendingSignIn?.ready || isLoading || !isRuntimeOperational) return;
+    sendAfterSignIn(value, dictating, () => handleSend(undefined, true));
+  }, [pendingSignIn, isLoading, isRuntimeOperational, sendAfterSignIn, value, dictating, handleSend]);
+
+  function stopSignIn() {
+    if (!pendingSignIn) return;
+    const { text } = pendingSignIn;
+    cancelSignIn();
+    setValue(text);
+    requestAnimationFrame(() => {
+      const field = textareaRef.current;
+      if (useAISidebarStore.getState().activeConversationId !== pendingSignIn.conversationId || !field) return;
+      field.focus();
+      field.setSelectionRange(text.length, text.length);
+    });
+  }
 
   // #1217: when the microphone settles, ↑ Send sends (once), ■ Stop leaves the cursor at the end of the words
   useEffect(() => {
@@ -804,6 +841,10 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           return;
         }
         if (dictationHoldsSend(dictating, false)) return;
+        if (signInSend) {
+          handleSend();
+          return;
+        }
 
         // Check if this is a complete slash command
         const parsed = parseCommand(allCommands, value);
@@ -838,7 +879,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         setShowCommandPopup(false);
       }
     },
-    [dictating, recordBar, finishDictation, handleSend, showMentionPopup, showCommandPopup, value, executeCommandAction, isLoading, isAgentMode]
+    [dictating, recordBar, finishDictation, handleSend, showMentionPopup, showCommandPopup, value, executeCommandAction, isLoading, isAgentMode, signInSend]
   );
 
   // Handle text changes, @ mention detection, and / command detection
@@ -1224,7 +1265,14 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
   const fileCount = attachmentCount - imageCount;
 
   const hasWords = Boolean(value.trim());
-  const sendDisabled = !hasWords || !isOnline || !isRuntimeOperational || dictating;
+  const signInDisabled = !hasWords || !isOnline || dictating;
+  const sendDisabled = signInDisabled || !isRuntimeOperational;
+  const signInTooltip = isCodex
+    ? 'Sign in with ChatGPT. Any plan works, free included.'
+    : isOpenCode ? 'Set up OpenCode in Settings.' : `Sign in with ${runtimeLabel}.`;
+  const signInProblemLine = signInFailure && sendMode === 'sign-in-and-send'
+    ? signInProblem(isClaudeCode ? 'claude' : isCodex ? 'chatgpt' : isOpenCode ? 'opencode' : 'gemini', signInFailure).split('. ')[0] + '.'
+    : null;
   let sendTitle = 'Send';
   if (attachmentCount > 0 || pathChips.length > 0) {
     const parts: string[] = [];
@@ -1293,7 +1341,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       : pendingRuntime.runtimeId === 'codex'
       ? modelDisplayName(currentCodexModel) || codexSelectedModel || 'Model'
       : modelDisplayName(currentClaudeModel, true) || selectedModel || 'Model';
-  const runtimeFooterLabel = `${isAgentMode ? runtimeLabel : 'Claude'} · ${runtimeModelLabel}`;
+  const signInState = isOpenCode ? 'Set up' : 'Sign in';
+  const runtimeFooterLabel = `${isAgentMode ? runtimeLabel : 'Claude'} · ${signInSend ? signInState : runtimeModelLabel}`;
   const activeRoleId = useAISidebarStore((s) => roleIdOfConversation(s.conversations, s.hostConversations, s.activeConversationId));
   const fixedRoleId = useAISidebarStore((s) => s.teamRoles.find((role) => role.id === activeRoleId && role.runsOn)?.id);
   const openRoleSheet = useAISidebarStore((s) => s.openRoleSheet);
@@ -1314,6 +1363,23 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     const itemsFor = (runtime: AgentId) => composerModelItems(runtime, modelCatalogs).map((item) => ({
       ...item, value: `${runtime}:${item.value}`,
     }));
+    if (signInSend && !roleRuntime) {
+      return (['codex', 'claude-code', 'gemini', 'opencode'] as const).map((runtime) => {
+        const label = RUNTIME_LABELS[runtime];
+        const status = runtimeAvailabilities[runtime];
+        const items = itemsFor(runtime);
+        if (status.usable) return { label, items };
+        const model = items.find((item) => item.isDefault) ?? items[0];
+        return {
+          label,
+          items: [{
+            value: runtime === pendingRuntime.runtimeId ? runtimeSelectValue : model?.value ?? `${runtime}:`,
+            primary: label,
+            tagline: runtime !== 'opencode' && canSignInFromComposer(runtime, runtimeAvailabilities) ? 'Sign in' : 'Set up',
+          }],
+        };
+      });
+    }
     const openCodeEmpty = (
       <div className="flex items-center gap-1.5 px-2 py-1.5">
         <span className="text-[11px] text-[var(--r-ink-muted)]">Add API keys to use OpenCode</span>
@@ -1339,7 +1405,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       }] : []),
       ...(modelCatalogs.gemini.length > 0 ? [{ label: 'Gemini', items: itemsFor('gemini') }] : []),
     ];
-  }, [canUseClaude, canUseCodex, modelCatalogs, opencodeEnabled, openAgentSettings, roleRuntime]);
+  }, [canUseClaude, canUseCodex, modelCatalogs, opencodeEnabled, openAgentSettings, roleRuntime, signInSend, runtimeAvailabilities, pendingRuntime.runtimeId, runtimeSelectValue]);
   // 2026-08-05 Jarmo: no "N context" here — the context chips above the
   // composer already show exactly what's included; counting them again is noise.
   const contextSummary = [
@@ -1366,14 +1432,15 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     if (separator < 0) return;
     const runtime = value.slice(0, separator);
     if (!isAgentId(runtime) || (roleRuntime && runtime !== roleRuntime)) return;
-    selectRuntimeModel(runtime, value.slice(separator + 1), roleRuntime ? { forRole: true } : undefined);
-  }, [roleRuntime, selectRuntimeModel]);
+    selectRuntimeModel(runtime, value.slice(separator + 1), roleRuntime ? { forRole: true } : signInSend ? { forSignIn: true } : undefined);
+  }, [roleRuntime, selectRuntimeModel, signInSend]);
 
-  function handleRuntimeChange(value: string) {
+  function handleRuntimeChange(selection: string) {
     // Sprint 110 R9: choosing another agent is already explicit intent. Stop
     // active prior work, preserve the composer draft, and wait for Send. The
     // host adds one quiet durable transcript boundary when fallback is used.
-    applyRuntimeChange(value);
+    if (signInSend && activeConversationId) setComposerDraft(activeConversationId, value);
+    applyRuntimeChange(selection);
     requestAnimationFrame(() => textareaRef.current?.focus());
   }
 
@@ -1400,7 +1467,16 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
         />
       )}
 
-      {notice && <div className="mb-2">{notice}</div>}
+      {signInProblemLine ? (
+        <div role="status" className="mb-2 flex min-w-0 items-baseline gap-1 whitespace-nowrap text-[11px] text-[var(--r-ink-muted)]">
+          <span className="truncate">{signInProblemLine}</span>
+          <Tooltip label={`${signInProblemLine} Try signing in again.`} side="top" className="shrink-0">
+            <Button type="button" variant="link" className="h-auto p-0 text-[11px]" disabled={signInDisabled} onClick={() => handleSend()}>
+              Try again
+            </Button>
+          </Tooltip>
+        </div>
+      ) : notice && <div className="mb-2">{notice}</div>}
 
       {/* Sprint 64 bonus track (S5): docked selected-text context tab.
           Renders only when the editor has a non-empty selection. The tab's
@@ -1636,6 +1712,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
           ref={textareaRef}
           aria-label="Message"
           value={value}
+          readOnly={Boolean(pendingSignIn)}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
@@ -1728,8 +1805,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             ModelMenu) and grows to its whole name, so the name shortens before anything wraps, and a level is never
             cut in plain chats. When the row can't hold everything, the microphone and Send go to a second row at its
             right end, then the mode to its left. At a 240 px sidebar and wider, role chats keep the controls together
-            and let the full model label truncate. Below that they use the plain chat layout. */}
-        <div className={`flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent gap-y-1 ${singleRowRoleFooter ? 'flex-nowrap max-[531px]:gap-0.5 max-[531px]:px-0' : 'flex-wrap max-[531px]:gap-[3px] max-[531px]:px-1'}`}>
+            and let the full model label truncate. Below that they use the plain chat layout. Sign in and send
+            takes a full second row below 299 px, including in role chats. */}
+        <div className={`flex items-center gap-1.5 px-2 py-1.5 border-t border-transparent gap-y-1 ${singleRowRoleFooter ? 'flex-nowrap max-[531px]:gap-0.5 max-[531px]:px-0' : 'flex-wrap max-[531px]:gap-[3px] max-[531px]:px-1'} ${signInSend ? 'max-[298px]:flex-wrap' : ''}`}>
           {/* #1217: while the microphone listens, the record bar takes the row; the model and the mode come back after
               it. The microphone's own button stays mounted (hidden), so holding Ctrl+Option and its problem dialog
               keep working. */}
@@ -1776,7 +1854,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
             onSelect={handleRuntimeChange}
             groups={modelMenuGroups}
             wideLabel={runtimeFooterLabel}
-            narrowLabel={runtimeModelLabel}
+            narrowLabel={signInSend ? runtimeFooterLabel : runtimeModelLabel}
             effort={composerThinkingEffortEnabled
               ? { capability: effortCapability, value: composerThinkingEffort, onChange: setThinkingEffort, running: isLoading }
               : null}
@@ -1831,8 +1909,8 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
 
           {/* While the record bar shows, this group is out of sight but stays mounted (the microphone's keys and dialog) */}
           <div className={recordBar ? 'hidden' : 'contents'}>
-          <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5 max-[531px]:gap-[3px]">
-            {voiceAvailable && <VoiceDictationControl dictation={dictation} onText={insertDictation} focusRef={textareaRef} />}
+          <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5 empty:hidden max-[531px]:gap-[3px]">
+            {voiceAvailable && <div className={pendingSignIn ? 'hidden' : 'contents'}><VoiceDictationControl dictation={dictation} onText={insertDictation} focusRef={textareaRef} /></div>}
             {isLoading ? (
               <Tooltip label="Stop" side="top">
                 <Button
@@ -1846,7 +1924,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
                   <Icon name="square" size={14} className="size-3.5" />
                 </Button>
               </Tooltip>
-            ) : (
+            ) : !signInSend && (
               <Tooltip
                 side="top"
                 label={isRuntimeChecking
@@ -1877,6 +1955,26 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
               </Tooltip>
             )}
           </div>
+          {signInSend && !isLoading && (
+            <Tooltip
+              label={pendingSignIn ? 'Stop signing in' : signInTooltip}
+              side="top"
+              className="ml-auto shrink-0 max-[298px]:w-full"
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className={`h-6 gap-1 whitespace-nowrap px-2 text-[11px] max-[298px]:w-full ${sendButtonClass(hasWords, signInDisabled || Boolean(pendingSignIn))}`}
+                aria-label={pendingSignIn ? 'Signing in… Stop' : 'Sign in and send'}
+                disabled={!pendingSignIn && signInDisabled}
+                onClick={pendingSignIn ? stopSignIn : () => handleSend()}
+              >
+                <Icon name={pendingSignIn ? 'square' : 'paper-plane-right'} size={14} className="size-3.5" />
+                <span className={pendingSignIn ? '' : '[@media(width:299px)]:sr-only'}>{pendingSignIn ? 'Signing in…' : 'Sign in and send'}</span>
+              </Button>
+            </Tooltip>
+          )}
           </div>
         </div>
       </div>

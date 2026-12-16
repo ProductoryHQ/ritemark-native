@@ -145,6 +145,8 @@ test('declining the browser stops ChatGPT and an attempt can be retried', async 
   assert.equal(f.calls.stops, 1);
   assert.equal(await f.signIn.start('codex')!.outcome, 'stopped');
   assert.equal(f.calls.codex, 2);
+  assert.equal(await f.signIn.start('codex', { reportBrowserOpenFailure: true })!.outcome, 'could-not-start');
+  assert.equal(f.calls.stops, 3);
 });
 
 test('cancelling during startup stops the pending login before allowing a retry', async () => {
@@ -244,4 +246,40 @@ test('the Settings routes still open at the same place', async () => {
     assert.equal(await f.signIn.start(ai)!.outcome, 'stopped');
   }
   assert.deepEqual(f.calls.settings, ['opencode', 'gemini', 'codex']);
+});
+
+test('composer Settings attempts settle from their own sheet close', async () => {
+  for (const [ai, readyAtClose] of [['gemini', true], ['opencode', false], ['opencode', true], ['gemini', false]] as const) {
+    const f = fixture();
+    let close!: () => void;
+    const attempt = f.signIn.start(ai, {
+      waitForSettings: () => new Promise((resolve) => { close = () => resolve(readyAtClose); }),
+    })!;
+    await Promise.resolve();
+    assert.equal(attempt.phase, 'waiting');
+    let finished = false;
+    void attempt.outcome.then(() => { finished = true; });
+    f.ready(ai);
+    await Promise.resolve();
+    assert.equal(finished, false, 'readiness while the sheet is open sends nothing');
+    close();
+    assert.equal(await attempt.outcome, readyAtClose ? 'ready' : 'stopped');
+    f.ready(ai);
+    assert.equal(f.listeners.size, 0);
+  }
+});
+
+test('stopping a composer Settings attempt releases its close listener', async () => {
+  const f = fixture();
+  let aborted = false;
+  const attempt = f.signIn.start('gemini', {
+    waitForSettings: (signal) => new Promise((resolve) => {
+      signal.addEventListener('abort', () => { aborted = true; resolve(false); }, { once: true });
+    }),
+  })!;
+  await Promise.resolve();
+  await attempt.cancel();
+  assert.equal(await attempt.outcome, 'stopped');
+  assert.equal(aborted, true);
+  assert.equal(f.listeners.size, 0);
 });

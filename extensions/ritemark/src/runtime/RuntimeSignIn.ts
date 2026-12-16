@@ -26,6 +26,9 @@ interface SignInOptions {
   switchAccount?: boolean;
   /** The column presents its own install or repair state. */
   fallbackToSettings?: boolean;
+  reportBrowserOpenFailure?: boolean;
+  /** Composer-only Settings attempt. Its answer is sampled when that sheet closes. */
+  waitForSettings?: (signal: AbortSignal) => Promise<boolean>;
   claudeSetup?: () => Promise<ClaudeSetup>;
   onClaudeStarted?(result: ClaudeLoginStartResult): void;
   onClaudeUrl?(url: string): void;
@@ -64,6 +67,7 @@ export class RuntimeSignIn {
     let codexStarting: Promise<string | null> | undefined;
     let checkingCodex = false;
     let stopping = false;
+    const settings = options.waitForSettings ? new AbortController() : undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let wakeRetry: (() => void) | undefined;
     let finish!: (outcome: SignInOutcome) => void;
@@ -72,6 +76,7 @@ export class RuntimeSignIn {
     const settle = (result: SignInOutcome) => {
       if (this.running.get(ai) !== running) return;
       this.running.delete(ai);
+      settings?.abort();
       subscription?.dispose();
       wait?.cancel();
       if (retry) clearTimeout(retry);
@@ -118,7 +123,7 @@ export class RuntimeSignIn {
         settle('ready');
       }
     });
-    const cancel = async () => {
+    const cancel = async (result: 'stopped' | 'could-not-start' = 'stopped') => {
       if (!current()) return;
       stopping = true;
       if (ai === 'claude-code') this.deps.cancelClaude();
@@ -129,11 +134,17 @@ export class RuntimeSignIn {
           await this.deps.stopCodex().catch(() => undefined);
         }
       }
-      settle('stopped');
+      settle(result);
     };
     const launch = async () => {
       if (!current()) return;
-      if (ai === 'gemini' || ai === 'opencode') return toSettings();
+      if (ai === 'gemini' || ai === 'opencode') {
+        if (!options.waitForSettings || !settings) return toSettings();
+        waiting();
+        const ready = await options.waitForSettings(settings.signal);
+        if (current()) settle(ready ? 'ready' : 'stopped');
+        return;
+      }
       if (ai === 'claude-code') {
         const status = await (options.claudeSetup ?? this.deps.claudeSetup)().catch(() => null);
         if (!current()) return;
@@ -183,7 +194,7 @@ export class RuntimeSignIn {
       wait.arm();
       const opened = await this.deps.openPage(page);
       if (!current()) return;
-      if (!opened) return cancel();
+      if (!opened) return cancel(options.reportBrowserOpenFailure ? 'could-not-start' : 'stopped');
       waiting();
     };
     const launched = Promise.resolve().then(launch).catch(async (error: unknown) => {

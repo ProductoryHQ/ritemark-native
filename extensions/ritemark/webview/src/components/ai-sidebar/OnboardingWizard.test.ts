@@ -363,7 +363,7 @@ for (const ended of ['failed', 'timed-out', 'could-not-start'] as const) {
     hasConversation: false,
     inlineRecoveryAvailable: false,
   }))
-  assert.equal(facts('auth-in-progress', 'needs-auth'), 'onboarding', 'state 6: while Claude signs in, the sheet shows its card')
+  assert.equal(facts('auth-in-progress', 'needs-auth'), 'chat', 'state 6: a sign-in-capable chat can show the composer')
   assert.equal(facts('ready', 'auth-in-progress'), 'chat', 'state 6: Claude ready: the chat, though ChatGPT still signs in')
 }
 
