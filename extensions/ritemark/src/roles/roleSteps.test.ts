@@ -64,6 +64,12 @@ try {
   assert.equal(again.id, '2026-12-18-check-whether-northwind-replied-2');
   assert.deepEqual(listRoleSteps(p1, 'writer').map((s) => s.status), ['done', 'booked']);
 
+  // A file with the same name that can't be parsed is never overwritten (review of #1336).
+  fs.writeFileSync(path.join(stepsDir, '2026-12-19-call-them.md'), 'hand-edited, no frontmatter');
+  const beside = bookStep(p1, { roleId: 'writer', when: '2026-12-19', what: 'Call them', by: 'codex' }, { now });
+  assert.equal(beside.id, '2026-12-19-call-them-2');
+  assert.equal(fs.readFileSync(path.join(stepsDir, '2026-12-19-call-them.md'), 'utf8'), 'hand-edited, no frontmatter');
+
   // ── Unknown fields survive a save ──
   const parsed = parseStep('writer', 'x', "---\nwhen: '2026-12-18T09:00:00+02:00'\nstatus: booked\nbooked: ''\nby: codex\nmine: keep me\n---\n\nHello\n")!;
   assert.equal(parsed.extra.mine, 'keep me');

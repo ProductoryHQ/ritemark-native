@@ -221,9 +221,11 @@ export function bookStep(
   }
   const day = localIso(date).slice(0, 10);
   const base = `${day}-${slugOf(what)}`;
-  const taken = new Set(listRoleSteps(projectRoot, input.roleId).map((s) => s.id));
+  // Every name on disk is taken, parsable or not: a step the person hand-edited into a broken state is never overwritten.
+  const dir = stepsDir(projectRoot, input.roleId);
+  const taken = (name: string) => lstatOrNull(path.join(dir, `${name}.md`)) !== null;
   let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  for (let n = 2; taken(id); n++) id = `${base}-${n}`;
   const step: RoleStep = {
     id,
     roleId: input.roleId,

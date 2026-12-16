@@ -829,9 +829,9 @@ export function createRolesToolGroup(
         const at = now();
         const card = typeof args.card === 'string' ? args.card : undefined;
         if (card) {
-          const current = board();
-          if (!current) return { text: 'This window has no task board, so the step cannot name a card. Book it without one.', isError: true };
-          const { cards } = await current.snapshot();
+          const boardNow = board();
+          if (!boardNow) return { text: 'This window has no task board, so the step cannot name a card. Book it without one.', isError: true };
+          const { cards } = await boardNow.snapshot();
           if (!cards.some((c) => c.id === card)) return { text: `There is no card ${card} on the board.`, isError: true };
         }
         try {
