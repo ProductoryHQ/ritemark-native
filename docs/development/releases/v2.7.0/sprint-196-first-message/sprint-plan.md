@@ -220,3 +220,18 @@ The User lead reads it, with today's events.
 - The Agents team has reviewed PRs 4 and 5.
 - A line in `release-notes-lines.md` in this folder, in plain words: with no AI signed in, you can type your first message, and Send signs you in to ChatGPT (any plan, free included) and sends it.
 - `docs/development/architecture.md` names the shared sign-in from PR 4.
+
+## The Experience lead's answers (16 December 2026)
+
+The Experience lead accepted all six defaults and added these notes. They are now part of the spec.
+
+1. **Home's ready button still sends at once.** Its words must match the chat's starting point exactly. In #1330, "fills" meant the words, not the behaviour.
+2. **While the sign-in waits,** the button reads "Signing in…" and shows Stop's square. Stop puts the message back in the box exactly as typed, with the cursor at its end.
+3. **A failed sign-in** shows one line in the notice slot. The line ends with "Try again", which runs Sign in and send again. The message stays in the box.
+4. **Gemini or OpenCode:** the message sends on its own once the Settings sheet closes and that AI reads ready. If the sheet closes before the AI is ready, nothing is sent and the text stays.
+5. **The scope stays** as the default: only when no AI at all is ready.
+6. **Below 299 px,** "Sign in and send" takes the whole second row, lined up with the box's left and right edges, and keeps its full words.
+
+**Extra shots for the Experience lead,** in Light and Dark at 1440×900:
+- the "Signing in…" state;
+- the failed line.
