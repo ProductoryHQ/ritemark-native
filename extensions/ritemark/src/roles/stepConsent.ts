@@ -19,7 +19,8 @@ export type StepConsentAnswer = 'allow' | 'only-when-here';
 export function stepConsentWords(question: Pick<StepConsentQuestion, 'roleName' | 'when' | 'what'>): { line: string; ask: string; allow: string; here: string } {
   const what = question.what.trim().replace(/[.!?]+$/, '');
   return {
-    line: `${question.roleName} wants to come back to this on its own on ${question.when}: ${what}.`,
+    // "on Friday 9:00", but "today at 15:00" and "tomorrow at 9:00" take no "on".
+    line: `${question.roleName} wants to come back to this on its own ${/^(today|tomorrow)\b/.test(question.when) ? '' : 'on '}${question.when}: ${what}.`,
     ask: "Let roles in this folder run booked steps while you're away? They draft and never send.",
     allow: 'Allow',
     here: "Only when I'm here",

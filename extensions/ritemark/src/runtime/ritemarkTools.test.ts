@@ -920,11 +920,12 @@ async function main(): Promise<void> {
         assert.match(r.text, /asked in this chat whether booked steps may run/);
         assert.deepEqual(asked, [{ conversationId: 'c2', roleName: 'Writer', when: 'tomorrow at 11:00', what: 'Check the reply.' }]);
         assert.deepEqual(stepConsentWords(asked[0]), {
-          line: 'Writer wants to come back to this on its own on tomorrow at 11:00: Check the reply.',
+          line: 'Writer wants to come back to this on its own tomorrow at 11:00: Check the reply.',
           ask: "Let roles in this folder run booked steps while you're away? They draft and never send.",
           allow: 'Allow',
           here: "Only when I'm here",
         });
+        assert.match(stepConsentWords({ roleName: 'Writer', when: 'Friday 9:00', what: 'X' }).line, /on its own on Friday 9:00: X\.$/);
         setStepConsentAsker(null);
         consent = 'granted';
       }
