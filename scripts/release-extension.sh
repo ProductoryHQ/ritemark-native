@@ -2,10 +2,9 @@
 #
 # release-extension.sh - One-command extension-only release
 #
-# Runs release-extension-preflight.sh first (clean tree, release-tier guard,
-# engines.vscode check, compile-clean, webview-bundle-freshness, unshipped
-# changes), then generates update-manifest.json and prepares files for an
-# extension-only GitHub release. Does NOT modify the app bundle.
+# Builds and checks the webview, runs release-extension-preflight.sh, then
+# generates update-manifest.json and prepares files for an extension-only
+# GitHub release. Does NOT modify the app bundle.
 #
 # Usage:
 #   ./scripts/release-extension.sh <version> [--channel canary|stable] [--skip-preflight] [--allow-unshipped]
@@ -23,12 +22,10 @@
 #
 # Prerequisites:
 #   - Extension must be compiled (npm run compile in extensions/ritemark)
-#   - Webview must be built (npm run build in extensions/ritemark/webview)
 #
 
 set -e
 
-SCRIPT_DIR_EARLY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKIP_PREFLIGHT=false
 # Sprint 98: ext releases go out on the CANARY ring first (GitHub prerelease +
 # canary feed), then `scripts/promote-extension-release.sh` merges the entry into
@@ -53,16 +50,6 @@ done
 if [ "$CHANNEL" != "canary" ] && [ "$CHANNEL" != "stable" ]; then
   echo "Error: --channel must be 'canary' or 'stable' (got '$CHANNEL')"
   exit 1
-fi
-
-if [ "$SKIP_PREFLIGHT" = false ]; then
-  echo "Running preflight checks..."
-  # Unquoted on purpose: an empty flag must expand to no argument at all.
-  if ! "$SCRIPT_DIR_EARLY/release-extension-preflight.sh" $ALLOW_UNSHIPPED_FLAG; then
-    echo "Preflight failed — aborting release. Fix the errors above, or pass --skip-preflight to bypass (not recommended)."
-    exit 1
-  fi
-  echo ""
 fi
 
 # Colors
@@ -124,6 +111,24 @@ fi
 echo -e "${GREEN}Creating extension release v$VERSION${NC}"
 echo ""
 
+echo "Building webview bundles..."
+(
+    cd "$EXTENSION_DIR/webview"
+    npm ci
+    npm run build
+)
+"$SCRIPT_DIR/check-webview-bundles.sh" "$EXTENSION_DIR/media"
+
+if [ "$SKIP_PREFLIGHT" = false ]; then
+  echo "Running preflight checks..."
+  # Unquoted on purpose: an empty flag must expand to no argument at all.
+  if ! "$SCRIPT_DIR/release-extension-preflight.sh" $ALLOW_UNSHIPPED_FLAG; then
+    echo "Preflight failed — aborting release. Fix the errors above, or pass --skip-preflight to bypass (not recommended)."
+    exit 1
+  fi
+  echo ""
+fi
+
 # Check prerequisites
 echo "Checking prerequisites..."
 
@@ -137,19 +142,6 @@ fi
 # Compile with RITEMARK_GOOGLE_CLIENT_ID/_SECRET set (see RELEASING.md).
 if ! node "$PROJECT_ROOT/scripts/check-google-oauth-build.mjs" "$EXTENSION_DIR/out/extension.js"; then
     echo -e "${RED}Error: recompile the extension with the Google OAuth client before releasing.${NC}"
-    exit 1
-fi
-
-if [ ! -f "$EXTENSION_DIR/media/webview.js" ]; then
-    echo -e "${RED}Error: Webview not built. Run 'npm run build' in extensions/ritemark/webview${NC}"
-    exit 1
-fi
-
-# Check webview size (should be ~900KB, not 64KB stub)
-WEBVIEW_SIZE=$(stat -f%z "$EXTENSION_DIR/media/webview.js" 2>/dev/null || stat -c%s "$EXTENSION_DIR/media/webview.js")
-if [ "$WEBVIEW_SIZE" -lt 100000 ]; then
-    echo -e "${RED}Error: webview.js is only ${WEBVIEW_SIZE} bytes (expected ~900KB)${NC}"
-    echo "Run 'npm run build' in extensions/ritemark/webview"
     exit 1
 fi
 

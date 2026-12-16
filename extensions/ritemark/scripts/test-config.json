@@ -54,6 +54,7 @@
     "../../scripts/qa/dev-launch-isolated.test.mjs": "node --test",
     "../../scripts/qa/open-source-links.test.mjs": "node --test",
     "../../scripts/qa/reading-test-run.test.mjs": "node --test",
+    "scripts/dev-webview-build.test.mjs": "node --test",
     "scripts/run-test-shard.test.mjs": "node --test",
     "src/officePreview/officeFailureFeedback.test.ts": "node --import tsx",
     "src/utils/safeMatter.test.ts": "npx tsx --test",
