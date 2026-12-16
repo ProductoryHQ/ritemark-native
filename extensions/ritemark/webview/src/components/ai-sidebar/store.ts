@@ -303,6 +303,7 @@ interface AISidebarState {
   bootstrapGeneration: number;
   bootstrapError: string | null;
   sidebarStatusRevisions: Record<AgentId | 'discovery', number>;
+  signedInBefore: AgentId[];
   /**
    * Sprint 108: `phase` is the LAST KNOWN answer for a runtime — it only
    * moves to 'checking' when nothing has been learned yet (genuine first
@@ -2370,6 +2371,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
 
     geminiModels: [],
     geminiAvailability: null,
+    signedInBefore: [],
 
     sendOpenCodeMessage: (prompt, attachments?, options?) => {
       const conversation = activeConversation();
@@ -3458,6 +3460,13 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
             discoveredCommands: message.commands,
             sidebarStatusRevisions: { ...get().sidebarStatusRevisions, discovery: message.revision },
           });
+          break;
+        }
+
+        case 'agent:sign-in-history': {
+          const known = get().signedInBefore;
+          const added = message.runtimeIds.filter((id) => !known.includes(id));
+          if (added.length) set({ signedInBefore: [...known, ...added] });
           break;
         }
 

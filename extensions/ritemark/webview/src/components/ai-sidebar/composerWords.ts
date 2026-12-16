@@ -1,8 +1,23 @@
 /**
- * The composer's words for its mode and its thinking effort (Sprint 182, the Experience lead's "⚡ and ✦ in words",
+ * The composer's words for its controls and recovery cards (Sprint 182, the Experience lead's "⚡ and ✦ in words",
  * 4 December 2026, for Jarmo's "these two icons next to dropdown are not self evident what they do").
  */
 import type { ThinkingEffort, ThinkingEffortCapability } from './types';
+
+export function signInRecoveryWords(ai: string, alternative: string | null, signedInBefore: boolean) {
+  if (signedInBefore) {
+    const signIn = `Sign in again to continue with ${ai}.`;
+    return {
+      title: `${ai} is signed out`,
+      message: alternative ? `${signIn} Or continue this conversation with ${alternative}.` : signIn,
+    };
+  }
+  const signIn = `Sign in to continue with ${ai}`;
+  return {
+    title: `${ai} isn't signed in yet.`,
+    message: alternative ? `${signIn}, or continue with ${alternative}.` : `${signIn}.`,
+  };
+}
 
 /** The mode's words (Sprint 182, the Experience lead's "⚡ and ✦ in words"): "Manual" never shows */
 export const MODE_WORDS = { ask: 'Asks first', auto: 'Auto', plan: 'Plans first' } as const;

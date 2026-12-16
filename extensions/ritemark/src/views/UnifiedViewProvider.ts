@@ -115,6 +115,7 @@ import {
 } from '../runtime/availability';
 import { availabilityOf, type Readiness } from '../runtime/readiness';
 import { ReadinessHub, type ReadinessChange } from '../runtime/readinessHub';
+import { SignInHistory } from '../runtime/signInHistory';
 import type {
   CommentTaskAvailability,
   CommentTaskController,
@@ -455,6 +456,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   private _runtimeRegistry: RuntimeRegistry;
   /** Sprint 181: the one readiness answer for every AI, over the interactive runtimes. */
   private readonly _readinessHub: ReadinessHub;
+  private readonly _signInHistory: SignInHistory;
   readonly signIn: RuntimeSignIn;
   private _codexRestart: Promise<void> | undefined;
   private _approvalGate: UnifiedApprovalGate;
@@ -505,6 +507,13 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       RUNTIME_ORDER.map((id): [AgentId, AgentRuntime] => [id, createRuntime(id)]),
     ));
     this._readinessHub = new ReadinessHub((id) => this._runtimeRegistry.get(id));
+    this._signInHistory = new SignInHistory(this._globalState);
+    this._readinessHub.onDidChange((change) => {
+      if (this._signInHistory.note(change)
+        || (change.readiness.state === 'needs-auth' && this._signInHistory.has(change.ai))) {
+        void this._view?.webview.postMessage({ type: 'agent:sign-in-history', runtimeIds: [change.ai] });
+      }
+    });
     this.signIn = new RuntimeSignIn({
       onDidChangeReadiness: (listener) => this.onDidChangeReadiness(listener),
       claudeSetup: () => getSetupStatus({ refresh: true }),
@@ -736,6 +745,10 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
             message.type === 'ready' ? 'agent:config' : 'agent:bootstrap',
           );
           if (!delivered || !this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          void webviewView.webview.postMessage({
+            type: 'agent:sign-in-history',
+            runtimeIds: RUNTIME_ORDER.filter((id) => this._signInHistory.has(id)),
+          });
           // Sprint 186 (R6): the team, for the rail's Team section
           void webviewView.webview.postMessage(rolesListMessage(this._roleProjectRoot()));
           // Sprint 180 PR 6: the model menu's Gemini group, now and whenever agy names its models

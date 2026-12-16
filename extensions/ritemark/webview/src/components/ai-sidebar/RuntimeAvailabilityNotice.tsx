@@ -7,6 +7,7 @@ import {
   type RuntimeAvailability,
 } from './runtimeAvailability';
 import { RuntimeNotice, type RuntimeNoticeAction } from './RuntimeNotice';
+import { signInRecoveryWords } from './composerWords';
 import type { AgentId } from './types';
 import { vscode } from '../../lib/vscode';
 
@@ -19,7 +20,6 @@ interface RuntimeAvailabilityNoticeProps {
 function stateTitle(runtimeId: AgentId, availability: RuntimeAvailability): string {
   const label = RUNTIME_LABELS[runtimeId];
   switch (availability.state) {
-    case 'needs-auth': return `${label} is signed out`;
     case 'auth-in-progress': return `Finish signing in to ${label}`;
     case 'needs-configuration': return `${label} needs setup`;
     case 'not-installed': return `${label} is not installed`;
@@ -39,17 +39,15 @@ function stateMessage(
   const alternative = alternativeRuntime ? RUNTIME_LABELS[alternativeRuntime] : null;
   const base = availability.state === 'auth-in-progress'
     ? `Complete the account flow in your browser. Ritemark will update ${label} automatically.`
-    : availability.state === 'needs-auth'
-      ? `Sign in again to continue with ${label}.`
-      : availability.state === 'needs-configuration'
-        ? `${label} does not have the account or provider setup required to answer.`
-        : availability.state === 'not-installed'
-          ? `${label} must be installed before it can answer.`
-          : availability.state === 'broken'
-            ? `${label} is present but Ritemark could not start it correctly.`
-            : availability.state === 'error'
-              ? `Ritemark could not confirm whether ${label} is ready.`
-              : `${label} cannot accept a message right now.`;
+    : availability.state === 'needs-configuration'
+      ? `${label} does not have the account or provider setup required to answer.`
+      : availability.state === 'not-installed'
+        ? `${label} must be installed before it can answer.`
+        : availability.state === 'broken'
+          ? `${label} is present but Ritemark could not start it correctly.`
+          : availability.state === 'error'
+            ? `Ritemark could not confirm whether ${label} is ready.`
+            : `${label} cannot accept a message right now.`;
   return alternative
     ? `${base} Or continue this conversation with ${alternative}.`
     : base;
@@ -67,6 +65,7 @@ export function RuntimeAvailabilityNotice({
   const geminiModels = useAISidebarStore((s) => s.geminiModels);
   const acpProviders = useAISidebarStore((s) => s.acpProviders);
   const setupStatus = useAISidebarStore((s) => s.setupStatus);
+  const signedInBefore = useAISidebarStore((s) => s.signedInBefore.includes(runtimeId));
   const selectRuntimeModel = useAISidebarStore((s) => s.selectRuntimeModel);
   const startInstall = useAISidebarStore((s) => s.startInstall);
   const startLogin = useAISidebarStore((s) => s.startLogin);
@@ -149,14 +148,17 @@ export function RuntimeAvailabilityNotice({
   }
 
   const progress = availability.state === 'auth-in-progress';
+  const words = availability.state === 'needs-auth'
+    ? signInRecoveryWords(RUNTIME_LABELS[runtimeId], alternativeRuntime ? RUNTIME_LABELS[alternativeRuntime] : null, signedInBefore)
+    : { title: stateTitle(runtimeId, availability), message: stateMessage(runtimeId, availability, alternativeRuntime) };
   return (
     <div className="px-3 pb-2">
       <div className={runtimeId === 'codex' && ring ? `${ring} rounded-xl` : undefined}>
       <RuntimeNotice
         tone={progress ? 'progress' : 'warning'}
         feedback={['needs-auth', 'error', 'broken'].includes(availability.state)}
-        title={stateTitle(runtimeId, availability)}
-        message={stateMessage(runtimeId, availability, alternativeRuntime)}
+        title={words.title}
+        message={words.message}
         statusLabel={progress ? 'Waiting for sign-in…' : undefined}
         secondaryAction={alternativeAction ? recoveryAction : undefined}
         primaryAction={alternativeAction ?? recoveryAction}

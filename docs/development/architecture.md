@@ -1134,6 +1134,8 @@ blocking `Checking ...` Composer immediately after the user selects it.
 
 **Sign in and send (Sprint 196, PR 5).** When no AI is usable, a chat on an AI that can sign in uses the composer. The chat's draft stays in the webview. `composer:sign-in`, `composer:cancel-sign-in` and `composer:sign-in-result` carry the request, chat and AI IDs. The store releases the matching draft through the composer's regular send after the shared attempt succeeds and the chat's AI reads ready. Switching chats or AIs cancels the pending send and keeps the draft. Gemini and OpenCode sample their readiness when the Settings page opened by that attempt closes.
 
+**Chat recovery wording (Sprint 196).** The readiness hub records confirmed account sign-ins in `runtime/signInHistory.ts`, using one profile-wide boolean per AI. The host sends the known AI IDs through `agent:sign-in-history` at sidebar startup and as readiness changes. The card uses these IDs to choose between first sign-in and signed-out wording.
+
 **Claude's input to it (Sprint 160, #703, #541).** `agent/setup.ts` decides
 Claude's sign-in method with one pure function, `detectClaudeAuthMethod`, from
 evidence the probe gathers (`probeClaudeAuth`): the CLI's own `claude auth status
