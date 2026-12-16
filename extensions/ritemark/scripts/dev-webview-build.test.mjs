@@ -38,4 +38,9 @@ test('dev webview builds for a missing or stale bundle and skips a fresh one', {
   assert.match(run(), /^npm run build in webview$/m, 'stale bundle');
   utimesSync(bundle, 300, 300);
   assert.equal(run(), '', 'fresh bundle');
+  // Review of #1350: the build's own inputs count too.
+  const lockfile = join(webview, 'package-lock.json');
+  writeFileSync(lockfile, '{}');
+  utimesSync(lockfile, 400, 400);
+  assert.match(run(), /^npm run build in webview$/m, 'newer lockfile');
 });
