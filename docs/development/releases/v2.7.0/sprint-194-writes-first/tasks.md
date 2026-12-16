@@ -1,0 +1,53 @@
+# Sprint 194 tasks
+
+## Before code
+
+- [x] Sprint plan approved by the Development manager (16 December 2026, #1332)
+- [x] spec.md, scenarios.md, technical-plan.md, tasks.md
+- [x] The Development manager's answer on D4a: `.ritemark/tasks/drafts/<card-id>.md`, added to `card.files`, the host records the result line (16 December)
+
+## PR 1: `book_step` and the steps files
+
+- [x] The turn's role reaches the tools on the conversation's page holder: `BrowserTurnPage.roleId`, set when the turn starts. All three runtimes already pass that holder, so `ToolContext` needs no new field. The folder comes from a host setter, as the board's does
+- [x] `src/roles/roleSteps.ts`: book, list, read, set status, record the draft hash; link-safe, atomic
+- [x] A `roles` group with `book_step` in `ritemarkTools.ts`, added to `allRitemarkToolGroups` and `toolGroupById`
+- [x] `toolGroupsFor({ role })`, and the OpenCode process includes the group
+- [x] Tests: the refusals in R1.4, the tool shape for Claude, Codex and the adapter, link-safety, and unknown fields surviving
+- [ ] `npm test` green, and the pre-commit hook passes
+
+## PR 2: Waking (High tier)
+
+- [ ] The scheduler ignores `.agents/roles/**` for cron, and gets a steps watcher
+- [ ] One-shot timers; late steps run once at start
+- [ ] Caps of 3 per role and 10 per project a day, counted from the result store
+- [ ] `StepRunHandler`: role context, model and effort, board tools, at most 15 tool turns
+- [ ] The one-write allow-list: real path, no symlink leaf, hash check
+- [ ] After the run: the card's files, the result line, the step done or dropped
+- [ ] The R6 path for Gemini and for declined consent: the first line of the next turn
+- [ ] Tests from scenarios S6–S12
+
+## PR 3: Writes first
+
+- [ ] The consent card in the booking reply (spec R2): Allow / Only when I'm here
+- [ ] `ConversationController.appendRoleMessage`
+- [ ] `writesFirst.ts`: fold the items, one message a day, respect the switch
+- [ ] The badge counts unread role chats
+- [ ] `writesFirst` in `role.md`, and the switch on the role's card
+- [ ] Tests from scenarios S13–S15
+
+## PR 4: Scheduled rows and the line below a signed card
+
+- [ ] Open steps in the Toolbox with Open card, Run now and Drop
+- [ ] The step's line below a signed card
+- [ ] Shots to the Experience lead before the merge
+
+## PR 5: Live checks
+
+- [ ] Claude, Codex and OpenCode each book, wake and draft; Gemini waits
+- [ ] `research/live-checks.md`
+
+## Sprint end
+
+- [ ] `docs/development/architecture.md` updated (steps, the woken run, the roles group)
+- [ ] `release-notes-input.md`
+- [ ] qa-validator before the sprint-end merge
