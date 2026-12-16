@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createWindow } from '@mixmark-io/domino';
 import * as React from 'react';
 
@@ -129,7 +130,9 @@ test('the model switched success card has no failure link', () => {
 
 test.after(() => root.unmount());
 
-test('the extension test script includes the failure feedback suite', () => {
-  const { scripts } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8'));
-  assert.match(scripts.test, /npx tsx webview\/src\/components\/ai-sidebar\/answerFeedback\.test\.ts && npx tsx webview\/src\/components\/ai-sidebar\/failureFeedback\.test\.ts/);
+test('the extension test runner includes both feedback suites', () => {
+  const runner = fileURLToPath(new URL('../../../../scripts/run-test-shard.mjs', import.meta.url));
+  const commands = execFileSync(process.execPath, [runner, '--list'], { encoding: 'utf8' }).trimEnd().split('\n');
+  assert.ok(commands.includes('npx tsx webview/src/components/ai-sidebar/answerFeedback.test.ts'));
+  assert.ok(commands.includes('npx tsx webview/src/components/ai-sidebar/failureFeedback.test.ts'));
 });

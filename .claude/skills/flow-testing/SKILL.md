@@ -47,7 +47,7 @@ cd extensions/ritemark && npm run test:all
 
 ### Default suite vs live integration tests
 
-`npm test` must stay hermetic. It runs without a Claude login, API keys, network or an extension host, and it exits non-zero if any file fails. Every entry is `npx tsx <file>` joined with `&&`, so one file that always fails stops every file after it. A test that needs a live environment goes in `test:integration`, never in `test` or `pretest`.
+`npm test` must stay hermetic. It runs without a Claude login, API keys, network or an extension host, and it exits non-zero if any file fails. Name new hermetic tests `*.test.ts` beside their source so the glob finds them. Put live tests in `test:integration` and give each one an exclusion reason in `extensions/ritemark/scripts/test-config.json`.
 
 `npm run test:integration` is the live tier:
 - `LLMNodeExecutor.integration.test.ts` needs `OPENAI_API_KEY` and `GOOGLE_AI_API_KEY`. A case whose key is missing is skipped.
