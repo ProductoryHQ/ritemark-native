@@ -5,10 +5,15 @@
 .DESCRIPTION
   Uses the engine built by .github/workflows/build-whisper.yml (the zip downloaded from the
   workflow run) and Ritemark's speech model. Prints one table and writes the same numbers to a
-  JSON file. Changes nothing outside a temporary folder, except that it downloads the 1.5 GB
-  model to %USERPROFILE%\.ritemark\models\ when it is not there yet, where Ritemark will use it.
+  JSON file. Round 4 also saves transcripts next to the report. Models are downloaded when
+  missing to %USERPROFILE%\.ritemark\models\, where Ritemark will use them.
 
   Runs on the Windows PowerShell 5.1 that comes with Windows. Plug a laptop in first.
+
+.EXAMPLE
+  # Round 4: from PowerShell, with ffmpeg on PATH and the local prompt clips in et\ and en\.
+  # Nested folders are supported. Clips outside those language folders use -Language (default et).
+  .\windows-whisper-bench.ps1 -Round 4 -Zip .\whisper-win32-x64-V.zip, .\whisper-win32-x64-VO.zip, .\whisper-win32-x64-VB.zip -Clips .\prompt-clips
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\windows-whisper-bench.ps1 -Zip "$HOME\Downloads\whisper-win32-x64-V.zip"
@@ -28,10 +33,10 @@
 
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory)][string]$Zip,
+  [Parameter(Mandatory)][string[]]$Zip,
   [string]$Audio,
   [string]$Language = 'et',
-  [ValidateSet(1, 2, 3)][int]$Round = 1,
+  [ValidateSet(1, 2, 3, 4)][int]$Round = 1,
   [string]$Clips
 )
 
@@ -64,26 +69,259 @@ function Get-Download([string]$Url, [string]$Path, [switch]$Progress) {
   throw "Download failed after 5 attempts: $Url"
 }
 
+function Expand-Engine([string]$Archive, [string]$Destination) {
+  Write-Host "Unpacking $Archive..."
+  Unblock-File -LiteralPath $Archive
+  Expand-Archive -LiteralPath $Archive -DestinationPath $Destination
+  $binary = Join-Path $Destination 'win32-x64\whisper-cli.exe'
+  if (-not (Test-Path -LiteralPath $binary)) { throw "No win32-x64\whisper-cli.exe in $Archive. Use an engine zip from the workflow run." }
+  $sums = Join-Path $Destination 'info\SHA256SUMS'
+  foreach ($line in (Get-Content -LiteralPath $sums)) {
+    $hash, $name = $line -split '\s+', 2
+    $file = Join-Path $Destination "win32-x64\$name"
+    if ((Get-Sha256 $file) -ne $hash) { throw "$name does not match the build's checksum." }
+  }
+  [pscustomobject]@{
+    binary = $binary
+    build = (Get-Content -LiteralPath (Join-Path $Destination 'info\build-info.json') -Raw | ConvertFrom-Json)
+  }
+}
+
+function Get-Q8Model([string]$ModelDir) {
+  $q8 = Join-Path $ModelDir 'ggml-large-v3-turbo-q8_0.bin'
+  if (-not ((Test-Path -LiteralPath $q8) -and ((Get-Item -LiteralPath $q8).Length -eq $Q8Bytes))) {
+    Write-Host 'Downloading the Whisper q8_0 model (834 MB, once)...'
+    New-Item -ItemType Directory -Path $ModelDir -Force | Out-Null
+    Get-Download $Q8Url "$q8.partial" -Progress
+    Move-Item -LiteralPath "$q8.partial" -Destination $q8 -Force
+  }
+  if ((Get-Sha256 $q8) -ne $Q8Sha256) { throw "The model at $q8 is damaged. Delete it and run this again." }
+  $q8
+}
+
+function Invoke-Whisper {
+  param([string[]]$Arguments, [string]$Binary = $exe)
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $Binary
+  $psi.Arguments = ($Arguments | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+  $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  $process = [Diagnostics.Process]::Start($psi)
+  $spawnMs = $watch.Elapsed.TotalMilliseconds
+  $stderrTask = $process.StandardError.ReadToEndAsync()
+  $stdout = $process.StandardOutput.ReadToEnd()
+  $process.WaitForExit()
+  $watch.Stop()
+  $stderr = $stderrTask.Result
+  $timing = [ordered]@{}
+  foreach ($m in [regex]::Matches($stderr, '(?m)^whisper_print_timings:\s+(\w+) time\s*=\s*([\d.]+) ms')) {
+    $timing[$m.Groups[1].Value] = [double]$m.Groups[2].Value
+  }
+  foreach ($m in [regex]::Matches($stderr, '(?m)^whisper_vad_detect_speech:\s+vad time\s*=\s*([\d.]+) ms')) {
+    $timing['vad'] += [double]$m.Groups[1].Value
+  }
+  [pscustomobject]@{
+    exit = $process.ExitCode
+    spawnMs = [Math]::Round($spawnMs, 2)
+    wallMs = $watch.ElapsedMilliseconds
+    loadMs = $timing['load']; encodeMs = $timing['encode']; decodeMs = $timing['decode'] + $timing['batchd']; totalMs = $timing['total']
+    whisperMs = $timing
+    text = (($stdout -split "`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(whisper_|main:|system_info)' }) -join ' '
+    stderr = $stderr
+  }
+  $process.Dispose()
+}
+
+# Dictation's flags (voiceDictation/whisperCpp.ts dictationArgs), with -d for a 5 s or 10 s chunk.
+# Not mirrored: since #1218 dictation also passes --vad --vad-model <binaries/models/ggml-silero-v5.1.2.bin>
+# --vad-speech-pad-ms 500. This bench measures the decoder's speed on speech, so it runs without them.
+function Get-DictationArgs([string]$File, [string]$Lang, [int]$Threads, [int]$Beam, [int]$DurationMs, [int]$AudioCtx = 0) {
+  $list = @('--model', $model, '--language', $Lang, '--threads', "$Threads", '--no-timestamps', '--no-fallback',
+    '--beam-size', "$Beam", '--entropy-thold', '2.4', '--logprob-thold', '-1.0', '--max-len', '0',
+    '--duration', "$DurationMs")
+  # Not a pre-approved setting: measured so Jarmo can decide with numbers (Sprint 129 W6).
+  if ($AudioCtx -gt 0) { $list += @('--audio-ctx', "$AudioCtx") }
+  $list + @($File)
+}
+
+function Invoke-PromptClip($Clip, [string]$Case, [string]$Lang, [int]$Threads, [string]$Flash, [int]$Run) {
+  # Same arguments as voiceDictation/whisperCpp.ts dictationArgs(), with the flash setting under test.
+  $flashFlag = if ($Flash -eq 'on') { '--flash-attn' } else { '--no-flash-attn' }
+  $wav = $Clip.wav
+  $result = Invoke-Whisper -Binary $engine.binary -Arguments @(
+    '--model', $model, '--language', $Lang, '--threads', "$Threads", '--no-timestamps', '--no-fallback',
+    '--beam-size', '8', '--entropy-thold', '2.4', '--logprob-thold', '-1.0', '--max-len', '0',
+    '--output-txt', '--vad', '--vad-model', $vad, '--vad-speech-pad-ms', '500',
+    '--output-json-full', '--output-file', $wav, $flashFlag, $wav
+  )
+  $hasJson = Test-Path -LiteralPath "$wav.json"
+  $hasText = Test-Path -LiteralPath "$wav.txt"
+  $ok = $result.exit -eq 0 -and $result.whisperMs.Contains('total') -and $hasJson -and $hasText
+  if (-not $ok) {
+    Write-Warning "$engineLabel / $($Clip.name) / $Case run $Run (exit $($result.exit)) did not produce all expected output."
+  }
+  $textFile = $null
+  if ($hasText) {
+    $textFile = Join-Path "$engineLabel\$Case-t$Threads-fa-$Flash" "$($Clip.name).run$Run.txt"
+    $textPath = Join-Path $textDir $textFile
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $textPath)) | Out-Null
+    [IO.File]::Move("$wav.txt", $textPath)
+  }
+  if ($hasJson) { Remove-Item -LiteralPath "$wav.json" }
+  $times = [ordered]@{ spawn = $result.spawnMs; wall = $result.wallMs }
+  foreach ($name in $result.whisperMs.Keys) { $times[$name] = $result.whisperMs[$name] }
+  [pscustomobject]@{
+    ok = $ok
+    exit = $result.exit
+    errorOutput = if (-not $ok) { $result.stderr }
+    language = $Lang
+    detectedLanguage = [regex]::Match($result.stderr, 'auto-detected language:\s*(\w+)').Groups[1].Value
+    timingMs = $times
+    textFile = $textFile
+    systemInfo = [regex]::Match($result.stderr, '(?m)^system_info:.*').Value.Trim()
+    backends = @([regex]::Matches($result.stderr, '(?m)^load_backend:.*') | ForEach-Object { $_.Value.Trim() })
+  }
+}
+
+function Write-PromptTimings([string]$Label, $Times) {
+  $stages = foreach ($name in $Times.Keys) { '{0} {1:N1}' -f $name, $Times[$name] }
+  Write-Host ("  {0,-8} {1} ms" -f $Label, ($stages -join '  '))
+}
+
+function Invoke-PromptRound([string]$Work, [string]$ModelDir) {
+  if (-not $Clips -or -not (Test-Path -LiteralPath $Clips -PathType Container)) {
+    throw 'Round 4 needs -Clips pointing to a local folder.'
+  }
+  if ($Language -notmatch '^[a-z]{2,3}$') { throw 'Set -Language to a named language code.' }
+  $clipDir = (Get-Item -LiteralPath $Clips).FullName.TrimEnd('\')
+  $inputs = @(Get-ChildItem -LiteralPath $Clips -Recurse -File |
+    Where-Object { $_.Extension -in '.wav', '.mp3', '.flac', '.ogg', '.opus', '.m4a', '.aac', '.mp4', '.webm' } |
+    Sort-Object FullName)
+  if ($inputs.Count -eq 0) { throw "No audio clips in $Clips." }
+  $vad = Join-Path $PSScriptRoot '..\..\extensions\ritemark\binaries\models\ggml-silero-v5.1.2.bin'
+  if (-not (Test-Path -LiteralPath $vad -PathType Leaf)) { throw "The Ritemark VAD model was not found at $vad." }
+  $vad = (Resolve-Path -LiteralPath $vad).Path
+  $ffmpeg = (Get-Command ffmpeg.exe -CommandType Application -ErrorAction Stop).Source
+  Write-Host 'Converting clips to 16 kHz mono WAV...'
+  $clipRows = @(for ($i = 0; $i -lt $inputs.Count; $i++) {
+    $name = $inputs[$i].FullName.Substring($clipDir.Length + 1)
+    $folder = ($name -split '\\', 2)[0]
+    $lang = if ($folder -in 'et', 'en') { $folder } else { $Language }
+    $wav = Join-Path $Work "clip-$i.wav"
+    & $ffmpeg -nostdin -hide_banner -loglevel error -i ($inputs[$i].FullName) -vn -ac 1 -ar 16000 -c:a pcm_s16le $wav
+    if ($LASTEXITCODE -ne 0) { throw "ffmpeg could not convert $name (exit $LASTEXITCODE)." }
+    [pscustomobject]@{ name = $name; language = $lang; wav = $wav }
+  })
+
+  $model = Get-Q8Model $ModelDir
+  $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+  $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+  $reportBase = Join-Path (Get-Location) "asr-bench-round4-$($env:COMPUTERNAME)-$stamp"
+  $textDir = "$reportBase-texts"
+  $engines = @(
+    for ($i = 0; $i -lt $Zip.Count; $i++) {
+      # Extract in input order so the first-prompt probe is the first invocation of each engine.
+      Expand-Engine $Zip[$i] (Join-Path $Work "engine-$i")
+    }
+  )
+  Write-Host ''
+  Write-Host ("CPU: {0}, {1} cores / {2} threads. {3} prompt clips." -f
+    $cpu.Name.Trim(), $cpu.NumberOfCores, $cpu.NumberOfLogicalProcessors, $clipRows.Count)
+  $results = @(for ($i = 0; $i -lt $engines.Count; $i++) {
+    $engine = $engines[$i]
+    $engineLabel = "$($engine.build.config)-$($i + 1)"
+    $probeClip = $clipRows[0]
+    Write-Host "$engineLabel auto, $($probeClip.name) (12 threads, flash on)"
+    $auto = Invoke-PromptClip $probeClip 'auto' 'auto' 12 'on' 1
+    Write-PromptTimings 'auto' $auto.timingMs
+
+    $idle = @(foreach ($clip in $clipRows) {
+      foreach ($threads in 12, 16) {
+        foreach ($flash in 'on', 'off') {
+          Write-Host "$engineLabel idle, $($clip.name) ($($clip.language), $threads threads, flash $flash)"
+          $runs = @(for ($run = 1; $run -le 3; $run++) {
+            $sample = Invoke-PromptClip $clip 'idle' $clip.language $threads $flash $run
+            Write-PromptTimings "run $run" $sample.timingMs
+            $sample
+          })
+          $medianMs = [ordered]@{}
+          if (@($runs | Where-Object { -not $_.ok }).Count -eq 0) {
+            foreach ($name in $runs[0].timingMs.Keys) {
+              $values = @($runs | ForEach-Object { $_.timingMs[$name] } | Where-Object { $null -ne $_ } | Sort-Object)
+              if ($values.Count -eq 3) { $medianMs[$name] = $values[1] }
+            }
+            Write-PromptTimings 'median' $medianMs
+          }
+          [pscustomobject]@{ clip = $clip.name; threads = $threads; flash = $flash; runs = $runs; medianMs = $medianMs }
+        }
+      }
+    })
+
+    Write-Host "$engineLabel four busy cores, $($probeClip.name) ($($probeClip.language), 12 threads, flash on)"
+    $jobs = @()
+    try {
+      foreach ($worker in 1..4) {
+        $jobs += Start-Job -ScriptBlock {
+          'ready'
+          while ($true) { $null = [Math]::Sqrt(2.0) }
+        }
+      }
+      $deadline = (Get-Date).AddSeconds(30)
+      while (@($jobs | Where-Object { $_.State -ne 'Running' -or -not $_.HasMoreData }).Count -gt 0) {
+        if ((Get-Date) -ge $deadline -or @($jobs | Where-Object { $_.State -in 'Failed', 'Stopped', 'Completed' }).Count -gt 0) {
+          throw 'The four CPU load jobs did not start.'
+        }
+        Start-Sleep -Milliseconds 100
+      }
+      $busy = Invoke-PromptClip $probeClip 'busy' $probeClip.language 12 'on' 1
+    } finally {
+      $jobs | Stop-Job
+      $jobs | Remove-Job -Force
+    }
+    Write-PromptTimings 'busy' $busy.timingMs
+    [pscustomobject]@{
+      engine = $engineLabel; zip = $Zip[$i]; build = $engine.build
+      probeClip = $probeClip.name; probeThreads = 12; probeFlash = 'on'; busyCores = 4
+      auto = $auto; busy = $busy; idle = $idle
+    }
+  })
+  $reportPath = "$reportBase.json"
+  [ordered]@{
+    computer = $env:COMPUTERNAME; cpu = $cpu.Name.Trim(); cores = $cpu.NumberOfCores; threads = $cpu.NumberOfLogicalProcessors
+    transcriptDirectory = Split-Path -Leaf $textDir
+    clips = @($clipRows | Select-Object name, language)
+    results = $results
+  } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+  Write-Host "Done. Report: $reportPath"
+  Write-Host "Transcripts: $textDir"
+}
+
+$modelDir = Join-Path $HOME '.ritemark\models'
+if ($Round -eq 4) {
+  $work = Join-Path $env:TEMP "rm-whisper-bench-$([guid]::NewGuid())"
+  New-Item -ItemType Directory -Path $work | Out-Null
+  try {
+    Invoke-PromptRound $work $modelDir
+  } finally {
+    Remove-Item -LiteralPath $work -Recurse -Force
+  }
+  return
+}
+
+if ($Zip.Count -ne 1) { throw "Round $Round needs one engine zip." }
 $work = Join-Path $env:TEMP 'rm-whisper-bench'
 if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 New-Item -ItemType Directory -Path $work | Out-Null
+$engine = Expand-Engine $Zip[0] $work
+$exe = $engine.binary
+$buildInfo = $engine.build
 
-Write-Host 'Unpacking the engine...'
-Unblock-File -LiteralPath $Zip
-Expand-Archive -LiteralPath $Zip -DestinationPath $work
-$exe = Join-Path $work 'win32-x64\whisper-cli.exe'
-if (-not (Test-Path -LiteralPath $exe)) { throw "No win32-x64\whisper-cli.exe in $Zip. Use the whisper-win32-x64-V, -S or -VK zip from the workflow run." }
-$sums = Join-Path $work 'info\SHA256SUMS'
-foreach ($line in (Get-Content -LiteralPath $sums)) {
-  $hash, $name = $line -split '\s+', 2
-  $file = Join-Path $work "win32-x64\$name"
-  if ((Get-Sha256 $file) -ne $hash) { throw "$name does not match the build's checksum." }
-}
-$buildInfo = Get-Content -LiteralPath (Join-Path $work 'info\build-info.json') -Raw | ConvertFrom-Json
-
-$modelDir = Join-Path $HOME '.ritemark\models'
 $model = Join-Path $modelDir 'ggml-large-v3-turbo.bin'
-if ($true) {  # both rounds use the f16 model
+if ($true) {  # Rounds 1 to 3 use the f16 model
   if ((Test-Path -LiteralPath $model) -and ((Get-Item -LiteralPath $model).Length -eq $ModelBytes)) {
     Write-Host 'Checking the speech model already on this computer...'
   } else {
@@ -115,49 +353,6 @@ $writer.Write([Text.Encoding]::ASCII.GetBytes('data')); $writer.Write([int]$data
 for ($i = 0; $i -lt $repeats; $i++) { $writer.Write($pcm); $writer.Write($gap) }
 $writer.Close()
 
-function Invoke-Whisper {
-  param([string[]]$Arguments)
-  $psi = New-Object System.Diagnostics.ProcessStartInfo
-  $psi.FileName = $exe
-  $psi.Arguments = ($Arguments | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
-  $psi.UseShellExecute = $false
-  $psi.RedirectStandardOutput = $true
-  $psi.RedirectStandardError = $true
-  $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
-  $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
-  $watch = [Diagnostics.Stopwatch]::StartNew()
-  $process = [Diagnostics.Process]::Start($psi)
-  $stderrTask = $process.StandardError.ReadToEndAsync()
-  $stdout = $process.StandardOutput.ReadToEnd()
-  $process.WaitForExit()
-  $watch.Stop()
-  $stderr = $stderrTask.Result
-  $timing = @{}
-  foreach ($name in 'load', 'encode', 'decode', 'batchd', 'total') {
-    $m = [regex]::Match($stderr, "$name time\s*=\s*([\d.]+) ms")
-    $timing[$name] = if ($m.Success) { [double]$m.Groups[1].Value } else { $null }
-  }
-  [pscustomobject]@{
-    exit = $process.ExitCode
-    wallMs = $watch.ElapsedMilliseconds
-    loadMs = $timing['load']; encodeMs = $timing['encode']; decodeMs = $timing['decode'] + $timing['batchd']; totalMs = $timing['total']
-    text = (($stdout -split "`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(whisper_|main:|system_info)' }) -join ' '
-    stderr = $stderr
-  }
-}
-
-# Dictation's flags (voiceDictation/whisperCpp.ts dictationArgs), with -d for a 5 s or 10 s chunk.
-# Not mirrored: since #1218 dictation also passes --vad --vad-model <binaries/models/ggml-silero-v5.1.2.bin>
-# --vad-speech-pad-ms 500. This bench measures the decoder's speed on speech, so it runs without them.
-function Get-DictationArgs([string]$File, [string]$Lang, [int]$Threads, [int]$Beam, [int]$DurationMs, [int]$AudioCtx = 0) {
-  $list = @('--model', $model, '--language', $Lang, '--threads', "$Threads", '--no-timestamps', '--no-fallback',
-    '--beam-size', "$Beam", '--entropy-thold', '2.4', '--logprob-thold', '-1.0', '--max-len', '0',
-    '--duration', "$DurationMs")
-  # Not a pre-approved setting: measured so Jarmo can decide with numbers (Sprint 129 W6).
-  if ($AudioCtx -gt 0) { $list += @('--audio-ctx', "$AudioCtx") }
-  $list + @($File)
-}
-
 if ($Round -ge 2) {
   if (-not $Clips) { throw "Round $Round needs -Clips: the whisper-bench-audio-et zip from the same workflow run." }
   $gpuLines = @()
@@ -184,14 +379,7 @@ if ($Round -ge 2) {
   })
   $clipSeconds = ($clipRows | ForEach-Object { ((Get-Item -LiteralPath $_.file).Length - 44) / 32000.0 } | Measure-Object -Sum).Sum
 
-  $q8 = Join-Path $modelDir 'ggml-large-v3-turbo-q8_0.bin'
-  if (-not ((Test-Path -LiteralPath $q8) -and ((Get-Item -LiteralPath $q8).Length -eq $Q8Bytes))) {
-    Write-Host 'Downloading the Whisper q8_0 model (870 MB, once)...'
-    New-Item -ItemType Directory -Path $modelDir -Force | Out-Null
-    Get-Download $Q8Url "$q8.partial" -Progress
-    Move-Item -LiteralPath "$q8.partial" -Destination $q8 -Force
-  }
-  if ((Get-Sha256 $q8) -ne $Q8Sha256) { throw "The model at $q8 is damaged. Delete it and run this again." }
+  $q8 = Get-Q8Model $modelDir
 
   function Get-WerText([string]$Text) {
     ($Text.Normalize([Text.NormalizationForm]::FormC).ToLowerInvariant() -replace '[^\p{L}\p{N}]+', ' ').Trim()
