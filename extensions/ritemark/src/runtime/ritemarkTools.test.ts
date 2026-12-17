@@ -912,7 +912,7 @@ async function main(): Promise<void> {
       {
         const { setStepConsentAsker, stepConsentWords } = await import('../roles/stepConsent');
         const asked: Array<{ conversationId: string; roleName: string; when: string; what: string }> = [];
-        setStepConsentAsker((q) => asked.push(q));
+        setStepConsentAsker((q) => { asked.push(q); return true; });
         consent = 'undecided';
         const g2 = tools.createRolesToolGroup(() => ({ workspacePath: () => project, consent: () => consent, roleName: () => 'Writer' }), () => board, () => now);
         const book2 = g2.tools.find((tool) => tool.name === 'book_step')!;
@@ -926,6 +926,24 @@ async function main(): Promise<void> {
           here: "Only when I'm here",
         });
         assert.match(stepConsentWords({ roleName: 'Writer', when: 'Friday 9:00', what: 'X' }).line, /on its own on Friday 9:00: X\.$/);
+        // An answer counts only while a question waits, and once (review of #1362, nit 2).
+        const { decideStepConsent, setStepConsentDecider, resetStepConsentForTests } = await import('../roles/stepConsent');
+        const kept: string[] = [];
+        setStepConsentDecider(async (a) => { kept.push(a); });
+        assert.equal(await decideStepConsent('allow'), true);
+        assert.equal(await decideStepConsent('only-when-here'), false);
+        assert.deepEqual(kept, ['allow']);
+        setStepConsentDecider(null);
+        // No sidebar to show the card: the reply doesn't say the person was asked (review of #1362, Important 2).
+        setStepConsentAsker(() => false);
+        r = await runTool(book2, { when: '2026-12-17T12:00', what: 'Check again.' }, { runtimeId: 'claude-code', browserPage: asWriter });
+        assert.doesNotMatch(r.text, /asked in this chat/);
+        assert.match(r.text, /runs on its own only after the person allows booked steps; until then it waits for them\.$/);
+        setStepConsentAsker(null);
+        r = await runTool(book2, { when: '2026-12-17T13:00', what: 'Check once more.' }, { runtimeId: 'claude-code', browserPage: asWriter });
+        assert.match(r.text, /until then it waits for them\.$/);
+        assert.equal(await decideStepConsent('allow'), false);
+        resetStepConsentForTests();
         setStepConsentAsker(null);
         consent = 'granted';
       }

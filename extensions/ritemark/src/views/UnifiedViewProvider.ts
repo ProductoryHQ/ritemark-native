@@ -574,8 +574,10 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     setRoleMessagePoster(async (input) => (await this._conversationController.postRoleMessage(input)) !== null);
     // Sprint 194 R2: a booking in a folder that hasn't answered asks in that chat.
     setStepConsentAsker((question) => {
+      if (!this._view) return false;
       const words = stepConsentWords(question);
-      void this._view?.webview.postMessage({ type: 'role/consent-question', conversationId: question.conversationId, ...words });
+      void this._view.webview.postMessage({ type: 'role/consent-question', conversationId: question.conversationId, ...words });
+      return true;
     });
     // Sprint 194 R8.3: a role whose switch is off shows its waiting drafts on its face; the rail hears each change.
     // Quiet drafts that arrive while that role's chat is in front keep their mark until the chat is next opened or
@@ -1013,8 +1015,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           // Sprint 194 R2: Allow, or Only when I'm here, kept as the folder's consent; every chat's card goes.
           if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
           if (message.answer !== 'allow' && message.answer !== 'only-when-here') break;
-          void decideStepConsent(message.answer).then(() => {
-            void this._view?.webview.postMessage({ type: 'role/consent-decided' });
+          void decideStepConsent(message.answer).then((kept) => {
+            if (kept) void this._view?.webview.postMessage({ type: 'role/consent-decided' });
           });
           break;
         }

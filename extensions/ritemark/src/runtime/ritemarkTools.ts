@@ -876,10 +876,13 @@ export function createRolesToolGroup(
           }
           // Spec R2: a folder that hasn't answered yet is asked in the chat, at the moment it matters.
           const conversationId = conversationOf(context);
-          if (current.consent() === 'undecided' && conversationId) {
+          if (current.consent() === 'undecided') {
             const roleName = current.roleName?.(roleId) ?? roleId;
-            askStepConsent({ conversationId, roleName, when: time, what: step.what });
-            return { text: `Booked for ${time}: "${step.what.replace(/[.!?]+$/, '')}". The person is asked in this chat whether booked steps may run while they're away; if they say only when they're here, it waits for them.` };
+            // Only say the person is asked when the card was shown (review of #1362, Important 2).
+            if (conversationId && askStepConsent({ conversationId, roleName, when: time, what: step.what })) {
+              return { text: `Booked for ${time}: "${step.what.replace(/[.!?]+$/, '')}". The person is asked in this chat whether booked steps may run while they're away; if they say only when they're here, it waits for them.` };
+            }
+            return { text: `Booked for ${time}: "${step.what.replace(/[.!?]+$/, '')}". It runs on its own only after the person allows booked steps; until then it waits for them.` };
           }
           return { text: `Booked for ${time}: "${step.what.replace(/[.!?]+$/, '')}". You will wake then, draft the follow-up and never send it.` };
         } catch (error) {

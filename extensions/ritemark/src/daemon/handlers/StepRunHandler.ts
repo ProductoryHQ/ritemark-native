@@ -47,7 +47,8 @@ export interface StepRunDeps {
 export type StepRunOutcome =
   | { kind: 'drafted'; draft: string }
   | { kind: 'dropped'; why: string }
-  | { kind: 'asked'; question: string }
+  /** It asked the person; `draft` when it also wrote its draft first (review of #1362). */
+  | { kind: 'asked'; question: string; draft?: string }
   | { kind: 'no-draft' }
   | { kind: 'cannot-run'; reason: string };
 
@@ -206,24 +207,25 @@ export async function runStep(
     return finish({ kind: 'dropped', why: page.stepRun.dropped });
   }
 
-  // Sprint 194 R7: it couldn't go on without the person; the question is on the card, and the role writes first.
-  if (page.stepRun.asked) {
-    saveStep(workspace, { ...step, status: 'done', extra: { ...step.extra, ran: startedAt, asked: page.stepRun.asked } });
-    return finish({ kind: 'asked', question: page.stepRun.asked });
-  }
-
+  // A changed draft is recorded first, whether or not the step then asked (review of #1362, Important 1).
   const hashAfter = draft ? sha256OfFile(draft) : null;
-  if (draft && step.card && hashAfter && hashAfter !== hashBefore) {
-    saveStep(workspace, { ...step, status: 'done', draftHash: hashAfter, extra: { ...step.extra, ran: startedAt } });
-    const rel = path.relative(workspace, draft).split(path.sep).join('/');
+  const drafted = Boolean(draft && step.card && hashAfter && hashAfter !== hashBefore);
+  const rel = drafted && draft ? path.relative(workspace, draft).split(path.sep).join('/') : null;
+  const draftHash = drafted && hashAfter ? { draftHash: hashAfter } : {};
+  const asked = page.stepRun.asked;
+  saveStep(workspace, { ...step, status: 'done', ...draftHash, extra: { ...step.extra, ran: startedAt, ...(asked ? { asked } : {}) } });
+  if (rel && step.card) {
     const day = new Date(step.when).toLocaleDateString('en-GB', { weekday: 'long' });
     await deps.recordDraft(step.card, rel, runtimeId, draftedLine(role.name, day));
-    return finish({ kind: 'drafted', draft: rel }, turnResult?.error ? { errorMessage: turnResult.error } : {});
   }
+  const errorExtra = turnResult?.error ? { errorMessage: turnResult.error } : {};
+  // Sprint 194 R7: it couldn't go on without the person; the question is on the card, and the role writes first.
+  if (asked) return finish({ kind: 'asked', question: asked, ...(rel ? { draft: rel } : {}) }, errorExtra);
+  if (rel) return finish({ kind: 'drafted', draft: rel }, errorExtra);
   // Spec R4.2: the person's edit stopped the write; the Toolbox and the card show it from this note (PR 4).
   const edited = refused.some((r) => r.reason === 'edited-by-person');
-  saveStep(workspace, { ...step, status: 'done', extra: { ...step.extra, ran: startedAt, ...(edited ? { note: 'edited-by-person' } : {}) } });
-  return finish({ kind: 'no-draft' }, turnResult?.error ? { errorMessage: turnResult.error } : {});
+  if (edited) saveStep(workspace, { ...step, status: 'done', extra: { ...step.extra, ran: startedAt, note: 'edited-by-person' } });
+  return finish({ kind: 'no-draft' }, errorExtra);
 }
 
 /** The group with each tool counted against the run's tool turns; past the limit a tool refuses. */

@@ -59,12 +59,16 @@ export function createStepScheduler(options: {
       const runtimeOf = new Map<string, StepRunReport['step']>();
       for (const report of reports) {
         const runtimeId = stepRuntime(report.step, runsOn(report.step.roleId)) ?? undefined;
-        const item: WritesFirstItem | null = report.outcome.kind === 'drafted'
-          ? { kind: 'drafted', what: report.step.what, ...(runtimeId ? { runtimeId } : {}) }
-          : report.outcome.kind === 'dropped' ? { kind: 'dropped', what: report.step.what, why: report.outcome.why, ...(runtimeId ? { runtimeId } : {}) }
-          : report.outcome.kind === 'asked' ? { kind: 'asked', what: report.step.what, question: report.outcome.question, ...(runtimeId ? { runtimeId } : {}) } : null;
+        const rt = runtimeId ? { runtimeId } : {};
+        const what = report.step.what;
+        const outcome = report.outcome;
+        // A step that drafted and then asked says both (review of #1362, Important 1).
+        const found: WritesFirstItem[] = outcome.kind === 'drafted' ? [{ kind: 'drafted', what, ...rt }]
+          : outcome.kind === 'dropped' ? [{ kind: 'dropped', what, why: outcome.why, ...rt }]
+          : outcome.kind === 'asked' ? [...(outcome.draft ? [{ kind: 'drafted' as const, what, ...rt }] : []), { kind: 'asked', what, question: outcome.question, ...rt }]
+          : [];
         runtimeOf.set(report.step.roleId, report.step);
-        if (item) byRole.set(report.step.roleId, [...(byRole.get(report.step.roleId) ?? []), item]);
+        if (found.length) byRole.set(report.step.roleId, [...(byRole.get(report.step.roleId) ?? []), ...found]);
       }
       // Roles with things still waiting from an earlier pass get another try too (review of #1342).
       for (const roleId of rolesWithPending()) if (!byRole.has(roleId)) byRole.set(roleId, []);

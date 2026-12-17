@@ -27,11 +27,14 @@ export function stepConsentWords(question: Pick<StepConsentQuestion, 'roleName' 
   };
 }
 
-type Asker = (question: StepConsentQuestion) => void;
+/** Shows the card; false when there is no sidebar to show it in. */
+type Asker = (question: StepConsentQuestion) => boolean;
 type Decider = (answer: StepConsentAnswer) => Promise<void>;
 
 let asker: Asker | null = null;
 let decider: Decider | null = null;
+/** The chats that were asked and not yet answered: an answer counts only while one is waiting (review of #1362, nit 2). */
+const pending = new Set<string>();
 
 /** The AI sidebar shows the card (UnifiedViewProvider); null when it goes away. */
 export function setStepConsentAsker(next: Asker | null): void {
@@ -43,14 +46,22 @@ export function setStepConsentDecider(next: Decider | null): void {
   decider = next;
 }
 
+/** True only when the card was shown (review of #1362, Important 2). */
 export function askStepConsent(question: StepConsentQuestion): boolean {
-  if (!asker) return false;
-  asker(question);
+  if (!asker || !asker(question)) return false;
+  pending.add(question.conversationId);
   return true;
 }
 
+/** Keeps the answer when a question is waiting; one answer settles every chat's card. */
 export async function decideStepConsent(answer: StepConsentAnswer): Promise<boolean> {
-  if (!decider) return false;
+  if (!decider || pending.size === 0) return false;
   await decider(answer);
+  pending.clear();
   return true;
+}
+
+/** Tests only. */
+export function resetStepConsentForTests(): void {
+  pending.clear();
 }

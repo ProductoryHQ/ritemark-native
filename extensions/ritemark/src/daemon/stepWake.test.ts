@@ -208,6 +208,30 @@ async function main(): Promise<void> {
       assert.equal(listRoleSteps(pa, 'writer')[0].status, 'done');
     }
 
+    // A step that writes its draft and then asks keeps the draft: hash, card and both lines (review of #1362, Important 1).
+    {
+      const pd = project('drafted-asked');
+      const step = bookStep(pd, { roleId: 'writer', when: '2026-12-18', what: 'Send it', card: 'n12abc', by: 'claude-code' }, { now: wednesday });
+      const seen = { approved: [] as string[], refused: [] as string[], recorded: [] as string[] };
+      const deps = fakeDeps([{ req: write('.ritemark/tasks/drafts/n12abc.md'), text: 'Hi Northwind' }], seen);
+      const asking = { ...deps, createRuntime: (id: never) => {
+        const rt = deps.createRuntime(id);
+        return { ...rt, createSession: async (sid: string, config: RuntimeSessionConfig) => {
+          const session = await rt.createSession(sid, config) as unknown as { prompt: () => Promise<void> };
+          const prompt = session.prompt;
+          session.prompt = async () => { await prompt(); config.browserPage!.stepRun!.asked = 'Which address?'; };
+          return session as never;
+        } } as unknown as AgentRuntime;
+      } };
+      const report = await runStep(pd, step, { late: false }, asking);
+      assert.deepEqual(report.outcome, { kind: 'asked', question: 'Which address?', draft: '.ritemark/tasks/drafts/n12abc.md' });
+      assert.deepEqual(seen.recorded, ['n12abc|.ritemark/tasks/drafts/n12abc.md|Writer drafted the follow-up · booked Friday']);
+      const after = listRoleSteps(pd, 'writer')[0];
+      assert.equal(after.status, 'done');
+      assert.equal(after.draftHash, sha256OfFile(path.join(pd, '.ritemark/tasks/drafts/n12abc.md')));
+      assert.equal(after.extra?.asked, 'Which address?');
+    }
+
     // ── S8: writes elsewhere are refused and recorded; the draft still lands ──
     {
       const p8 = project('s8');

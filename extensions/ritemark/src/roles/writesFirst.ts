@@ -54,7 +54,8 @@ export function writesFirstLine(item: WritesFirstItem): string {
   // The Experience lead's words (16 December 2026): what was not sent first, then where it is; a step not done
   // gives the person the action.
   if (item.kind === 'drafted') return `I drafted the follow-up to "${quoted(item.what)}". Nothing was sent; it's in Waiting for you.`;
-  if (item.kind === 'asked') return `I need your answer before I go on with "${quoted(item.what)}": ${quoted(item.question)}? Answer it in Waiting for you.`;
+  // A question keeps its "?"; one written as a request ends with "." (review of #1362, nit 3).
+  if (item.kind === 'asked') return `I need your answer before I go on with "${quoted(item.what)}": ${quoted(item.question)}${/\?\s*$/.test(item.question) ? '?' : '.'} Answer it in Waiting for you.`;
   return `I didn't do "${quoted(item.what)}": ${quoted(item.why)}. Tell me if I should.`;
 }
 
