@@ -37,7 +37,6 @@ concurrency:
 
 jobs:
   webview-bundle:
-    # #1302: the same build on Mac and Windows must give the committed bytes, the proof #1302 PR 5 needs.
     name: webview bundle (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -73,19 +72,6 @@ jobs:
         run: |
           ./scripts/check-webview-bundles.sh extensions/ritemark/media
           node --test scripts/third-party-notices.test.mjs
-
-      - name: Compare with the committed bundles
-        shell: bash
-        run: |
-          stale=0
-          for output in webview.js office-preview.js webview.NOTICES.txt office-preview.NOTICES.txt; do
-            path="extensions/ritemark/media/$output"
-            if ! git show "HEAD:$path" | cmp -s "$path" -; then
-              echo "ERROR: $path: the committed bundle is stale; rebuild with npm run build in extensions/ritemark/webview"
-              stale=1
-            fi
-          done
-          exit "$stale"
 
   shard:
     name: tests ${{ matrix.shard }}/4

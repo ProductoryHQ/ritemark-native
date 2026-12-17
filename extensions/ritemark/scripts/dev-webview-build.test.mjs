@@ -33,7 +33,10 @@ test('dev webview builds for a missing or stale bundle and skips a fresh one', {
   };
 
   assert.match(run(), /^npm run build in webview$/m, 'missing bundle');
-  writeFileSync(bundle, '');
+  writeFileSync(bundle, 'built webview');
+  for (const output of ['office-preview.js', 'office-preview.NOTICES.txt', 'webview.NOTICES.txt']) {
+    writeFileSync(join(extension, 'media', output), 'built output');
+  }
   utimesSync(bundle, 100, 100);
   assert.match(run(), /^npm run build in webview$/m, 'stale bundle');
   utimesSync(bundle, 300, 300);
@@ -43,4 +46,7 @@ test('dev webview builds for a missing or stale bundle and skips a fresh one', {
   writeFileSync(lockfile, '{}');
   utimesSync(lockfile, 400, 400);
   assert.match(run(), /^npm run build in webview$/m, 'newer lockfile');
+  utimesSync(lockfile, 200, 200);
+  rmSync(join(extension, 'media', 'office-preview.js'));
+  assert.match(run(), /^npm run build in webview$/m, 'missing Office preview despite a fresh main bundle');
 });

@@ -136,6 +136,14 @@ echo ""
 echo -e "${YELLOW}Step 4: Compiling RiteMark extension...${NC}"
 cd "$VSCODE_DIR/extensions/ritemark"
 npm ci --legacy-peer-deps
+(
+    cd webview
+    npm ci
+    rm -f ../media/{webview,office-preview}.{js,NOTICES.txt}
+    npm run build
+)
+"$ROOT_DIR/scripts/check-webview-bundles.sh" media
+rm -rf webview/node_modules
 # Sprint 119: a release compile must carry the Google OAuth client (from the
 # environment or ~/.config/ritemark/release.env); esbuild refuses without it.
 # shellcheck source=scripts/google-oauth-release-env.sh

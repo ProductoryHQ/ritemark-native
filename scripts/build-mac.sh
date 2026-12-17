@@ -71,6 +71,9 @@ if [ -x "./scripts/apply-patches.sh" ]; then
     fi
 fi
 
+# Build missing or stale webview outputs before checking their size.
+bash "$ROOT_DIR/scripts/build-dev-webview-if-needed.sh" "$ROOT_DIR/extensions/ritemark"
+
 # Check extension webview bundle exists and is valid size
 WEBVIEW_SIZE=$(stat -f%z "$ROOT_DIR/extensions/ritemark/media/webview.js" 2>/dev/null || echo "0")
 if [ "$WEBVIEW_SIZE" -lt 100000 ]; then

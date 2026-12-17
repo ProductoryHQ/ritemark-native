@@ -49,10 +49,15 @@ Inside that worktree:
 ```
 
 Both commands enforce the source gate themselves. `build-prod.sh` installs from
-lockfiles with `npm ci`, rebuilds committed bundles, applies canonical patches,
+lockfiles with `npm ci`, builds the webview bundles from source, applies canonical patches,
 and refuses an existing `VSCode-<target>` output. It embeds
 `ritemark-build-provenance.json` in the app. Signing and DMG creation verify the
 manifest again and refuse an untraceable app.
+
+The two webview bundles and the Office preview notices are generated outputs
+and stay out of Git. The staged extension payload digest covers the built files.
+This replaces the rule requiring the shell build to reproduce committed bundles
+(Jarmo, 17 December 2026: "jah").
 
 Any new source commit invalidates the candidate. Delete the old release
 worktree and create a new one; never pull, rebase, or hot-copy files into an RC

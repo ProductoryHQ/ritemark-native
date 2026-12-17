@@ -105,19 +105,6 @@ jobs:
         working-directory: r
         run: ./scripts/check-webview-bundles.sh vscode/extensions/ritemark/media
 
-      # TODO(#1302 PR5): Remove the committed-byte comparison when bundles are untracked.
-      - name: Compare with the committed bundles
-        shell: bash
-        working-directory: r
-        run: |
-          for output in webview.js office-preview.js webview.NOTICES.txt office-preview.NOTICES.txt; do
-            path="extensions/ritemark/media/$output"
-            if ! git show "${RITEMARK_RELEASE_COMMIT:-HEAD}:$path" | cmp -s "vscode/$path" -; then
-              echo "::error::$path: the bundle built on macOS differs from the committed one"
-              exit 1
-            fi
-          done
-
       - name: Remove non-x64-darwin binaries from claude-agent-sdk
         working-directory: r/vscode/extensions/ritemark
         run: |
