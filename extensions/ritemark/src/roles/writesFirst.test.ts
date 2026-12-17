@@ -13,7 +13,7 @@ import { resolveProjectScope } from '../conversations/projectScope';
 import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { projectConversation } from '../conversations/protocol';
 import { decodeConversationRecordV1, hasUnreadReply, summarizeConversationRecord } from '../conversations/types';
-import { clearQuietForFront, escapeMarkdown, offerWritesFirst, writesFirstRuntime, addQuietDrafts, pendingItems, quietDrafts, clearQuietDrafts, setWritesFirstMemory, settleWritesFirst, writesFirstMessage, type WritesFirstDeps } from './writesFirst';
+import { clearQuietForFront, escapeMarkdown, offerWritesFirst, writesFirstRuntime, addQuietDrafts, pendingItems, quietDrafts, clearQuietDrafts, setWritesFirstMemory, settleWritesFirst, writesFirstMessage, writesFirstLine, type WritesFirstDeps } from './writesFirst';
 import { ROLE_NAME_LIMIT, parseRole, serializeRole } from './roleFiles';
 import { roleFieldsFrom } from './rolesProtocol';
 import { roleStatus, roleTooltip } from '../../webview/src/components/ai-sidebar/team/teamModel';
@@ -125,6 +125,24 @@ async function run(): Promise<void> {
     assert.equal(await clearQuietForFront('writer', true), true);
     assert.equal(quietDrafts('writer'), 0);
     setWritesFirstMemory(null);
+  }
+
+  // ── Spec R7, third trigger: a woken step that needs the person ──
+  assert.equal(
+    writesFirstMessage([{ kind: 'asked', what: 'Send the Northwind draft', question: 'Which address should it go to?' }]),
+    'I need your answer before I go on with "Send the Northwind draft": Which address should it go to? Answer it in Waiting for you.',
+  );
+  assert.equal(
+    writesFirstLine({ kind: 'asked', what: 'Send it', question: 'Please confirm the address.' }),
+    'I need your answer before I go on with "Send it": Please confirm the address. Answer it in Waiting for you.',
+  );
+  {
+    const asks: boolean[] = [];
+    await offerWritesFirst({ id: 'r', name: 'R', runtimeId: 'codex' }, [{ kind: 'asked', what: 'A', question: 'B' }], {
+      lastPosted: () => undefined, setLastPosted: async () => undefined, writesFirstOn: () => true,
+      post: async (input) => { asks.push(input.waitsForYes); return true; },
+    });
+    assert.deepEqual(asks, [true]);
   }
 
   // ── A role name is capped; it never reaches a model as the person's words ──

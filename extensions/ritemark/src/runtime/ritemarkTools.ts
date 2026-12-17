@@ -53,6 +53,7 @@ import type { AiThemeFields } from '../decks/themeChange';
 import type { DocumentKind, DocumentReadReason, DocumentReadRequest, DocumentReadResult } from '../documents/documentRead';
 import { capabilitiesFor } from './capabilities';
 import { StepError, bookStep, stepTimeWords } from '../roles/roleSteps';
+import { askStepConsent } from '../roles/stepConsent';
 
 export interface ToolResult {
   reason?: DocumentReadReason;
@@ -786,7 +787,16 @@ export function createDeckToolGroup(host: () => DeckToolHost | null): RitemarkTo
 /** Sprint 194 (R4): a woken step reads the board and may ask the person; it never changes a card itself. */
 const STEP_RUN_BOARD_TOOLS = new Set(['list_cards', 'read_card', 'ask_user']);
 function readOnlyInStepRun(list: RitemarkTool[]): RitemarkTool[] {
-  return list.map((tool) => STEP_RUN_BOARD_TOOLS.has(tool.name) ? tool : {
+  return list.map((tool) => tool.name === 'ask_user' ? {
+    ...tool,
+    // Sprint 194 R7: a woken step that needs the person writes first with the question.
+    run: async (args, context) => {
+      const result = await tool.run(args, context);
+      const run = context.browserPage?.stepRun;
+      if (run && !result.isError) run.asked = String(args.question ?? '').replace(/\s+/g, ' ').trim();
+      return result;
+    },
+  } : STEP_RUN_BOARD_TOOLS.has(tool.name) ? tool : {
     ...tool,
     run: (args, context) => context.browserPage?.stepRun
       ? Promise.resolve({ text: 'A booked step only reads cards and writes its own draft; Ritemark records the result.', isError: true })
@@ -806,6 +816,8 @@ export interface RoleToolHost {
   workspacePath(): string | undefined;
   /** The folder's consent for scheduled runs (Sprint 107). */
   consent(): 'granted' | 'declined' | 'undecided';
+  /** The role's name for the consent card (Sprint 194 R2); its id when unreadable. */
+  roleName?(roleId: string): string | undefined;
 }
 
 /**
@@ -861,6 +873,16 @@ export function createRolesToolGroup(
           }
           if (current.consent() === 'declined') {
             return { text: `Booked for ${time}. This folder runs steps only while the person is here, so this waits until they open this chat.` };
+          }
+          // Spec R2: a folder that hasn't answered yet is asked in the chat, at the moment it matters.
+          const conversationId = conversationOf(context);
+          if (current.consent() === 'undecided') {
+            const roleName = current.roleName?.(roleId) ?? roleId;
+            // Only say the person is asked when the card was shown (review of #1362, Important 2).
+            if (conversationId && askStepConsent({ conversationId, roleName, when: time, what: step.what })) {
+              return { text: `Booked for ${time}: "${step.what.replace(/[.!?]+$/, '')}". The person is asked in this chat whether booked steps may run while they're away; if they say only when they're here, it waits for them.` };
+            }
+            return { text: `Booked for ${time}: "${step.what.replace(/[.!?]+$/, '')}". It runs on its own only after the person allows booked steps; until then it waits for them.` };
           }
           return { text: `Booked for ${time}: "${step.what.replace(/[.!?]+$/, '')}". You will wake then, draft the follow-up and never send it.` };
         } catch (error) {

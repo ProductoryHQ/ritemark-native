@@ -8,6 +8,8 @@ import { getConsentState, setConsentState, type ConsentState } from './workspace
 import { setRoleToolHost } from '../runtime/ritemarkTools';
 import { createStepScheduler } from './stepHost';
 import { setWritesFirstMemory } from '../roles/writesFirst';
+import { setStepConsentDecider } from '../roles/stepConsent';
+import { readRole } from '../roles/roleFiles';
 import type { StepScheduler } from './StepScheduler';
 
 export interface DaemonController {
@@ -54,7 +56,18 @@ export function initDaemon(
   // consent (grandfathered).
   const consentOf = () => getConsentState(context.workspaceState, store);
   // Sprint 194: the roles tools (book_step) book into this folder and tell the role whether its step can run alone.
-  setRoleToolHost(() => (workspacePath ? { workspacePath: () => workspacePath, consent: consentOf } : null));
+  setRoleToolHost(() => (workspacePath ? {
+    workspacePath: () => workspacePath,
+    consent: consentOf,
+    roleName: (roleId) => { const entry = readRole(workspacePath, roleId); return entry.ok ? entry.role.name : undefined; },
+  } : null));
+  // Sprint 194 R2: the answer to the booking reply's question is the folder's consent (Sprint 107).
+  setStepConsentDecider(async (answer) => {
+    await setConsentState(context.workspaceState, answer === 'allow' ? 'granted' : 'declined');
+    scheduler?.rearmAll();
+    runsChanged.fire();
+  });
+  context.subscriptions.push({ dispose: () => setStepConsentDecider(null) });
   context.subscriptions.push({ dispose: () => setRoleToolHost(() => null) });
 
   let status: DaemonStatusEvents | undefined;

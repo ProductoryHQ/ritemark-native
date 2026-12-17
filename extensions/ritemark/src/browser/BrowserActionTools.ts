@@ -223,7 +223,7 @@ export class BrowserTurnPage {
    * Sprint 194 (R3, R4): set only on a woken step's own holder. The board tools then only read (and ask), book_step
    * refuses, and drop_step records why the step no longer matters here for the host to save.
    */
-  stepRun?: { stepId: string; cardId?: string; dropped?: string };
+  stepRun?: { stepId: string; cardId?: string; dropped?: string; /** Sprint 194 R7: the question ask_user left on a card. */ asked?: string };
 
   setFileWriteApproval(askInProject: boolean, ask: FileWriteApproval): void {
     this.fileWriteApproval = request => (request.outsideProject || askInProject) ? ask(request) : Promise.resolve(true);

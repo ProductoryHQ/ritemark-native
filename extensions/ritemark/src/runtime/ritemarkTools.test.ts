@@ -908,6 +908,55 @@ async function main(): Promise<void> {
         const rolesList = await injector.handleIpc({ op: 'list', group: 'roles' } as never, 'opencode', woken);
         assert.ok((rolesList as { tools: unknown[] }).tools.length > 0);
       }
+      // Spec R2: a folder that hasn't answered is asked in the booking's chat.
+      {
+        const { setStepConsentAsker, stepConsentWords } = await import('../roles/stepConsent');
+        const asked: Array<{ conversationId: string; roleName: string; when: string; what: string }> = [];
+        setStepConsentAsker((q) => { asked.push(q); return true; });
+        consent = 'undecided';
+        const g2 = tools.createRolesToolGroup(() => ({ workspacePath: () => project, consent: () => consent, roleName: () => 'Writer' }), () => board, () => now);
+        const book2 = g2.tools.find((tool) => tool.name === 'book_step')!;
+        r = await runTool(book2, { when: '2026-12-17T11:00', what: 'Check the reply.' }, { runtimeId: 'claude-code', browserPage: asWriter });
+        assert.match(r.text, /asked in this chat whether booked steps may run/);
+        assert.deepEqual(asked, [{ conversationId: 'c2', roleName: 'Writer', when: 'tomorrow at 11:00', what: 'Check the reply.' }]);
+        assert.deepEqual(stepConsentWords(asked[0]), {
+          line: 'Writer wants to come back to this on its own tomorrow at 11:00: Check the reply.',
+          ask: "Let roles and scheduled agents in this folder run while you're away? Roles draft and never send.",
+          allow: 'Allow',
+          here: "Only when I'm here",
+        });
+        assert.match(stepConsentWords({ roleName: 'Writer', when: 'Friday 9:00', what: 'X' }).line, /on its own on Friday 9:00: X\.$/);
+        // An answer counts only while a question waits, and once (review of #1362, nit 2).
+        const { decideStepConsent, setStepConsentDecider, resetStepConsentForTests } = await import('../roles/stepConsent');
+        const kept: string[] = [];
+        setStepConsentDecider(async (a) => { kept.push(a); });
+        assert.equal(await decideStepConsent('allow'), true);
+        assert.equal(await decideStepConsent('only-when-here'), false);
+        assert.deepEqual(kept, ['allow']);
+        setStepConsentDecider(null);
+        // No sidebar to show the card: the reply doesn't say the person was asked (review of #1362, Important 2).
+        setStepConsentAsker(() => false);
+        r = await runTool(book2, { when: '2026-12-17T12:00', what: 'Check again.' }, { runtimeId: 'claude-code', browserPage: asWriter });
+        assert.doesNotMatch(r.text, /asked in this chat/);
+        assert.match(r.text, /runs on its own only after the person allows booked steps; until then it waits for them\.$/);
+        setStepConsentAsker(null);
+        r = await runTool(book2, { when: '2026-12-17T13:00', what: 'Check once more.' }, { runtimeId: 'claude-code', browserPage: asWriter });
+        assert.match(r.text, /until then it waits for them\.$/);
+        assert.equal(await decideStepConsent('allow'), false);
+        resetStepConsentForTests();
+        setStepConsentAsker(null);
+        consent = 'granted';
+      }
+      // Spec R7: ask_user in a woken step records the question for writes first.
+      {
+        const askBoard = { snapshot: async () => ({ cards }), askUser: async () => ({ ok: true, cardId: 'n12abc' }) } as unknown as BoardController;
+        const boardGroup = tools.createBoardToolGroup(() => askBoard);
+        const ask = boardGroup.tools.find((t) => t.name === 'ask_user')!;
+        const asking = new BrowserTurnPage('step:writer/y');
+        asking.stepRun = { stepId: 'y' };
+        await runTool(ask, { card_id: 'n12abc', question: 'Which  address?', options: ['Home', 'Office'] }, { runtimeId: 'claude-code', browserPage: asking });
+        assert.equal(asking.stepRun.asked, 'Which address?');
+      }
     } finally {
       tools.setRoleToolHost(() => null);
       fs.rmSync(project, { recursive: true, force: true });

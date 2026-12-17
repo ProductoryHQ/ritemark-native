@@ -186,6 +186,7 @@ import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
 import { takeWaitingSteps } from '../roles/roleSteps';
 import { clearQuietForFront, onQuietDraftsChanged, setRoleMessagePoster } from '../roles/writesFirst';
+import { decideStepConsent, setStepConsentAsker, stepConsentWords } from '../roles/stepConsent';
 import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
 import { isRoleId } from '../roles/roleId';
 import { roleTaskSelection } from '../roles/roleTaskSelection';
@@ -571,11 +572,17 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     });
     // Sprint 194 R7: a role writes first into its own chat, through this controller.
     setRoleMessagePoster(async (input) => (await this._conversationController.postRoleMessage(input)) !== null);
-    // Sprint 194 R8.3: a role whose switch is off shows its waiting drafts on its face; the rail hears each change.
-    this._quietDraftsListener = onQuietDraftsChanged(() => {
-      this._sendRoles();
-      void clearQuietForFront(this._frontRoleId, this._view?.visible === true);
+    // Sprint 194 R2: a booking in a folder that hasn't answered asks in that chat.
+    setStepConsentAsker((question) => {
+      if (!this._view) return false;
+      const words = stepConsentWords(question);
+      void this._view.webview.postMessage({ type: 'role/consent-question', conversationId: question.conversationId, ...words });
+      return true;
     });
+    // Sprint 194 R8.3: a role whose switch is off shows its waiting drafts on its face; the rail hears each change.
+    // Quiet drafts that arrive while that role's chat is in front keep their mark until the chat is next opened or
+    // shown (review of #1342): the person was looking at the chat, not at what just landed on the card.
+    this._quietDraftsListener = onQuietDraftsChanged(() => this._sendRoles());
     this._answerFeedback = new AnswerFeedbackHost({
       guidance: guidanceStore,
       activeConversation: () => this._activeConversationId,
@@ -1004,6 +1011,15 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
         }
 
         // ── Sprint 186 (R2, R6, R7): the team ──
+        case 'role/consent-answer': {
+          // Sprint 194 R2: Allow, or Only when I'm here, kept as the folder's consent; every chat's card goes.
+          if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          if (message.answer !== 'allow' && message.answer !== 'only-when-here') break;
+          void decideStepConsent(message.answer).then((kept) => {
+            if (kept) void this._view?.webview.postMessage({ type: 'role/consent-decided' });
+          });
+          break;
+        }
         case 'roles/in-front': {
           // Sprint 194 R8.3: the role whose chat the rail shows; its quiet mark clears while it's in front.
           if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
@@ -3556,6 +3572,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   public dispose() {
     this._disposeAllRuntimeSessions();
     setRoleMessagePoster(null);
+    setStepConsentAsker(null);
     this._quietDraftsListener?.dispose();
     this._conversationController.dispose();
     this._turnOwners.dispose();
