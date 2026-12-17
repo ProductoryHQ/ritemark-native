@@ -11,6 +11,13 @@ import type { RoleFieldsV1, RoleRunsOn, RolesListMessageV1, TeamRoleV1, Unreadab
 
 export type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 };
 
+/**
+ * #1354: the project folders whose changes send `roles/list` again, relative to the project root. The list carries the
+ * roles and the folder's skills (`listFolderSkills` reads `.claude/skills` and `.agents/skills`), so an open role
+ * sheet's skill picker follows a skill added or removed while it is open.
+ */
+export const ROLES_LIST_WATCH_GLOBS: readonly string[] = ['.agents/roles/**', '.agents/skills/**', '.claude/skills/**'];
+
 export function rolesListMessage(projectRoot: string | undefined, entries?: RoleEntry[]): RolesListMessageV1 {
   if (!projectRoot) return { type: 'roles/list', roles: [], unreadable: [], skills: [] };
   const list = entries ?? listRoles(projectRoot);
