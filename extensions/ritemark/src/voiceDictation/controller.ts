@@ -22,6 +22,7 @@
 import type * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
+import { performance } from 'node:perf_hooks';
 import {
   AVAILABLE_MODELS,
   dictationModeFor,
@@ -34,6 +35,7 @@ import {
   WHISPER_TARGETS,
   type DictationMode,
   type TranscriptionResult,
+  type WhisperCallTiming,
   type WhisperOptions,
   type WhisperReadiness,
 } from './whisperCpp';
@@ -232,6 +234,14 @@ export interface DictationDeps {
   audioLevel: (pcm: Buffer) => AudioLevel;
   /** Sprint 139 (R10): a dictation ended having put text in the document. */
   onCaptured?: () => void;
+  logTiming: (line: string) => void;
+}
+
+interface DictationTiming {
+  languageMode: 'auto' | 'remembered' | 'fixed';
+  calls: Array<WhisperCallTiming & { guardRerun: boolean; success: boolean }>;
+  stopAt?: number;
+  textSentAt?: number;
 }
 
 export class DictationController {
@@ -253,6 +263,7 @@ export class DictationController {
   private capturedBytes = 0;
   /** A problem was already reported for this dictation. */
   private reported = false;
+  private timing?: DictationTiming;
   private readonly deps: DictationDeps;
 
   constructor(
@@ -276,6 +287,7 @@ export class DictationController {
       rememberLanguage: (language) => { void context.globalState?.update(LANGUAGE_KEY, language); },
       now: () => Date.now(),
       audioLevel,
+      logTiming: (line) => console.log(line),
       ...deps,
     };
     this.lastCallMs = this.deps.recallCallMs();
@@ -308,6 +320,10 @@ export class DictationController {
     this.strongAudio = false;
     this.capturedBytes = 0;
     this.reported = false;
+    this.timing = {
+      languageMode: this.guardLanguage ? 'remembered' : requested === AUTO_LANGUAGE ? 'auto' : 'fixed',
+      calls: [],
+    };
 
     this.webview.postMessage({
       type: 'dictation:status',
@@ -335,7 +351,7 @@ export class DictationController {
     if (first.confidence >= LANGUAGE_GUARD_MIN_CONFIDENCE) return first;
     let heard: TranscriptionResult;
     try {
-      heard = await this.deps.transcribe(wav, { ...options, language: AUTO_LANGUAGE, confidence: true });
+      heard = await this.transcribe(wav, { ...options, language: AUTO_LANGUAGE, confidence: true }, true);
     } catch (error) {
       console.warn('[DictationController] The language check could not run:', error);
       return first;
@@ -390,6 +406,9 @@ export class DictationController {
    * webview sends just before this — is transcribed before the button goes idle.
    */
   async stopDictation(): Promise<void> {
+    const timing = this.timing;
+    const stopAt = timing && timing.stopAt === undefined ? performance.now() : undefined;
+    if (timing && stopAt !== undefined) timing.stopAt = stopAt;
     this.isRecording = false;
     try {
       if (this.draining || this.pendingBytes > 0) {
@@ -415,6 +434,10 @@ export class DictationController {
         type: 'dictation:status',
         status: 'idle'
       });
+      if (timing && stopAt !== undefined && this.timing === timing) {
+        this.timing = undefined;
+        this.logTiming(timing, stopAt);
+      }
     }
   }
 
@@ -426,6 +449,7 @@ export class DictationController {
     this.pending = [];
     this.pendingBytes = 0;
     this.held = [];
+    this.timing = undefined;
   }
 
   /**
@@ -469,8 +493,40 @@ export class DictationController {
   /** Deferred mode: insert the held text, in the order it was spoken. */
   private flushHeld(): void {
     if (this.held.length === 0) return;
-    this.webview.postMessage({ type: 'dictation:transcription', text: this.held.join(' ') });
+    this.sendText(this.held.join(' '));
     this.held = [];
+  }
+
+  private sendText(text: string): void {
+    this.webview.postMessage({ type: 'dictation:transcription', text });
+    if (this.timing) this.timing.textSentAt = performance.now();
+  }
+
+  private async transcribe(wav: Buffer, options: WhisperOptions, guardRerun = false): Promise<TranscriptionResult> {
+    const timing = this.timing;
+    const result = await this.deps.transcribe(wav, options);
+    if (result.timing) timing?.calls.push({ ...result.timing, guardRerun, success: result.success });
+    return result;
+  }
+
+  private logTiming(timing: DictationTiming, stopAt: number): void {
+    // Live dictation and full chunks can finish before Stop, giving negative offsets.
+    const afterStop = (at?: number) => at === undefined ? undefined : Math.round(at - stopAt);
+    const calls = timing.calls.map(({ audioReadyAt, spawnRequestedAt, spawnedAt, firstOutputAt, closedAt, ...metadata }) => ({
+      ...metadata,
+      audioReadyAfterStopMs: afterStop(audioReadyAt),
+      spawnedAfterStopMs: afterStop(spawnedAt),
+      firstOutputAfterStopMs: afterStop(firstOutputAt),
+      spawnMs: spawnedAt === undefined ? undefined : Math.round(spawnedAt - spawnRequestedAt),
+      wallMs: spawnedAt === undefined || closedAt === undefined ? undefined : Math.round(closedAt - spawnedAt),
+    }));
+    this.deps.logTiming(`[ritemark] Dictation timing ${JSON.stringify({
+      os: `${process.platform}-${process.arch}`,
+      mode: this.deps.mode,
+      languageMode: timing.languageMode,
+      textSentAfterStopMs: afterStop(timing.textSentAt) ?? null,
+      calls,
+    })}`);
   }
 
   /** Transcribe waiting audio in order until none is left. */
@@ -515,7 +571,7 @@ export class DictationController {
           modelPath,
         };
         const guarded = this.guardLanguage;
-        result = await this.deps.transcribe(wav, { ...options, language: this.language, ...(guarded ? { confidence: true } : {}) });
+        result = await this.transcribe(wav, { ...options, language: this.language, ...(guarded ? { confidence: true } : {}) });
         // #1240: the wait estimate times the first pass only; a language check's rerun is rare and would double it
         firstPassMs = this.deps.now() - started;
         if (guarded) result = await this.checkLanguage(result, wav, pcm.length, options);
@@ -562,10 +618,7 @@ export class DictationController {
       if (text.length > 0 && !live) {
         this.held.push(text);
       } else if (text.length > 0) {
-        this.webview.postMessage({
-          type: 'dictation:transcription',
-          text
-        });
+        this.sendText(text);
       }
 
       // Back to listening state if still recording
