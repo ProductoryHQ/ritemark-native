@@ -12,6 +12,7 @@ import * as child_process from 'child_process';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
+import { performance } from 'node:perf_hooks';
 
 export interface WhisperOptions {
   modelPath: string;
@@ -34,6 +35,37 @@ export interface TranscriptionResult {
   language?: string;
   /** #1240: the mean probability of the text's tokens (0–1), when asked for and readable. */
   confidence?: number;
+  timing?: WhisperCallTiming;
+}
+
+type WhisperTimings = Partial<Record<'load' | 'mel' | 'vad' | 'encode' | 'decode' | 'batchd' | 'total', number>>;
+
+export interface WhisperCallTiming {
+  model: string;
+  threads: number;
+  language: string;
+  audioSeconds: number;
+  audioReadyAt: number;
+  spawnRequestedAt: number;
+  spawnedAt?: number;
+  firstOutputAt?: number;
+  closedAt?: number;
+  whisperMs: WhisperTimings;
+}
+
+export const WHISPER_STDERR_TAIL_CHARS = 4000;
+const VAD_TIME = /^whisper_vad_detect_speech: vad time = (\d+(?:\.\d+)?) ms processing /m;
+
+/** Totals in milliseconds from whisper-cli stderr, including zeroes and optional VAD. */
+export function parseWhisperTimings(stderr: string): WhisperTimings {
+  const timings: WhisperTimings = {};
+  const lines = /^whisper_print_timings:[ \t]+(load|mel|encode|decode|batchd|total)[ \t]+time[ \t]*=[ \t]*(\d+(?:\.\d+)?)[ \t]+ms\b/gm;
+  for (const [, stage, ms] of stderr.matchAll(lines)) {
+    timings[stage as keyof WhisperTimings] = Number(ms);
+  }
+  const vad = VAD_TIME.exec(stderr);
+  if (vad) timings.vad = Number(vad[1]);
+  return timings;
 }
 
 /**
@@ -353,12 +385,14 @@ export async function transcribeWav(
 
   try {
     fs.writeFileSync(tempFile, wavBuffer);
+    const audioReadyAt = performance.now();
+    const threads = options.threads || whisperThreads();
 
     const args = dictationArgs({
       modelPath: options.modelPath,
       audioPath: tempFile,
       language: options.language,
-      threads: options.threads,
+      threads,
       // A missing file (a damaged install) leaves dictation working as before rather than failing every chunk
       vadModelPath: options.vadModelPath && fs.existsSync(options.vadModelPath) ? options.vadModelPath : undefined,
       // #1240: the text files go where they always went (`<audio>.txt`), the JSON beside them
@@ -368,6 +402,16 @@ export async function transcribeWav(
     // Resolves only once the process is gone: Windows cannot delete the temp
     // file while whisper-cli still holds it open.
     return await new Promise<TranscriptionResult>((resolve) => {
+      const timing: WhisperCallTiming = {
+        model: path.basename(options.modelPath),
+        threads,
+        language: options.language || 'en',
+        // The controller builds a 44-byte header followed by 16 kHz mono 16-bit PCM.
+        audioSeconds: (wavBuffer.length - 44) / 32_000,
+        audioReadyAt,
+        spawnRequestedAt: performance.now(),
+        whisperMs: {},
+      };
       const whisperProc = child_process.spawn(options.binaryPath, args, {
         env: {
           ...process.env,
@@ -379,8 +423,9 @@ export async function transcribeWav(
       let stdout = '';
       let stderr = '';
       let timedOut = false;
-      // The heard language is read as stderr arrives: the kept tail (4000 characters) can miss its line
+      // Language detection and VAD can print before the retained stderr tail.
       let heard: string | undefined;
+      let vadMs: number | undefined;
       let stderrCarry = '';
 
       const timer = setTimeout(() => {
@@ -388,17 +433,26 @@ export async function transcribeWav(
         whisperProc.kill();
       }, DICTATION_TIMEOUT_MS);
 
+      whisperProc.once('spawn', () => { timing.spawnedAt = performance.now(); });
+
       whisperProc.stdout?.on('data', (data: Buffer) => {
+        timing.firstOutputAt ??= performance.now();
         stdout += data.toString('utf-8');
       });
 
       whisperProc.stderr?.on('data', (data: Buffer) => {
+        timing.firstOutputAt ??= performance.now();
         const chunk = data.toString('utf-8');
-        stderr = (stderr + chunk).slice(-4000);
+        stderr = (stderr + chunk).slice(-WHISPER_STDERR_TAIL_CHARS);
+        const detection = stderrCarry + chunk;
         if (options.language === AUTO_LANGUAGE && !heard) {
-          heard = heardLanguage(stderrCarry + chunk);
-          stderrCarry = (stderrCarry + chunk).slice(-200);
+          heard = heardLanguage(detection);
         }
+        if (vadMs === undefined && options.vadModelPath) {
+          const vad = VAD_TIME.exec(detection);
+          if (vad) vadMs = Number(vad[1]);
+        }
+        stderrCarry = detection.slice(-200);
       });
 
       whisperProc.on('error', (error: NodeJS.ErrnoException) => {
@@ -408,12 +462,16 @@ export async function transcribeWav(
           text: '',
           success: false,
           error: error.message,
-          failure: describeWhisperFailure({ spawnErrorCode: error.code })
+          failure: describeWhisperFailure({ spawnErrorCode: error.code }),
+          timing,
         });
       });
 
       // 'close', not 'exit': stdout is fully read only once the streams close.
       whisperProc.on('close', (code: number | null, signal: NodeJS.Signals | null) => {
+        timing.closedAt = performance.now();
+        timing.whisperMs = parseWhisperTimings(stderr);
+        if (vadMs !== undefined) timing.whisperMs.vad = vadMs;
         clearTimeout(timer);
         if (code === 0) {
           // #1240: a missing or unreadable JSON only means no confidence; the text stands
@@ -424,6 +482,7 @@ export async function transcribeWav(
           resolve({
             text: parseDictationStdout(stdout),
             success: true,
+            timing,
             ...(heard ? { language: heard } : {}),
             ...(confidence === undefined ? {} : { confidence }),
           });
@@ -433,7 +492,8 @@ export async function transcribeWav(
           text: '',
           success: false,
           error: timedOut ? 'Transcription timeout' : `Whisper exited with code ${code}${signal ? ` (${signal})` : ''}: ${stderr}`,
-          failure: timedOut ? 'failed' : describeWhisperFailure({ exitCode: code, signal })
+          failure: timedOut ? 'failed' : describeWhisperFailure({ exitCode: code, signal }),
+          timing,
         });
       });
     });

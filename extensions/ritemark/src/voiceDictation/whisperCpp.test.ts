@@ -18,6 +18,8 @@ import {
   getModelPath,
   getWhisperBinaryPath,
   parseDictationStdout,
+  parseWhisperTimings,
+  WHISPER_STDERR_TAIL_CHARS,
   probeWhisper,
   resetWhisperProbeCache,
   stripNonSpeech,
@@ -46,6 +48,32 @@ function fakeSpawn(outcome: { exit?: [number | null, NodeJS.Signals | null]; err
 }
 
 async function run(): Promise<void> {
+  // Captured from bundled whisper-cli v1.8.3 on arm64 with --no-gpu and a 2 s WAV.
+  const timingBlock = `whisper_print_timings:     load time =   286.52 ms
+whisper_print_timings:     fallbacks =   0 p /   0 h
+whisper_print_timings:      mel time =     1.22 ms
+whisper_print_timings:   sample time =     2.88 ms /    23 runs (     0.13 ms per run)
+whisper_print_timings:   encode time =  9622.20 ms /     1 runs (  9622.20 ms per run)
+whisper_print_timings:   decode time =     3.20 ms /     1 runs (     3.20 ms per run)
+whisper_print_timings:   batchd time =    33.53 ms /    18 runs (     1.86 ms per run)
+whisper_print_timings:   prompt time =     0.00 ms /     1 runs (     0.00 ms per run)
+whisper_print_timings:    total time =   9964.28 ms`;
+  const stderr = `${'whisper_model_load: loading model\n'.repeat(150)}\n${timingBlock}\n`.replace(/\n/g, '\r\n');
+  assert.deepEqual(parseWhisperTimings(stderr.slice(-WHISPER_STDERR_TAIL_CHARS)), {
+    load: 286.52, mel: 1.22, encode: 9622.20, decode: 3.20, batchd: 33.53, total: 9964.28,
+  }, 'the retained stderr tail holds the full block, including with Windows line endings');
+  // Same input with Silero enabled, which drops the entire clip.
+  assert.deepEqual(parseWhisperTimings(`whisper_vad_detect_speech: vad time = 7.25 ms processing 32000 samples
+whisper_print_timings:     load time =   423.71 ms
+whisper_print_timings:      mel time =     0.00 ms
+whisper_print_timings:   encode time =     0.00 ms /     1 runs (     0.00 ms per run)
+whisper_print_timings:   decode time =     0.00 ms /     1 runs (     0.00 ms per run)
+whisper_print_timings:   batchd time =     0.00 ms /     1 runs (     0.00 ms per run)
+whisper_print_timings:    total time =   435.03 ms`), {
+    vad: 7.25, load: 423.71, mel: 0, encode: 0, decode: 0, batchd: 0, total: 435.03,
+  });
+  assert.deepEqual(parseWhisperTimings('main: load time = 42 ms\nwhisper_print_timings: total time = 5'), {});
+
   // R3: one resolver, never throws, .exe on Windows.
   assert.equal(getWhisperBinaryPath(ext, 'darwin', 'arm64'), path.join(ext.extensionPath, 'binaries', 'darwin-arm64', 'whisper-cli'));
   assert.equal(getWhisperBinaryPath(ext, 'darwin', 'x64'), path.join(ext.extensionPath, 'binaries', 'darwin-x64', 'whisper-cli'));
