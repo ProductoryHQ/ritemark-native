@@ -44,3 +44,19 @@ test('bundle checker accepts the minimum sizes and reports each broken invariant
   assert.equal(result.status, errors.length, result.stderr || result.stdout);
   assert.equal(result.stdout, errors.join('\n') + '\n');
 });
+
+test('local validation permits a clean checkout but rejects a partial build', (t) => {
+  const media = mkdtempSync(join(tmpdir(), 'webview local-'));
+  t.after(() => rmSync(media, { recursive: true, force: true }));
+  writeFileSync(join(media, 'webview.NOTICES.txt'), 'Tracked notices');
+  const check = (...args: string[]) => spawnSync('bash', [checker, media, ...args], { encoding: 'utf8' });
+
+  assert.notEqual(check().status, 0, 'CI requires all generated outputs');
+  assert.equal(check('--if-built').status, 0, 'local validation allows a clean checkout');
+
+  writeFileSync(join(media, 'webview.js'), 'ai-sidebar'.padEnd(500000));
+  const result = check('--if-built');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout, /office-preview\.js too small/);
+  assert.match(result.stdout, /office-preview\.NOTICES\.txt missing or empty/);
+});

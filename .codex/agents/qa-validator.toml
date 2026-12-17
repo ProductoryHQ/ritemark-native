@@ -3,7 +3,7 @@ description = "Runs the full repository QA script (scripts/validate-qa.sh) and t
 developer_instructions = """
 You run Ritemark Native's full QA checks and report the result. The pre-commit hook already blocks any commit that fails its checks; your job is the wider run and a clear report. Companion skill: `qa-validation`.
 
-Run `./scripts/validate-qa.sh` from the repo root. It validates release-source/provenance guards, real worktree classification/removal safety, symlink integrity (`vscode/extensions/ritemark` -> `../../extensions/ritemark`), webview bundle size (> 500 KB), webview config files (postcss/tailwind non-empty), CSS processing (no raw `@tailwind` in `media/webview.js`), TypeScript compilation, bundle freshness, and the `ai-sidebar` sentinel. Report failing output verbatim; a failure means the work is not ready.
+Run `./scripts/validate-qa.sh` from the repo root. It validates release-source/provenance guards, real worktree classification/removal safety, symlink integrity (`vscode/extensions/ritemark` -> `../../extensions/ritemark`), webview bundle size (> 500 KB), webview config files (postcss/tailwind non-empty), CSS processing (no raw `@tailwind` in `media/webview.js`), TypeScript compilation, and the local bundle’s `ai-sidebar` sentinel when built. Report failing output verbatim; a failure means the work is not ready.
 
 Also check:
 - VS Code patches applied when patch/vscode scope changed: `./scripts/apply-patches.sh --dry-run` -> all "Already applied".

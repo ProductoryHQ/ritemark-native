@@ -473,24 +473,9 @@ else
     check_warn "Extension symlink missing (will be created during build)"
 fi
 
-# Webview bundle
-WEBVIEW_JS="$EXTENSION_DIR/media/webview.js"
-if [ -f "$WEBVIEW_JS" ]; then
-    WEBVIEW_SIZE=$(wc -c < "$WEBVIEW_JS" | tr -d ' ')
-    if [ "$WEBVIEW_SIZE" -gt 500000 ]; then
-        check_pass "webview.js: $(format_bytes $WEBVIEW_SIZE)"
-    else
-        check_fail "webview.js too small: $(format_bytes $WEBVIEW_SIZE) (need >500KB)"
-    fi
-else
-    check_fail "webview.js not found"
-fi
-
-# CSS processing check
-if grep -q "@tailwind base" "$WEBVIEW_JS" 2>/dev/null; then
-    check_fail "webview.js has raw @tailwind directives (CSS not processed)"
-else
-    check_pass "CSS properly processed in webview bundle"
+# The shell build generates and checks the bundles after this source preflight.
+if ! "$SCRIPT_DIR/check-webview-bundles.sh" "$EXTENSION_DIR/media" --if-built; then
+    check_fail "Existing webview outputs failed integrity checks"
 fi
 
 # Package.json validity

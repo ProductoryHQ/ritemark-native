@@ -27,80 +27,14 @@ if [[ -d "vscode" ]] && find vscode -mindepth 1 -maxdepth 1 -print -quit | grep 
   fi
 fi
 
-# Check 2: Webview bundle size
-./scripts/check-webview-bundles.sh extensions/ritemark/media size || ERRORS=$((ERRORS + $?))
+# Check the local webview outputs when present. CI builds and checks them from source.
+CLAUDE_PROJECT_DIR="$PROJECT_DIR" ./.claude/hooks/validate-webview-bundle.sh || ERRORS=$((ERRORS + $?))
 
 # Check 3: Config files not empty
 if [[ ! -s "extensions/ritemark/webview/postcss.config.js" ]]; then
   echo "ERROR: postcss.config.js is empty"
   ERRORS=$((ERRORS + 1))
 fi
-
-# Check 3b: each bundle ships its third-party notices (Sprint 186, review of #1264)
-./scripts/check-webview-bundles.sh extensions/ritemark/media notices-and-css || ERRORS=$((ERRORS + $?))
-
-# Check 5: Webview bundle freshness (production inputs vs bundle)
-# Colocated tests are not Vite inputs. If production source, dependency locks,
-# or dependency patches are staged, the generated bundle must also be staged.
-STAGED_WEBVIEW_INPUTS=$(
-  {
-    git diff --cached --name-only -- "extensions/ritemark/webview/src" 2>/dev/null \
-      | grep -Ev '(\.test|\.spec)\.[cm]?[jt]sx?$' || true
-    git diff --cached --name-only -- \
-      "extensions/ritemark/webview/package.json" \
-      "extensions/ritemark/webview/package-lock.json" \
-      "extensions/ritemark/webview/patches" \
-      "extensions/ritemark/webview/vite.config.ts" \
-      "extensions/ritemark/media/fonts/OFL.txt" 2>/dev/null || true
-  } | sort -u
-)
-if [[ -n "$STAGED_WEBVIEW_INPUTS" ]]; then
-  # One `npm run build` writes both bundles (Sprint 124), webview.js and office-preview.js, and their third-party
-  # notices (Sprint 186). What is checked is the INDEX, the version that is committed, never the working tree
-  # (review of #1264: a rebuilt but unstaged file used to read as "current").
-  index_hash() { git show ":$1" 2>/dev/null | { shasum -a 256 2>/dev/null || sha256sum; } | cut -d" " -f1; }
-  file_hash() { { shasum -a 256 "$1" 2>/dev/null || sha256sum "$1" 2>/dev/null; } | cut -d" " -f1; }
-  OUTPUTS="webview.js office-preview.js webview.NOTICES.txt office-preview.NOTICES.txt"
-
-  # Notices that differ between the working tree and the index were rebuilt and not staged.
-  for notices in webview.NOTICES.txt office-preview.NOTICES.txt; do
-    path="extensions/ritemark/media/$notices"
-    if [[ -f "$path" && "$(file_hash "$path")" != "$(index_hash "$path")" ]]; then
-      echo "ERROR: $notices was rebuilt but not staged - stage $path and retry."
-      ERRORS=$((ERRORS + 1))
-    fi
-  done
-
-  # The old skip rule: rebuild only when a bundle is not staged (an input change may provably not reach it).
-  UNSTAGED_BUNDLES=""
-  for bundle in webview.js office-preview.js; do
-    if [[ -z "$(git diff --cached --name-only -- "extensions/ritemark/media/$bundle" 2>/dev/null || true)" ]]; then
-      UNSTAGED_BUNDLES="$UNSTAGED_BUNDLES $bundle"
-    fi
-  done
-  if [[ -n "$UNSTAGED_BUNDLES" ]]; then
-    echo "Webview inputs changed without a bundle change ($UNSTAGED_BUNDLES ) - rebuilding to confirm..."
-    if ! (cd extensions/ritemark/webview && npm run build >/dev/null 2>&1); then
-      echo "ERROR: Webview inputs changed and the verification rebuild failed"
-      ERRORS=$((ERRORS + 1))
-    else
-      # Whenever the rebuild runs, all four outputs must equal what is staged.
-      for output in $OUTPUTS; do
-        path="extensions/ritemark/media/$output"
-        if [[ "$(file_hash "$path")" == "$(index_hash "$path")" ]]; then
-          echo "OK: $output is current (the rebuild reproduced the staged file byte-for-byte)"
-        else
-          echo "ERROR: Webview production inputs changed but the staged $output is stale!"
-          echo "  It has been rebuilt - stage $path and retry."
-          ERRORS=$((ERRORS + 1))
-        fi
-      done
-    fi
-  fi
-fi
-
-# Check 6: Webview bundle contains key components
-./scripts/check-webview-bundles.sh extensions/ritemark/media routing-and-office || ERRORS=$((ERRORS + $?))
 
 # Check 7: Extension compiles (npm run compile = tsc --noEmit, then the esbuild bundle)
 # Runs in a subshell, like 7b. From Sprint 08 until 2026-10 this read

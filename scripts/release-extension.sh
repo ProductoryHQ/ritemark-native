@@ -115,6 +115,7 @@ echo "Building webview bundles..."
 (
     cd "$EXTENSION_DIR/webview"
     npm ci
+    rm -f ../media/{webview,office-preview}.{js,NOTICES.txt}
     npm run build
 )
 "$SCRIPT_DIR/check-webview-bundles.sh" "$EXTENSION_DIR/media"
@@ -188,7 +189,7 @@ EOF
 #
 # Nothing outside this list reaches users: the installer lays these files over
 # the app's bundled extension. The preflight's unshipped-changes check keeps the
-# same list (SHIPPED_FILES in scripts/list-unshipped-extension-changes.mjs), and
+# same payload list (SHIPPED_FILES in scripts/list-unshipped-extension-changes.mjs), and
 # scripts/list-unshipped-extension-changes.test.mjs fails if the two differ.
 FILES=$(find "$EXTENSION_DIR/out" -type f -name '*.js' -not -name '*.map' | sed "s|^$EXTENSION_DIR/||" | sort)
 FILES="$FILES

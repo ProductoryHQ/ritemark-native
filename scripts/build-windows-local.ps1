@@ -240,7 +240,19 @@ if ($SkipDeps) {
 # ------------------------------------------------------------------
 # Step 7: Compile extension
 # ------------------------------------------------------------------
-Write-Step 7 "Compiling Ritemark extension"
+Write-Step 7 "Building webview bundles and compiling Ritemark extension"
+
+Push-Location (Join-Path $extDest "webview")
+try {
+    if (-not $SkipDeps) {
+        & npm ci
+        if ($LASTEXITCODE -ne 0) { throw "Webview dependency installation failed" }
+    }
+    & npm run build
+    if ($LASTEXITCODE -ne 0) { throw "Webview build failed" }
+} finally {
+    Pop-Location
+}
 
 Push-Location $extDest
 & npm run compile
