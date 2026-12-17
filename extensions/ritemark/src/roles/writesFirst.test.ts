@@ -130,7 +130,7 @@ async function run(): Promise<void> {
   // ── Spec R7, third trigger: a woken step that needs the person ──
   assert.equal(
     writesFirstMessage([{ kind: 'asked', what: 'Send the Northwind draft', question: 'Which address should it go to?' }]),
-    'I need your answer before I go on with "Send the Northwind draft": Which address should it go to? It\'s on the card.',
+    'I need your answer before I go on with "Send the Northwind draft": Which address should it go to? Answer it in Waiting for you.',
   );
   {
     const asks: boolean[] = [];
