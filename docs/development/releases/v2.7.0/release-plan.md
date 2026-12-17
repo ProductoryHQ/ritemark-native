@@ -30,7 +30,7 @@ Every item has an ink source. Jarmo's own words are quoted, and the Chief of Sta
 - **No AI ready in the first minute:** Jarmo put it in 2.7 (Chief of Staff, 16 December).
   - Count: 25 of 56 fresh installs reached their project with no AI, and 2 of them came back (ritemark-dev `product/users/first-minute-2.6.md`).
   - Design: the Experience lead's, 5 December (ritemark-dev 363bee6).
-- **Windows dictation in about 10 s (#1328):** Jarmo put it in 2.7. It comes from Sprint 188. On 17 December 2026 Jarmo moved the measuring and the faster engine to 2.8: no Windows PC is at hand until 1 January, and the GPU question becomes desk research (Jarmo: "Ma paneks selle teema ainult desktop researchiks ja läheb 2.8 releasi").
+- **Windows dictation in about 10 s (#1328):** Jarmo put it in 2.7. It comes from Sprint 188. On 17 December 2026 Jarmo moved the measuring and the faster engine to 2.8: no Windows PC is at hand until 1 January, and the GPU question becomes desk research (Jarmo: "Ma paneks selle teema ainult desktop researchiks ja läheb 2.8 releasi?").
 - **Moved from 2.6 to 2.7** (Jarmo, 13 December, "jah, mõlemale"):
   - #541 and #703 (Claude's two sign-in readings);
   - the rest of #1241.
