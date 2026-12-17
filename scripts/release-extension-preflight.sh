@@ -2,8 +2,8 @@
 #
 # release-extension-preflight.sh - Gate checks before an extension-only release
 #
-# Run before scripts/release-extension.sh ever touches the filesystem. Fails
-# fast (non-zero exit) with a named reason on ANY check failure.
+# Run after the webview build and before release staging. Exits non-zero
+# with a named reason on any check failure.
 #
 # Usage:
 #   ./scripts/release-extension-preflight.sh [--ref <git-ref>] [--allow-unshipped]
@@ -47,10 +47,6 @@ ok() {
 }
 warn() {
   echo -e "${YELLOW}WARN${NC}: $1"
-}
-
-file_size() {
-  stat -f%z "$1" 2>/dev/null || stat -c%s "$1" 2>/dev/null || echo 0
 }
 
 echo "========================================"
@@ -184,34 +180,12 @@ else
 fi
 
 # -----------------------------------------------------------------------------
-# Check 5: webview bundle present, fresh, not stubbed
-# (same sentinel logic as .claude/hooks/pre-commit-validator.sh Check 2/6,
-# adapted from "staged vs committed" to "built artifact is real" since a
-# release preflight cares about the artifact on disk, not the git index)
+# Check 5: validate the built webview and Office preview artifacts
 # -----------------------------------------------------------------------------
-WEBVIEW_JS="extensions/ritemark/media/webview.js"
-WEBVIEW_SIZE=$(file_size "$WEBVIEW_JS")
-if [[ ! -f "$WEBVIEW_JS" ]]; then
-  fail "$WEBVIEW_JS does not exist — run: cd extensions/ritemark/webview && npm run build"
-elif [[ $WEBVIEW_SIZE -lt 500000 ]]; then
-  fail "$WEBVIEW_JS too small (${WEBVIEW_SIZE} bytes, need >500KB) — stale or stubbed build"
-elif ! grep -q "ai-sidebar" "$WEBVIEW_JS"; then
-  fail "$WEBVIEW_JS missing ai-sidebar routing key (bundle stale or AI panel removed)"
+if "$SCRIPT_DIR/check-webview-bundles.sh" "$ROOT_DIR/extensions/ritemark/media"; then
+  ok "webview and Office preview bundles passed integrity checks"
 else
-  ok "webview.js present, fresh (${WEBVIEW_SIZE} bytes), contains ai-sidebar sentinel"
-fi
-
-# Sprint 124: the Office preview (Word) is its own bundle, and ships alongside.
-OFFICE_JS="extensions/ritemark/media/office-preview.js"
-OFFICE_SIZE=$(file_size "$OFFICE_JS")
-if [[ ! -f "$OFFICE_JS" ]]; then
-  fail "$OFFICE_JS does not exist — run: cd extensions/ritemark/webview && npm run build"
-elif [[ $OFFICE_SIZE -lt 200000 ]]; then
-  fail "$OFFICE_JS too small (${OFFICE_SIZE} bytes, need >200KB) — stale or stubbed build"
-elif ! grep -q "ritemark-docx" "$OFFICE_JS"; then
-  fail "$OFFICE_JS missing the Word viewer (ritemark-docx) — stale or stubbed build"
-else
-  ok "office-preview.js present (${OFFICE_SIZE} bytes), contains the Word viewer"
+  fail "webview bundle check failed — run: cd extensions/ritemark/webview && npm run build"
 fi
 
 # -----------------------------------------------------------------------------
