@@ -17,7 +17,7 @@ In pencil until Jarmo keeps or changes it.
 
 **Inside the team:**
 
-> 2.7: roles that talk to you, to each other, and wake on their own; every role on every AI; nothing leaves the folder without the person. Plus the first message for people with no AI, and Windows dictation in 10 s.
+> 2.7: roles that talk to you, to each other, and wake on their own; every role on every AI; nothing leaves the folder without the person. Plus the first message for people with no AI.
 
 ## Where the scope comes from
 
@@ -30,7 +30,7 @@ Every item has an ink source. Jarmo's own words are quoted, and the Chief of Sta
 - **No AI ready in the first minute:** Jarmo put it in 2.7 (Chief of Staff, 16 December).
   - Count: 25 of 56 fresh installs reached their project with no AI, and 2 of them came back (ritemark-dev `product/users/first-minute-2.6.md`).
   - Design: the Experience lead's, 5 December (ritemark-dev 363bee6).
-- **Windows dictation in about 10 s (#1328):** Jarmo put it in 2.7. It comes from Sprint 188.
+- **Windows dictation in about 10 s (#1328):** Jarmo put it in 2.7. It comes from Sprint 188. On 17 December 2026 Jarmo moved the measuring and the faster engine to 2.8: no Windows PC is at hand until 1 January, and the GPU question becomes desk research (Jarmo: "Ma paneks selle teema ainult desktop researchiks ja läheb 2.8 releasi").
 - **Moved from 2.6 to 2.7** (Jarmo, 13 December, "jah, mõlemale"):
   - #541 and #703 (Claude's two sign-in readings);
   - the rest of #1241.
@@ -43,7 +43,7 @@ Every item has an ink source. Jarmo's own words are quoted, and the Chief of Sta
 | 194 · A role books its next step and writes first | Agents | to be opened with the sprint | The Agents team's draft (ritemark-dev `agents-team/drafts/2026-12-11-writes-first.md`), unchanged in scope. `book_step` in the one registry, one step file per booking. The step wakes the role, which asks whether the step still matters and drafts only into the card. It never sends. Then it writes first: at most one message a day per role, with a **Writes first** switch on its card. Booked steps appear under Scheduled in the Toolbox. Sprint 193 and Sprint 195 run on the same wake-up path. |
 | 195 · Write to your role from your phone | A | to be opened with the sprint | A role becomes a contact in the messenger the person already uses, Telegram first. Ritemark shows a QR code; the person scans it and writes to the role. Messages wait on Telegram's server until the Mac is awake and Ritemark is open; Ritemark runs no server of its own. The role answers from its own notes and the folder. A voice note becomes a draft in the folder, through the computer's own speech-to-text. A one-word answer ("jah", "yes") approves what the role asked about. It never sends anything else out and never deletes. It works on every AI that has an unattended run, unlike Claude's own Dispatch, which works only with Claude. A message from the phone is one more sender in Sprint 193's inbox. The role answers only while the computer is open, as Jarmo asked ("saab sõnumi kohe kui arvuti lahti on"). It is off until the person turns it on for a folder, and that screen says in plain words that what the role answers passes through Telegram. Team A builds the bridge and the setup; the Agents team reviews how it uses roles. **Decision 1 below.** |
 | 196 · The first message | A | #1330; the no-AI path (opened with the sprint) | **No AI ready:** the message box works as usual and Send reads "Sign in and send". The press runs ChatGPT's sign-in (any plan, including free), then sends the typed message at once; a cancelled sign-in keeps the message in the box (Experience lead, 5 December). It reads Sprint 181's readiness answer, so the Agents team reviews that side. **#1330:** when the box has words, Send takes the accent; the box's words match the card; a compact AI notice. The Experience lead approves the screenshots before the merge. Read back: of fresh installs with no AI at the project, how many get a first reply (User lead). |
-| 197 · Voice on Windows | A | #1328 | Prompt-box dictation on Windows in about 10 s instead of 40–65 s. |
+| 197 · Voice on Windows | A | #1328 | In 2.7: the timing log (PR 1), the engine variants and bench round (PR 2, harness only), and desk research on the GPU and CPU options. The measurement on Jarmo's PC and the faster engine (PRs 3–5) move to 2.8 (Jarmo, 17 Dec). |
 | 198 · Small things, and the runtimes | A | #1308, #1288, #1285, #1302, #1304, #1309, #1310, #1311, #1318, #1321, #1322, #1323, #1325, #1326, #541, #703, #1241 | The runtime bump for 2.7 (Claude Code, Codex, ACP SDK 2.x; shell-tier). The rest are fixes found in 2.6's testing. #1241 is the one view of what each AI can reach. #541 and #703 need a real Anthropic API key and the Windows machine. #1322 and #1323 are the Agents team's, and they may take them into Sprint 193. |
 
 ## Moved out of 2.7
@@ -58,7 +58,7 @@ Jarmo's three role items fill both teams for one release. This plan moves both h
 ## Order
 
 1. Sprints 193 and 194 come first in the Agents team. They share the wake-up path, so 194's step file and its folder consent are built first, and 193 reuses them.
-2. In Team A, Sprint 196 (the first message) comes first, because it is the measured loss. Then Sprints 195 and 197 run in parallel. Sprint 198's pieces go in between, each as its own PR.
+2. In Team A, Sprint 196 (the first message) comes first, because it is the measured loss. Then Sprints 195 and 197 (its 2.7 part) run in parallel. Sprint 198's pieces go in between, each as its own PR.
 3. The RC is cut when the work lands, not on a date (Jarmo, 13 December: "ega te ei ole inimtiim").
 4. Every PR has an issue in the v2.7.0 milestone and is reviewed at the tier its changed paths set (REVIEW.md). The full test set runs on every PR and every merge to `main`.
 
