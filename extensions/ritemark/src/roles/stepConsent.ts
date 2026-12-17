@@ -15,13 +15,16 @@ export interface StepConsentQuestion {
 
 export type StepConsentAnswer = 'allow' | 'only-when-here';
 
-/** The card's words (spec R2, the Experience lead's, 11 December 2026). */
+/**
+ * The card's words (spec R2, the Experience lead's, 11 December 2026). The answer is Sprint 107's folder consent, so
+ * it names scheduled agents too (the Experience lead, 17 December 2026, review of #1362).
+ */
 export function stepConsentWords(question: Pick<StepConsentQuestion, 'roleName' | 'when' | 'what'>): { line: string; ask: string; allow: string; here: string } {
   const what = question.what.trim().replace(/[.!?]+$/, '');
   return {
     // "on Friday 9:00", but "today at 15:00" and "tomorrow at 9:00" take no "on".
     line: `${question.roleName} wants to come back to this on its own ${/^(today|tomorrow)\b/.test(question.when) ? '' : 'on '}${question.when}: ${what}.`,
-    ask: "Let roles in this folder run booked steps while you're away? They draft and never send.",
+    ask: "Let roles and scheduled agents in this folder run while you're away? Roles draft and never send.",
     allow: 'Allow',
     here: "Only when I'm here",
   };

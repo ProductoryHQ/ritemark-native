@@ -921,7 +921,7 @@ async function main(): Promise<void> {
         assert.deepEqual(asked, [{ conversationId: 'c2', roleName: 'Writer', when: 'tomorrow at 11:00', what: 'Check the reply.' }]);
         assert.deepEqual(stepConsentWords(asked[0]), {
           line: 'Writer wants to come back to this on its own tomorrow at 11:00: Check the reply.',
-          ask: "Let roles in this folder run booked steps while you're away? They draft and never send.",
+          ask: "Let roles and scheduled agents in this folder run while you're away? Roles draft and never send.",
           allow: 'Allow',
           here: "Only when I'm here",
         });
