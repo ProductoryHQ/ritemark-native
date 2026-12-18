@@ -482,12 +482,19 @@ body.vscode-dark .rp-row:not(.missing) .rp-mini, body[data-vscode-theme-kind='vs
 .rh-guide .rh-guide-lead { position: relative; }
 .rh-guide .rh-guide-lead > svg { position: absolute; left: -24px; top: 2px; color: var(--r-accent); }
 .rh-guide .rh-guide-go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-left: 24px; }
-.rh-guide .rh-guide-note { font: 400 12px/16px var(--ritemark-ui-font-family); color: var(--r-ink-muted); }
+.rh-guide .rh-guide-note { min-width: 0; overflow-wrap: anywhere; font: 400 12px/16px var(--ritemark-ui-font-family); color: var(--r-ink-muted); }
 .rh-guide .rh-guide-problem { margin: 10px 0 0 24px; font: 400 12px/18px var(--ritemark-ui-font-family); color: var(--r-ink-body); }
+
+/* On narrow desks, give the sign-in action the card's whole width. Its note can wrap below. */
+@container rh-desk (max-width: 360px) {
+  .rh-guide { padding-inline: 12px; }
+  .rh-guide .rh-guide-go { margin-left: 0; }
+}
 
 /* The split button: its main part names the AI; its 28-wide caret opens Ask with */
 /* The ready request's split button: the shared one (ui/split-button.tsx, index.css .rm-split; one tone, Sprint 142
    R5), at the card's measures: 28 high, a 28-wide caret, 13/28 type */
+.rh-split { flex: none; width: max-content; }
 .rh-split .rm-split-part { height: 28px; font: 500 13px/28px var(--ritemark-ui-font-family); }
 .rh-split .rm-split-main { gap: 6px; padding: 0 10px; }
 .rh-split .rm-split-more { width: 28px; padding: 0; }

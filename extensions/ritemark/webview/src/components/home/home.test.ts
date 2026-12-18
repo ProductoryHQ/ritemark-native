@@ -129,6 +129,10 @@ assert.deepEqual(posted, [], 'drawing Home sends nothing')
   const css = readFileSync(new URL('./home.css', import.meta.url), 'utf8')
   assert.match(css, /\.rh-tiles \{[^}]*display: flex;[^}]*flex-wrap: wrap;[^}]*gap: 8px/)
   assert.match(css, /\.rh-tile \{[^}]*height: 36px/)
+  // #1304: the note wraps beneath the split action and the narrow card gives the action its whole width.
+  assert.match(css, /\.rh-guide \.rh-guide-go \{[^}]*flex-wrap: wrap;/)
+  assert.match(css, /\.rh-split \{[^}]*flex: none;[^}]*width: max-content;/)
+  assert.match(css, /@container rh-desk \(max-width: 360px\) \{[^}]*padding-inline: 12px;[^}]*\}\s*\.rh-guide \.rh-guide-go \{ margin-left: 0; \}/)
 }
 
 // ── What moved (Sprint 136, Windows round 5): Copilot Chat's line only while it is installed ──

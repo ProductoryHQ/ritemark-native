@@ -145,7 +145,7 @@ export function TeamSection() {
             </Button>
           </DropdownMenuTrigger>
         </ConversationTooltip>
-        <DropdownMenuContent side="left" align="start" className="w-[232px]">
+        <DropdownMenuContent side="left" align="start" className="w-[min(232px,var(--radix-dropdown-menu-content-available-width))]">
           <div className="px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--r-ink-muted)]">Add to team</div>
           {STARTERS.map((starter) => (
             <DropdownMenuItem key={starter.id} onSelect={() => addStarter(starter.id)} className="gap-2.5">
