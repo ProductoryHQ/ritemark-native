@@ -433,6 +433,9 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
     ? `Checking ${runtimeLabel}…`
     : isRuntimeError
       ? `${runtimeLabel} is unavailable — try again above`
+    // The Experience lead (Sprint 198, #1288): Gemini that Ritemark refused can't start; the choice is the AI, not the model
+    : !isRuntimeOperational && pendingRuntime.runtimeId === 'gemini' && operationalStatus.state === 'broken'
+      ? 'Gemini can\'t start. Choose another AI or use the button above.'
     : !isRuntimeOperational
       ? `${runtimeLabel} needs attention — choose another model or use the action above`
     : isLoading && isAgentMode

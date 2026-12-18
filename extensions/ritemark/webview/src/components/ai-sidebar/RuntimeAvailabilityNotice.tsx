@@ -23,7 +23,8 @@ function stateTitle(runtimeId: AgentId, availability: RuntimeAvailability): stri
     case 'auth-in-progress': return `Finish signing in to ${label}`;
     case 'needs-configuration': return `${label} needs setup`;
     case 'not-installed': return `${label} is not installed`;
-    case 'broken': return `${label} needs repair`;
+    // The Experience lead (Sprint 198, #1288): a refused Gemini can't start; "needs repair" promises a fix the person can't make here
+    case 'broken': return runtimeId === 'gemini' ? "Gemini can't start" : `${label} needs repair`;
     case 'disabled': return `${label} is turned off`;
     case 'error': return `Could not check ${label}`;
     default: return `${label} is unavailable`;
