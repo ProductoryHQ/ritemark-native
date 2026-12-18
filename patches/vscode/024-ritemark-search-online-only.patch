@@ -17,7 +17,7 @@
 # rule of extensions/ritemark/src/utils/cloudFiles.ts, copied because core can't import the extension; on
 # Windows only files in a OneDrive folder, each proved by a batched attribute probe, and a failed probe
 # hides nothing), and one `-g '!/<path>'` per file (metacharacters and spaces escaped as classes) is
-# appended after every other glob; over the budget (24,000 characters on Windows for the whole command
+# appended after every other glob (Unicode whitespace in braces, since rg trims trailing whitespace); over the budget (24,000 characters on Windows for the whole command
 # line, 512,000 elsewhere), whole online-only folders collapse to `!/<dir>/**`,
 # and past that the walk runs once per chunk of local files, let in by globs after `!*`. With no
 # online-only file the arguments are today's. The count travels on the search's complete message as `ritemarkOnlineOnly`.
@@ -952,10 +952,10 @@ index 8ebeeaee485..84d343f3d4e 100644
   */
 diff --git a/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts b/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts
 new file mode 100644
-index 00000000000..5c551187a51
+index 00000000000..be18357e2d8
 --- /dev/null
 +++ b/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts
-@@ -0,0 +1,401 @@
+@@ -0,0 +1,409 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -1069,11 +1069,19 @@ index 00000000000..5c551187a51
 +
 +/**
 + * Escapes glob metacharacters with character classes. globset doesn't treat a backslash
-+ * as an escape on Windows, so classes are the one form that works everywhere. Spaces too:
-+ * rg trims a trailing space from a `-g` glob, so `draft ` would otherwise name `draft`.
++ * as an escape on Windows, so classes are the one form that works everywhere. Whitespace too:
++ * rg trims trailing whitespace from a `-g` glob, so `draft ` would otherwise name `draft`.
++ * ASCII whitespace goes in a class; other Unicode whitespace (a non-breaking space, U+2000–U+200A,
++ * U+3000 …) in braces, because globs match bytes and a class or `?` holds one byte, not a
++ * multi-byte character.
 + */
 +export function escapeRgGlobPath(relativePath: string): string {
-+	return relativePath.replace(/[*?[\]{}\\ ]/g, c => c === '\\' ? '[\\\\]' : `[${c}]`);
++	return relativePath.replace(/[*?[\]{}\\]|\s/gu, c => {
++		if (c === '\\') {
++			return '[\\\\]';
++		}
++		return c.charCodeAt(0) < 0x80 ? `[${c}]` : `{${c}}`;
++	});
 +}
 +
 +export type OnlineOnlyPlan =
@@ -1359,10 +1367,10 @@ index 00000000000..5c551187a51
 +}
 diff --git a/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts b/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts
 new file mode 100644
-index 00000000000..88b1d6d9823
+index 00000000000..28d42104952
 --- /dev/null
 +++ b/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,289 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -1374,6 +1382,7 @@ index 00000000000..88b1d6d9823
 +import * as path from '../../../../../base/common/path.js';
 +import { CancellationToken } from '../../../../../base/common/cancellation.js';
 +import { FileAccess } from '../../../../../base/common/network.js';
++import { isWindows } from '../../../../../base/common/platform.js';
 +import { URI } from '../../../../../base/common/uri.js';
 +import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 +import { Progress } from '../../../../../platform/progress/common/progress.js';
@@ -1441,8 +1450,8 @@ index 00000000000..88b1d6d9823
 +			[normalizeRgFilePath('./a/b.md', 'darwin'), normalizeRgFilePath('.\\a\\b.md', 'win32'), normalizeRgFilePath('c.md', 'darwin'), normalizeRgFilePath('./back\\sl.md', 'darwin')],
 +			['a/b.md', 'a/b.md', 'c.md', 'back\\sl.md']);
 +		assert.deepStrictEqual(
-+			['a*b.md', 'q?.md', 'br[1].md', 'b{1,2}/e.md', '!bang.md', 'back\\sl.md', 'draft ', 'a b/c d.md'].map(escapeRgGlobPath),
-+			['a[*]b.md', 'q[?].md', 'br[[]1[]].md', 'b[{]1,2[}]/e.md', '!bang.md', 'back[\\\\]sl.md', 'draft[ ]', 'a[ ]b/c[ ]d.md']);
++			['a*b.md', 'q?.md', 'br[1].md', 'b{1,2}/e.md', '!bang.md', 'back\\sl.md', 'draft ', 'a b/c d.md', 'draft\t', 'draft\u00a0', 'x\u3000y\u2009z', 'é.md'].map(escapeRgGlobPath),
++			['a[*]b.md', 'q[?].md', 'br[[]1[]].md', 'b[{]1,2[}]/e.md', '!bang.md', 'back[\\\\]sl.md', 'draft[ ]', 'a[ ]b/c[ ]d.md', 'draft[\t]', 'draft{\u00a0}', 'x{\u3000}y{\u2009}z', 'é.md']);
 +	});
 +
 +	test('the file list uses the same file selection as the search', () => {
@@ -1605,11 +1614,13 @@ index 00000000000..88b1d6d9823
 +		], [24000 - rest, 512000 - 5, 0]);
 +	});
 +
-+	test('a name with a trailing space: excluded when online-only, searched when local, in chunk mode too', async () => {
++	// Windows strips a trailing space or dot from file names, so these files can't exist there.
++	(isWindows ? test.skip : test)('names ending in whitespace (space, tab, non-breaking space) beside their twins: excluded when online-only, searched when local, in chunk mode too', async () => {
 +		const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-1285-space-'));
 +		try {
-+			fs.writeFileSync(path.join(folder, 'draft '), 'needle\n');
-+			fs.writeFileSync(path.join(folder, 'draft'), 'needle\n');
++			for (const name of ['draft', 'draft ', 'draft\t', 'draft\u00a0']) {
++				fs.writeFileSync(path.join(folder, name), 'needle\n');
++			}
 +			fs.mkdirSync(path.join(folder, 'a b'));
 +			fs.writeFileSync(path.join(folder, 'a b', 'c d.md'), 'needle\n');
 +			const run = async (onlineOnly: string[], globBudget?: number) => {
@@ -1625,16 +1636,24 @@ index 00000000000..88b1d6d9823
 +				await engine.provideTextSearchResultsWithRgOptions({ pattern: 'needle' }, { ...opts, folderOptions: { ...opts.folderOptions, folder: URI.file(folder) } }, new Progress(r => results.push(r)), CancellationToken.None);
 +				return results.filter(r => r instanceof TextSearchMatch2).map(r => path.relative(folder, r.uri.fsPath)).sort();
 +			};
++			const all = ['a b/c d.md', 'draft', 'draft\t', 'draft ', 'draft\u00a0'].sort();
++			const without = (...names: string[]) => all.filter(n => !names.includes(n));
 +			assert.deepStrictEqual({
 +				local: await run([]),
-+				online: await run(['draft ']),
-+				onlineChunked: await run(['draft '], 10),
-+				localChunked: await run(['draft'], 10),
++				online: await run(['draft ', 'draft\t', 'draft\u00a0']),
++				onlineChunked: await run(['draft ', 'draft\t', 'draft\u00a0'], 10),
++				nbspOnly: await run(['draft\u00a0']),
++				nbspOnlyChunked: await run(['draft\u00a0'], 10),
++				twinOnline: await run(['draft']),
++				twinOnlineChunked: await run(['draft'], 10),
 +			}, {
-+				local: ['a b/c d.md', 'draft', 'draft '],
-+				online: ['a b/c d.md', 'draft'],
-+				onlineChunked: ['a b/c d.md', 'draft'],
-+				localChunked: ['a b/c d.md', 'draft '],
++				local: all,
++				online: without('draft ', 'draft\t', 'draft\u00a0'),
++				onlineChunked: without('draft ', 'draft\t', 'draft\u00a0'),
++				nbspOnly: without('draft\u00a0'),
++				nbspOnlyChunked: without('draft\u00a0'),
++				twinOnline: without('draft'),
++				twinOnlineChunked: without('draft'),
 +			});
 +		} finally {
 +			fs.rmSync(folder, { recursive: true, force: true });
