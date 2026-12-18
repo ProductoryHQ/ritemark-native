@@ -238,8 +238,8 @@ export function checkAgyHandshake(init: InitializeResponse): AgyHandshakeCheck {
 
 /** The plain sentence a rejected agent gets (spec R2). */
 export function agyIncompatibleMessage(check: Exclude<AgyHandshakeCheck, { ok: true }>): string {
-  // The Experience lead's words (18 December 2026). The surfaces with a Get Google's agent button give the action; the
-  // runtime notice, which has none, adds its own line.
+  // The Experience lead's words (18 December 2026). Every surface that shows them has the Get Google's agent button,
+  // which is the action, so the sentence names none.
   if (check.reason === 'unrecognized-wrapper') return "Ritemark can't check the Gemini that Homebrew installed, so it will not start it.";
   if (check.reason === 'signature') return "This copy of Google's agent does not carry Google's signature, so Ritemark will not start it.";
   if (check.reason === 'not-runnable') return "Google's agent could not be started.";

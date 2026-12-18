@@ -73,15 +73,21 @@ export class GeminiSetup {
     const resolve = this.options.resolve ?? resolveAgy;
     const resolution = await resolve({ settingPath: this.options.settingPath(), downloadRoot: this.options.downloadRoot() ?? '' });
     if (!resolution.location) {
-      if (resolution.refused) return { state: 'refused', message: agyMissingMessage(resolution), source: 'path', path: resolution.refused.path, getAgent: true };
+      // A failed Get Google's agent says why before the refusal is offered again (Sprint 198 PR 5 review)
       if (this._lastFailure) return this._lastFailure;
+      if (resolution.refused) return { state: 'refused', message: agyMissingMessage(resolution), source: 'path', path: resolution.refused.path, getAgent: true };
       const settingPath = this.options.settingPath()?.trim();
       return { state: 'missing', message: agyMissingMessage(resolution), ...(settingPath ? { settingPath } : {}) };
     }
     const result = await this.checked(resolution.location);
     if (!result.ok) {
-      if (resolution.location.homebrew && result.reason === 'signature') {
-        return { state: 'refused', message: agyHomebrewRefusalMessage('signature'), source: 'path', path: resolution.location.path, getAgent: true };
+      // A Homebrew copy Ritemark can't use, for any reason, can be replaced by Get Google's agent
+      if (resolution.location.homebrew) {
+        if (this._lastFailure) return this._lastFailure;
+        const message = result.reason === 'signature'
+          ? agyHomebrewRefusalMessage('signature')
+          : agyIncompatibleMessage(result as Parameters<typeof agyIncompatibleMessage>[0]);
+        return { state: 'refused', message, source: 'path', path: resolution.location.path, getAgent: true };
       }
       const message = agyIncompatibleMessage(result as Parameters<typeof agyIncompatibleMessage>[0]);
       return { state: 'refused', message, source: resolution.location.source, path: resolution.location.path };

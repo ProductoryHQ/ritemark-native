@@ -113,6 +113,13 @@ void (async () => {
       assert.ok(install.state === 'refused' && install.getAgent && install.message.includes('Homebrew installed'));
     }
   }
+  {
+    // Sprint 198 PR 5 review: a refused Homebrew copy, then a Get Google's agent that fails, says why, not the refusal again
+    const { s, emitted, setResolution } = setup({ download: async () => { throw new Error('no network'); } });
+    setResolution({ location: null, refused: { path: '/opt/homebrew/bin/agy', reason: 'unrecognized-wrapper' } });
+    await s.getAgent();
+    assert.equal(emitted[emitted.length - 1].install.state, 'check-failed', 'the failed Get is shown, not the same refusal and button');
+  }
 
   // Review of #1189: a copy is checked once; opening Settings uses the hour's list, Check again asks anew
   {
