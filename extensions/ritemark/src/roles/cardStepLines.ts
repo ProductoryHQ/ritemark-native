@@ -40,7 +40,8 @@ export function cardStepLines(
     if (step.status === 'booked' && !ran) {
       add(step, 'booked', `${name} comes back ${stepTimeWords(new Date(step.when), now)}: ${step.what}`);
     } else if ((step.status === 'booked' || step.status === 'late') && ran) {
-      add(step, 'interrupted', `${name}'s step was interrupted when Ritemark closed: ${step.what}`);
+      // The Experience lead's words (18 December 2026): what didn't happen, then what to do, as the writes-first line
+      add(step, 'interrupted', `${name} didn't finish "${step.what}": Ritemark closed while it was working. Ask ${name} to try again.`);
     } else if (step.status === 'done' && step.extra.note === 'edited-by-person') {
       add(step, 'edited', `You edited the draft; ${name} left it alone.`);
     }

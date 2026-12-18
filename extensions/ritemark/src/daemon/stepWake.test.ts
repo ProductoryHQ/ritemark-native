@@ -695,7 +695,8 @@ async function main(): Promise<void> {
         [['edited', 'You edited the draft; Writer left it alone.']]);
       // A run that started and never finished: interrupted, booked or late.
       for (const status of ['booked', 'late']) {
-        assert.deepEqual(cardStepLines([step({ status, extra: { ran: 'x' } })], friday, name).map((l) => l.kind), ['interrupted']);
+        assert.deepEqual(cardStepLines([step({ status, extra: { ran: 'x' } })], friday, name).map((l) => [l.kind, l.text]),
+          [['interrupted', 'Writer didn\'t finish "Check whether Northwind replied": Ritemark closed while it was working. Ask Writer to try again.']]);
       }
       // A plain done or dropped step, or a step with no card, says nothing.
       assert.deepEqual(cardStepLines([step({ status: 'done', extra: { ran: 'x' } }), step({ status: 'dropped' }), step({ card: undefined })], friday, name), []);
