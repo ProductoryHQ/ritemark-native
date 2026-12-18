@@ -151,6 +151,33 @@ if ! codesign --verify "$DMG_PATH" 2>/dev/null; then
 fi
 echo -e "  ${GREEN}DMG signature verified${NC}"
 
+# Sprint 195: a build may go to testing without Ritemark's Telegram identity (QR setup off), but it may not
+# ship. Check the app inside the DMG before anything goes to Apple; the values are never printed.
+echo "  Checking Ritemark's Telegram app identity in the app..."
+MOUNT_POINT="$(mktemp -d "${TMPDIR:-/tmp}/ritemark-identity.XXXXXX")"
+if ! hdiutil attach "$DMG_PATH" -mountpoint "$MOUNT_POINT" -nobrowse -readonly -quiet; then
+    fail "Could not mount the DMG for the Telegram identity check"
+fi
+MOUNTED=1
+if [ ! -d "$MOUNT_POINT/Ritemark.app" ]; then
+    fail "Ritemark.app not found in the DMG - the Telegram identity check could not run"
+fi
+PHONE_HOST="$MOUNT_POINT/Ritemark.app/Contents/Resources/app/extensions/ritemark/out/phone/phoneHost.js"
+if [ ! -f "$PHONE_HOST" ]; then
+    fail "The app has no phone host bundle (out/phone/phoneHost.js) - is this a 2.7 or later build?"
+fi
+# Without the identity in the environment: the check then judges only what the app carries, never a
+# stale/fresh mismatch with whatever this terminal happens to have set.
+if ! env -u RITEMARK_TELEGRAM_API_ID -u RITEMARK_TELEGRAM_API_HASH node "$SCRIPT_DIR/check-telegram-app-build.mjs" "$PHONE_HOST"; then
+    fail "Telegram identity missing: QR setup is off in this build - not notarizing it" \
+        "Run scripts/set-telegram-app-identity.sh on this Mac, rebuild, and test the new DMG."
+fi
+hdiutil detach "$MOUNT_POINT" -quiet || hdiutil detach "$MOUNT_POINT" -force -quiet || true
+MOUNTED=0
+rmdir "$MOUNT_POINT" 2>/dev/null || true
+MOUNT_POINT=""
+echo -e "  ${GREEN}Telegram app identity present${NC}"
+
 # =============================================================================
 # Step 2: Submit for notarization
 # =============================================================================
