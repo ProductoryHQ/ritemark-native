@@ -28,10 +28,10 @@
 #
 diff --git a/src/vs/workbench/contrib/search/browser/ritemarkOnlineOnlyLine.ts b/src/vs/workbench/contrib/search/browser/ritemarkOnlineOnlyLine.ts
 new file mode 100644
-index 00000000000..a3166338abb
+index 00000000000..a5b59499740
 --- /dev/null
 +++ b/src/vs/workbench/contrib/search/browser/ritemarkOnlineOnlyLine.ts
-@@ -0,0 +1,197 @@
+@@ -0,0 +1,211 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -75,6 +75,8 @@ index 00000000000..a3166338abb
 +	failedDownloads?: ReadonlySet<string>;
 +	/** Set by a download for the one search it runs next; any other search forgets the failures. */
 +	awaitingRerun?: boolean;
++	/** The download running now, if any. */
++	download?: CancellationTokenSource;
 +}
 +
 +// Keyed by the surface's message store, which lives as long as the Search view or editor.
@@ -107,6 +109,16 @@ index 00000000000..a3166338abb
 + * dropped by a guard. A failed-download line is never drawn by a later search.
 + */
 +export function onlineOnlySearchFinished(store: DisposableStore): void {
++	states.delete(store);
++}
++
++/**
++ * Called when results from another search replace the surface's own (the Search view's
++ * `replaceSearchModel`): a download still running stops and never starts its re-run, and its
++ * failures are forgotten.
++ */
++export function onlineOnlySearchReplaced(store: DisposableStore): void {
++	states.get(store)?.download?.cancel();
 +	states.delete(store);
 +}
 +
@@ -197,6 +209,7 @@ index 00000000000..a3166338abb
 +		const cts = new CancellationTokenSource();
 +		// A new search clears the store, which stops the downloads and the search again.
 +		this.store.add(toDisposable(() => cts.dispose(true)));
++		stateFor(this.store).download = cts;
 +		dom.clearNode(this.element);
 +		const busy = onlineOnlyDownloadingText(files.length);
 +		dom.append(this.element, document.createTextNode(busy));
@@ -207,6 +220,7 @@ index 00000000000..a3166338abb
 +			return;
 +		}
 +		const state = stateFor(this.store);
++		state.download = undefined;
 +		state.failedDownloads = failed;
 +		state.awaitingRerun = true;
 +		this.triggerSearch();
@@ -255,14 +269,14 @@ index 7d92b2b46fe..7f4d329afb6 100644
  	const linkedText = parseLinkedText(message.text);
  	dom.append(div,
 diff --git a/src/vs/workbench/contrib/search/browser/searchView.ts b/src/vs/workbench/contrib/search/browser/searchView.ts
-index cd44270eb87..be025e54fa4 100644
+index cd44270eb87..0a945cc5c7b 100644
 --- a/src/vs/workbench/contrib/search/browser/searchView.ts
 +++ b/src/vs/workbench/contrib/search/browser/searchView.ts
 @@ -60,6 +60,7 @@ import { ExcludePatternInputWidget, IncludePatternInputWidget } from './patternI
  import { IFindInFilesArgs } from './searchActionsBase.js';
  import { searchDetailsIcon } from './searchIcons.js';
  import { renderSearchMessage } from './searchMessage.js';
-+import { onlineOnlySearchFinished, onlineOnlySearchStarted, showsOnlineOnlyLine } from './ritemarkOnlineOnlyLine.js';
++import { onlineOnlySearchFinished, onlineOnlySearchReplaced, onlineOnlySearchStarted, showsOnlineOnlyLine } from './ritemarkOnlineOnlyLine.js';
  import { FileMatchRenderer, FolderMatchRenderer, MatchRenderer, SearchAccessibilityProvider, SearchDelegate, TextSearchResultRenderer } from './searchResultsView.js';
  import { SearchWidget } from './searchWidget.js';
  import * as Constants from '../common/constants.js';
@@ -271,7 +285,7 @@ index cd44270eb87..be025e54fa4 100644
  
  	public async replaceSearchModel(searchModel: ISearchModel, asyncResults: Promise<ISearchComplete>): Promise<void> {
 +		// Ritemark (#1285): these results come from another search, never a download's re-run.
-+		onlineOnlySearchFinished(this.messageDisposables);
++		onlineOnlySearchReplaced(this.messageDisposables);
  		let progressComplete: () => void;
  		this.progressService.withProgress({ location: this.getProgressLocation(), delay: 0 }, _progress => {
  			return new Promise<void>(resolve => progressComplete = resolve);
@@ -348,10 +362,10 @@ index cd44270eb87..be025e54fa4 100644
  
 diff --git a/src/vs/workbench/contrib/search/test/browser/ritemarkOnlineOnlyLine.test.ts b/src/vs/workbench/contrib/search/test/browser/ritemarkOnlineOnlyLine.test.ts
 new file mode 100644
-index 00000000000..7537380a9bf
+index 00000000000..f5b9aecc22d
 --- /dev/null
 +++ b/src/vs/workbench/contrib/search/test/browser/ritemarkOnlineOnlyLine.test.ts
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,212 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -367,7 +381,7 @@ index 00000000000..7537380a9bf
 +import { IHoverService } from '../../../../../platform/hover/browser/hover.js';
 +import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 +import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
-+import { onlineOnlySearchFinished, onlineOnlySearchStarted, showsOnlineOnlyLine, downloadOnlineOnlyFiles, onlineOnlyDownloadingText, onlineOnlyFailedText, onlineOnlyLineKind, onlineOnlyRestText, renderOnlineOnlyLine } from '../../browser/ritemarkOnlineOnlyLine.js';
++import { onlineOnlySearchFinished, onlineOnlySearchReplaced, onlineOnlySearchStarted, showsOnlineOnlyLine, downloadOnlineOnlyFiles, onlineOnlyDownloadingText, onlineOnlyFailedText, onlineOnlyLineKind, onlineOnlyRestText, renderOnlineOnlyLine } from '../../browser/ritemarkOnlineOnlyLine.js';
 +
 +suite('Ritemark online-only line (#1285)', () => {
 +	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
@@ -522,9 +536,50 @@ index 00000000000..7537380a9bf
 +			rerunFailed: '1 file is online-only and wasn\'t searched. Download and search',
 +		});
 +	});
++	test('results from another search stop a running download before its re-run; a paused trigger leaves the failures for the re-run', async () => {
++		const instantiationService = disposables.add(new TestInstantiationService());
++		instantiationService.stub(IHoverService, {});
++		instantiationService.stub(IOpenerService, {});
++		let release: () => void = () => { };
++		const held = new Promise<void>(r => release = r);
++		let fail = false;
++		const readFile = async () => {
++			await held;
++			if (fail) {
++				throw new Error('EACCES');
++			}
++		};
++		instantiationService.stub(IFileService, { readFile } as unknown as Partial<IFileService>);
++		const store = disposables.add(new DisposableStore());
++
++		let reruns = 0;
++		renderOnlineOnlyLine(['/f/a.md'], 'searchView', instantiationService, store, () => reruns++)!.querySelector('a')!.click();
++		onlineOnlySearchReplaced(store);
++		release();
++		await new Promise(r => setTimeout(r, 0));
++		const rerunsAfterReplace = reruns;
++
++		// The Search editor's re-run: it starts, its config write-back triggers a paused search (which
++		// calls nothing here), then it draws.
++		fail = true;
++		store.clear();
++		let searched: () => void = () => { };
++		const done = new Promise<void>(r => searched = r);
++		renderOnlineOnlyLine(['/f/a.md'], 'searchEditor', instantiationService, store, () => searched())!.querySelector('a')!.click();
++		await done;
++		onlineOnlySearchStarted(store);
++		store.clear();
++		const drawn = renderOnlineOnlyLine(['/f/a.md'], 'searchEditor', instantiationService, store, () => { })!.textContent;
++		onlineOnlySearchFinished(store);
++		store.clear();
++		assert.deepStrictEqual({ rerunsAfterReplace, drawn }, {
++			rerunsAfterReplace: 0,
++			drawn: '1 file couldn\'t be downloaded and wasn\'t searched. Try again',
++		});
++	});
 +});
 diff --git a/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts b/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
-index 02af278de4e..18f5f5ea56c 100644
+index 02af278de4e..d51dc893a8a 100644
 --- a/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
 +++ b/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
 @@ -57,6 +57,7 @@ import { TextSearchCompleteMessage } from '../../../services/search/common/searc
@@ -535,24 +590,20 @@ index 02af278de4e..18f5f5ea56c 100644
  import { EditorExtensionsRegistry, IEditorContributionDescription } from '../../../../editor/browser/editorExtensions.js';
  import { UnusualLineTerminatorsDetector } from '../../../../editor/contrib/unusualLineTerminators/browser/unusualLineTerminators.js';
  import { defaultToggleStyles, getInputBoxStyle } from '../../../../platform/theme/browser/defaultStyles.js';
-@@ -499,11 +500,15 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -499,7 +500,12 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  
  		const options = { resetCursor: true, delay: 0, ..._options };
  
-+		// Ritemark (#1285): when no search runs, a download's failures are not for a later one.
++		// Ritemark (#1285): when no search runs, a download's failures are not for a later one. While
++		// searching is paused nothing is cleared: a re-run's own `doRunSearch` pauses searching as it
++		// writes its config back into the widgets (`onConfigDidUpdate`), which triggers this method, and
++		// the next real search's `onlineOnlySearchStarted` clears what is left anyway.
  		if (!(this.queryEditorWidget.searchInput?.inputBox.isInputValid())) {
 +			onlineOnlySearchFinished(this.messageDisposables);
  			return;
  		}
  
--		if (!this.pauseSearching) {
-+		if (this.pauseSearching) {
-+			onlineOnlySearchFinished(this.messageDisposables);
-+		} else {
- 			await this.runSearchDelayer.trigger(async () => {
- 				this.toggleRunAgainMessage(false);
- 				await this.doRunSearch();
-@@ -541,9 +546,14 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -541,9 +547,14 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  
  	private async doRunSearch() {
  		this.searchModel.cancelSearch(true);
@@ -568,7 +619,7 @@ index 02af278de4e..18f5f5ea56c 100644
  
  		this.searchHistoryDelayer.trigger(() => {
  			this.queryEditorWidget.searchInput?.onSearchSubmit();
-@@ -553,7 +563,10 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -553,7 +564,10 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  
  		const config = this.readConfigFromWidget();
  
@@ -580,7 +631,7 @@ index 02af278de4e..18f5f5ea56c 100644
  
  		const content: IPatternInfo = {
  			pattern: config.query,
-@@ -593,6 +606,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -593,6 +607,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  			query = queryBuilder.text(content, folderResources.map(folder => folder.uri), options);
  		}
  		catch (err) {
@@ -588,7 +639,7 @@ index 02af278de4e..18f5f5ea56c 100644
  			return;
  		}
  
-@@ -609,7 +623,13 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -609,7 +624,13 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  			}
  		});
  
@@ -603,7 +654,7 @@ index 02af278de4e..18f5f5ea56c 100644
  		await this.onSearchComplete(searchOperation, config, startInput);
  	}
  
-@@ -618,6 +638,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -618,6 +639,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  		if (!input ||
  			input !== startInput ||
  			JSON.stringify(startConfig) !== JSON.stringify(this.readConfigFromWidget())) {
@@ -611,7 +662,7 @@ index 02af278de4e..18f5f5ea56c 100644
  			return;
  		}
  
-@@ -642,6 +663,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -642,6 +664,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  				this.addMessage(message);
  			}
  		}
@@ -619,7 +670,7 @@ index 02af278de4e..18f5f5ea56c 100644
  		this.reLayout();
  
  		input.setDirty(!input.hasCapability(EditorInputCapabilities.Untitled));
-@@ -656,7 +678,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -656,7 +679,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  			messageBox = DOM.append(this.messageBox, DOM.$('.message'));
  		}
  
@@ -1001,10 +1052,10 @@ index 8ebeeaee485..84d343f3d4e 100644
   */
 diff --git a/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts b/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts
 new file mode 100644
-index 00000000000..ec854a02633
+index 00000000000..d095c31af81
 --- /dev/null
 +++ b/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts
-@@ -0,0 +1,421 @@
+@@ -0,0 +1,425 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -1023,7 +1074,10 @@ index 00000000000..ec854a02633
 +import { CancellationToken } from '../../../../base/common/cancellation.js';
 +import { TextSearchComplete2, TextSearchCompleteMessage2, TextSearchCompleteMessageType } from '../common/searchExtTypes.js';
 +
-+/** Characters the exclusion globs may use on Windows: about 24,000 of its 32,767-character command line. */
++/**
++ * The budget on Windows: 24,000, counted as `argCost` counts (UTF-8 bytes, never fewer than the UTF-16
++ * units Windows counts), of its 32,767-character command line.
++ */
 +export const ONLINE_ONLY_GLOB_BUDGET_WINDOWS = 24000;
 +
 +/**
@@ -1046,12 +1100,12 @@ index 00000000000..ec854a02633
 +}
 +
 +/**
-+ * What one argument costs: its UTF-8 bytes (at least its UTF-16 length, which is what Windows counts)
-+ * plus 8 for its pointer, terminator, quotes and space, so many short or non-ASCII names stay inside
-+ * both limits.
++ * What one argument costs: its UTF-8 bytes (never fewer than the UTF-16 units Windows counts) plus 9:
++ * on the Mac its 8-byte pointer and its terminating NUL, on Windows more than its quotes and space,
++ * so many short or non-ASCII names stay inside both limits.
 + */
 +function argCost(arg: string): number {
-+	return Buffer.byteLength(arg, 'utf8') + 8;
++	return Buffer.byteLength(arg, 'utf8') + 9;
 +}
 +
 +const STAT_BATCH = 64;
@@ -1132,12 +1186,13 @@ index 00000000000..ec854a02633
 + * Escapes glob metacharacters with character classes. globset doesn't treat a backslash
 + * as an escape on Windows, so classes are the one form that works everywhere. Whitespace too:
 + * rg trims trailing whitespace from a `-g` glob, so `draft ` would otherwise name `draft`.
-+ * ASCII whitespace goes in a class; other Unicode whitespace (a non-breaking space, U+2000–U+200A,
-+ * U+3000 …) in braces, because globs match bytes and a class or `?` holds one byte, not a
++ * ASCII whitespace goes in a class; other Unicode whitespace (U+0085, a non-breaking space,
++ * U+2000–U+200A, U+3000 …) in braces, because globs match bytes and a class or `?` holds one byte, not a
 + * multi-byte character.
 + */
 +export function escapeRgGlobPath(relativePath: string): string {
-+	return relativePath.replace(/[*?[\]{}\\]|\s/gu, c => {
++	// `\s` leaves out U+0085 (NEL), which rg's trim removes too.
++	return relativePath.replace(/[*?[\]{}\\]|\s|\u0085/gu, c => {
 +		if (c === '\\') {
 +			return '[\\\\]';
 +		}
@@ -1428,7 +1483,7 @@ index 00000000000..ec854a02633
 +}
 diff --git a/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts b/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts
 new file mode 100644
-index 00000000000..c47ae4cc297
+index 00000000000..d40999dc94e
 --- /dev/null
 +++ b/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts
 @@ -0,0 +1,291 @@
@@ -1511,8 +1566,8 @@ index 00000000000..c47ae4cc297
 +			[normalizeRgFilePath('./a/b.md', 'darwin'), normalizeRgFilePath('.\\a\\b.md', 'win32'), normalizeRgFilePath('c.md', 'darwin'), normalizeRgFilePath('./back\\sl.md', 'darwin')],
 +			['a/b.md', 'a/b.md', 'c.md', 'back\\sl.md']);
 +		assert.deepStrictEqual(
-+			['a*b.md', 'q?.md', 'br[1].md', 'b{1,2}/e.md', '!bang.md', 'back\\sl.md', 'draft ', 'a b/c d.md', 'draft\t', 'draft\u00a0', 'x\u3000y\u2009z', 'é.md'].map(escapeRgGlobPath),
-+			['a[*]b.md', 'q[?].md', 'br[[]1[]].md', 'b[{]1,2[}]/e.md', '!bang.md', 'back[\\\\]sl.md', 'draft[ ]', 'a[ ]b/c[ ]d.md', 'draft[\t]', 'draft{\u00a0}', 'x{\u3000}y{\u2009}z', 'é.md']);
++			['a*b.md', 'q?.md', 'br[1].md', 'b{1,2}/e.md', '!bang.md', 'back\\sl.md', 'draft ', 'a b/c d.md', 'draft\t', 'draft\u00a0', 'x\u3000y\u2009z', 'nel\u0085', 'é.md'].map(escapeRgGlobPath),
++			['a[*]b.md', 'q[?].md', 'br[[]1[]].md', 'b[{]1,2[}]/e.md', '!bang.md', 'back[\\\\]sl.md', 'draft[ ]', 'a[ ]b/c[ ]d.md', 'draft[\t]', 'draft{\u00a0}', 'x{\u3000}y{\u2009}z', 'nel{\u0085}', 'é.md']);
 +	});
 +
 +	test('the file list uses the same file selection as the search', () => {
@@ -1667,14 +1722,14 @@ index 00000000000..c47ae4cc297
 +	});
 +	test('the budget counts the rest of rg\'s command line, in UTF-8 bytes plus 8 per argument', () => {
 +		const args = ['--hidden', '--json', '--', 'wörd', '.'];
-+		const cost = (a: string) => Buffer.byteLength(a, 'utf8') + 8;
++		const cost = (a: string) => Buffer.byteLength(a, 'utf8') + 9;
 +		const rest = cost('C:\\rg.exe') + args.reduce((n, a) => n + cost(a), 0);
 +		assert.deepStrictEqual([
 +			onlineOnlyGlobBudgetFor('win32', 'C:\\rg.exe', args),
 +			onlineOnlyGlobBudgetFor('darwin', '/rg', []),
 +			onlineOnlyGlobBudgetFor('win32', 'C:\\rg.exe', ['x'.repeat(30000)]),
-+			planOnlineOnlyExclusion(['é.md', 'local.md'], ['é.md'], (2 + 8) + (Buffer.byteLength('!/é.md') + 8) - 1).kind,
-+		], [24000 - rest, 512000 - 11, 0, 'chunks']);
++			planOnlineOnlyExclusion(['é.md', 'local.md'], ['é.md'], (2 + 9) + (Buffer.byteLength('!/é.md') + 9) - 1).kind,
++		], [24000 - rest, 512000 - 12, 0, 'chunks']);
 +	});
 +
 +	// Windows strips a trailing space or dot from file names, so these files can't exist there.
