@@ -14,7 +14,7 @@
  */
 
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
-import { createContext, useContext, useState, type ComponentType, type FocusEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ComponentType, type FocusEvent, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 import { inputMode, type InputMode } from './input-mode';
 
@@ -91,6 +91,34 @@ export function popupWithTooltipEscape(Root: ComponentType<PopupProps>) {
   };
 }
 
+/** Close an open tooltip when the pointer or focus leaves the webview. */
+export function useCloseWhenPointerLeavesPage(shown: boolean, change: (open: boolean) => void): void {
+  useEffect(() => {
+    if (!shown) return;
+
+    // A pointer that jumps out of the webview may never leave the Radix trigger.
+    // Listen only while shown, and retain hover between elements inside the page.
+    const close = () => change(false);
+    const onLeave = (event: MouseEvent) => {
+      if (event.relatedTarget === null) close();
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) close();
+    };
+    document.addEventListener('mouseout', onLeave);
+    document.addEventListener('pointerout', onLeave);
+    window.addEventListener('blur', close);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    onVisibilityChange();
+    return () => {
+      document.removeEventListener('mouseout', onLeave);
+      document.removeEventListener('pointerout', onLeave);
+      window.removeEventListener('blur', close);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [shown, change]);
+}
+
 export function Tooltip({
   label,
   side = 'bottom',
@@ -121,9 +149,22 @@ export function Tooltip({
   children: ReactNode;
 }) {
   const dismissPopup = useContext(POPUP_DISMISS);
+  const [localOpen, setLocalOpen] = useState(false);
+  const shown = !suppressed && (open ?? localOpen);
+  const change = useCallback((next: boolean) => {
+    if (suppressed && next) return;
+    if (open === undefined) setLocalOpen(next);
+    onOpenChange?.(next);
+  }, [open, onOpenChange, suppressed]);
+
+  useEffect(() => {
+    if (suppressed) setLocalOpen(false);
+  }, [suppressed]);
+  useCloseWhenPointerLeavesPage(shown, change);
+
   return (
     <TooltipPrimitive.Provider delayDuration={300} skipDelayDuration={100}>
-      <TooltipPrimitive.Root open={suppressed ? false : open} onOpenChange={onOpenChange}>
+      <TooltipPrimitive.Root open={shown} onOpenChange={change}>
         <TooltipPrimitive.Trigger asChild onFocus={hoverOnly ? onTriggerFocusHoverOnly : onTriggerFocus}>
           {asChild ? children : <span className={cn('inline-flex', className)}>{children}</span>}
         </TooltipPrimitive.Trigger>

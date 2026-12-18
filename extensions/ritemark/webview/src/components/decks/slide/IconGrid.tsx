@@ -137,7 +137,9 @@ export function IconGridItems({ current, onPick }: { current: string | null; onP
         {icons.length ? (
           <div className="deck-icon-grid" role="group" aria-label={searching ? 'Icons found' : 'Icons'}>
             {icons.map((icon, index) => (
-              <Tooltip key={icon.phosphor} label={icon.label} open={index === tip}>
+              <Tooltip key={icon.phosphor} label={icon.label} open={index === tip} onOpenChange={next => {
+                if (!next) setTip(currentTip => currentTip === index ? -1 : currentTip)
+              }}>
                 <DropdownMenuItem
                   aria-label={icon.label}
                   id={`${choicesId}-${index}`}

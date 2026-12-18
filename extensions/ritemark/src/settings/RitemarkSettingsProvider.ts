@@ -1320,12 +1320,12 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
 
   public async startClaudeLoginFromCommand(): Promise<void> {
     const status = await getSetupStatus({ refresh: true });
-    if (!status.runnable || !status.binaryPath || status.state === 'not-installed' || status.state === 'broken-install') {
+    if (!status.runnable || !status.authCheckPath || status.state === 'not-installed' || status.state === 'broken-install') {
       vscode.window.showErrorMessage(status.error || 'Claude is not ready yet. Install or repair it first.');
       return;
     }
 
-    const startResult = beginClaudeLogin(status.binaryPath, {
+    const startResult = beginClaudeLogin(status.authCheckPath, {
       onUrl: (url) => {
         vscode.window.showInformationMessage(
           'Sign-in opened in your browser. Authorize to finish.',
@@ -1378,13 +1378,13 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
 
   private async startClaudeLogin(webview: vscode.Webview): Promise<void> {
     const status = await getSetupStatus({ refresh: true });
-    if (!status.runnable || !status.binaryPath || status.state === 'not-installed' || status.state === 'broken-install') {
+    if (!status.runnable || !status.authCheckPath || status.state === 'not-installed' || status.state === 'broken-install') {
       vscode.window.showErrorMessage(status.error || 'Claude is not ready yet. Install or repair it first.');
       this.queueParts(claudeEventParts());
       return;
     }
 
-    const startResult = beginClaudeLogin(status.binaryPath, {
+    const startResult = beginClaudeLogin(status.authCheckPath, {
       onUrl: (url) => {
         vscode.window.showInformationMessage(
           'Sign-in opened in your browser. Authorize to finish.',
@@ -1441,14 +1441,14 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
 
   private async logoutClaudeFromSettings(webview: vscode.Webview): Promise<void> {
     const status = await getSetupStatus({ refresh: true });
-    if (status.authMethod !== 'claude-oauth' || !status.binaryPath) {
+    if (status.authMethod !== 'claude-oauth' || !status.authCheckPath) {
       vscode.window.showWarningMessage('Claude.ai sign-out is only available when Claude CLI OAuth is active.');
       this.queueParts(claudeEventParts());
       return;
     }
 
     try {
-      await logoutClaude(status.binaryPath);
+      await logoutClaude(status.authCheckPath);
       // Sprint 156: a sign-out pressed in Ritemark forgets Claude as the AI last seen ready (only if it was Claude)
       await clearLastReadyAi(this.context.globalState, 'claude-code').catch(() => false);
       emitClaudeStatusInvalidated('logout');

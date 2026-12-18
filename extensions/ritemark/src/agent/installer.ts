@@ -10,6 +10,8 @@ import { existsSync, readdirSync, unlinkSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { getCurrentPlatform } from '../utils/platform';
+import { stopProcessTree } from '../utils/runProcess';
+import { windowsShellLaunch } from '../utils/windowsShellLaunch';
 import {
   clearClaudePendingReload,
   clearSetupCache,
@@ -304,7 +306,10 @@ export function startClaudeLoginSubprocess(
   options: ClaudeLoginSubprocessOptions = {}
 ): ClaudeLoginSubprocessHandle {
   const { spawn } = require('child_process') as typeof import('child_process');
-  const proc = spawn(binaryPath, ['auth', 'login', '--claudeai'], {
+  // Use the detected auth candidate with fixed CLI arguments.
+  const launch = windowsShellLaunch(binaryPath, ['auth', 'login', '--claudeai']);
+  const proc = spawn(launch.command, launch.args, {
+    shell: launch.shell,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env },
   });
@@ -349,7 +354,7 @@ export function startClaudeLoginSubprocess(
 
   const timer = setTimeout(() => {
     if (!settled) {
-      try { proc.kill('SIGTERM'); } catch { /* noop */ }
+      try { stopProcessTree(proc); } catch { /* noop */ }
       settle(() => options.onTimeout?.());
     }
   }, options.timeoutMs ?? DEFAULT_LOGIN_TIMEOUT_MS);
@@ -359,7 +364,7 @@ export function startClaudeLoginSubprocess(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      try { proc.kill('SIGTERM'); } catch { /* noop */ }
+      try { stopProcessTree(proc); } catch { /* noop */ }
     },
   };
 }
@@ -427,12 +432,16 @@ export function installCodexCli(): void {
 }
 
 export async function logoutClaude(binaryPath?: string): Promise<void> {
-  const command = binaryPath || 'claude';
-  const platform = getCurrentPlatform();
+  const command = binaryPath || (await getSetupStatus()).authCheckPath;
+  if (!command) {
+    throw new Error('Claude is not ready yet. Install or repair it first.');
+  }
+  // Use the detected auth candidate with fixed CLI arguments.
+  const launch = windowsShellLaunch(command, ['auth', 'logout']);
 
   await new Promise<void>((resolve, reject) => {
-    const proc = spawn(command, ['auth', 'logout'], {
-      shell: platform === 'win32',
+    const proc = spawn(launch.command, launch.args, {
+      shell: launch.shell,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 

@@ -1,10 +1,12 @@
 /**
  * Windows bootstrap integration tests.
  *
- * These tests run on a real Windows machine and verify:
+ * The launch contract and install guard run on every platform; the first two
+ * tests probe installed binaries on Windows when available. They verify:
  * 1. Claude binary detection correctly skips extensionless Unix shims
  * 2. Codex binary detection correctly prefers .cmd/.exe over extensionless shims
  * 3. Install concurrency guard prevents double installs
+ * 4. The shared spawn helper selects the shell for Windows .cmd probes
  *
  * Run: npx tsx src/agent/windows-bootstrap.test.ts
  */
@@ -13,11 +15,12 @@ import assert from 'assert';
 import { spawnSync } from 'child_process';
 import { existsSync } from 'fs';
 import { join } from 'path';
+import { windowsShellLaunch } from '../utils/windowsShellLaunch';
 
 // ---------------------------------------------------------------------------
 // Test 1: Claude binary detection skips extensionless shims
 // ---------------------------------------------------------------------------
-{
+if (process.platform === 'win32') {
   console.log('Test 1: Claude candidate path filtering on Windows...');
 
   // Simulate what getCandidateClaudePaths does with `where claude` output
@@ -58,11 +61,11 @@ import { join } from 'path';
       // Verify the filtered .cmd actually works
       for (const cmd of filteredLines) {
         if (existsSync(cmd)) {
-          const isCmd = /\.(cmd|bat)$/i.test(cmd);
-          const result = spawnSync(cmd, ['--version'], {
+          const launch = windowsShellLaunch(cmd, ['--version']);
+          const result = spawnSync(launch.command, launch.args, {
             timeout: 5000,
             encoding: 'utf-8',
-            shell: isCmd,
+            shell: launch.shell,
             stdio: ['ignore', 'pipe', 'pipe'],
           });
           if (result.status === 0 && result.stdout?.trim()) {
@@ -79,12 +82,14 @@ import { join } from 'path';
   }
 
   console.log('  PASSED');
+} else {
+  console.log('Test 1: SKIP (Windows-only installed binary probe)');
 }
 
 // ---------------------------------------------------------------------------
 // Test 2: Codex binary detection prefers .cmd/.exe on Windows
 // ---------------------------------------------------------------------------
-{
+if (process.platform === 'win32') {
   console.log('Test 2: Codex binary path selection on Windows...');
 
   const lookup = spawnSync('where', ['codex'], {
@@ -106,11 +111,11 @@ import { join } from 'path';
     console.log('  Selected binary:', selected);
 
     if (selected) {
-      const isCmd = /\.(cmd|bat)$/i.test(selected);
-      const result = spawnSync(selected, ['--version'], {
+      const launch = windowsShellLaunch(selected, ['--version']);
+      const result = spawnSync(launch.command, launch.args, {
         timeout: 10000,
         encoding: 'utf-8',
-        shell: isCmd,
+        shell: launch.shell,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       console.log(`  Spawn result: status=${result.status}, stdout=${result.stdout?.trim()}`);
@@ -137,6 +142,8 @@ import { join } from 'path';
   }
 
   console.log('  PASSED');
+} else {
+  console.log('Test 2: SKIP (Windows-only installed binary probe)');
 }
 
 // ---------------------------------------------------------------------------
@@ -160,27 +167,26 @@ import { join } from 'path';
 }
 
 // ---------------------------------------------------------------------------
-// Test 4: getSpawnCommand handles .cmd files correctly
+// Test 4: windowsShellLaunch handles .cmd files correctly
 // ---------------------------------------------------------------------------
 {
   console.log('Test 4: Spawn command for .cmd files...');
 
-  // Replicate the getSpawnCommand logic
-  function getSpawnCommand(binaryPath: string) {
-    if (process.platform === 'win32' && binaryPath.toLowerCase().endsWith('.cmd')) {
-      return { command: binaryPath, args: [] as string[], shell: true };
-    }
-    return { command: binaryPath, args: [] as string[], shell: false };
-  }
+  const cmd = 'C:\\Users\\test\\npm\\claude.cmd';
+  // Patched Node versions reject direct .cmd spawning on Windows (EINVAL).
+  assert.deepStrictEqual(windowsShellLaunch(cmd, [], 'win32'), { command: `"${cmd}"`, args: [], shell: true });
+  const spaced = 'C:\\Users\\Ann Lee\\AppData\\Roaming\\npm\\claude.cmd';
+  assert.strictEqual(windowsShellLaunch(spaced, [], 'win32').command, `"${spaced}"`, 'a path with a space stays one word for cmd.exe');
+  assert.strictEqual(windowsShellLaunch('C:\\Users\\test\\npm\\claude.CMD', [], 'win32').shell, true);
+  assert.strictEqual(windowsShellLaunch(cmd, [], 'darwin').shell, false, 'Only Windows needs a shell for .cmd');
 
-  const cmdResult = getSpawnCommand('C:\\Users\\test\\npm\\claude.cmd');
-  assert.strictEqual(cmdResult.shell, true, '.cmd files should use shell: true');
+  const exe = 'C:\\Users\\test\\claude.exe';
+  assert.deepStrictEqual(windowsShellLaunch(exe, [], 'win32'), { command: exe, args: [], shell: false });
 
-  const exeResult = getSpawnCommand('C:\\Users\\test\\claude.exe');
-  assert.strictEqual(exeResult.shell, false, '.exe files should not use shell');
-
-  const plainResult = getSpawnCommand('C:\\Users\\test\\npm\\claude');
-  assert.strictEqual(plainResult.shell, false, 'extensionless files get shell: false (and will fail)');
+  const plain = 'C:\\Users\\test\\npm\\claude';
+  assert.deepStrictEqual(windowsShellLaunch(plain, [], 'win32'), { command: plain, args: [], shell: false });
+  assert.strictEqual(windowsShellLaunch('/usr/local/bin/claude', [], 'darwin').shell, false);
+  assert.deepStrictEqual(windowsShellLaunch(cmd, []), windowsShellLaunch(cmd, [], process.platform));
 
   console.log('  PASSED');
 }

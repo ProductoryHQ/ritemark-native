@@ -169,7 +169,7 @@ async function main(t: TestContext): Promise<void> {
   let claudeLogin: ClaudeCalls | null = null;
   let claudeBegin: (options: ClaudeCalls) => 'started' | 'already-running' | 'failed-to-start' = (options) => { claudeLogin = options; return 'started'; };
   const claudeSignIn = {
-    setupStatus: async () => ({ runnable: true, binaryPath: '/bin/claude', authenticated: usable['claude-code'] }),
+    setupStatus: async () => ({ runnable: true, authCheckPath: '/bin/claude', authenticated: usable['claude-code'] }),
     begin: ((_path: string, options: ClaudeCalls) => claudeBegin(options)) as never,
     cancel: () => { const login = claudeLogin; claudeLogin = null; login?.onCancel?.(); return Boolean(login); },
   };

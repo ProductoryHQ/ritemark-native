@@ -738,7 +738,7 @@ class WelcomeController implements vscode.Disposable {
     memory.signingIn = true;
     this.push();
     const status = await getSetupStatus({ refresh: true });
-    if (!status.runnable || !status.binaryPath) {
+    if (!status.runnable || !status.authCheckPath) {
       memory.signingIn = false;
       memory.problem = 'not-ready';
       this.push();
@@ -750,7 +750,7 @@ class WelcomeController implements vscode.Disposable {
       this.providerReadyFromWelcome('claude', status.authMethod === 'api-key' ? 'api_key' : 'account');
       return;
     }
-    const started = beginClaudeLogin(status.binaryPath, {
+    const started = beginClaudeLogin(status.authCheckPath, {
       // Claude's own CLI opens the browser; its link is kept for "Open the page again".
       onUrl: (url) => { this.signInPages.claude = url; },
       onComplete: () => {
