@@ -1603,7 +1603,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
             // The consent card covers roles' booked steps too (the Experience lead, 18 December 2026)
             : 'Roles and scheduled agents need your permission to run while you\\u2019re away.')) + '</span>';
         html += '<button class="btn btn-secondary consent-btn" data-consent="' + (on ? 'declined' : 'granted') + '" title="' + (on
-          ? 'Stop roles and scheduled agents from running in this folder while you\\u2019re away'
+          ? 'Run roles and scheduled agents only while you\\u2019re here'
           : 'Let roles and scheduled agents run in this folder while you\\u2019re away') + '">'
           + (on ? 'Pause' : 'Allow') + '</button>';
         html += '</div>';
