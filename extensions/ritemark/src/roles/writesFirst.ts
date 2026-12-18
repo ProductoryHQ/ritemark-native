@@ -200,7 +200,7 @@ export async function settleWritesFirst(
 
 // ── The host's chat, handed over once the AI sidebar exists ──
 
-type RoleMessagePoster = (input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string; waitsForYes: boolean }) => Promise<boolean>;
+type RoleMessagePoster = (input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string; waitsForYes: boolean; userMessage?: true; fromPhone?: true }) => Promise<boolean>;
 
 let poster: RoleMessagePoster | null = null;
 

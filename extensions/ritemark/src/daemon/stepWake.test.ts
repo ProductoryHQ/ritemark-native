@@ -277,7 +277,7 @@ async function phoneCases(): Promise<void> {
       store: new BoardStore(workspace),
       ledger: { list: () => new Map(), onDidChange: () => () => undefined } as never,
       folderName: 'phone',
-      settings: { get: () => undefined, update: async () => undefined },
+      settings: { get: <T>(key: string) => state.get(key) as T | undefined, update: async (key, value) => { state.set(key, value); } },
       runtimes: () => ({ 'claude-code': ready, codex: ready, opencode: ready, gemini: ready }),
       enabled: () => true,
       fileExists: async () => false,
@@ -313,14 +313,23 @@ async function phoneCases(): Promise<void> {
       const caps = state.get('ritemark.phone.turns');
       const count = records.length;
       const approval = { question: 'Approve the draft?', options: ['Approve', 'Change something'] };
-      const result = await run(9, phoneDeps([], async config => {
-        const context = { runtimeId: 'claude-code' as const, browserPage: config.browserPage };
-        assert.equal((await runTool(ask, { card_id: cardId, ...approval }, context)).isError, undefined);
-      }));
+      const result = await run(9, {
+        ...phoneDeps([], async config => {
+          const context = { runtimeId: 'claude-code' as const, browserPage: config.browserPage };
+          assert.equal((await runTool(ask, { card_id: cardId, ...approval }, context)).isError, undefined);
+          assert.equal((await board.snapshot()).cards[0].locked, true);
+          assert.equal((await board.answer(cardId, 0)).ok, false);
+        }),
+        markPhoneDraft: (id, at, role, file) => board.markPhoneDraft(id, at, role, file),
+      });
       assert.deepEqual(result, {
         kind: 'question', text: approval.question, options: approval.options, cardId, askAt: friday.toISOString(),
         draft: { path: draft, hash: sha256OfFile(path.join(workspace, draft)) },
       });
+      const approvalCard = (await board.snapshot()).cards[0];
+      assert.equal(approvalCard.locked, false);
+      assert.ok(approvalCard.files.some(file => file.path === draft));
+      assert.equal(approvalCard.draftApprovalLine, `Approve signs ${draft} in your folder. Nothing is sent to anyone.`);
       state.set('ritemark.phone.turns', caps);
       records.splice(count);
 

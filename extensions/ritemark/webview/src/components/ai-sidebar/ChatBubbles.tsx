@@ -35,7 +35,12 @@ export function RoleFirstHeader({ children }: { children: ReactNode }) {
 
 // ── User Prompt ──
 
+function PhoneBubbleLabel() {
+  return <div className="mb-1 text-[10px] text-[var(--r-ink-muted)]">from your phone</div>;
+}
+
 interface UserPromptBubbleProps {
+  fromPhone?: true;
   children: ReactNode;
   attachments?: FileAttachment[];
   /** Active file path that was included as context */
@@ -46,13 +51,14 @@ interface UserPromptBubbleProps {
   from?: { conversationId: string; title: string };
 }
 
-export function UserPromptBubble({ children, attachments, activeFilePath, activeFileLabel, from }: UserPromptBubbleProps) {
+export function UserPromptBubble({ children, attachments, activeFilePath, activeFileLabel, from, fromPhone }: UserPromptBubbleProps) {
   const openChat = useAISidebarStore((s) => s.loadSavedConversation);
   return (
     <div
       className="px-2.5 py-2 rounded bg-[var(--vscode-input-background)]"
       style={chatFontStyle}
     >
+      {fromPhone && <PhoneBubbleLabel />}
       {from && (
         <Tooltip label="Open the chat this came from">
           <Button

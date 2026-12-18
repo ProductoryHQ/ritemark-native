@@ -3,6 +3,7 @@ import { PhoneBots, isPhoneBotSecret } from './phoneBots';
 import { createPhoneBridge } from './phoneBridge';
 import { createPhoneHandler } from './phoneHandler';
 import { loadPhoneHost } from './loadPhoneHost';
+import { roleMessagePoster } from '../roles/writesFirst';
 import { readRole } from '../roles/roleFiles';
 import { createPhoneRunDeps } from '../daemon/stepHost';
 import { runPhoneTurn } from '../daemon/handlers/StepRunHandler';
@@ -30,7 +31,14 @@ export function startPhoneService(context: vscode.ExtensionContext, workspace: s
       workspace, roleId, messages: [message], signal,
       deps: createPhoneRunDeps({ store, memory: context.workspaceState, onRunsChanged }, onQueuedResult),
     }),
+    postConversation: async (roleId, text, answer) => {
+      const role = readRole(workspace, roleId);
+      if (!role.ok || !role.role.runsOn?.runtime) return;
+      await roleMessagePoster()?.({ roleId, runtimeId: role.role.runsOn.runtime, title: role.role.name,
+        header: text, text: answer, waitsForYes: false, userMessage: true, fromPhone: true }).catch(() => undefined);
+    },
     hasBoardController: () => currentBoardController() !== null,
+    decisionIsCurrent: async (cardId, askAt, choice) => (await currentBoardController()?.phoneDecisionIsCurrent(cardId, askAt, choice)) ?? false,
     answerDecision: async (cardId, askAt, choice, signal) => {
       const board = currentBoardController();
       return board ? (await board.answerFromPhone(cardId, askAt, choice, signal)).ok : undefined;

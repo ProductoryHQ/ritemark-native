@@ -16,6 +16,7 @@ export interface DraftToSign {
   hash: string;
   memory: PhoneRunMemory;
   now: Date;
+  roleId?: string;
 }
 
 /** Resolve every parent below the folder without following links. */
@@ -51,8 +52,30 @@ export function readDraft(file: Pick<DraftToSign, 'workspace' | 'path' | 'hash'>
   return { original, mode };
 }
 
+/**
+ * The signature as Ritemark itself recorded it for this path (review of #1380, security): 'verified' when the
+ * body still matches the hash saved at signing, 'changed' when it doesn't, and undefined when Ritemark never
+ * signed this path, whatever the file's own front matter claims (an AI or a copy can write `signed:` anywhere).
+ */
+export function signatureFrom(memory: Pick<PhoneRunMemory, 'get'>, relative: string): 'phone' | 'computer' | undefined {
+  const from = memory.get<string>(`ritemark.signedFrom.${relative}`);
+  return from === 'phone' || from === 'computer' ? from : undefined;
+}
+
+export function signatureState(memory: Pick<PhoneRunMemory, 'get'>, relative: string, body: string): 'verified' | 'changed' | undefined {
+  const hash = memory.get<string>(`ritemark.signed.${relative}`);
+  if (hash === undefined) return undefined;
+  return hash === createHash('sha256').update(body).digest('hex') ? 'verified' : 'changed';
+}
+
+/** Host-owned context for the role's next turn, including older signed drafts. */
+export function roleSignedDrafts(memory: Pick<PhoneRunMemory, 'get'>, roleId: string): string {
+  const paths = memory.get<string[]>(`ritemark.phone.signedRole.${roleId}`) ?? [];
+  return paths.length ? `Your person signed these drafts: ${paths.join(', ')}. They are final signed copies.` : '';
+}
+
 /** Only an explicit owner decision calls this. Keep the Markdown body byte for byte. */
-export async function signDraft(file: DraftToSign, from: 'phone'): Promise<void> {
+export async function signDraft(file: DraftToSign, from: 'phone' | 'computer'): Promise<void> {
   const target = draftTarget(file);
   const { original, mode } = readDraft(file);
   const source = original.toString('utf8');
@@ -75,4 +98,11 @@ export async function signDraft(file: DraftToSign, from: 'phone'): Promise<void>
     throw error;
   }
   await file.memory.update(`ritemark.signed.${file.path}`, hash);
+  // Where it was signed, from Ritemark's own record: the chip never takes it from the file's front matter.
+  await file.memory.update(`ritemark.signedFrom.${file.path}`, from);
+  if (file.roleId) {
+    const key = `ritemark.phone.signedRole.${file.roleId}`;
+    const paths = file.memory.get<string[]>(key) ?? [];
+    await file.memory.update(key, [...new Set([...paths, file.path])].slice(-50));
+  }
 }

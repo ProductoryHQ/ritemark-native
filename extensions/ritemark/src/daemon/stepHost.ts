@@ -154,6 +154,9 @@ export function createPhoneRunDeps(
     memory: options.memory,
     onQueuedResult,
     recordRun: (result) => recordPhoneRun(options.memory, result),
+    markPhoneDraft: async (cardId, askAt, roleId, draft) => {
+      await currentBoardController()?.markPhoneDraft(cardId, askAt, roleId, draft);
+    },
   };
 }
 

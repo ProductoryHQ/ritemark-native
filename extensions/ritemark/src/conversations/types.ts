@@ -95,6 +95,8 @@ export interface UserMessageEventV1 extends ConversationEventBaseV1 {
    * ("Writer wrote first"); the answer is the role's message.
    */
   origin?: 'background-task' | 'role-first';
+  /** Set by the trusted phone handler, on the whole turn. */
+  fromPhone?: true;
   /** Sprint 194: a `role-first` message that leaves the person something to say yes to (a draft to review). */
   waitsForYes?: true;
   /**
@@ -574,6 +576,7 @@ export function decodeConversationEventV1(value: unknown, path = 'event'): Conve
         };
       }),
       thinkingEffort,
+      ...(input.fromPhone === true ? { fromPhone: true as const } : {}),
       ...(input.origin === 'background-task' || input.origin === 'role-first' ? { origin: input.origin } : {}),
       ...(input.origin === 'role-first' && input.waitsForYes === true ? { waitsForYes: true as const } : {}),
       ...(sourceRefOf(input.from) ? { from: sourceRefOf(input.from)! } : {}),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import type { BoardCardView, CardHandoffView } from '../../../../src/taskBoard/protocol'
-import { ago as agoPhrase, duration, finishedLine, finishedRecently, historyTime, logDay, modifiedLine, presentCard, shortDay, waited } from './taskCopy'
+import { ago as agoPhrase, askerName, duration, finishedLine, finishedRecently, historyTime, logDay, modifiedLine, presentCard, shortDay, waited } from './taskCopy'
 
 const now = new Date('2026-10-14T12:00:00') // a Wednesday, local time
 const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
@@ -145,6 +145,14 @@ function main(): void {
     assert.equal(finishedLine(ran, (id) => (id === 'writer' ? 'Writer' : null)), 'Writer finished in 19s')
     assert.equal(finishedLine(ran, () => null), 'OpenCode finished in 19s')
     assert.equal(finishedLine(ran), 'OpenCode finished in 19s')
+    // Sprint 195 PR 3c: a decision a role asked names the role ("Writer asks:"), else the AI.
+    const asked = card({
+      ask: { by: 'opencode', at: ago(1), question: 'Approve?', options: ['Approve', 'Change something'] },
+      handoff: { state: 'completed', runtimeId: 'opencode', roleId: 'writer', since: ago(1), canOpen: true },
+    })
+    assert.equal(askerName(asked, 'OpenCode', (id) => (id === 'writer' ? 'Writer' : null)), 'Writer')
+    assert.equal(askerName(asked, 'OpenCode', () => null), 'OpenCode')
+    assert.equal(askerName(card({ ask: { by: 'opencode', at: ago(1), question: 'Q?', options: ['Yes', 'No'] } }), 'OpenCode', () => 'Writer'), 'OpenCode')
     const working = presentCard(card({ stage: 'doing', handoff: { state: 'running', runtimeId: 'opencode', roleId: 'writer', since: ago(1), canOpen: true } }), {
       now, titleOf: () => null, roleNameOf: () => 'Writer',
     })

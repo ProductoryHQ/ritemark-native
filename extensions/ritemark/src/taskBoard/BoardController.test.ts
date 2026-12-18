@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+import { safeMatter } from '../utils/safeMatter';
+import { signatureFrom, signatureState, roleSignedDrafts } from '../phone/signDraft';
+import { phoneWords } from '../phone/phoneWords';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -75,7 +79,7 @@ class FakeLedger implements HandoffLedger {
 
 const READY = { state: 'ready', usable: true, detail: null } as const;
 
-function setup(options: { codex?: 'ready' | 'needs-auth'; reviewer?: { review(input: IdeaReviewInput): Promise<ReviewFields> }; roles?: BoardRoleView[] } = {}) {
+function setup(options: { codex?: 'ready' | 'needs-auth'; reviewer?: { review(input: IdeaReviewInput): Promise<ReviewFields> }; roles?: BoardRoleView[]; postSignedDraft?: (input: { roleId: string; runtimeId: AgentId; choice: string; reply: string }) => Promise<void> } = {}) {
   const folder = makeTempDir('rm-board-controller-');
   const store = new BoardStore(folder, {
     fileSystem: { ...nodeBoardStoreFileSystem, async trash(file) { fs.rmSync(file); } },
@@ -108,6 +112,7 @@ function setup(options: { codex?: 'ready' | 'needs-auth'; reviewer?: { review(in
     ...(options.roles ? { roles: () => options.roles! } : {}),
     ...(options.reviewer ? { reviewer: options.reviewer } : {}),
     now,
+    postSignedDraft: options.postSignedDraft,
   });
   return { folder, store, ledger, settings, badges, controller };
 }
@@ -1083,6 +1088,53 @@ async function main(): Promise<void> {
     await controller.settled();
     assert.equal(ledger.started.at(-1)?.runtimeId, 'codex');
     assert.deepEqual(ledger.started.at(-1)?.runsOn, runsOn);
+    controller.dispose();
+  }
+
+  // Desktop approval signs only the host-verified phone draft.
+  {
+    const replies: string[] = [];
+    const { folder, store, settings, ledger, controller } = setup({
+      postSignedDraft: async ({ roleId, reply }) => { assert.equal(roleId, 'writer'); replies.push(reply); },
+    });
+    const relative = 'Memo.md';
+    const target = path.join(folder, relative);
+    const body = 'Memo body\n';
+    fs.writeFileSync(target, body);
+    const hash = createHash('sha256').update(body).digest('hex');
+    const id = await card(controller, 'Memo');
+    const ask = await controller.askUser(id, 'claude', { question: 'Approve?', options: ['Approve', 'Change something'], holdPhoneDraftApproval: true });
+    assert.ok(ask.ok && ask.askedAt);
+    assert.equal((await controller.answer(id, 0)).ok, false);
+    await controller.markPhoneDraft(id, ask.askedAt, 'writer', { path: relative, hash });
+    assert.equal((await controller.snapshot()).cards.find(c => c.id === id)?.draftApprovalLine, phoneWords(false).approveLine('', relative));
+    assert.ok((await controller.answer(id, 0)).ok);
+    const signed = safeMatter(fs.readFileSync(target, 'utf8'));
+    assert.equal(signed.data.signedBy, 'you');
+    assert.equal(signed.data.signedFrom, 'computer');
+    assert.equal(signed.content, body);
+    assert.equal(settings.get('ritemark.signed.Memo.md'), hash);
+    assert.equal((await store.get(id))?.ask, undefined);
+    assert.equal(ledger.started.length, 0);
+    assert.match(replies[0], /Signed by you, .*It's in Memo.md/);
+    const memory = { get: <T>(key: string) => settings.get(key) as T | undefined };
+    assert.equal(signatureState(memory, relative, body), 'verified');
+    assert.equal(signatureState(memory, relative, 'Changed'), 'changed');
+    assert.equal(signatureFrom(memory, relative), 'computer');
+    // A path Ritemark never signed has no state, whatever its front matter says.
+    assert.equal(signatureState(memory, 'Notes/Forged.md', body), undefined);
+    assert.match(roleSignedDrafts(memory, 'writer'), /Memo.md/);
+    const other = await card(controller, 'Other decision');
+    await controller.askUser(other, 'claude', { question: 'Approve?', options: ['Approve', 'Change something'] });
+    assert.ok((await controller.answer(other, 0)).ok);
+    assert.equal(ledger.started.at(-1)?.text, 'I choose: Approve');
+    const stale = await card(controller, 'Stale draft');
+    const staleAsk = await controller.askUser(stale, 'claude', { question: 'Approve?', options: ['Approve', 'Change something'] });
+    assert.ok(staleAsk.ok && staleAsk.askedAt);
+    await controller.markPhoneDraft(stale, staleAsk.askedAt, 'writer', { path: relative, hash });
+    assert.equal((await controller.answer(stale, 0)).ok, false);
+    assert.ok((await store.get(stale))?.ask);
+    assert.equal(replies.length, 1);
     controller.dispose();
   }
 

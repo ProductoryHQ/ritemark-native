@@ -18,6 +18,10 @@ export type DocumentRenderPayload =
       content: string;
       properties: Record<string, unknown>;
       hasProperties: boolean;
+      /** Ritemark's own record of a signature on this path (never the file's front matter alone). */
+      signatureState?: 'verified' | 'changed';
+      /** Where Ritemark recorded the signature: only with `signatureState`. */
+      signatureFrom?: 'phone' | 'computer';
       imageMappings: Record<string, string>;
       features: DocumentFeaturePayload;
       isAgentMode?: boolean;
@@ -410,7 +414,9 @@ function parseRenderPayload(value: unknown): DocumentRenderPayload {
     return { fileType, filename, content, sizeBytes: integer(input, 'sizeBytes') };
   }
   if (fileType !== 'markdown') throw new DocumentProtocolError('Unknown render file type');
-  exactKeys(input, ['fileType', 'filename', 'content', 'properties', 'hasProperties', 'imageMappings', 'features', 'isAgentMode', 'agentFrontmatter', 'agentFlows', 'agentSkills', 'cardMode', 'deckMode', 'themeMode', 'systemLanguage', 'commentSendAtOnce', 'commentRoles']);
+  exactKeys(input, ['fileType', 'filename', 'content', 'properties', 'hasProperties', 'imageMappings', 'features', 'isAgentMode', 'agentFrontmatter', 'agentFlows', 'agentSkills', 'cardMode', 'deckMode', 'themeMode', 'systemLanguage', 'commentSendAtOnce', 'commentRoles', 'signatureState', 'signatureFrom']);
+  if (input.signatureState !== undefined && input.signatureState !== 'verified' && input.signatureState !== 'changed') throw new DocumentProtocolError('signatureState must be verified or changed');
+  if (input.signatureFrom !== undefined && input.signatureFrom !== 'phone' && input.signatureFrom !== 'computer') throw new DocumentProtocolError('signatureFrom must be phone or computer');
   if (typeof input.hasProperties !== 'boolean') throw new DocumentProtocolError('hasProperties must be boolean');
   if (input.isAgentMode !== undefined && typeof input.isAgentMode !== 'boolean') throw new DocumentProtocolError('isAgentMode must be boolean');
   if (input.deckMode !== undefined && input.deckMode !== true) throw new DocumentProtocolError('deckMode must be true when present');
@@ -439,6 +445,8 @@ function parseRenderPayload(value: unknown): DocumentRenderPayload {
     content,
     properties: record(input.properties, 'properties'),
     hasProperties: input.hasProperties,
+    ...(input.signatureState === 'verified' || input.signatureState === 'changed' ? { signatureState: input.signatureState } : {}),
+    ...(input.signatureFrom === 'phone' || input.signatureFrom === 'computer' ? { signatureFrom: input.signatureFrom } : {}),
     imageMappings: stringRecord(input.imageMappings, 'imageMappings'),
     features: {
       voiceDictation: features.voiceDictation,

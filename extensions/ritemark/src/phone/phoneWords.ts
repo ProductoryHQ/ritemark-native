@@ -1,5 +1,10 @@
 export const isEstonian = (language?: string): boolean => language?.toLowerCase().startsWith('et') ?? false;
 
+export function isDraftApproval(options: readonly string[]): boolean {
+  return options.length === 2 && options.some(option => /^(approve|kinnita)$/i.test(option))
+    && options.some(option => /^(change something|muuda midagi)$/i.test(option));
+}
+
 export function phoneWords(et: boolean) {
   return et ? {
     hello: (first: string | undefined, name: string, folder: string) => `${first ? `Tere, ${first}! Siin ${name}.` : `Tere! Siin ${name}.`} Kirjuta mulle nagu kolleegile. Proovi näiteks:
