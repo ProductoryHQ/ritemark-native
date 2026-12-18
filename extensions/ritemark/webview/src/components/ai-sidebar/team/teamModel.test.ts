@@ -111,4 +111,9 @@ for (const file of ['TeamSection.tsx', 'RoleCard.tsx', 'RoleSheet.tsx', 'RemoveR
 const store = fs.readFileSync(path.join(here, '..', 'store.ts'), 'utf8');
 assert.ok(store.includes("case 'roles/remove-failed':"), 'a failed remove says so');
 
+// Sprint 198 (the Experience lead): what sits under the open skill picker's rounded corners is hidden, on its side only.
+assert.ok(sheet.includes("attributeFilter: ['data-side']") && sheet.includes('ref={pickerRef}'), 'the sheet follows which side Radix opened the picker on');
+assert.ok(sheet.includes("const above = open && side === 'top';"), 'upward means open with data-side top');
+assert.match(sheet, /id="role-skills" className=\{`\$\{LABEL\}\$\{above \? ' invisible' : ''\}`\}/, 'the Skills label hides only while the picker opens upward');
+assert.ok(sheet.includes("${open && !above ? ' invisible' : ''}"), 'the help line hides only while the picker opens downward, as before');
 console.log('teamModel: ok');

@@ -49,6 +49,20 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
   const skills = useAISidebarStore((s) => s.roleSkills);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
+  // Radix puts the picker above the chips when there is no room below and says so in data-side; whatever the picker
+  // covers on that side is hidden while it is open, so nothing shows under its rounded corners (the Experience lead, Sprint 198).
+  const [side, setSide] = useState<string | null>(null);
+  const sideWatch = useRef<MutationObserver | null>(null);
+  const pickerRef = useCallback((node: HTMLDivElement | null) => {
+    sideWatch.current?.disconnect();
+    sideWatch.current = null;
+    if (!node) { setSide(null); return; }
+    const read = () => setSide(node.getAttribute('data-side'));
+    read();
+    sideWatch.current = new MutationObserver(read);
+    sideWatch.current.observe(node, { attributes: true, attributeFilter: ['data-side'] });
+  }, []);
+  const above = open && side === 'top';
   const available = useMemo(() => new Set(skills.map((skill) => skill.name)), [skills]);
   const chosen = useMemo(() => new Set(selected), [selected]);
   const query = search.trim().toLowerCase();
@@ -57,7 +71,8 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
 
   return (
     <div role="group" aria-labelledby="role-skills" aria-describedby="role-skills-help">
-      <span id="role-skills" className={LABEL}>Skills</span>
+      {/* Opened upward, the picker's bottom edge meets this label, and the "S" showed under its rounded corner. */}
+      <span id="role-skills" className={`${LABEL}${above ? ' invisible' : ''}`}>Skills</span>
       <Popover open={open} onOpenChange={(next) => {
         setOpen(next);
         if (!next) setSearch('');
@@ -85,6 +100,7 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
             </PopoverTrigger>
           </Tooltip>
           <PopoverContent
+            ref={pickerRef}
             portalContainer={dialogRef.current}
             aria-label="Choose from this folder's skills"
             align="start"
@@ -121,7 +137,9 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
       </div>
       </PopoverAnchor>
       </Popover>
-      <p id="role-skills-help" className="mt-1 text-[11px] text-[var(--r-ink-muted)]">It looks at these first. Every AI can still use all of the folder's skills.</p>
+      {/* The open picker covers this line, all but under its rounded corners, where the line's first letter showed
+          through (the Experience lead, Sprint 198): it is hidden while the picker is open below the chips. */}
+      <p id="role-skills-help" className={`mt-1 text-[11px] text-[var(--r-ink-muted)]${open && !above ? ' invisible' : ''}`}>It looks at these first. Every AI can still use all of the folder's skills.</p>
     </div>
   );
 });
