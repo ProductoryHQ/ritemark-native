@@ -52,6 +52,7 @@ import {
   WIP_LIMIT_MAX,
   type BoardAnswer,
   type BoardRoleView,
+  type BoardStepLineView,
   type BoardCall,
   type BoardCardView,
   type BoardErrorCode,
@@ -119,6 +120,8 @@ export interface BoardControllerDependencies {
   fileExists: (relativePath: string) => Promise<boolean>;
   /** Sprint 186 R8: the project's roles that can be read, for Give to (none when absent). */
   roles?: () => BoardRoleView[];
+  /** Sprint 194 PR 4b: the cards' step lines, read from the roles' step files for each snapshot. */
+  steps?: () => BoardStepLineView[];
   roleForAction?: (id: string) => BoardRoleView | undefined;
   setBadge?: (count: number) => void;
   /** Idea review (W6): one tool-free call to an agent; rejects with the copy to show. */
@@ -352,6 +355,7 @@ export class BoardController {
       }),
       defaultRuntime: this.defaultRuntime(),
       roles: this.deps.roles?.() ?? [],
+      steps: this.deps.steps?.() ?? [],
       revision,
       boardId: this.store.id,
     };

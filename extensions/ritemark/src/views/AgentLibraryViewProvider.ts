@@ -13,7 +13,8 @@ import type { DaemonResultStore } from '../daemon/DaemonResultStore';
 import type { DaemonController } from '../daemon/index';
 import { ensureProjectSubfolder } from '../projects/projectFolderGuard';
 import { readRole, roleSubDir } from '../roles/roleFiles';
-import { dropStep } from '../roles/roleSteps';
+import { dropStep, listRoleSteps } from '../roles/roleSteps';
+import { roleOfStepTask } from '../daemon/stepRun';
 import { scheduledStepRows, waitWords } from '../roles/scheduledSteps';
 
 type HelperType = 'skill' | 'agent' | 'command';
@@ -378,7 +379,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       validationErrors: a.isMainAgent ? [] : validateAgentFrontmatter(a),
     }));
 
-    const scheduledRuns = this._resultStore ? this._resultStore.getAllRuns(10) : [];
+    const scheduledRuns = (this._resultStore ? this._resultStore.getAllRuns(10) : []).map((run) => this._namedRun(run));
     const scheduledSteps = this._scheduledSteps();
 
     this._view?.webview.postMessage({
@@ -394,6 +395,25 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       workspacePath: this._workspacePath || '',
       userHomePath: os.homedir(),
     });
+  }
+
+  /**
+   * Sprint 194 PR 4b: a role's step run reads "<Role>: <what>" in the history, not its `step:` id, and is marked so a
+   * blocked one shows no "Approval needed": a step's write is only ever its card's draft, so there is nothing to approve.
+   */
+  private _namedRun<T extends { taskId: string }>(run: T): T & { label?: string; stepRun?: true } {
+    const roleId = roleOfStepTask(run.taskId);
+    const workspace = this._workspacePath;
+    if (!roleId || !workspace) return run;
+    const stepId = run.taskId.slice(run.taskId.indexOf('/') + 1);
+    try {
+      const entry = readRole(workspace, roleId);
+      const name = entry.ok ? entry.role.name : roleId;
+      const what = listRoleSteps(workspace, roleId).find((step) => step.id === stepId)?.what;
+      return { ...run, label: what ? `${name}: ${what}` : name, stepRun: true };
+    } catch {
+      return { ...run, stepRun: true };
+    }
   }
 
   /** Sprint 194 R9: the open steps roles booked, as Scheduled rows. */
@@ -894,12 +914,14 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     /* kit: .btn.quiet, body ink with no fill until hovered */
     .consent-btn {
       flex-shrink: 0; height: 24px; padding: 0 8px;
-      border: 0; border-radius: 6px;
-      font-family: inherit; font-size: 12px; font-weight: 500; line-height: 24px;
+      /* #1371 (the Experience lead, 18 December 2026): a quiet bordered button, so Allow and Pause read as buttons */
+      border: 1px solid var(--r-hairline-strong); border-radius: 6px;
+      font-family: inherit; font-size: 12px; font-weight: 600; line-height: 22px;
       cursor: pointer;
-      background: transparent; color: var(--r-ink-body);
+      background: var(--r-desk); color: var(--r-accent);
     }
-    .consent-btn:hover { background: var(--r-hover); color: var(--r-ink-strong); }
+    .consent-btn:hover { background: var(--r-accent-soft); border-color: var(--r-accent); }
+    .consent-btn:focus-visible { outline: 2px solid var(--r-accent); outline-offset: 1px; }
     .run-spin { animation: sched-spin 1.1s linear infinite; display: inline-block; }
     @keyframes sched-spin { to { transform: rotate(360deg); } }
 
@@ -1602,13 +1624,14 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       }
       for (const run of visible) {
         const meta = scheduledOutcomeMeta(run.outcome);
-        const label = run.taskId || 'Scheduled run';
+        const label = run.label || run.taskId || 'Scheduled run';
         const desc = run.outcome === 'blocked' && run.blockedAction
           ? 'Wanted to ' + (run.blockedAction.kind === 'file-write' ? 'write ' : 'run ') + run.blockedAction.target
           : (run.outputFirstLine || run.errorMessage || run.skipReason || '');
         const dur = run.durationMs ? ' (' + (run.durationMs / 1000).toFixed(1) + 's)' : '';
-        const blocked = run.outcome === 'blocked';
-        const runAttrs = ' data-task="' + escapeHtml(label) + '" data-run="' + escapeHtml(run.runId || '') + '"';
+        // A role's step run has nothing to approve (Sprint 194 PR 4b): it says Blocked, and its tooltip says why
+        const blocked = run.outcome === 'blocked' && !run.stepRun;
+        const runAttrs = ' data-task="' + escapeHtml(run.taskId || '') + '" data-run="' + escapeHtml(run.runId || '') + '"';
         // experience 31: the run's time when done, a spinner while it runs, "Approval needed" in amber (it opens
         // the review), "Failed" in body ink with a warning; the details in the tooltip
         const running = meta.cls === 'run';

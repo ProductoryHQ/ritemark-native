@@ -172,11 +172,21 @@ export interface BoardSnapshot {
   defaultRuntime: AgentId;
   /** Sprint 186 R8: the project's roles, listed first in Give to. An older host sends none. */
   roles?: BoardRoleView[];
+  /** Sprint 194: the lines a card shows about its roles' steps (booked, edited by you, interrupted). An older host sends none. */
+  steps?: BoardStepLineView[];
   /** The count of the store's changes this snapshot includes (Sprint 145, #597): a surface ignores a snapshot older
    *  than one it has, and a move it drew early ends at the first snapshot at or after the move's own revision. */
   revision?: number;
   /** Which store counted it: a store started again (the extension host restarted) counts from 0. */
   boardId?: string;
+}
+
+/** Sprint 194 PR 4b: one line about a role's step for a card (`src/roles/cardStepLines.ts`). */
+export interface BoardStepLineView {
+  cardId: string;
+  roleId: string;
+  kind: 'booked' | 'edited' | 'interrupted';
+  text: string;
 }
 
 /**

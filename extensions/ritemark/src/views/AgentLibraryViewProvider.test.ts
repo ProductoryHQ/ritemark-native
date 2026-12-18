@@ -437,6 +437,22 @@ async function main(): Promise<void> {
     assert.deepEqual(page.stepMenuLabels(steps[1]), ['Open', 'Run now', 'Drop']);
   });
 
+  // Sprint 194 PR 4b: a role's step run reads "<Role>: <what>" and has no "Approval needed"; a cron run's stays
+  await test('a step run in the history is named and offers nothing to approve', () => {
+    const { view, lastItems } = openPlace();
+    const page = runPage(view.webview.html);
+    const runs = [
+      { taskId: 'step:writer/2026-12-19-check', runId: 'r1', outcome: 'blocked', startedAt: new Date().toISOString(), label: 'Writer: Check whether Northwind replied', stepRun: true, blockedAction: { kind: 'file-write', target: 'notes.md' } },
+      { taskId: 'digest', runId: 'r2', outcome: 'blocked', startedAt: new Date().toISOString(), blockedAction: { kind: 'file-write', target: 'x.md' } },
+    ];
+    page.send({ ...lastItems(), scheduledRuns: runs, scheduledSteps: [] });
+    const content = page.content();
+    assert.ok(content.includes('Writer: Check whether Northwind replied'), content);
+    assert.ok(content.includes('data-task="step:writer/2026-12-19-check"'), 'the row keeps the task id for actions');
+    assert.equal((content.match(/sched-approve/g) || []).length, 1, 'only the cron run offers Approval needed');
+    assert.match(content, /data-task="digest"[^>]*>[\s\S]*?Approval needed/);
+  });
+
   await test('the row menu says Reveal in File Explorer on Windows and Reveal in Finder on the Mac', () => {
     for (const [platform, words, not] of [['win32', 'Reveal in File Explorer', 'Reveal in Finder'], ['darwin', 'Reveal in Finder', 'Reveal in File Explorer']] as const) {
       const { view, lastItems } = withPlatform(platform, () => openPlace());

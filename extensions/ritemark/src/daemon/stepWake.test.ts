@@ -682,6 +682,34 @@ async function main(): Promise<void> {
       assert.equal(scheduledStepRows([due], new Map(), friday, () => undefined)[0].line, 'Due now');
     }
 
+    // ── PR 4b: the lines a card shows about its roles' steps ──
+    {
+      const { cardStepLines } = await import('../roles/cardStepLines');
+      const step = (fields: Record<string, unknown>) => ({ id: 's', roleId: 'writer', when: '2026-12-19T09:00:00+02:00', what: 'Check whether Northwind replied', card: 'abc123', status: 'booked', booked: '', by: 'claude-code', extra: {}, ...fields }) as import('../roles/roleSteps').RoleStep;
+      const name = (id: string) => (id === 'writer' ? 'Writer' : undefined);
+      assert.deepEqual(cardStepLines([step({})], friday, name), [
+        { cardId: 'abc123', roleId: 'writer', kind: 'booked', text: 'Writer comes back tomorrow at 9:00: Check whether Northwind replied' },
+      ]);
+      // The spec's words when the person's edit stopped the write (R4.2).
+      assert.deepEqual(cardStepLines([step({ status: 'done', extra: { ran: 'x', note: 'edited-by-person' } })], friday, name).map((l) => [l.kind, l.text]),
+        [['edited', 'You edited the draft; Writer left it alone.']]);
+      // A run that started and never finished: interrupted, booked or late.
+      for (const status of ['booked', 'late']) {
+        assert.deepEqual(cardStepLines([step({ status, extra: { ran: 'x' } })], friday, name).map((l) => l.kind), ['interrupted']);
+      }
+      // A plain done or dropped step, or a step with no card, says nothing.
+      assert.deepEqual(cardStepLines([step({ status: 'done', extra: { ran: 'x' } }), step({ status: 'dropped' }), step({ card: undefined })], friday, name), []);
+      // One of each kind per card, the open step first, and the newest finished one.
+      const lines = cardStepLines([
+        step({ id: 'a', when: '2026-12-16T09:00:00+02:00', status: 'done', extra: { ran: 'x', note: 'edited-by-person' } }),
+        step({ id: 'b', when: '2026-12-17T09:00:00+02:00', status: 'done', extra: { ran: 'x', note: 'edited-by-person' } }),
+        step({ id: 'c', when: '2026-12-20T09:00:00+02:00' }),
+        step({ id: 'd', roleId: 'gone', when: '2026-12-21T09:00:00+02:00', card: 'zzz999' }),
+      ], friday, name);
+      assert.deepEqual(lines.map((l) => [l.cardId, l.kind]), [['zzz999', 'booked'], ['abc123', 'booked'], ['abc123', 'edited']]);
+      assert.equal(lines[0].text.startsWith('gone comes back'), true, 'an unreadable role is named by its id');
+    }
+
     // Role folders are never cron agents.
     assert.equal(isUnderRoles('/p', '/p/.agents/roles/writer/steps/x.md'), true);
     assert.equal(isUnderRoles('/p', '/p/.agents/digest.md'), false);

@@ -210,6 +210,8 @@ export async function runUnattendedTurn(input: UnattendedTurnInput): Promise<Una
     return true;
   };
   if (page.phoneRun) page.phoneRun.spend = spend;
+  // OpenCode's tool calls come through the injector's socket, not the counted groups: they spend here too (PR 4b).
+  if (page.stepRun) page.stepRun.spend = spend;
   let runtime: AgentRuntime | undefined;
   let turnResult: RuntimeTurnResult | undefined;
   let promptStarted = false;

@@ -482,6 +482,17 @@ async function main(): Promise<void> {
     assert.deepEqual(calls.at(-1)?.args[1], 'opencode', 'OpenCode calls are written as OpenCode');
     assert.equal((await injector.handleIpc({ id: '3', op: 'call', group: 'board', tool: 'nope', params: {} })).isError, true);
     assert.equal((await injector.handleIpc({ id: '4', op: 'list', group: 'shell' })).isError, true);
+    // Sprint 194 PR 4b: a woken step's OpenCode calls spend its tool turns; past the limit they refuse.
+    {
+      const { BrowserTurnPage } = await import('../browser/BrowserActionTools');
+      const page = new BrowserTurnPage('step:writer/s');
+      let left = 1;
+      page.stepRun = { stepId: 's', spend: () => left-- > 0 };
+      const first = await injector.handleIpc({ id: '5', op: 'call', group: 'board', tool: 'list_cards', params: {} }, 'opencode', page);
+      assert.equal(first.isError, undefined);
+      const over = await injector.handleIpc({ id: '6', op: 'call', group: 'board', tool: 'list_cards', params: {} }, 'opencode', page);
+      assert.deepEqual(over, { text: 'This step has used its tool turns. Stop now.', isError: true });
+    }
     setBoardToolController(() => null);
   }
 
