@@ -52,12 +52,13 @@ The SHA-256 must also equal the `win32` entry of the published `update-feed.json
 
 ## Step 2 — Upload to getritemark.com
 
-The upload script on `origin/main` reads the Keychain; an older checkout may not. It uses only Node's built-in modules, so a light worktree with no submodule and no `npm ci` is enough:
+The upload script on `origin/main` reads the Keychain; an older checkout may not. It needs `@aws-sdk/client-s3` from the root `package.json`, so a light worktree with no submodule is enough after a root `npm ci` (seconds; 27 packages). Without it the plan step dies with `ERR_MODULE_NOT_FOUND` before anything uploads (2.6.0, 15 December 2026):
 
 ```bash
 git fetch origin
 U="$TMPDIR/rm-store-upload-$V"
 git worktree add --detach "$U" origin/main
+(cd "$U" && npm ci --no-audit --no-fund)
 LOG=<scratchpad>/store-upload-$V.log
 (cd "$U" && printf 'windows/v%s/Ritemark-Setup.exe\n' "$V" | \
   bash scripts/publish-store-installer-interactive.sh "$V" "$EXE" "$SIZE" "$SHA" > "$LOG" 2>&1)
