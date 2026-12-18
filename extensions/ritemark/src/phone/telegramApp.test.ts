@@ -186,7 +186,7 @@ test('local setup replaces only the two identity lines, keeps the file private a
       path.join(scripts, 'set-telegram-app-identity.sh').replace(/\\/g, '/'),
     ], {
       input: `${id}\n${hash}\nn\n`, encoding: 'utf8',
-      env: { ...env, RITEMARK_RELEASE_ENV: file.replace(/\\/g, '/') },
+      env: { ...env, RITEMARK_RELEASE_ENV: file.replace(/\\/g, '/'), RITEMARK_TEST_PIPED_INPUT: '1' },
     });
     const invalid = setup(apiId, 'A'.repeat(32));
     assert.equal(invalid.status, 1);
@@ -227,6 +227,7 @@ source "$1"`;
       env: {
         ...env,
         RITEMARK_RELEASE_ENV: file.replace(/\\/g, '/'),
+        RITEMARK_TEST_PIPED_INPUT: '1',
         TEST_CALLS: calls.replace(/\\/g, '/'),
       },
     });
@@ -234,4 +235,12 @@ source "$1"`;
     assertHidden(result.stdout + result.stderr);
     assert.equal(fs.readFileSync(calls, 'utf8'), 'RITEMARK_TELEGRAM_API_ID\nRITEMARK_TELEGRAM_API_HASH\n');
   });
+});
+
+test('the helper refuses piped input without a terminal, so values are never echoed over a bare ssh', () => {
+  const result = spawnSync('bash', [path.join(scripts, 'set-telegram-app-identity.sh').replace(/\\/g, '/')], {
+    input: '12345\n' + '0'.repeat(32) + '\nn\n', encoding: 'utf8', env: { ...env, RITEMARK_RELEASE_ENV: '/nonexistent/release.env' },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /ssh -t/);
 });

@@ -374,9 +374,12 @@ this build"), but it may not ship. `notarize-dmg.sh` already refuses such a Mac 
 the CI run of the installer before publishing:
 
 ```bash
-if gh run view <windows-run-id> --repo ProductoryHQ/ritemark-native --log | grep -q "Telegram identity missing"; then
-  echo "STOP: the Windows installer was built without Ritemark's Telegram identity"; exit 1
-fi
+# Fails closed: a log that can't be read (wrong id, run not finished, logs expired) stops the publish too.
+gh run view <windows-run-id> --repo ProductoryHQ/ritemark-native --log > dist/win-ci/build.log \
+  || { echo "STOP: could not read the Windows build's log"; exit 1; }
+grep -q "Telegram app identity compiled into the bundle" dist/win-ci/build.log \
+  && ! grep -q "Telegram identity missing" dist/win-ci/build.log \
+  || { echo "STOP: the Windows installer was built without Ritemark's Telegram identity"; exit 1; }
 ```
 
 If it was built without it: Jarmo runs `scripts/set-telegram-app-identity.sh` (it sets the GitHub secrets

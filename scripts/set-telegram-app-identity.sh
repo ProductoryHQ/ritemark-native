@@ -1,10 +1,11 @@
 #!/bin/bash
 # Set the local release identity, optionally also the repository secrets.
-# Run it yourself, on the build Mac. It works in any terminal, also over SSH (e.g. from the MacBook to
-# the Mac mini through Tailscale): the prompts are text with hidden input and no window opens. The
-# GitHub step uses `gh`, whose token lives in the login Keychain: if `gh` says it can't read its token
-# over SSH, run `security unlock-keychain ~/Library/Keychains/login.keychain-db` (it asks for the Mac's
-# password in the terminal) and run this again. Values are never printed or passed as arguments.
+# Run it yourself, on the build Mac. It works in any terminal, also over SSH from the MacBook to the
+# Mac mini through Tailscale; use `ssh -t` so the hidden prompts get a terminal. No window opens. The
+# GitHub step uses `gh`, whose token lives in the login Keychain: if this script says "Could not set
+# RITEMARK_TELEGRAM_API_ID in GitHub." over SSH, run `security unlock-keychain
+# ~/Library/Keychains/login.keychain-db` (it asks for the Mac's password in the terminal) and run this
+# again. Values are never printed or passed as arguments.
 set +x
 set -euo pipefail
 
@@ -12,6 +13,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/google-oauth-release-env.sh"
 
 printf 'Telegram api_id: '
+if [ ! -t 0 ] && [ "${RITEMARK_TEST_PIPED_INPUT:-}" != 1 ]; then  # tests pipe their input
+  echo "Run this in a terminal (over SSH: ssh -t), so the values can be typed without being shown." >&2
+  exit 1
+fi
 IFS= read -rs api_id
 printf '\nTelegram api_hash: '
 IFS= read -rs api_hash

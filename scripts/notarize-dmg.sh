@@ -166,7 +166,9 @@ PHONE_HOST="$MOUNT_POINT/Ritemark.app/Contents/Resources/app/extensions/ritemark
 if [ ! -f "$PHONE_HOST" ]; then
     fail "The app has no phone host bundle (out/phone/phoneHost.js) - is this a 2.7 or later build?"
 fi
-if ! node "$SCRIPT_DIR/check-telegram-app-build.mjs" "$PHONE_HOST"; then
+# Without the identity in the environment: the check then judges only what the app carries, never a
+# stale/fresh mismatch with whatever this terminal happens to have set.
+if ! env -u RITEMARK_TELEGRAM_API_ID -u RITEMARK_TELEGRAM_API_HASH node "$SCRIPT_DIR/check-telegram-app-build.mjs" "$PHONE_HOST"; then
     fail "Telegram identity missing: QR setup is off in this build - not notarizing it" \
         "Run scripts/set-telegram-app-identity.sh on this Mac, rebuild, and test the new DMG."
 fi
