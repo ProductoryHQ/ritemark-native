@@ -303,11 +303,12 @@ async function main(): Promise<void> {
     writeJson(tasksDir, 'index.json', { schemaVersion: 1, entries: tasks.map(summarizeCommentTask) });
     const result = await reader.read(folderUri, folderPath, { calls: [], titleOf: () => '', conversationIds: new Set() });
     assert.equal(result.total, 4, 'one row and count per document with unread replies, plus the ordinary chat');
-    assert.deepEqual(waitingItems(result).map(({ id, title, role, ai, commentReply, quoted }) => [id, title, role, ai, commentReply, quoted]), [
-      [`chat:${uuid(4)}`, 'Is this line backed by the', undefined, 'Claude', undefined, true],
-      [`chat:${uuid(5)}`, 'Review', undefined, 'Claude', true, undefined],
-      [`chat:${uuid(3)}`, 'Handover proposal', undefined, 'Claude', true, undefined],
-      [`chat:${uuid(2)}`, 'Handover proposal', 'Checker', 'Claude', true, undefined],
+    // Sprint 198: a role's comment reply carries the role's face; no role (or a deleted one) carries none.
+    assert.deepEqual(waitingItems(result).map(({ id, title, role, ai, commentReply, quoted, face }) => [id, title, role, ai, commentReply, quoted, face]), [
+      [`chat:${uuid(4)}`, 'Is this line backed by the', undefined, 'Claude', undefined, true, undefined],
+      [`chat:${uuid(5)}`, 'Review', undefined, 'Claude', true, undefined, undefined],
+      [`chat:${uuid(3)}`, 'Handover proposal', undefined, 'Claude', true, undefined, undefined],
+      [`chat:${uuid(2)}`, 'Handover proposal', 'Checker', 'Claude', true, undefined, STARTERS.checker.face],
     ]);
   }
 

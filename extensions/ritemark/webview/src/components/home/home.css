@@ -185,6 +185,9 @@
   background: var(--rh-state-fill);
   color: var(--rh-state-ink);
 }
+/* A role's face in place of the tile: a circle with nothing behind it, filling the tile's box at every size. */
+.rh-wait-icon.rh-wait-face { background: none; border-radius: 50%; }
+.rh-wait-face > span { width: 100% !important; height: 100% !important; }
 .rh-wait-copy { flex: 1; min-width: 0; }
 .rh-wait-title {
   overflow: hidden;

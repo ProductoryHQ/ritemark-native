@@ -40,6 +40,8 @@ export interface HomeWaitingItem {
   role?: string;
   /** A reply to a document comment, with the document name in title. */
   commentReply?: true;
+  /** That comment reply's role's face id, drawn in place of the icon tile (Sprint 198, the Experience lead). */
+  face?: string;
   /** Sprint 194: that message waits for a yes, so its icon is red; otherwise the accent (the history dot's colours). */
   roleWaitsForYes?: boolean;
 }

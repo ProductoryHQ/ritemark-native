@@ -39,7 +39,7 @@ export type ChatWaitKind = 'approval' | 'question' | 'plan-review' | 'reply';
 
 export type WaitingItem =
   | { source: 'card'; kind: CallKind; cardId: string; title: string; since: string }
-  | { source: 'chat'; kind: ChatWaitKind; conversationId: string; title: string; since: string; runtimeId: string | null; colorSlot: number | null; quoted?: boolean; role?: string; roleWaitsForYes?: boolean; commentReply?: true };
+  | { source: 'chat'; kind: ChatWaitKind; conversationId: string; title: string; since: string; runtimeId: string | null; colorSlot: number | null; quoted?: boolean; role?: string; roleWaitsForYes?: boolean; commentReply?: true; face?: string };
 
 export interface ProjectWaiting {
   /** The board's calls; undefined when the board can't be read, 0 with no board. */
@@ -249,6 +249,7 @@ export class WaitingReader {
   /** Match unread replies to their durable comment hand-off, by turn (a chat can also have ordinary replies). */
   private async commentReplies(
     chats: Extract<WaitingItem, { source: 'chat' }>[], scopeId: string, roleName: (id: string) => string | undefined,
+    roleFace: (id: string) => string | undefined = () => undefined,
   ): Promise<Extract<WaitingItem, { source: 'chat' }>[]> {
     const replies = new Set(chats.filter((item) => item.kind === 'reply').map((item) => item.conversationId));
     if (!replies.size) return chats;
@@ -281,8 +282,10 @@ export class WaitingReader {
       if (documents.has(comment.document)) continue;
       documents.add(comment.document);
       const role = comment.roleId ? roleName(comment.roleId) : undefined;
+      // Sprint 198 (the Experience lead): the row names the role, so it shows the role's face, the same in every chat.
+      const face = role && comment.roleId ? roleFace(comment.roleId) : undefined;
       items.push({ source: 'chat', kind: 'reply', conversationId: item.conversationId, title: comment.title, since: item.since,
-        runtimeId: comment.runtimeId, colorSlot: item.colorSlot, commentReply: true, ...(role ? { role } : {}) });
+        runtimeId: comment.runtimeId, colorSlot: item.colorSlot, commentReply: true, ...(role ? { role, ...(face ? { face } : {}) } : {}) });
     }
     return items;
   }
@@ -345,12 +348,14 @@ export class WaitingReader {
       }
     }
     const scopeId = resolveProjectScope({ folderUris: [folderUri] }).scopeId;
-    const roleName = (roleId: string) => {
+    const roleOf = (roleId: string) => {
       const entry = readRole(folderPath, roleId);
-      return entry.ok ? entry.role.name : undefined;
+      return entry.ok ? entry.role : undefined;
     };
+    const roleName = (roleId: string) => roleOf(roleId)?.name;
+    const roleFace = (roleId: string) => roleOf(roleId)?.face || undefined;
     const chats = chatIndex
-      ? await this.commentReplies(chatsWaiting(chatIndex, scopeId, owners, cardConversations, roleName), scopeId, roleName)
+      ? await this.commentReplies(chatsWaiting(chatIndex, scopeId, owners, cardConversations, roleName), scopeId, roleName, roleFace)
       : undefined;
     return summarize(tasks, chats);
   }

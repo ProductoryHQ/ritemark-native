@@ -282,6 +282,22 @@ for (const role of ['Checker', undefined]) {
   assert.equal(name.getAttribute('title'), undefined)
   assert.equal(row.querySelectorAll('.truncate').length, 1)
 }
+// Sprint 198 (the Experience lead): a role's comment reply shows the role's face in place of the tile, the same in
+// every chat; without a role the chat's bubble stays.
+{
+  const faced = parse(render(home({ waiting: { count: 2, items: [
+    { ...commentReply, id: 'chat:a', role: 'Checker', face: 'checker', colorSlot: 1 },
+    { ...commentReply, id: 'chat:b', role: 'Checker', face: 'checker', colorSlot: 5 },
+    { ...commentReply, id: 'chat:c', colorSlot: 2 },
+  ] } })))
+  const icons = faced.querySelectorAll('.rh-wait-icon')
+  assert.deepEqual(icons.map((icon) => icon.classList.contains('rh-wait-face')), [true, true, false])
+  assert.equal(icons[0].toString(), icons[1].toString(), 'two Checker rows draw the same face whatever their chats\' colours')
+  assert.match(icons[0].toString(), /<img src="data:image\/svg\+xml/)
+  assert.equal(icons[2].querySelector('img'), null, 'a reply with no role keeps its icon')
+  const css = readFileSync(new URL('./home.css', import.meta.url), 'utf8')
+  assert.match(css, /\.rh-wait-icon\.rh-wait-face \{ background: none; border-radius: 50%; \}/)
+}
 const homePageSource = readFileSync(new URL('./HomePage.tsx', import.meta.url), 'utf8')
 assert.match(homePageSource, /<Tooltip label=\{<span className="\[overflow-wrap:anywhere\]">\{content\.documentName\}<\/span>\} asChild>\s*<span className="min-w-0 truncate">\{content\.documentName\}<\/span>/)
 
