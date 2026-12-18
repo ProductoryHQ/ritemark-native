@@ -175,7 +175,9 @@ if (process.platform === 'win32') {
   const { getSpawnCommand } = __testOnly;
   const cmd = 'C:\\Users\\test\\npm\\claude.cmd';
   // Patched Node versions reject direct .cmd spawning on Windows (EINVAL).
-  assert.deepStrictEqual(getSpawnCommand(cmd, 'win32'), { command: cmd, args: [], shell: true });
+  assert.deepStrictEqual(getSpawnCommand(cmd, 'win32'), { command: `"${cmd}"`, args: [], shell: true });
+  const spaced = 'C:\\Users\\Ann Lee\\AppData\\Roaming\\npm\\claude.cmd';
+  assert.strictEqual(getSpawnCommand(spaced, 'win32').command, `"${spaced}"`, 'a path with a space stays one word for cmd.exe');
   assert.strictEqual(getSpawnCommand('C:\\Users\\test\\npm\\claude.CMD', 'win32').shell, true);
   assert.strictEqual(getSpawnCommand(cmd, 'darwin').shell, false, 'Only Windows needs a shell for .cmd');
 

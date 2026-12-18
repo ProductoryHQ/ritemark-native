@@ -190,9 +190,10 @@ function isSupportedPlatform(platform: NodeJS.Platform): platform is SupportedPl
 }
 
 function getSpawnCommand(binaryPath: string, platform = process.platform): { command: string; args: string[]; shell: boolean } {
-  // Windows cannot spawn a .cmd directly. These probes pass only fixed CLI arguments.
+  // Windows cannot spawn a .cmd directly. These probes pass only fixed CLI arguments. Through the shell the path is
+  // quoted, so a folder with a space (C:\Users\Ann Lee\...) stays one word; Windows paths can't contain a quote.
   if (platform === 'win32' && binaryPath.toLowerCase().endsWith('.cmd')) {
-    return { command: binaryPath, args: [], shell: true };
+    return { command: `"${binaryPath}"`, args: [], shell: true };
   }
   return { command: binaryPath, args: [], shell: false };
 }
