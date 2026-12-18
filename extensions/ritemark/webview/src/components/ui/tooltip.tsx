@@ -91,6 +91,34 @@ export function popupWithTooltipEscape(Root: ComponentType<PopupProps>) {
   };
 }
 
+/** Close an open tooltip when the pointer or focus leaves the webview. */
+export function useCloseWhenPointerLeavesPage(shown: boolean, change: (open: boolean) => void): void {
+  useEffect(() => {
+    if (!shown) return;
+
+    // A pointer that jumps out of the webview may never leave the Radix trigger.
+    // Listen only while shown, and retain hover between elements inside the page.
+    const close = () => change(false);
+    const onLeave = (event: MouseEvent) => {
+      if (event.relatedTarget === null) close();
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) close();
+    };
+    document.addEventListener('mouseout', onLeave);
+    document.addEventListener('pointerout', onLeave);
+    window.addEventListener('blur', close);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    onVisibilityChange();
+    return () => {
+      document.removeEventListener('mouseout', onLeave);
+      document.removeEventListener('pointerout', onLeave);
+      window.removeEventListener('blur', close);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [shown, change]);
+}
+
 export function Tooltip({
   label,
   side = 'bottom',
@@ -131,30 +159,8 @@ export function Tooltip({
 
   useEffect(() => {
     if (suppressed) setLocalOpen(false);
-    if (!shown) return;
-
-    // A pointer that jumps out of the webview may never leave the Radix trigger.
-    // Listen only while shown, and retain hover between elements inside the page.
-    const close = () => change(false);
-    const onLeave = (event: MouseEvent) => {
-      if (event.relatedTarget === null) close();
-    };
-    const onVisibilityChange = () => {
-      if (document.hidden) close();
-    };
-    // mouseout and pointerout bubble to document; with no relatedTarget the pointer has left the page
-    document.addEventListener('mouseout', onLeave);
-    document.addEventListener('pointerout', onLeave);
-    window.addEventListener('blur', close);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    onVisibilityChange();
-    return () => {
-      document.removeEventListener('mouseout', onLeave);
-      document.removeEventListener('pointerout', onLeave);
-      window.removeEventListener('blur', close);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [shown, suppressed, change]);
+  }, [suppressed]);
+  useCloseWhenPointerLeavesPage(shown, change);
 
   return (
     <TooltipPrimitive.Provider delayDuration={300} skipDelayDuration={100}>
