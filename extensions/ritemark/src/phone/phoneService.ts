@@ -30,9 +30,10 @@ export function startPhoneService(context: vscode.ExtensionContext, workspace: s
       workspace, roleId, messages: [message], signal,
       deps: createPhoneRunDeps({ store, memory: context.workspaceState, onRunsChanged }, onQueuedResult),
     }),
+    hasBoardController: () => currentBoardController() !== null,
     answerDecision: async (cardId, askAt, choice, signal) => {
       const board = currentBoardController();
-      return board ? (await board.answerFromPhone(cardId, askAt, choice, signal)).ok : false;
+      return board ? (await board.answerFromPhone(cardId, askAt, choice, signal)).ok : undefined;
     },
     decoder: () => loadPhoneHost(context.extensionPath),
     transcribe: async (wav, signal) => {

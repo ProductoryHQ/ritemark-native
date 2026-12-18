@@ -298,6 +298,9 @@ async function phoneCases(): Promise<void> {
         assert.equal((await runTool(book, { when: '2026-12-19', what: 'Book a step Friday' }, context)).isError, true);
         assert.deepEqual(listRoleSteps(workspace, 'writer'), []);
         assert.equal((await runTool(ask, { card_id: cardId, ...question }, context)).isError, undefined);
+        assert.deepEqual(await runTool(ask, { card_id: cardId, question: 'Second question?', options: ['Yes', 'No'] }, context), {
+          text: 'Ask one question at a time.', isError: true,
+        });
         assert.equal((await runTool(update, { card_id: cardId, title: 'No' }, context)).isError, true);
         const injector = new RitemarkToolsInjector();
         assert.deepEqual(await injector.handleIpc({ op: 'list', group: 'browser' } as never, 'opencode', config.browserPage), { tools: [] });
@@ -344,6 +347,31 @@ async function phoneCases(): Promise<void> {
     assert.deepEqual(queued, [{ ids: [7, 8], result: { kind: 'answer', text: 'done' } }]);
     assert.equal(calls, 2);
     assert.ok(prompts.at(-1)!.indexOf('Message 7') < prompts.at(-1)!.indexOf('Message 8'));
+
+    // Signed phone drafts are preserved; the next turn writes the next numbered draft, with its own hash.
+    {
+      const { signDraft } = await import('../phone/signDraft');
+      const caps = state.get('ritemark.phone.turns');
+      const count = records.length;
+      const second = draft.replace(/\.md$/, '-2.md');
+      const third = draft.replace(/\.md$/, '-3.md');
+      const sign = async (relative: string) => {
+        await signDraft({ workspace, path: relative, hash: sha256OfFile(path.join(workspace, relative))!, memory: phoneDeps().memory, now: friday }, 'phone');
+        return fs.readFileSync(path.join(workspace, relative), 'utf8');
+      };
+      const signedFirst = await sign(draft);
+      await run(9, phoneDeps([{ req: write(draft), text: 'overwrite' }, { req: write(second), text: 'Second draft' }]));
+      assert.equal(fs.readFileSync(path.join(workspace, draft), 'utf8'), signedFirst);
+      assert.equal(fs.readFileSync(path.join(workspace, second), 'utf8'), 'Second draft');
+      await run(10, phoneDeps([{ req: write(second), text: 'Revised second' }]));
+      assert.equal(fs.readFileSync(path.join(workspace, second), 'utf8'), 'Revised second');
+      const signedSecond = await sign(second);
+      await run(11, phoneDeps([{ req: write(third), text: 'Third draft' }]));
+      assert.equal(fs.readFileSync(path.join(workspace, second), 'utf8'), signedSecond);
+      assert.equal(fs.readFileSync(path.join(workspace, third), 'utf8'), 'Third draft');
+      state.set('ritemark.phone.turns', caps);
+      records.splice(count);
+    }
 
     // Caps count batches, survive a fresh dependency object, and reserve across concurrent roles.
     for (let i = 0; i < 23; i++) assert.equal((await run(100 + i)).kind, 'answer');

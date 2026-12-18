@@ -24,8 +24,8 @@ function fromOwner(update: TelegramUpdate, ownerId: number): boolean {
       && update.message.chat.id === ownerId;
   }
   const callback = update.callback_query;
-  return callback?.from?.id === ownerId && callback.message?.chat?.type === 'private'
-    && callback.message.chat.id === ownerId;
+  const chat = callback?.message?.chat;
+  return callback?.from?.id === ownerId && (!chat || (chat.type === 'private' && chat.id === ownerId));
 }
 
 const LOCK_RETRY_MS = 30_000;

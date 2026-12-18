@@ -397,9 +397,16 @@ async function runPhoneBatch(input: PhoneTurnInput): Promise<FinishedPhoneTurn> 
     const runId = crypto.randomUUID();
     const taskId = phoneTaskId(roleId, messages[0].updateId);
     const day = phoneDay(started);
-    const draft = path.join(workspace, PHONE_DRAFTS_DIR, `phone-${roleId}-${day}.md`);
     if (!ensureDraftsDir(workspace, 'phone')) return { kind: 'failed' };
-    const hashKey = `ritemark.phone.draftHash.${roleId}.${day}`;
+    let suffix = '';
+    let draft = '';
+    for (let n = 1; ; n++) {
+      suffix = n === 1 ? '' : `-${n}`;
+      draft = path.join(workspace, PHONE_DRAFTS_DIR, `phone-${roleId}-${day}${suffix}.md`);
+      const relative = path.relative(workspace, draft).split(path.sep).join('/');
+      if (!deps.memory.get<string>(`ritemark.signed.${relative}`)) break;
+    }
+    const hashKey = `ritemark.phone.draftHash.${roleId}.${day}${suffix}`;
     const page = new BrowserTurnPage(taskId);
     page.roleId = roleId;
     page.phoneRun = { updateId: messages[0].updateId };

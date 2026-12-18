@@ -5,7 +5,7 @@ import type { PhoneBotRecord } from './phoneBots';
 import type { PhoneMessage, PhoneTurnResult, PhoneRunDeps } from '../daemon/handlers/StepRunHandler';
 import { phoneDay, type PhoneRunMemory } from '../daemon/stepRun';
 import { writeInboxMessage } from '../roles/roleInbox';
-import { phoneTime, signDraft, unchangedDraft } from './signDraft';
+import { phoneTime, readDraft, signDraft, unchangedDraft } from './signDraft';
 import { savePhoneFile } from './phoneFiles';
 import { isEstonian, phoneWords } from './phoneWords';
 import type { PhoneHost } from './loadPhoneHost';
@@ -20,7 +20,8 @@ export interface PhoneHandlerDeps {
   memory: PhoneRunMemory;
   roleName(roleId: string): string;
   runPhoneTurn(roleId: string, message: PhoneMessage, onQueuedResult: PhoneRunDeps['onQueuedResult'], signal: AbortSignal): Promise<PhoneTurnResult>;
-  answerDecision(cardId: string, askAt: string, choice: string, signal: AbortSignal): Promise<boolean>;
+  hasBoardController(): boolean;
+  answerDecision(cardId: string, askAt: string, choice: string, signal: AbortSignal): Promise<boolean | undefined>;
   decoder(): Decoder;
   transcribe(wav: Buffer, signal: AbortSignal): Promise<TranscriptionResult>;
   now?: () => Date;
@@ -37,6 +38,7 @@ interface Choice {
 interface PendingQuestion {
   id: string;
   messageId: number;
+  createdAt: number;
   ownerId: number;
   roleId: string;
   text: string;
@@ -46,7 +48,7 @@ interface PendingQuestion {
   draft?: Question['draft'];
 }
 
-const affirmative = /^(yes|ok|approve|jah|kinnita)$/i;
+const QUESTION_TTL_MS = 24 * 60 * 60 * 1000;
 const yes = /^(yes|jah)$/i;
 const no = /^(no|ei)$/i;
 const approve = /^(approve|kinnita)$/i;
@@ -65,18 +67,24 @@ function choicesFor(question: Question, et: boolean): Choice[] {
     { label: words.approve, value: approval, affirmative: true, sign: true, selected: words.approved },
     { label: words.change, value: changes, selected: words.changed },
   ];
-  if (question.draft && options.length === 2 && yesOption && noOption) return [
-    { label: words.approve, value: yesOption, affirmative: true, sign: true, selected: words.approved },
-    { label: words.change, value: noOption, selected: words.changed },
-  ];
   if (options.length === 2 && yesOption && noOption) return [
     { label: words.yes, value: yesOption, affirmative: true, selected: words.yes },
     { label: words.no, value: noOption, selected: words.no },
   ];
-  return options.slice(0, 3).map(value => ({
+  if (options.length > 3) return [];
+  return options.map(value => ({
     label: Array.from(value).slice(0, 24).join(''), value, selected: value, affirmative: yes.test(value) || approve.test(value),
   }));
 }
+
+function oneWordChoice(choices: Choice[], word: string): Choice | undefined {
+  const matches = choices.filter(choice => /^ok$/i.test(word) ? choice.affirmative
+    : yes.test(word) ? yes.test(choice.value)
+    : approve.test(word) && approve.test(choice.value));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+interface AttachmentResult { text: string; reply?: string; saved?: string }
 
 async function download(api: BotApi, attachment: TelegramAttachment, signal: AbortSignal): Promise<Buffer> {
   if ((attachment.file_size ?? 0) > MAX_FILE_BYTES) throw new TelegramFileTooLargeError();
@@ -91,7 +99,46 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
   const key = (bot: PhoneBotRecord) => `ritemark.phone.pending.${bot.botId}`;
   const localeKey = (bot: PhoneBotRecord) => `ritemark.phone.language.${bot.botId}`;
 
+  const expiryTimers = new Map<number, { id: string; stop: () => void }>();
+
+  function scheduleExpiry(bot: PhoneBotRecord, pending: PendingQuestion, api: BotApi, signal: AbortSignal) {
+    if (expiryTimers.get(bot.botId)?.id === pending.id || signal.aborted) return;
+    expiryTimers.get(bot.botId)?.stop();
+    const timer = setTimeout(() => {
+      stop();
+      // Re-read the checkpoint in case the question has been answered or replaced.
+      if (!signal.aborted) void currentPending(bot, api, signal).catch(() => undefined);
+    }, Math.max(0, pending.createdAt + QUESTION_TTL_MS - now().getTime()));
+    timer.unref();
+    const stop = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', stop);
+      expiryTimers.delete(bot.botId);
+    };
+    signal.addEventListener('abort', stop, { once: true });
+    expiryTimers.set(bot.botId, { id: pending.id, stop });
+  }
+
+  async function clearPending(bot: PhoneBotRecord, pending: PendingQuestion, api: BotApi, signal: AbortSignal) {
+    expiryTimers.get(bot.botId)?.stop();
+    await deps.memory.update(key(bot), undefined);
+    await api.editMessageText(bot.ownerId, pending.messageId, pending.text, signal).catch(() => undefined);
+  }
+
+  async function currentPending(bot: PhoneBotRecord, api: BotApi, signal: AbortSignal): Promise<PendingQuestion | undefined> {
+    const pending = deps.memory.get<PendingQuestion>(key(bot));
+    if (!pending || pending.ownerId !== bot.ownerId || pending.roleId !== bot.roleId) return;
+    if (!Number.isFinite(pending.createdAt) || now().getTime() - pending.createdAt >= QUESTION_TTL_MS) {
+      await clearPending(bot, pending, api, signal);
+      return;
+    }
+    scheduleExpiry(bot, pending, api, signal);
+    return pending;
+  }
+
   async function hello(bot: PhoneBotRecord, api: BotApi, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return;
+    await currentPending(bot, api, signal);
     const sentKey = `ritemark.phone.helloSent.${bot.botId}`;
     if (signal.aborted || deps.memory.get<boolean>(sentKey)) return;
     const et = deps.memory.get<boolean>(localeKey(bot)) ?? false;
@@ -108,16 +155,40 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
       const keyboard: InlineKeyboard | undefined = choices.length
         ? choices.map((choice, index) => [{ text: choice.label, callback_data: `${id}:${index}` }])
         : undefined;
-      const previous = deps.memory.get<PendingQuestion>(key(bot));
-      if (previous && previous.ownerId === bot.ownerId && previous.roleId === bot.roleId) {
-        await deps.memory.update(key(bot), undefined);
-        await api.editMessageText(bot.ownerId, previous.messageId, previous.text, signal).catch(() => undefined);
+      const previous = await currentPending(bot, api, signal);
+      if (previous) await clearPending(bot, previous, api, signal);
+      let text = result.text;
+      if (result.draft && choices.some(choice => choice.sign)) {
+        let bytes: Buffer;
+        try {
+          bytes = readDraft({ ...result.draft, workspace: deps.workspace }).original;
+        } catch {
+          await api.sendMessage(bot.ownerId, words.stale, undefined, signal);
+          return;
+        }
+        const source = bytes.toString('utf8');
+        if (!Buffer.from(source).equals(bytes)) {
+          await api.sendMessage(bot.ownerId, words.failed, undefined, signal);
+          return;
+        }
+        if (source.length > 4096 || !source.trim()) {
+          await api.sendDocument(bot.ownerId, path.basename(result.draft.path), bytes, signal);
+        } else {
+          await api.sendMessage(bot.ownerId, source, undefined, signal);
+        }
+        text += '\n\n' + words.approveLine(deps.roleName(bot.roleId), result.draft.path);
+      } else if ((result.options?.length ?? 0) > 3) {
+        text += '\n\n' + result.options!.join('\n');
       }
-      const sent = await api.sendMessage(bot.ownerId, result.text, keyboard, signal);
-      if (choices.length) await deps.memory.update(key(bot), {
-        id, messageId: sent.message_id, ownerId: bot.ownerId, roleId: bot.roleId, text: result.text, cardId: result.cardId, askAt: result.askAt,
-        choices, draft: result.draft,
-      } satisfies PendingQuestion);
+      const sent = await api.sendMessage(bot.ownerId, text, keyboard, signal);
+      if (choices.length) {
+        const pending: PendingQuestion = {
+          id, messageId: sent.message_id, createdAt: now().getTime(), ownerId: bot.ownerId, roleId: bot.roleId, text, cardId: result.cardId, askAt: result.askAt,
+          choices, draft: result.draft,
+        };
+        await deps.memory.update(key(bot), pending);
+        scheduleExpiry(bot, pending, api, signal);
+      }
       return;
     }
     const text = result.kind === 'answer' ? result.text : result.kind === 'cap-reached' ? words.cap : words.failed;
@@ -195,28 +266,69 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
     const date = now();
     const draft = choice.sign && pending.draft ? { ...pending.draft, workspace: deps.workspace, memory: deps.memory, now: date } : undefined;
     signal.throwIfAborted();
-    const valid = (!draft || unchangedDraft(draft)) && pending.cardId && pending.askAt
-      && await deps.answerDecision(pending.cardId, pending.askAt, choice.value, signal);
-    await deps.memory.update(key(bot), undefined);
-    signal.throwIfAborted();
-    let line = valid ? `${choice.selected} · ${phoneTime(date)}` : words.stale;
-    let signed: string | undefined;
-    if (valid && draft) {
-      try {
-        await signDraft(draft, 'phone');
-        signed = words.signed(phoneTime(date), draft.path);
-      } catch {
-        line = words.signFailed(draft.path);
-      }
+    if (!deps.hasBoardController()) {
+      await reply(bot, update.update_id, api, signal, async (api, signal) => {
+        await api.sendMessage(bot.ownerId, words.failed, undefined, signal);
+      });
+      return;
     }
+    let signed: string | undefined;
+    let valid = false;
+    let line = words.stale;
+    if (pending.cardId && pending.askAt && (!draft || unchangedDraft(draft))) {
+      if (draft) {
+        try {
+          await signDraft(draft, 'phone');
+          signed = words.signed(phoneTime(date), draft.path);
+        } catch {
+          if (unchangedDraft(draft)) {
+            await reply(bot, update.update_id, api, signal, async (api, signal) => {
+              await api.sendMessage(bot.ownerId, words.signFailed(draft.path), undefined, signal);
+            });
+            return;
+          }
+          await clearPending(bot, pending, api, signal);
+          await reply(bot, update.update_id, api, signal, async (api, signal) => {
+            await api.sendMessage(bot.ownerId, words.stale, undefined, signal);
+          });
+          return;
+        }
+      }
+      let answered: boolean | undefined;
+      try {
+        answered = await deps.answerDecision(pending.cardId, pending.askAt, choice.value, signal);
+      } catch {
+        answered = false;
+        line = words.failed;
+      }
+      if (answered === undefined && !signed) {
+        await reply(bot, update.update_id, api, signal, async (api, signal) => {
+          await api.sendMessage(bot.ownerId, words.failed, undefined, signal);
+        });
+        return;
+      }
+      valid = answered === true;
+      if (valid || signed) line = `${choice.selected} · ${phoneTime(date)}`;
+    }
+    expiryTimers.get(bot.botId)?.stop();
+    await deps.memory.update(key(bot), undefined);
     let edited = false;
+    let signatureSent = false;
     await reply(bot, update.update_id, api, signal, async (api, signal) => {
       if (!edited) {
-        await api.editMessageText(bot.ownerId, pending.messageId, `${pending.text}\n\n${line}`, signal);
+        const edit = api.editMessageText(bot.ownerId, pending.messageId, `${pending.text}\n\n${line}`, signal);
+        // Deliver the signature and any board failure even if Telegram can no longer edit the old question.
+        if (signed) await edit.catch(() => undefined);
+        else await edit;
         edited = true;
       }
-      if (signed) await api.sendMessage(bot.ownerId, signed, undefined, signal);
-      else if (valid && choice.selected === words.changed) {
+      if (signed) {
+        if (!signatureSent) {
+          await api.sendMessage(bot.ownerId, signed, undefined, signal);
+          signatureSent = true;
+        }
+        if (!valid) await api.sendMessage(bot.ownerId, words.failed, undefined, signal);
+      } else if (valid && choice.selected === words.changed) {
         // The Experience lead: after Change something, the next message asks what to change.
         await api.sendMessage(bot.ownerId, words.whatToChange, undefined, signal);
       } else if (valid && !draft) {
@@ -228,7 +340,7 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
     });
   }
 
-  async function attachment(api: BotApi, message: TelegramMessage, et: boolean, signal: AbortSignal): Promise<{ text: string; reply?: string }> {
+  async function attachment(api: BotApi, message: TelegramMessage, et: boolean, signal: AbortSignal): Promise<AttachmentResult> {
     const words = phoneWords(et);
     const date = new Date(message.date * 1000);
     const stamp = `${phoneDay(date)} ${phoneTime(date).replace(':', '.')}`;
@@ -250,11 +362,11 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
         signal.throwIfAborted();
         if (decoder && error instanceof decoder.VoiceNoteTooLongError) return { text: 'Voice note longer than 10 minutes.', reply: words.tooLong };
         saved = savePhoneFile(deps.workspace, 'Notes', `${name}.ogg`, bytes);
-        return { text: `Voice note saved as ${saved}.`, reply: words.voiceFailed((deps.platform ?? process.platform) === 'win32', saved) };
+        return { saved, text: `Voice note saved as ${saved}.`, reply: words.voiceFailed((deps.platform ?? process.platform) === 'win32', saved) };
       }
       signal.throwIfAborted();
       saved = savePhoneFile(deps.workspace, 'Notes', `${name}.md`, text);
-      return { text: `Voice note saved as ${saved}.` };
+      return { saved, text: `Voice note saved as ${saved}.` };
     }
     if (message.photo?.length) {
       const photo = [...message.photo].sort((a, b) => b.width * b.height - a.width * a.height)[0];
@@ -268,14 +380,20 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
     } else {
       return { text: message.text ?? message.caption ?? '' };
     }
-    return { text: `File saved as ${saved}.${message.caption ? `\n${message.caption}` : ''}` };
+    return { saved, text: `File saved as ${saved}.${message.caption ? `\n${message.caption}` : ''}` };
   }
 
   async function onUpdate(bot: PhoneBotRecord, update: TelegramUpdate, api: BotApi, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
     const sender = update.message?.from ?? update.callback_query?.from;
     const chat = update.message?.chat ?? update.callback_query?.message?.chat;
-    if (sender?.id !== bot.ownerId || chat?.id !== bot.ownerId || chat.type !== 'private') return;
+    if (sender?.id !== bot.ownerId) return;
+    if (update.callback_query && !chat) {
+      const et = sender.language_code ? isEstonian(sender.language_code) : deps.memory.get<boolean>(localeKey(bot)) ?? false;
+      await api.answerCallbackQuery(update.callback_query.id, phoneWords(et).missingQuestion, signal);
+      return;
+    }
+    if (chat?.id !== bot.ownerId || chat.type !== 'private') return;
     const et = sender.language_code ? isEstonian(sender.language_code) : deps.memory.get<boolean>(localeKey(bot)) ?? false;
     await deps.memory.update(localeKey(bot), et);
     await hello(bot, api, signal).catch(() => undefined);
@@ -286,8 +404,7 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
       return;
     }
     retries.delete(bot.botId);
-    const savedPending = deps.memory.get<PendingQuestion>(key(bot));
-    const pending = savedPending?.ownerId === bot.ownerId && savedPending.roleId === bot.roleId ? savedPending : undefined;
+    const pending = await currentPending(bot, api, signal);
     const callback = update.callback_query;
     if (callback) {
       await api.answerCallbackQuery(callback.id, undefined, signal);
@@ -301,20 +418,25 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
     const message = update.message;
     if (!message) return;
     const forwarded = Boolean(message.forward_origin);
-    const oneWord = !forwarded && !message.voice && !message.photo && !message.document && affirmative.test(message.text?.trim() ?? '');
-    const choice = oneWord ? pending?.choices.find(item => item.affirmative) : undefined;
+    const word = !forwarded && !message.voice && !message.photo && !message.document ? message.text?.trim() ?? '' : '';
+    const choice = pending ? oneWordChoice(pending.choices, word) : undefined;
     if (pending && choice) {
       await record(bot, update, message.text!, false);
       await choose(bot, api, update, pending, choice, et, signal);
       return;
     }
-    let item: { text: string; reply?: string };
+    if (pending && !/^(yes|ok|approve|jah|kinnita)$/i.test(word)) await clearPending(bot, pending, api, signal);
+    const attachmentKey = `ritemark.phone.attachment.${bot.botId}`;
+    const saved = deps.memory.get<{ updateId: number; ownerId: number; roleId: string; item: AttachmentResult }>(attachmentKey);
+    let item: AttachmentResult;
     try {
-      item = await attachment(api, message, et, signal);
+      item = saved?.updateId === update.update_id && saved.ownerId === bot.ownerId && saved.roleId === bot.roleId
+        ? saved.item : await attachment(api, message, et, signal);
     } catch (error) {
       signal.throwIfAborted();
       item = { text: message.text ?? message.caption ?? 'File could not be saved.', reply: error instanceof TelegramFileTooLargeError ? phoneWords(et).tooLarge : phoneWords(et).failed };
     }
+    if (item.saved) await deps.memory.update(attachmentKey, { updateId: update.update_id, ownerId: bot.ownerId, roleId: bot.roleId, item });
     signal.throwIfAborted();
     if (!item.text) return;
     await record(bot, update, item.text, forwarded);

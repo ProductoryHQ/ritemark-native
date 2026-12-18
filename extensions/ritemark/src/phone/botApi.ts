@@ -83,8 +83,9 @@ export class BotApi {
     try {
       response = await fetch(`${this.baseUrl}/bot${this.#token}/${method}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params),
+        ...(params instanceof FormData ? { body: params } : {
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params),
+        }),
         signal: AbortSignal.any([AbortSignal.timeout(65_000), ...(signal ? [signal] : [])]),
         redirect: 'error',
       });
@@ -125,6 +126,13 @@ export class BotApi {
     return this.request('sendMessage', {
       chat_id: chatId, text, ...(keyboard ? { reply_markup: { inline_keyboard: keyboard } } : {}),
     }, signal);
+  }
+
+  sendDocument(chatId: number, filename: string, bytes: Buffer, signal?: AbortSignal): Promise<TelegramMessage> {
+    const form = new FormData();
+    form.set('chat_id', String(chatId));
+    form.set('document', new Blob([Uint8Array.from(bytes)], { type: 'text/markdown' }), filename);
+    return this.request('sendDocument', form, signal);
   }
 
   editMessageText(chatId: number, messageId: number, text: string, signal?: AbortSignal): Promise<TelegramMessage> {

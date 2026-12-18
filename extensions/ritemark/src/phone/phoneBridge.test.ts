@@ -6,7 +6,7 @@ import { inspect } from 'node:util';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { makeTempDir } from '../testing/tempDir';
-import { BotApi, BotApiError, type TelegramUpdate } from './botApi';
+import { BotApi, BotApiError, type TelegramUpdate, type TelegramMessage } from './botApi';
 import { PhoneBots, type PhoneBotRecord } from './phoneBots';
 import { PhoneLock } from './phoneLock';
 import { PhonePoller, type PhonePollerDeps, type PhoneState, MAX_HANDLER_ATTEMPTS } from './phonePoller';
@@ -231,6 +231,7 @@ test('only private owner messages and callbacks are handled; offset survives res
       message(10), message(11, 99), message(12, ownerId, 'group'),
       callback(13), callback(14, 99), callback(15, ownerId, 'group'), { update_id: 16 },
       { ...callback(17), callback_query: { ...callback(17).callback_query!, message: undefined } },
+      { ...callback(18), callback_query: { ...callback(18).callback_query!, message: { ...callback(18).callback_query!.message!, chat: undefined } as unknown as TelegramMessage } },
     ]);
     // Keep the new long poll open until stop aborts it.
   });
@@ -239,13 +240,13 @@ test('only private owner messages and callbacks are handled; offset survives res
   const first = poller(api, memo, lock);
   try {
     await eventually(() => calls.length >= 2, 'offset acknowledged');
-    assert.deepEqual(first.handled, [10, 13]);
-    assert.equal(calls[1].body.offset, 18);
+    assert.deepEqual(first.handled, [10, 13, 17, 18]);
+    assert.equal(calls[1].body.offset, 19);
   } finally { await first.instance.stop(); }
   const second = poller(api, memo, lock);
   try {
     await eventually(() => calls.length >= 3, 'second poller started');
-    assert.equal(calls[2].body.offset, 18);
+    assert.equal(calls[2].body.offset, 19);
     assert.deepEqual(second.handled, []);
   } finally { await second.instance.stop(); }
 });

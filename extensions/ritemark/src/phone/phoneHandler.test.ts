@@ -11,12 +11,13 @@ import { sha256OfFile } from '../daemon/stepWrite';
 import type { PhoneMessage, PhoneTurnResult, PhoneRunDeps } from '../daemon/handlers/StepRunHandler';
 import { BotApi, type TelegramUpdate, type TelegramMessage } from './botApi';
 import type { PhoneBotRecord } from './phoneBots';
+import { phoneWords } from './phoneWords';
+import { phoneFilename, savePhoneFile } from './phoneFiles';
 import { createPhoneHandler, type PhoneHandlerDeps } from './phoneHandler';
 import { VoiceNoteDecodeError, VoiceNoteTooLongError } from './voiceNote';
 
 const bot: PhoneBotRecord = { workspaceId: '/folder', roleId: 'writer', botUsername: 'writer_bot', botId: 123, ownerId: 42 };
 const date = new Date(2026, 11, 18, 8, 16);
-const signal = new AbortController().signal;
 const person = { id: bot.ownerId, first_name: 'Person', is_bot: false, language_code: 'en' };
 const chat = { id: bot.ownerId, type: 'private' as const };
 const file = { file_id: 'file', file_unique_id: 'unique', file_size: 10 };
@@ -28,6 +29,9 @@ function update(id: number, fields: Partial<TelegramMessage>, language = 'en'): 
 }
 
 async function fixture(t: TestContext, overrides: Partial<PhoneHandlerDeps> = {}) {
+  const controller = new AbortController();
+  const signal = controller.signal;
+  t.after(() => controller.abort());
   const workspace = makeTempDir('phone-handler-');
   const calls: Array<{ method: string; body: Record<string, any> }> = [];
   const turns: PhoneMessage[] = [];
@@ -44,7 +48,10 @@ async function fixture(t: TestContext, overrides: Partial<PhoneHandlerDeps> = {}
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
-    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
+    const raw = Buffer.concat(chunks);
+    const body = req.headers['content-type']?.startsWith('multipart/form-data')
+      ? { raw: raw.toString('utf8') }
+      : chunks.length ? JSON.parse(raw.toString()) : {};
     const method = req.url?.startsWith('/file/') ? 'download' : req.url!.split('/').pop()!;
     calls.push({ method, body });
     if (method === 'sendMessage' && failNextMessage) {
@@ -71,9 +78,10 @@ async function fixture(t: TestContext, overrides: Partial<PhoneHandlerDeps> = {}
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
   const api = new BotApi('fake-local-test-only', `http://127.0.0.1:${address.port}`);
-  const handler = createPhoneHandler({
+  const deps: PhoneHandlerDeps = {
     workspace, memory, roleName: () => 'Writer', now: () => date,
     runPhoneTurn: async (_role, message, onQueuedResult) => { turns.push(message); queued = onQueuedResult; return result; },
+    hasBoardController: () => true,
     answerDecision: async (id, at, choice) => { assert.equal(id, decision.cardId); assert.equal(at, decision.askAt); answers.push(choice); return true; },
     decoder: () => ({ VoiceNoteTooLongError, oggOpusToWav16k: async (_bytes, duration) => {
       if ((duration ?? 0) > 600) throw new VoiceNoteTooLongError();
@@ -81,7 +89,8 @@ async function fixture(t: TestContext, overrides: Partial<PhoneHandlerDeps> = {}
     } }),
     transcribe: async wav => { assert.equal(wav.toString(), 'wav'); return { success: true, text: 'Typed note.' }; },
     ...overrides,
-  });
+  };
+  let handler = createPhoneHandler(deps);
   const submit = (value: TelegramUpdate) => handler.onUpdate(bot, value, api, signal);
   const messages = () => calls.filter(c => c.method === 'sendMessage');
   const latest = () => messages().at(-1)!.body;
@@ -89,7 +98,7 @@ async function fixture(t: TestContext, overrides: Partial<PhoneHandlerDeps> = {}
     const data = latest().reply_markup.inline_keyboard[index][0].callback_data;
     await submit({ update_id: id, callback_query: { id: String(id), from: person, data, message: { message_id: messageId, chat, date: 1 } } });
   };
-  return { workspace, calls, state, turns, answers, submit, messages, latest, press,
+  return { workspace, calls, state, turns, answers, submit, messages, latest, press, restart: () => { handler = createPhoneHandler(deps); },
     hello: () => handler.hello(bot, api, signal), failNextMessage: () => { failNextMessage = true; }, result: (value: PhoneTurnResult) => { result = value; },
     queued: (value: Exclude<PhoneTurnResult, { kind: 'busy-queued' }>) => queued!([], value),
   };
@@ -135,13 +144,17 @@ test('questions use localized buttons, role options and open questions; buttons 
   f.result({ kind: 'answer', text: 'Done' });
   await f.submit(update(4, { text: '  JaH  ' }, 'et'));
   assert.deepEqual(f.answers, ['No', 'Yes']);
-  f.result({ kind: 'question', ...decision, text: 'Where?', options: ['Home', 'A very very very very long option', 'Office', 'Fourth'] });
+  f.result({ kind: 'question', ...decision, text: 'Where?', options: ['Home', 'A very very very very long option', 'Office'] });
   await f.submit(update(5, { text: 'Where?' }));
   const keyboard = f.latest().reply_markup.inline_keyboard;
   assert.equal(keyboard.length, 3);
   assert.ok(keyboard.every((row: any) => row[0].text.length <= 24));
+  f.result({ kind: 'question', ...decision, text: 'Where?', options: ['Home', 'Office', 'Shop', 'Fourth'] });
+  await f.submit(update(6, { text: 'Four options' }));
+  assert.equal(f.latest().text, 'Where?\n\nHome\nOffice\nShop\nFourth');
+  assert.equal(f.latest().reply_markup, undefined);
   f.result({ kind: 'question', text: 'What do you think?' });
-  await f.submit(update(6, { text: 'Open' }));
+  await f.submit(update(7, { text: 'Open' }));
   assert.equal(f.latest().reply_markup, undefined);
 });
 
@@ -158,7 +171,9 @@ test('approve signs the requested unchanged draft with a body hash and consumes 
   await f.submit(update(1, { text: 'Show draft' }, 'et'));
   assert.deepEqual(f.latest().reply_markup.inline_keyboard.map((row: any) => row[0].text), ['Kinnita', 'Muuda midagi']);
   const callbackData = f.latest().reply_markup.inline_keyboard[0][0].callback_data;
-  const messageId = 102;
+  assert.equal(f.messages().at(-2)!.body.text, '---\ntitle: Memo\n---\n' + body);
+  assert.equal(f.latest().text, 'Approve the memo?\n\nKinnita allkirjastab faili Northwind/Memo.md sinu kaustas. Kellelegi midagi ei saadeta.');
+  const messageId = 103;
   await f.submit({ update_id: 2, callback_query: { id: '2', from: { ...person, language_code: 'et' }, data: callbackData, message: { message_id: messageId, chat, date: 1 } } });
   const parsed = safeMatter(fs.readFileSync(draft, 'utf8'));
   assert.deepEqual(parsed.data, { title: 'Memo', signed: '2026-12-18 08:16', signedBy: 'you', signedFrom: 'phone' });
@@ -181,8 +196,12 @@ test('a stale draft or forwarded yes cannot sign', async t => {
   f.result({ kind: 'answer', text: 'Quote received' });
   await f.submit(update(2, { text: 'yes', forward_origin: { type: 'user', date: 1 } }));
   assert.deepEqual(f.answers, []);
+  assert.equal(f.state.get(`ritemark.phone.pending.${bot.botId}`), undefined);
+  f.result({ kind: 'question', ...decision, text: 'Approve?', options: ['Approve', 'Change something'], draft: { path: 'Drafts/Memo.md', hash: sha256OfFile(draft)! } });
+  await f.submit(update(3, { text: 'Ask again' }));
   fs.writeFileSync(draft, 'Changed');
-  await f.submit(update(3, { text: 'approve' }));
+  await f.submit(update(4, { text: 'approve' }));
+  assert.match(f.calls.filter(c => c.method === 'editMessageText').at(-1)!.body.text, /already closed/);
   assert.deepEqual(f.answers, []);
   assert.equal(fs.readFileSync(draft, 'utf8'), 'Changed');
 });
@@ -257,4 +276,182 @@ test('a refused reply is retried without another turn, file or inbox record', as
   assert.equal(f.turns.length, 1);
   assert.equal(readInbox(f.workspace, bot.roleId).length, 1);
   assert.deepEqual(fs.readdirSync(path.join(f.workspace, 'Inbox from phone')), ['Report.pdf']);
+});
+
+const pendingKey = `ritemark.phone.pending.${bot.botId}`;
+
+test('a different message clears a question and a question expires at 24 hours', async t => {
+  let now = date;
+  const f = await fixture(t, { now: () => now });
+  const question = { kind: 'question' as const, ...decision, text: 'Proceed?', options: ['Yes', 'No'] };
+  f.result(question);
+  await f.submit(update(1, { text: 'Ask' }));
+  f.result({ kind: 'answer', text: 'Done' });
+  await f.submit(update(2, { text: 'Another topic' }));
+  assert.equal(f.state.get(pendingKey), undefined);
+  await f.submit(update(3, { text: 'yes' }));
+  assert.deepEqual(f.answers, []);
+  f.result(question);
+  await f.submit(update(4, { text: 'Ask again' }));
+  f.result({ kind: 'answer', text: 'Done' });
+  now = new Date(date.getTime() + 24 * 60 * 60 * 1000);
+  await f.submit(update(5, { text: 'yes' }));
+  assert.equal(f.state.get(pendingKey), undefined);
+  assert.deepEqual(f.answers, []);
+});
+
+test('one-word answers distinguish Yes and Approve; ok never guesses', async t => {
+  const f = await fixture(t);
+  let id = 0;
+  async function ask(options: string[]) {
+    f.result({ kind: 'question', ...decision, text: 'Choose', options });
+    await f.submit(update(++id, { text: 'Ask' }));
+    f.result({ kind: 'answer', text: 'Done' });
+  }
+  async function word(text: string) { await f.submit(update(++id, { text })); }
+  await ask(['Yes', 'Approve', 'No']);
+  await word('ok');
+  assert.deepEqual(f.answers, []);
+  await word('jah');
+  assert.deepEqual(f.answers, ['Yes']);
+  await ask(['Yes', 'Approve']);
+  await word('kinnita');
+  assert.deepEqual(f.answers, ['Yes', 'Approve']);
+  await ask(['Approve', 'Change something']);
+  await word('yes');
+  assert.deepEqual(f.answers, ['Yes', 'Approve']);
+  await word('ok');
+  assert.deepEqual(f.answers, ['Yes', 'Approve', 'Approve']);
+  await ask(['Yes', 'No']);
+  await word('approve');
+  assert.deepEqual(f.answers, ['Yes', 'Approve', 'Approve']);
+  await word('ok');
+  assert.deepEqual(f.answers, ['Yes', 'Approve', 'Approve', 'Yes']);
+});
+
+test('no board controller retains the pending question and tells the owner it failed', async t => {
+  let available = false;
+  const f = await fixture(t, { hasBoardController: () => available });
+  f.result({ kind: 'question', ...decision, text: 'Proceed?', options: ['Yes', 'No'] });
+  await f.submit(update(1, { text: 'Ask' }));
+  const pending = f.state.get(pendingKey);
+  await f.submit(update(2, { text: 'yes' }));
+  assert.equal(f.latest().text, phoneWords(false).failed);
+  assert.equal(f.state.get(pendingKey), pending);
+  assert.deepEqual(f.answers, []);
+  available = true;
+  f.result({ kind: 'answer', text: 'Done' });
+  await f.submit(update(3, { text: 'yes' }));
+  assert.deepEqual(f.answers, ['Yes']);
+});
+
+test('large drafts are attached byte-for-byte before the question; sign precedes a failed board answer', async t => {
+  let signedBeforeAnswer = false;
+  let workspace: string;
+  const f = await fixture(t, { answerDecision: async () => {
+    signedBeforeAnswer = safeMatter(fs.readFileSync(path.join(workspace, 'Memo.md'), 'utf8')).data.signedBy === 'you';
+    return false;
+  } });
+  workspace = f.workspace;
+  const body = 'Draft ä 🌱\r\n'.repeat(500);
+  const target = path.join(workspace, 'Memo.md');
+  fs.writeFileSync(target, body);
+  f.result({ kind: 'question', ...decision, text: 'Approve?', options: ['Approve', 'Change something'], draft: { path: 'Memo.md', hash: sha256OfFile(target)! } });
+  await f.submit(update(1, { text: 'Ask' }));
+  const doc = f.calls.findIndex(c => c.method === 'sendDocument');
+  assert.ok(doc >= 0);
+  assert.match(f.calls[doc].body.raw, /filename="Memo.md"/);
+  assert.ok(f.calls[doc].body.raw.includes('\r\n\r\n' + body + '\r\n--'));
+  assert.equal(f.calls[doc + 1].method, 'sendMessage');
+  assert.equal(f.latest().text, 'Approve?\n\nApprove signs Memo.md in your folder. Nothing is sent to anyone.');
+  await f.submit(update(2, { text: 'approve' }));
+  assert.ok(signedBeforeAnswer);
+  assert.equal(safeMatter(fs.readFileSync(target, 'utf8')).content, body);
+  assert.match(f.messages().at(-2)!.body.text, /Signed by you/);
+  assert.equal(f.latest().text, phoneWords(false).failed);
+  assert.equal(f.state.get(pendingKey), undefined);
+});
+
+test('a failed signature leaves the board decision untouched', async t => {
+  const f = await fixture(t);
+  const target = path.join(f.workspace, 'Memo.md');
+  fs.writeFileSync(target, '---js\nthrow new Error("unsafe")\n---\nDraft');
+  f.result({ kind: 'question', ...decision, text: 'Approve?', options: ['Approve', 'Change something'], draft: { path: 'Memo.md', hash: sha256OfFile(target)! } });
+  await f.submit(update(1, { text: 'Ask' }));
+  await f.submit(update(2, { text: 'approve' }));
+  assert.deepEqual(f.answers, []);
+  assert.equal(f.latest().text, phoneWords(false).signFailed('Memo.md'));
+});
+
+test('a draft changed before sending never gets approval buttons', async t => {
+  const f = await fixture(t);
+  const target = path.join(f.workspace, 'Memo.md');
+  fs.writeFileSync(target, 'Original');
+  f.result({ kind: 'question', ...decision, text: 'Approve?', options: ['Approve', 'Change something'], draft: { path: 'Memo.md', hash: sha256OfFile(target)! } });
+  fs.writeFileSync(target, 'Different');
+  await f.submit(update(1, { text: 'Ask' }));
+  assert.equal(f.latest().text, phoneWords(false).stale);
+  assert.equal(f.state.get(pendingKey), undefined);
+});
+
+test('file names strip bidi controls and preserve known compound extensions on clashes', () => {
+  const workspace = makeTempDir('phone-filenames-');
+  assert.equal(phoneFilename('a\u202ab\u202bc\u202cd\u202de\u202ef\u2066g\u2067h\u2068i\u2069j\u200ek\u200fl.txt'), 'abcdefghijkl.txt');
+  for (const [name, clash] of [['Backup.tar.gz', 'Backup 2.tar.gz'], ['Backup.TAR.BZ2', 'Backup 2.TAR.BZ2'], ['Report.final.pdf', 'Report.final 2.pdf']]) {
+    assert.equal(savePhoneFile(workspace, 'Files', name, 'one'), 'Files/' + name);
+    assert.equal(savePhoneFile(workspace, 'Files', name, 'two'), 'Files/' + clash);
+  }
+});
+
+test('a saved attachment is checkpointed before sending and remains idempotent after handler restart', async t => {
+  const f = await fixture(t);
+  await f.hello();
+  f.failNextMessage();
+  const incoming = update(1, { document: { ...file, file_name: 'Report.pdf' } });
+  await assert.rejects(() => f.submit(incoming));
+  const saved = f.state.get(`ritemark.phone.attachment.${bot.botId}`) as { updateId: number; item: { saved: string } };
+  assert.equal(saved.updateId, 1);
+  assert.equal(saved.item.saved, 'Inbox from phone/Report.pdf');
+  f.restart();
+  await f.submit(incoming);
+  assert.equal(f.calls.filter(c => c.method === 'getFile').length, 1);
+  assert.deepEqual(fs.readdirSync(path.join(f.workspace, 'Inbox from phone')), ['Report.pdf']);
+  assert.equal(readInbox(f.workspace, bot.roleId).length, 1);
+});
+
+test('owner callbacks with no chat are acknowledged in their language; strangers are ignored', async t => {
+  const f = await fixture(t);
+  for (const language_code of ['en', 'et']) {
+    const message = language_code === 'et' ? { message_id: 1, date: 1 } as TelegramMessage : undefined;
+    await f.submit({ update_id: 1, callback_query: { id: language_code, from: { ...person, language_code }, message } });
+    assert.equal(f.calls.at(-1)!.method, 'answerCallbackQuery');
+    assert.equal(f.calls.at(-1)!.body.text, phoneWords(language_code === 'et').missingQuestion);
+  }
+  const count = f.calls.length;
+  await f.submit({ update_id: 3, callback_query: { id: 'stranger', from: { ...person, id: 99 } } });
+  assert.equal(f.calls.length, count);
+  assert.deepEqual(f.answers, []);
+});
+
+test('Yes/No with a draft never signs; only explicit Approve can sign', async t => {
+  const f = await fixture(t);
+  const target = path.join(f.workspace, 'Memo.md');
+  fs.writeFileSync(target, 'Original');
+  f.result({ kind: 'question', ...decision, text: 'Proceed?', options: ['Yes', 'No'], draft: { path: 'Memo.md', hash: sha256OfFile(target)! } });
+  await f.submit(update(1, { text: 'Ask' }));
+  assert.deepEqual(f.latest().reply_markup.inline_keyboard.map((row: any) => row[0].text), ['Yes', 'No']);
+  f.result({ kind: 'answer', text: 'Done' });
+  await f.submit(update(2, { text: 'yes' }));
+  assert.deepEqual(f.answers, ['Yes']);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'Original');
+});
+
+test('if the board disappears just before answering, the question remains pending', async t => {
+  const f = await fixture(t, { answerDecision: async () => undefined });
+  f.result({ kind: 'question', ...decision, text: 'Proceed?', options: ['Yes', 'No'] });
+  await f.submit(update(1, { text: 'Ask' }));
+  const pending = f.state.get(pendingKey);
+  await f.submit(update(2, { text: 'yes' }));
+  assert.equal(f.state.get(pendingKey), pending);
+  assert.equal(f.latest().text, phoneWords(false).failed);
 });

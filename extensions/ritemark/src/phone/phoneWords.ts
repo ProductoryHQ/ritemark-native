@@ -9,6 +9,8 @@ export function phoneWords(et: boolean) {
 
 Panen kõik kausta ${folder}. Vastan, kui Ritemark on arvutis lahti. Ma ei saada midagi kellelegi teisele ega kustuta faile.`,
     approve: 'Kinnita', change: 'Muuda midagi', yes: 'Jah', no: 'Ei',
+    approveLine: (_name: string, file: string) => `Kinnita allkirjastab faili ${file} sinu kaustas. Kellelegi midagi ei saadeta.`,
+    missingQuestion: 'Seda küsimust siin enam pole.',
     approved: 'Kinnitatud', changed: 'Muuda midagi',
     cap: 'Tänane vastuste piir on täis, nii et sellele ma ei vasta. Kirjuta homme uuesti või küsi minult arvutis Ritemarkis.',
     failed: 'Midagi läks valesti ja ma ei saanud vastata. Saada see uuesti või küsi minult arvutis Ritemarkis.',
@@ -29,6 +31,8 @@ Panen kõik kausta ${folder}. Vastan, kui Ritemark on arvutis lahti. Ma ei saada
 
 I put everything into the ${folder} folder. I answer while Ritemark is open on your computer. I never send anything to anyone else, and I never delete files.`,
     approve: 'Approve', change: 'Change something', yes: 'Yes', no: 'No',
+    approveLine: (_name: string, file: string) => `Approve signs ${file} in your folder. Nothing is sent to anyone.`,
+    missingQuestion: 'That question is no longer here.',
     approved: 'Approved', changed: 'Change something',
     cap: "That's my limit for today, so I can't answer this one. Write again tomorrow, or ask me in Ritemark on your computer.",
     failed: "Something went wrong and I couldn't answer. Send it again, or ask me in Ritemark on your computer.",

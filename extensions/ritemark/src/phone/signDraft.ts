@@ -19,7 +19,7 @@ export interface DraftToSign {
 }
 
 /** Resolve every parent below the folder without following links. */
-function draftTarget(file: DraftToSign): string {
+function draftTarget(file: Pick<DraftToSign, 'workspace' | 'path'>): string {
   const parts = file.path.split('/');
   const leaf = parts.pop()!;
   if (parts.some(part => !part || part === '.' || part === '..' || /[\\:]/.test(part))
@@ -34,10 +34,10 @@ export function unchangedDraft(file: DraftToSign): boolean {
   catch { return false; }
 }
 
-/** Only an explicit owner decision calls this. Keep the Markdown body byte for byte. */
-export async function signDraft(file: DraftToSign, from: 'phone'): Promise<void> {
+// Read the same verified bytes for delivery and signing.
+export function readDraft(file: Pick<DraftToSign, 'workspace' | 'path' | 'hash'>): { original: Buffer; mode: number } {
   const target = draftTarget(file);
-  if (!unchangedDraft(file)) throw new Error('The draft has changed.');
+  if (!fs.lstatSync(target).isFile()) throw new Error('Invalid draft file.');
   const fd = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
   let original: Buffer;
   let mode: number;
@@ -48,6 +48,13 @@ export async function signDraft(file: DraftToSign, from: 'phone'): Promise<void>
     original = fs.readFileSync(fd);
   } finally { fs.closeSync(fd); }
   if (createHash('sha256').update(original).digest('hex') !== file.hash) throw new Error('The draft has changed.');
+  return { original, mode };
+}
+
+/** Only an explicit owner decision calls this. Keep the Markdown body byte for byte. */
+export async function signDraft(file: DraftToSign, from: 'phone'): Promise<void> {
+  const target = draftTarget(file);
+  const { original, mode } = readDraft(file);
   const source = original.toString('utf8');
   if (!Buffer.from(source).equals(original)) throw new Error('The draft is not UTF-8.');
   const { data, content } = safeMatter(source);
