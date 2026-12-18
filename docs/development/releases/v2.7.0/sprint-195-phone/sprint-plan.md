@@ -95,7 +95,7 @@ Paths are under `extensions/ritemark/`, on `main` at f8679216c.
    3. In that one session Ritemark:
       1. sends @BotFather `/newbot`, the name ("Writer") and a free username (`<Role><4 random>_bot`);
       2. reads the token from BotFather's reply, and checks it with `getMe`;
-      3. sets the bot's description: "Writer, a role in your Ritemark folder <folder>. Answers while your computer is open."
+      3. sets the bot's description: "Writer, a role in your Ritemark folder <folder>. Answers while Ritemark is open on your computer."
       4. turns groups off (`setMySettings`, `can_join_groups=false`).
    4. It records the person's Telegram user ID as the owner, then calls `auth.logOut`.
       - The session lives only in memory and is never written to disk.
@@ -112,16 +112,16 @@ Paths are under `extensions/ritemark/`, on `main` at f8679216c.
      - Ritemark then pauses that bot and says on the card: "Writer answers from another computer."
    - **What is dropped:** every update whose `from.id` is not the owner's, and every update from a group.
 4. **What a message does:**
-   - **Inbox file:** an owner's message becomes an inbox file in Sprint 193's format, `from: phone`. It is the person's word, unlike a message from another role.
+   - **Inbox file:** an owner's message becomes an inbox file in Sprint 193's format, `from: "@phone"`, `via: telegram`, `update: <id>` and `forwarded` (the Agents team's answer 4). It is the person's word, unlike a message from another role.
      - A forwarded message's content (`forward_origin`) is framed as a quote, not as the person's word.
-   - **The turn:** the message starts an unattended turn for that role on its own AI, through `runStep`'s path, with the same caps, ask mode and one-write rule.
+   - **The turn:** the message starts an unattended turn for that role on its own AI, through a new `runUnattendedTurn` split out of `runStep` (the Agents team's answer 2), in ask mode, with its own caps (answer 3).
      - A new consent setting is not needed, because the person turned the phone on for this folder.
      - The answer goes back with `sendMessage`. The "typing" action shows while the turn runs.
    - **A voice note:**
      - It is downloaded (`getFile`, at most 20 MB), decoded to 16 kHz WAV on the computer and typed out by `transcribeWav`.
-     - The text is saved as `Notes/<Role>, <date> <time>.md` in the folder, and the role offers to use it.
+     - The text is saved as `Notes/Voice note 2026-12-16 08.31.md` in the folder (the Experience lead's answer f), and the role offers to use it.
      - The audio itself is not kept.
-   - **A photo:** it is saved to `Pictures/<date> <time>.jpg` and handed to the turn as an attachment.
+   - **A photo:** it is saved to `Pictures/Photo 2026-12-16 08.31.jpg` and handed to the turn as an attachment.
    - **Other files:** saved under `Inbox from phone/`, and the role says where.
    - **A question to you:**
      - When the role asks the person something (`ask_user`, Sprint 194), the phone message carries buttons: **Yes** and **Change something**, labelled in the person's language.
@@ -268,6 +268,77 @@ Paths are under `extensions/ritemark/`, on `main` at f8679216c.
    - the phone sender's frame next to Sprint 193's role-message frame;
    - whether a phone turn counts against Sprint 194's daily caps (3 per role, 10 per project), or has its own. Recommended: its own cap of 30 a day per role, because the person asked.
 3. **To Growth:** the line "Ritemark uses the Telegram API" for the site and the Store's description (API terms 2.2), and the privacy page's paragraph on messages that pass through Telegram.
+
+## Answers from the reviews (18 December 2026)
+
+These override the lines above where they differ.
+
+**The Agents team** (review on #1365, issuecomment-7840840875):
+1. **Trust is not in the file.** An inbox file's `from:` can't carry the person's word, because any writer can plant one.
+   - The handler passes the phone message to the turn in memory.
+   - A later read trusts a phone file only if its `update` id is one the poller recorded.
+   - The sender id is `@phone`, because `phone` is a valid role id (`src/roles/roleId.ts:11-12`).
+   - The yes and the signing happen in the handler, never through a model tool.
+2. **`runUnattendedTurn`** is split out of `runStep`, because `runStep` would put phone turns into the step caps (`stepRun.ts:13-17`, `:38-40`), allows a write only to the card's draft (`StepRunHandler.ts:107`) and uses step-only tool rules (`ritemarkTools.ts:789-803`, `:849`).
+   - Its task id is `phone:` and it has its own `page.phoneRun`.
+   - `ask_user` goes to Telegram and to Waiting for you.
+   - One turn per role runs at a time; messages that arrive meanwhile are batched into the next turn.
+3. **Caps:**
+   - 30 phone turns a day per role and 60 per project, outside the step caps.
+   - When a cap is reached, the phone gets a clear reply.
+   - What a phone turn starts counts where it lands: `book_step` in the step caps, `message_role` in Sprint 193's caps.
+4. **The inbox format:**
+   - The Sprint 193 format is settled. The phone adds `via: telegram`, `update: <id>` (dedupe and trust) and `forwarded`.
+   - If PR 3 lands before Sprint 193 PR 1, the writer is `src/roles/roleInbox.ts` `writeInboxMessage`, and the Agents team reviews it.
+
+**The Experience lead** (the words are exact; Estonian is the lead's too):
+1. **Signing:**
+   - The frontmatter gets `signed: 2026-12-18 08:16` (local time), `signedBy: you`, and `signedFrom: phone` when the yes came from the phone.
+   - In the editor a small green chip sits next to the title: "Signed by you · 18 Dec 08:16". From the phone it reads "Signed by you from your phone · 18 Dec 08:16".
+   - If the body changes after signing, the chip turns muted: "Signed 18 Dec 08:16 · changed since". The body hash is kept in `workspaceState`, not in the frontmatter.
+   - The file chip in the role's conversation carries "Signed".
+   - There is no banner, and nothing in the file list.
+2. **The card row, "On your phone":**
+   - Off: "Text Writer from Telegram" + **Set up**.
+   - On: "On" + **Open in Telegram** (a t.me link), with **Turn off** in the row's ⋯ menu.
+   - 409: "Answering from your other computer".
+   - 401: "Writer's Telegram contact stopped working" + **Set up again**.
+   - After Turn off: "Turned off. To remove Writer from Telegram too, send /deletebot to @BotFather."
+3. **The consent screen:**
+   - Title: "Text Writer from your phone". Three lines with check icons:
+     - "Ritemark signs in to your Telegram once, asks @BotFather to make Writer a contact only you can write to, and signs out right after. It keeps only Writer."
+     - "Your phone will show a "new login" notice from Telegram. That's this step."
+     - "Messages between you and Writer pass through Telegram. Writer answers while Ritemark is open on this computer; until then, Telegram holds them for up to a day."
+   - Fine print: "Ritemark uses the Telegram API."
+   - Buttons: **Show the code** (primary), **Paste a key instead** (quiet).
+   - The password line: "Your Telegram has a password. Type it here, or paste a key instead."
+4. **Phone buttons** (Estonian when the update's `language_code` starts with `et`):
+   - A draft: **Approve** / **Change something**; ET **Kinnita** / **Muuda midagi**.
+   - A yes/no question: **Yes** / **No**; ET **Jah** / **Ei**.
+   - The role's own options: up to 3 buttons, each at most 24 characters. An open question gets no buttons.
+   - After a press, the message is edited: the keyboard goes and the choice shows ("Approved · 08:16" / "Kinnitatud · 08:16").
+   - The reply after Approve: "Signed by you, 08:16. It's in Northwind/Memo.md. I haven't sent it to anyone." / "Allkirjastasid kell 08:16. See on failis Northwind/Memo.md. Ma pole seda kellelegi saatnud."
+   - One-word answers accepted: yes, ok, approve, jah, kinnita.
+5. **Paste a key instead:**
+   - Three steps:
+     1. "In Telegram, open @BotFather and send /newbot."
+     2. "Name it Writer, and pick a username that ends in "bot"."
+     3. "BotFather sends a key that looks like 123456:ABC…. Paste it here."
+   - Field: "Key from BotFather", with the button **Connect**.
+   - Then: "Now send Writer any message from your phone, so it knows it's you." While waiting: "Waiting for your message…".
+   - The first message is confirmed before the owner is set: "Writer will answer only <Telegram name> (@handle). Is that you?" with **Yes** / **No, start over**.
+6. **File names:**
+   - `Notes/Voice note 2026-12-16 08.31.md` and `Pictures/Photo 2026-12-16 08.31.jpg`, with " 2" on a same-minute clash.
+   - On Windows without a decoder: `Notes/Voice note 2026-12-16 08.31.ogg`, and the role says "I saved your voice note, but I can't type it out on Windows yet." / "Salvestasin su häälsõnumi, aga Windowsis ma seda veel tekstiks teha ei oska."
+   - The lead reviews shots per PR, in Light and Dark at 400 px:
+     - PR 4: the consent screen, the QR, the paste path and the card states.
+     - PR 3: the signed chip and the "from your phone" marks.
+
+**Growth:**
+- The line for the site and Store: "Write to your roles from your phone: each role can be a contact in your Telegram. Ritemark uses the Telegram API." (ET "Kirjuta oma rollidele telefonist: iga roll võib olla kontakt sinu Telegramis. Ritemark kasutab Telegrami API-t.")
+- The privacy page gets a `telegram` subsection. Growth opens it at the RC; it merges on Jarmo's yes.
+- **Setup also sends @BotFather `/setprivacypolicy`** with `https://ritemark.app/en/privacy#telegram`, so the bot doesn't fall back to Telegram's Standard Policy (Bot Platform terms §4). That is one more message in PR 4.
+- **Analytics:** the phone records no PostHog events in 2.7, so the privacy text needs no analytics sentence.
 
 ## Done means
 
