@@ -87,6 +87,7 @@ export function initDaemon(
       consentGranted: () => consentOf() === 'granted',
       enabled: () => isEnabled('scheduled-tasks-daemon'),
       onRunsChanged: () => runsChanged.fire(),
+      onWaitsChanged: () => runsChanged.fire(),
     });
     stepScheduler.start();
 

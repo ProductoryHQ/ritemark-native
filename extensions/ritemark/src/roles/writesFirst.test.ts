@@ -173,6 +173,8 @@ async function run(): Promise<void> {
     assert.equal(first.lifecycle.state, 'idle');
     const summary = summarizeConversationRecord(first, now().toISOString());
     assert.equal(hasUnreadReply(summary), true);
+    // Home reads it as "Writer wrote to you", not as a reply (the Experience lead, 16 December 2026).
+    assert.equal(summary.lastReplyUnasked, true);
     const user = first.events.find((e) => e.kind === 'user-message');
     assert.equal(user?.kind === 'user-message' && user.origin, 'role-first');
     // It survives a save and a load.

@@ -332,6 +332,8 @@ export interface ConversationSummaryV1 {
   roleId?: string;
   /** Sprint 194: the newest message the role wrote unasked waits for the person's yes (its face's mark is red). */
   roleWaitsForYes?: true;
+  /** Sprint 194: the newest reply answers no one: a role wrote it unasked, so Home says "<Role> wrote to you". */
+  lastReplyUnasked?: true;
 }
 
 /** Sprint 160 (#686): the kind of the failure that ended a chat's last turn, and whose turn it was. */
@@ -1068,6 +1070,7 @@ export function summarizeConversationRecord(record: ConversationRecordV1, verifi
   const changedFiles = changedFilesOf(record.events);
   const lastFailure = lastFailureOf(record);
   const lastRoleFirst = [...record.events].reverse().find((event): event is UserMessageEventV1 => event.kind === 'user-message' && event.origin === 'role-first');
+  const lastAsk = [...record.events].reverse().find((event): event is UserMessageEventV1 => event.kind === 'user-message');
   return {
     conversationId: record.conversationId,
     scopeId: record.scopeId,
@@ -1088,5 +1091,6 @@ export function summarizeConversationRecord(record: ConversationRecordV1, verifi
     ...(changedFiles.length ? { changedFiles } : {}),
     ...(lastFailure ? { lastFailure } : {}),
     ...(lastRoleFirst?.waitsForYes ? { roleWaitsForYes: true as const } : {}),
+    ...(record.roleId && lastAsk?.origin === 'role-first' ? { lastReplyUnasked: true as const } : {}),
   };
 }
