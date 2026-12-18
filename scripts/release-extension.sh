@@ -146,6 +146,12 @@ if ! node "$PROJECT_ROOT/scripts/check-google-oauth-build.mjs" "$EXTENSION_DIR/o
     exit 1
 fi
 
+# Sprint 195: an update must also carry the Telegram app identity for QR setup.
+if ! node "$PROJECT_ROOT/scripts/check-telegram-app-build.mjs" "$EXTENSION_DIR/out/phone/phoneHost.js"; then
+    echo -e "${RED}Error: recompile the extension with the Telegram app identity before releasing.${NC}"
+    exit 1
+fi
+
 echo -e "${GREEN}Prerequisites OK${NC}"
 echo ""
 
