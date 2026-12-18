@@ -1,1 +1,7 @@
 .env_local
+
+# Built by npm run build in webview/.
+/media/webview.js
+/media/office-preview.js
+/media/office-preview.NOTICES.txt
+/media/webview.NOTICES.txt

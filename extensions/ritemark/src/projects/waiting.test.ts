@@ -216,6 +216,30 @@ async function main(): Promise<void> {
     assert.deepEqual(items.map((item) => [item.conversationId, item.quoted === true]), [['first-message', true], ['named', false]]);
   }
 
+  // Sprint 194: a role's unread message it wrote unasked carries the role's name, for "<Role> wrote to you";
+  // a reply the person asked for, or a role that can't be read, carries none.
+  {
+    const names: Record<string, string> = { writer: 'Writer' };
+    const items = chatsWaiting([
+      chat('unasked', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T09:00:00.000Z', roleId: 'writer', lastReplyUnasked: true }),
+      chat('asked', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T08:50:00.000Z', roleId: 'writer' }),
+      chat('yes', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T08:55:00.000Z', roleId: 'writer', lastReplyUnasked: true, roleWaitsForYes: true }),
+      chat('gone', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T08:40:00.000Z', roleId: 'checker', lastReplyUnasked: true }),
+    ], scopeId, new Set(), new Set(), (id) => names[id]);
+    assert.deepEqual(items.map((item) => [item.conversationId, item.role ?? null, item.roleWaitsForYes ?? false]), [['unasked', 'Writer', false], ['yes', 'Writer', true], ['asked', null, false], ['gone', null, false]]);
+  }
+
+  // Replies of the same minute: a role's message waiting for a yes first (the Experience lead, 18 December 2026);
+  // across minutes, newest first as before.
+  {
+    const items = chatsWaiting([
+      chat('researcher', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T09:00:40.000Z', roleId: 'researcher', lastReplyUnasked: true }),
+      chat('writer', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T09:00:10.000Z', roleId: 'writer', lastReplyUnasked: true, roleWaitsForYes: true }),
+      chat('older', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T08:59:00.000Z', roleId: 'checker', lastReplyUnasked: true, roleWaitsForYes: true }),
+    ], scopeId, new Set(), new Set(), (id) => id);
+    assert.deepEqual(items.map((item) => item.conversationId), ['writer', 'researcher', 'older']);
+  }
+
   fs.rmSync(root, { recursive: true, force: true });
   console.log('projects/waiting: all assertions passed');
 }

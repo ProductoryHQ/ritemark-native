@@ -66,14 +66,38 @@ for (const [name, markdown, key, file] of cases) {
   });
 }
 
-test('200 KB of unterminated angle destinations takes under 50 ms', () => {
-  const markdown = '![ref]\n\n[ref]: hostile-test.png\n\n' + '![](<'.repeat(40_000);
-  const start = performance.now();
-  const mappings = editor.transformImagePaths(markdown, uri('/dev/null/doc.md'), { asWebviewUri: uri });
-  const elapsed = performance.now() - start;
-  assert.deepEqual(mappings, {});
-  assert.ok(elapsed < 50, `${elapsed.toFixed(2)} ms`);
-  console.log(`200 KB scan: ${elapsed.toFixed(2)} ms`);
+test('unterminated angle destinations do not cause quadratic scanning', () => {
+  const reference = '![ref]\n\n[ref]: hostile-test.png\n\n';
+  const small = reference + '![](<'.repeat(4_000);
+  const large = reference + '![](<'.repeat(40_000);
+  const documentUri = uri('/dev/null/doc.md');
+  const webview = { asWebviewUri: uri };
+
+  function scanCpuTime(markdown: string): number {
+    const start = process.cpuUsage();
+    const mappings = editor.transformImagePaths(markdown, documentUri, webview);
+    const { user, system } = process.cpuUsage(start);
+    assert.deepEqual(mappings, {});
+    return user + system;
+  }
+
+  // Warm both sizes and compare interleaved medians to reduce JIT and GC noise.
+  scanCpuTime(small);
+  scanCpuTime(large);
+  const smallSamples = [];
+  const largeSamples = [];
+  for (let i = 0; i < 9; i++) {
+    smallSamples.push(scanCpuTime(small));
+    largeSamples.push(scanCpuTime(large));
+  }
+  const smallMedian = smallSamples.sort((a, b) => a - b)[4];
+  const largeMedian = largeSamples.sort((a, b) => a - b)[4];
+
+  // A linear scan measures 10-20x on 10x the input; rescanning the remaining line for each '<'
+  // measures about 100x. 60x keeps a wide margin on both sides.
+  assert.ok(smallMedian > 0, 'the small scan used no measurable CPU time');
+  assert.ok(largeMedian < smallMedian * 60,
+    `10x input used ${(largeMedian / smallMedian).toFixed(1)}x CPU time (${smallMedian} µs vs ${largeMedian} µs)`);
 });
 
 test('a document marked cannot lex (deeply nested quotes) still opens', () => {

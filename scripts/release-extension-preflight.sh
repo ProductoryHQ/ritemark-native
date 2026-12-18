@@ -79,6 +79,7 @@ SHELL_TIER_PATHS=(
   "scripts/build-prod.sh"
   "scripts/build-prod-windows.sh"
   "scripts/google-oauth-release-env.sh"
+  "scripts/check-telegram-app-build.mjs"
   "scripts/build-provenance.mjs"
   "scripts/tree-sha256.mjs"
   "scripts/stage-extension-for-shell-build.sh"
@@ -177,6 +178,13 @@ if (cd extensions/ritemark && npm run compile --silent) >/tmp/release-extension-
 else
   fail "extension compile failed — see /tmp/release-extension-preflight-compile.log"
   tail -20 /tmp/release-extension-preflight-compile.log | sed 's/^/  /'
+fi
+
+# Check 4b (Sprint 195): Ritemark's Telegram identity. A missing one doesn't stop the preflight (the QR
+# choice is off in that build); release-extension.sh refuses to publish it.
+if [ -f extensions/ritemark/out/phone/phoneHost.js ]; then
+  node "$SCRIPT_DIR/check-telegram-app-build.mjs" --warn-if-missing extensions/ritemark/out/phone/phoneHost.js \
+    || fail "Telegram app identity in the bundle is malformed — run scripts/set-telegram-app-identity.sh and recompile"
 fi
 
 # -----------------------------------------------------------------------------

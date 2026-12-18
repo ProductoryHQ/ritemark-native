@@ -15,6 +15,8 @@ make_complete_extension() {
   printf 'compiled extension\n' > "$target/out/extension.js"
   printf 'compiled webview\n' > "$target/media/webview.js"
   printf 'compiled office preview\n' > "$target/media/office-preview.js"
+  printf 'main notices\n' > "$target/media/webview.NOTICES.txt"
+  printf 'office notices\n' > "$target/media/office-preview.NOTICES.txt"
   printf 'preserve me\n' > "$target/runtime data/sentinel.txt"
 }
 
@@ -29,6 +31,8 @@ test -s "$DESTINATION/package.json"
 test -s "$DESTINATION/out/extension.js"
 test -s "$DESTINATION/media/webview.js"
 test -s "$DESTINATION/media/office-preview.js"
+test -s "$DESTINATION/media/webview.NOTICES.txt"
+test -s "$DESTINATION/media/office-preview.NOTICES.txt"
 test "$(cat "$DESTINATION/runtime data/sentinel.txt")" = "preserve me"
 
 DESTINATION_SHA="$(node "$TREE_HASHER" "$DESTINATION")"
@@ -36,7 +40,7 @@ ROUNDTRIP="$TEST_ROOT/roundtrip/ritemark"
 mkdir -p "$(dirname "$ROUNDTRIP")"
 cp -R "$DESTINATION" "$ROUNDTRIP"
 test "$(node "$TREE_HASHER" "$ROUNDTRIP")" = "$DESTINATION_SHA"
-printf 'mutated\n' >>"$ROUNDTRIP/out/extension.js"
+printf 'mutated\n' >>"$ROUNDTRIP/media/office-preview.js"
 test "$(node "$TREE_HASHER" "$ROUNDTRIP")" != "$DESTINATION_SHA"
 
 COLLISION_SOURCE="$TEST_ROOT/collision/source"
@@ -74,6 +78,17 @@ rm "$NO_OFFICE_SOURCE/media/office-preview.js"
 
 if bash "$STAGER" "$NO_OFFICE_SOURCE" "$NO_OFFICE_DESTINATION" >/dev/null 2>&1; then
   echo "ERROR: Extension without office-preview.js was staged" >&2
+  exit 1
+fi
+
+test -d "$NO_OFFICE_SOURCE"
+test ! -e "$NO_OFFICE_DESTINATION"
+
+make_complete_extension "$NO_OFFICE_SOURCE"
+rm "$NO_OFFICE_SOURCE/media/office-preview.NOTICES.txt"
+
+if bash "$STAGER" "$NO_OFFICE_SOURCE" "$NO_OFFICE_DESTINATION" >/dev/null 2>&1; then
+  echo "ERROR: Extension without Office preview notices was staged" >&2
   exit 1
 fi
 

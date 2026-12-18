@@ -324,6 +324,7 @@ export function CardHead({ card, snapshot }: { card: BoardCardView; snapshot: Bo
         />
       </div>
       <CardBlock card={card} snapshot={snapshot} p={p} />
+      <StepLines card={card} snapshot={snapshot} />
       <div className="cp-files">
         <span className="cp-label">Files</span>
         {card.files.map((file) => (
@@ -419,6 +420,28 @@ function EditableLine({
 }
 
 /** What the card needs from the user now, or what the agent is doing: at most one block. */
+/**
+ * Sprint 194 PR 4b: what the card's roles booked or left alone, one quiet line each below the card's block: the step a
+ * role booked (spec R9.3, roles frame 5), "You edited the draft; Writer left it alone." (R4.2), and a step whose run
+ * Ritemark's closing interrupted.
+ */
+const STEP_LINE_ICON = { booked: 'clock', edited: 'pencil-simple', interrupted: 'warning-circle' } as const
+
+function StepLines({ card, snapshot }: { card: BoardCardView; snapshot: BoardSnapshot }) {
+  const lines = (snapshot.steps ?? []).filter((line) => line.cardId === card.id)
+  if (!lines.length || card.archived !== null) return null
+  return (
+    <div className="cp-steps">
+      {lines.map((line) => (
+        <div key={line.kind} className="cp-line cp-step tone-muted" data-step-line={line.kind}>
+          <Icon name={STEP_LINE_ICON[line.kind]} size={16} tone="inherit" />
+          <span>{line.text}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function CardBlock({ card, snapshot, p }: { card: BoardCardView; snapshot: BoardSnapshot; p: CardPresentation }) {
   const prompt = useBoardUi((state) => state.prompt)
   const h = card.handoff

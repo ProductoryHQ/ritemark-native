@@ -29,7 +29,9 @@ This document is updated at the end of every sprint that changes extension struc
 
 ## Critical Invariants
 
-Runtime invariants (extension symlink, webview bundle freshness + size + `ai-sidebar` sentinel, postcss config, no raw `@tailwind`, extension TS compiles, VS Code patches applied, Settings page integrity) are enforced by `.claude/hooks/pre-commit-validator.sh` — the single source of truth. To inspect or modify checks, read or edit the hook directly. A failing check blocks the commit.
+Runtime invariants (extension symlink, local webview bundle size, notices and `ai-sidebar` sentinel when built, postcss config, no raw `@tailwind`, extension TS compiles, VS Code patches applied, Settings page integrity) are enforced by `.claude/hooks/pre-commit-validator.sh` — the single source of truth. To inspect or modify checks, read or edit the hook directly. A failing check blocks the commit.
+
+**Webview build outputs (#1302):** Development, CI and release builds generate `extensions/ritemark/media/webview.js` and `media/office-preview.js` with their notices, `media/webview.NOTICES.txt` and `media/office-preview.NOTICES.txt`. Keep all four out of Git. CI builds from source and checks the outputs on macOS and Windows. This replaces the Critical Invariants webview bundle freshness rule that required committing rebuilt bundles with their inputs (Jarmo, 17 December 2026: "jah").
 
 **Clean-room release invariant (2026-09-02):** a shell RC is built only in a new worktree created by `./scripts/create-release-worktree.sh`: detached at the exact `origin/main` commit, physical pristine VS Code submodule at the recorded gitlink, physical dependency roots installed from lockfiles, and empty target output. `build-prod.sh`, signing, and DMG packaging hard-block unsafe source or missing/mismatched embedded provenance. Development worktrees and locally patched/shared VS Code trees are never promoted into RCs. **Product source vs harness (D1, 2026-09-05):** a release's product bytes are defined by its source commit; verification scripts and workflows are a harness that may advance afterwards without invalidating artifacts built from that commit. CI-built artifacts (macOS x64, Windows) are signed and packaged from a harness worktree with `RITEMARK_RELEASE_COMMIT=<approved commit>`, which anchors provenance verification to that commit's git objects. Full contract: `docs/development/release-process/BUILD-AND-WORKTREE-HYGIENE.md`.
 
@@ -95,6 +97,7 @@ extensions/ritemark/binaries/
 scripts/build-prod.sh
 scripts/build-prod-windows.sh
 scripts/google-oauth-release-env.sh
+scripts/check-telegram-app-build.mjs
 scripts/build-provenance.mjs
 scripts/tree-sha256.mjs
 scripts/stage-extension-for-shell-build.sh

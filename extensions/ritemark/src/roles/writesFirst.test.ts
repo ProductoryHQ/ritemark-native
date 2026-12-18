@@ -13,7 +13,7 @@ import { resolveProjectScope } from '../conversations/projectScope';
 import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { projectConversation } from '../conversations/protocol';
 import { decodeConversationRecordV1, hasUnreadReply, summarizeConversationRecord } from '../conversations/types';
-import { clearQuietForFront, escapeMarkdown, offerWritesFirst, writesFirstRuntime, addQuietDrafts, pendingItems, quietDrafts, clearQuietDrafts, setWritesFirstMemory, settleWritesFirst, writesFirstMessage, type WritesFirstDeps } from './writesFirst';
+import { clearQuietForFront, escapeMarkdown, offerWritesFirst, writesFirstRuntime, addQuietDrafts, pendingItems, quietDrafts, clearQuietDrafts, setWritesFirstMemory, settleWritesFirst, writesFirstMessage, writesFirstLine, type WritesFirstDeps } from './writesFirst';
 import { ROLE_NAME_LIMIT, parseRole, serializeRole } from './roleFiles';
 import { roleFieldsFrom } from './rolesProtocol';
 import { roleStatus, roleTooltip } from '../../webview/src/components/ai-sidebar/team/teamModel';
@@ -127,6 +127,24 @@ async function run(): Promise<void> {
     setWritesFirstMemory(null);
   }
 
+  // ── Spec R7, third trigger: a woken step that needs the person ──
+  assert.equal(
+    writesFirstMessage([{ kind: 'asked', what: 'Send the Northwind draft', question: 'Which address should it go to?' }]),
+    'I need your answer before I go on with "Send the Northwind draft": Which address should it go to? Answer it in Waiting for you.',
+  );
+  assert.equal(
+    writesFirstLine({ kind: 'asked', what: 'Send it', question: 'Please confirm the address.' }),
+    'I need your answer before I go on with "Send it": Please confirm the address. Answer it in Waiting for you.',
+  );
+  {
+    const asks: boolean[] = [];
+    await offerWritesFirst({ id: 'r', name: 'R', runtimeId: 'codex' }, [{ kind: 'asked', what: 'A', question: 'B' }], {
+      lastPosted: () => undefined, setLastPosted: async () => undefined, writesFirstOn: () => true,
+      post: async (input) => { asks.push(input.waitsForYes); return true; },
+    });
+    assert.deepEqual(asks, [true]);
+  }
+
   // ── A role name is capped; it never reaches a model as the person's words ──
   assert.equal(parseRole('x', `---\nname: ${'N'.repeat(500)}\n---\n`).name.length, ROLE_NAME_LIMIT);
 
@@ -155,6 +173,8 @@ async function run(): Promise<void> {
     assert.equal(first.lifecycle.state, 'idle');
     const summary = summarizeConversationRecord(first, now().toISOString());
     assert.equal(hasUnreadReply(summary), true);
+    // Home reads it as "Writer wrote to you", not as a reply (the Experience lead, 16 December 2026).
+    assert.equal(summary.lastReplyUnasked, true);
     const user = first.events.find((e) => e.kind === 'user-message');
     assert.equal(user?.kind === 'user-message' && user.origin, 'role-first');
     // It survives a save and a load.
@@ -175,6 +195,15 @@ async function run(): Promise<void> {
     // The transcript draws a header, not a user bubble (Claude and Codex both).
     const projected = projectionToConversation(projectConversation(second!));
     assert.equal(projected.codexConversation[0].origin, 'role-first');
+    const phone = await controller.postRoleMessage({ roleId: 'writer', runtimeId: 'codex', header: 'From the train', text: 'Here is the draft.', title: 'Writer', userMessage: true, fromPhone: true });
+    assert.ok(phone);
+    const phoneRecord = decodeConversationRecordV1(JSON.parse(JSON.stringify(phone)));
+    const phoneTurn = projectionToConversation(projectConversation(phoneRecord)).codexConversation.at(-1)!;
+    assert.equal(phoneTurn.fromPhone, true);
+    assert.equal(phoneTurn.origin, undefined);
+    assert.equal(phoneTurn.userPrompt, 'From the train');
+    assert.equal(phoneTurn.streamingText, 'Here is the draft.');
+    assert.equal(projected.codexConversation[0].fromPhone, undefined);
     // The face's mark and tooltip.
     const unreadSummary = { ...summary };
     assert.equal(summary.roleWaitsForYes, true);

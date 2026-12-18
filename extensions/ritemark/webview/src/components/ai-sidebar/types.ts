@@ -297,6 +297,7 @@ export interface AgentConversationTurn {
    */
   /** Sprint 194 R7: 'role-first' when a role wrote first, unasked; `userPrompt` is then the header line. */
   origin?: 'human' | 'background-task' | 'role-first';
+  fromPhone?: true;
   /**
    * Sprint 99 (R5): the conversation this turn belongs to. Optional so
    * pre-Sprint-99 saved conversations still load; the store stamps it on
@@ -422,6 +423,7 @@ export interface CodexConversationTurn {
   id: string;
   /** Sprint 194 R7: 'role-first' when a role wrote first, unasked; `userPrompt` is then the header line. */
   origin?: 'role-first';
+  fromPhone?: true;
   /** Sprint 186 R8: @Writer sent this message here from another chat ("From: <title>"). */
   from?: { conversationId: string; title: string };
   /** Sprint 162 PR 5: the theme changes this turn made. */
@@ -563,6 +565,9 @@ export type ExtensionMessage =
   // Sprint 134 (R20): the browser's share question on this sheet
   | { type: 'browser:share-question'; pageId: string; title: string }
   | { type: 'browser:share-question-clear' }
+  /** Sprint 194 R2: a booking's consent question, and its clearing once the folder answered. */
+  | { type: 'role/consent-question'; conversationId: string; line: string; ask: string; allow: string; here: string }
+  | { type: 'role/consent-decided' }
   | { type: 'ai-streaming'; content: string }
   | { type: 'ai-result'; success: boolean; message?: string }
   | { type: 'ai-widget'; toolName: string; args: Record<string, unknown>; selection: EditorSelection }

@@ -33,7 +33,7 @@ STAGE="$(mktemp -d "${TMPDIR:-/tmp}/rm-overlay.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/media" "$STAGE/binaries"
 cp -R "$EXT/out" "$STAGE/out"
-cp "$EXT/media/webview.js" "$EXT/media/office-preview.js" "$STAGE/media/"
+cp "$EXT/media/"{webview,office-preview}.{js,NOTICES.txt} "$STAGE/media/"
 # The view and tab icons (44 KB): a branch that adds a view container or panel
 # icon (Sprint 130's Tasks) shows it only if the icon file comes along.
 cp "$EXT"/media/*.svg "$STAGE/media/"

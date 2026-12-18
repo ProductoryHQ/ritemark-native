@@ -63,6 +63,8 @@
     "webview/src/components/ai-sidebar/RenderedMarkdown.test.ts": "node --import tsx",
     "webview/src/components/ai-sidebar/dictatedText.test.ts": "node --import tsx",
     "webview/src/components/ai-sidebar/team/roleMention.test.ts": "npx tsx --tsconfig webview/tsconfig.json",
+    "webview/src/components/SignedChip.test.ts": "npx tsx --tsconfig webview/tsconfig.json",
+    "webview/src/components/ai-sidebar/team/rolePhone.test.ts": "npx tsx --tsconfig webview/tsconfig.json",
     "webview/src/components/ai-sidebar/team/roleStep.test.ts": "npx tsx --tsconfig webview/tsconfig.json",
     "webview/src/components/comment/commentDictation.test.ts": "npx tsx --tsconfig webview/tsconfig.json",
     "webview/src/components/decks/publishFailureFeedback.test.ts": "node --import tsx",

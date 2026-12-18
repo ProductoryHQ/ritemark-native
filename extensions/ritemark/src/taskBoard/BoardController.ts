@@ -20,6 +20,8 @@
  *   spec.md (R3, R5, R7), technical-plan.md (W2)
  */
 
+import { phoneTime, signDraft, unchangedDraft } from '../phone/signDraft';
+import { isDraftApproval, phoneWords } from '../phone/phoneWords';
 import type { RoleRunsOn } from '../roles/teamTypes';
 import type { AgentId } from '../agent/types';
 import {
@@ -52,6 +54,7 @@ import {
   WIP_LIMIT_MAX,
   type BoardAnswer,
   type BoardRoleView,
+  type BoardStepLineView,
   type BoardCall,
   type BoardCardView,
   type BoardErrorCode,
@@ -119,11 +122,15 @@ export interface BoardControllerDependencies {
   fileExists: (relativePath: string) => Promise<boolean>;
   /** Sprint 186 R8: the project's roles that can be read, for Give to (none when absent). */
   roles?: () => BoardRoleView[];
+  /** Sprint 194 PR 4b: the cards' step lines, read from the roles' step files for each snapshot. */
+  steps?: () => BoardStepLineView[];
   roleForAction?: (id: string) => BoardRoleView | undefined;
   setBadge?: (count: number) => void;
   /** Idea review (W6): one tool-free call to an agent; rejects with the copy to show. */
   reviewer?: { review(input: IdeaReviewInput): Promise<ReviewFields> };
   now?: () => Date;
+  phoneLanguage?: () => boolean;
+  postSignedDraft?: (input: { roleId: string; runtimeId: AgentId; choice: string; reply: string }) => Promise<void>;
   /** The operating system, for the trash's name in a refusal (tests); `process.platform` when absent. */
   platform?: NodeJS.Platform;
   /** How long Try again waits for a read before it answers (tests); a stuck read goes on after the answer. */
@@ -231,6 +238,8 @@ export class BoardController {
   /** Cards between "start this" and the ledger recording it: a second Give to
    *  (a double click, an auto-start racing the user) is refused as busy. */
   private readonly starting = new Set<string>();
+  /** A phone draft ask must finish its restricted turn before it can be answered. */
+  private readonly pendingPhoneAsks = new Map<string, string>();
   /** Ideas an agent is reviewing now. In memory: a review takes under a minute
    *  and is never resumed. */
   private readonly reviewing = new Map<string, { runtimeId: AgentId; since: string }>();
@@ -297,6 +306,7 @@ export class BoardController {
     for (const entry of cards) {
       const { card } = entry;
       const handoff = handoffs.get(card.id) ?? null;
+      const phoneDraft = this.phoneDraft(card);
       // An archived card is off the board: it waits on nobody (D15).
       const isArchived = card.archived !== undefined;
       const who = isArchived ? { move: null, call: null, since: null } : deriveWho(card, handoff);
@@ -312,6 +322,7 @@ export class BoardController {
         updated: card.updated ?? null,
         result: card.result ?? null,
         ask: card.ask ?? null,
+        ...(phoneDraft ? { draftApprovalLine: phoneWords(this.deps.phoneLanguage?.() ?? false).approveLine('', phoneDraft.path) } : {}),
         review: card.review ?? null,
         reviewing: this.reviewing.get(card.id) ?? null,
         reviewFailure: this.reviewFailures.get(card.id) ?? null,
@@ -323,7 +334,7 @@ export class BoardController {
         move: who.move,
         call: who.call,
         nextUp: card.id === nextUp,
-        locked: Boolean(handoff && ACTIVE_HANDOFF_STATES.has(handoff.state)),
+        locked: this.pendingPhoneAsks.has(card.id) || Boolean(handoff && ACTIVE_HANDOFF_STATES.has(handoff.state)),
         checkboxes: countCheckboxes(card.description),
       });
     }
@@ -352,6 +363,7 @@ export class BoardController {
       }),
       defaultRuntime: this.defaultRuntime(),
       roles: this.deps.roles?.() ?? [],
+      steps: this.deps.steps?.() ?? [],
       revision,
       boardId: this.store.id,
     };
@@ -900,8 +912,71 @@ export class BoardController {
     if (!card.ask) return answerError('invalid', 'There is no decision waiting on this card.');
     const option = card.ask.options[optionIndex];
     if (option === undefined) return answerError('invalid', 'That option is not on the card.');
+    const draft = this.phoneDraft(card);
+    if (draft && /^(approve|kinnita)$/i.test(option)) {
+      return this.signComputerDraft(card, draft, option);
+    }
     const runtime = this.roleRuntimeOf(cardId) ?? runtimeOfActor(card.ask.by) ?? this.ledger.list().get(cardId)?.runtimeId ?? this.defaultRuntime();
     return this.answerWith(card, runtime, option);
+  }
+
+  /** A verified phone-turn draft is held locally, keyed to this exact question. */
+  async markPhoneDraft(cardId: string, askAt: string, roleId: string, draft?: { path: string; hash: string }): Promise<void> {
+    try {
+      const card = await this.store.get(cardId);
+      if (!draft || !card?.ask || card.ask.at !== askAt || card.archived !== undefined || !isDraftApproval(card.ask.options)) return;
+      await this.store.mutate(cardId, null, current => {
+        if (current.ask?.at !== askAt || JSON.stringify(current.ask) !== JSON.stringify(card.ask)) {
+          throw new BoardStoreError('invalid', 'That decision is no longer waiting.');
+        }
+        return { ...current, files: current.files.includes(draft.path) ? current.files : [...current.files, draft.path] };
+      });
+      await this.deps.settings.update(`ritemark.phone.ask.${cardId}`, {
+        ...draft, roleId, ask: card.ask,
+      });
+    } finally {
+      if (this.pendingPhoneAsks.get(cardId) === askAt) this.pendingPhoneAsks.delete(cardId);
+      this.scheduleRefresh();
+    }
+  }
+
+  private phoneDraft(card: Card): { path: string; hash: string; roleId: string } | undefined {
+    if (!card.ask || card.archived !== undefined) return;
+    const saved = this.deps.settings.get<{ path: string; hash: string; roleId: string; ask: Card['ask'] }>(`ritemark.phone.ask.${card.id}`);
+    if (saved && card.files.includes(saved.path) && JSON.stringify(saved.ask) === JSON.stringify(card.ask)) return saved;
+  }
+
+  private async signComputerDraft(card: Card, draft: { path: string; hash: string; roleId: string }, choice: string): Promise<BoardAnswer> {
+    if (this.isLocked(card.id)) return answerError('busy', 'The agent is still working on this card.');
+    const words = phoneWords(this.deps.phoneLanguage?.() ?? false);
+    const now = this.now();
+    const file = { ...draft, workspace: this.store.folderPath, memory: this.deps.settings, now };
+    const current = await this.store.get(card.id);
+    if (!current || current.ask?.at !== card.ask?.at || this.phoneDraft(current)?.hash !== draft.hash || !unchangedDraft(file)) return answerError('invalid', words.stale);
+    try {
+      await signDraft(file, 'computer');
+    } catch {
+      return answerError('write-failed', words.signFailed(draft.path));
+    }
+    const reply = words.signed(phoneTime(now), draft.path);
+    const answer = await this.answerWith(card, null, choice, card.ask!.at);
+    const runtimeId = runtimeOfActor(card.ask!.by);
+    if (runtimeId) await this.deps.postSignedDraft?.({ roleId: draft.roleId, runtimeId, choice, reply });
+    return answer;
+  }
+
+  async phoneDecisionIsCurrent(cardId: string, askAt: string, choice: string): Promise<boolean> {
+    const card = await this.store.get(cardId);
+    return Boolean(card && !this.isLocked(cardId) && card.archived === undefined && card.ask?.at === askAt && card.ask.options.includes(choice));
+  }
+
+  /** The phone continuation uses the restricted phone runner, after this shared decision mutation. */
+  async answerFromPhone(cardId: string, askAt: string, choice: string, signal?: AbortSignal): Promise<BoardAnswer> {
+    const card = await this.store.get(cardId);
+    if (!card || card.archived !== undefined || card.ask?.at !== askAt || !card.ask.options.includes(choice)) {
+      return answerError('invalid', 'That decision is no longer waiting.');
+    }
+    return this.answerWith(card, null, choice, askAt, signal);
   }
 
   async retry(cardId: string, runtimeId?: AgentId): Promise<BoardAnswer> {
@@ -965,7 +1040,7 @@ export class BoardController {
   }
 
   /** ask_user: leave a decision on the card; the answer comes back as a turn. */
-  async askUser(cardId: string, actor: BoardActor, input: { question: string; options: string[] }): Promise<BoardAnswer> {
+  async askUser(cardId: string, actor: BoardActor, input: { question: string; options: string[]; holdPhoneDraftApproval?: boolean }): Promise<BoardAnswer & { askedAt?: string }> {
     const question = input.question.replace(/\s+/g, ' ').trim();
     if (!question) return answerError('invalid', 'The question is empty.');
     if (question.length > CARD_LIMITS.question) return answerError('invalid', `A question can be at most ${CARD_LIMITS.question} characters.`);
@@ -976,14 +1051,21 @@ export class BoardController {
     if (options.some((option) => option.length > CARD_LIMITS.option)) {
       return answerError('invalid', `Each option can be at most ${CARD_LIMITS.option} characters.`);
     }
+    if (this.pendingPhoneAsks.has(cardId)) return answerError('busy', 'The agent is still working on this card.');
     const at = this.now().toISOString();
+    const hold = input.holdPhoneDraftApproval && isDraftApproval(options);
+    if (hold) this.pendingPhoneAsks.set(cardId, at);
     try {
       await this.store.mutate(cardId, { by: actor, what: `Asked: ${shortTitle(question)}` }, (card) => ({
         ...card,
         ask: { by: actor, at, question, options },
       }));
-      return { ok: true, cardId };
+      if (this.deps.settings.get(`ritemark.phone.ask.${cardId}`)) {
+        await this.deps.settings.update(`ritemark.phone.ask.${cardId}`, undefined);
+      }
+      return { ok: true, cardId, askedAt: at };
     } catch (error) {
+      if (hold) this.pendingPhoneAsks.delete(cardId);
       return fromStoreError(error);
     }
   }
@@ -1002,12 +1084,16 @@ export class BoardController {
 
   // ── Internals ─────────────────────────────────────────────────────────────
 
-  private async answerWith(card: Card, runtime: AgentId, choice: string): Promise<BoardAnswer> {
+  private async answerWith(card: Card, runtime: AgentId | null, choice: string, askAt?: string, signal?: AbortSignal): Promise<BoardAnswer> {
     if (this.isLocked(card.id)) return answerError('busy', 'The agent is still working on this card.');
-    const gate = await this.availability(runtime);
+    const gate = runtime ? await this.availability(runtime) : null;
     if (gate) return gate;
     try {
       await this.store.mutate(card.id, { by: 'you', what: `You chose: ${shortTitle(choice)}` }, (current) => {
+        if (signal?.aborted) throw new BoardStoreError('invalid', 'The phone contact was stopped.');
+        if (askAt && (current.ask?.at !== askAt || !current.ask.options.includes(choice))) {
+          throw new BoardStoreError('invalid', 'That decision is no longer waiting.');
+        }
         const next: Card = { ...current };
         delete next.ask;
         return next;
@@ -1015,6 +1101,8 @@ export class BoardController {
     } catch (error) {
       return fromStoreError(error);
     }
+    if (this.phoneDraft(card)) await this.deps.settings.update(`ritemark.phone.ask.${card.id}`, undefined);
+    if (!runtime) return { ok: true, cardId: card.id };
     const fresh = (await this.store.get(card.id)) ?? card;
     return this.startTurn(fresh, runtime, { kind: 'answer', text: `I choose: ${choice}` }, null);
   }
@@ -1169,7 +1257,7 @@ export class BoardController {
   }
 
   private isLocked(cardId: string): boolean {
-    if (this.starting.has(cardId)) return true;
+    if (this.starting.has(cardId) || this.pendingPhoneAsks.has(cardId)) return true;
     const handoff = this.ledger.list().get(cardId);
     return Boolean(handoff && ACTIVE_HANDOFF_STATES.has(handoff.state));
   }

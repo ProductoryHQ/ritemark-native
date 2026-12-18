@@ -32,14 +32,17 @@ test('only changes an extension release rebuilds or ships count as delivered', (
     'src/ai/modelCatalog/testdata/auto-row.fixture.json': 'compiled',
     'webview/src/App.tsx': 'compiled',
     'webview/index.html': 'compiled',
+    'webview/vite.config.ts': 'compiled',
+    'webview/postcss.config.js': 'compiled',
+    'webview/tailwind.config.ts': 'compiled',
     'webview/package-lock.json': 'compiled',
     'esbuild.config.mjs': 'compiled',
     'tsconfig.json': 'compiled',
     'package.json': 'shipped',
-    'media/webview.js': 'shipped',
-    'media/office-preview.js': 'shipped',
-    'media/office-preview.NOTICES.txt': 'shipped',
-    'media/webview.NOTICES.txt': 'shipped',
+    'media/webview.js': 'generated',
+    'media/office-preview.js': 'generated',
+    'media/office-preview.NOTICES.txt': 'generated',
+    'media/webview.NOTICES.txt': 'generated',
     'scripts/run-flow-test.ts': 'dev-only',
     '.gitignore': 'dev-only',
     'binaries/agents/manifest.json': 'shell-tier',
@@ -147,6 +150,8 @@ test('the CLI lists what changed since a ref and an extension release would not 
     write('esbuild.config.mjs', "export const external = ['vscode', 'pdfkit'];\n");
     write('package-lock.json', JSON.stringify(lock({ 'node_modules/pdfkit': pkg('0.17.2'), 'node_modules/marked': pkg('4.3.0') })));
     write('src/extension.ts', 'export {};\n');
+    write('media/webview.js', 'old generated output\n');
+    write('webview/src/App.tsx', 'export {};\n');
     write('producticons/ritemark-product-icon-theme.json', '{}\n');
     git('init', '-q');
     git('add', '-A');
@@ -156,6 +161,9 @@ test('the CLI lists what changed since a ref and an extension release would not 
     assert.equal(run('v1.0.0').stdout, '', 'nothing changed yet');
 
     write('src/extension.ts', 'export const changed = true;\n');
+    fs.unlinkSync(path.join(repo, 'extensions/ritemark/media/webview.js'));
+    write('webview/src/App.tsx', 'export const updated = true;\n');
+    write('webview/vite.config.ts', 'export default {};\n');
     write('scripts/dev-tool.ts', 'export {};\n');
     write('producticons/ritemark-product-icon-theme.json', '{"weight":"400"}\n');
     write('package-lock.json', JSON.stringify(lock({ 'node_modules/pdfkit': pkg('0.17.3'), 'node_modules/marked': pkg('4.4.0') })));

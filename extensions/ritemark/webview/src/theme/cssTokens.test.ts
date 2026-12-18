@@ -68,4 +68,19 @@ for (const file of sources(root)) {
 }
 assert.deepEqual(voidingShadows, [], `a shadow-* token set to none voids any ring drawn with it (use 0 0 #0000):\n  ${voidingShadows.join('\n  ')}`);
 
+// #1326: the shared popover keeps the Light ring and gains the skill picker's stronger Dark ring and shadow.
+const css = fs.readFileSync(path.join(root, 'index.css'), 'utf8');
+const light = /:root\s*\{[^}]*--r-popover-ring:[^}]*\}/.exec(css)?.[0] ?? '';
+const dark = /body\.vscode-dark,\s*body\.ritemark-dark,[^{}]*\{[^}]*\}/.exec(css)?.[0] ?? '';
+assert.match(light, /--r-popover-ring: var\(--r-hairline\);/);
+assert.match(light, /--r-popover-shadow: 0 16px 34px -10px rgba\(30, 27, 75, 0\.28\);/);
+assert.match(dark, /--r-popover-ring: rgba\(165, 180, 252, 0\.4\);/);
+assert.match(dark, /--r-popover-shadow: 0 18px 40px -8px rgba\(0, 0, 0, 0\.7\);/);
+const popover = fs.readFileSync(path.join(root, 'components/ui/popover.tsx'), 'utf8');
+assert.match(popover, /shadow-\[shadow:0_0_0_1px_var\(--r-popover-ring\),var\(--r-popover-shadow\)\]/);
+const roleSheet = fs.readFileSync(path.join(root, 'components/ai-sidebar/team/RoleSheet.tsx'), 'utf8');
+const skillPicker = /<PopoverContent\b[\s\S]*?>/.exec(roleSheet)?.[0] ?? '';
+assert.ok(skillPicker);
+assert.doesNotMatch(skillPicker, /shadow-|vscode-dark/, 'the role sheet uses the shared popover look');
+
 console.log(`cssTokens.test.ts: all passed (${used.size} tokens used, all defined)`);

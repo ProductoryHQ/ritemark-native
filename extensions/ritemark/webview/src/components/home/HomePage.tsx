@@ -176,7 +176,11 @@ function Waiting({ state, now }: { state: HomeState; now: number }) {
                 onClick={() => send({ type: 'home/open-waiting', id: item.id })}
               >
                 <span className="rh-wait-icon">
-                  {item.source === 'chat' && item.kind === 'reply' && item.colorSlot !== null
+                  {/* Sprint 194 (the Experience lead, 18 December 2026): a role's unasked message is in the role's
+                      colours, as on the history dot: red while it waits for a yes, the accent when only unread */}
+                  {item.role
+                    ? <span data-role-wait={item.roleWaitsForYes ? 'yes' : 'unread'} style={{ color: item.roleWaitsForYes ? 'var(--r-error)' : 'var(--r-accent)' }}><Icon name="chat-circle" size={16} tone="inherit" /></span>
+                    : item.source === 'chat' && item.kind === 'reply' && item.colorSlot !== null
                     ? <ConversationBubbleIcon identityColorSlot={item.colorSlot} size={16} />
                     : <Icon name={waitingIcon(item)} size={16} tone="inherit" />}
                 </span>

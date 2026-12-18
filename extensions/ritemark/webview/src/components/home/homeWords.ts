@@ -231,6 +231,8 @@ export function waitingWords(item: HomeWaitingItem): { text: string; quote?: str
       case 'plan-review':
         return { ...named(`${ai}’s plan waits for you in`), tag: null }
       default:
+        // Sprint 194 (the Experience lead, 16 December 2026): a role's unasked message isn't a reply
+        if (item.role) return { text: `${item.role} wrote to you`, tag: null }
         return item.quoted ? { text: `${ai} replied to`, quote: quoteWords(item.title), tag: null } : { text: `${ai} replied in ${item.title}`, tag: null }
     }
   }

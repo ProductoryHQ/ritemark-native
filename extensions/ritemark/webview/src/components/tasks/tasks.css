@@ -205,6 +205,10 @@
 .cp-block .tb-actions { margin-top: 14px; flex-wrap: wrap; }
 .cp-changed { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--r-ink-muted); }
 .cp-line { margin: 20px 0 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font: 500 13px var(--ritemark-ui-font-family); }
+/* Sprint 194 PR 4b: a card's step lines sit close under its block, one quiet line each */
+.cp-steps { margin-top: 12px; }
+.cp-steps .cp-step { margin: 4px 0; font-weight: 400; align-items: flex-start; flex-wrap: nowrap; }
+.cp-steps .cp-step > span { min-width: 0; }
 .cp-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--r-hairline); }
 .cp-files .cp-label { margin-right: 4px; }
 .cp-files .tb-file, .cp-changed .tb-file { font-size: 12.5px; padding: 3px 9px; }

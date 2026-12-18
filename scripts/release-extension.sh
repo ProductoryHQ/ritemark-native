@@ -115,6 +115,7 @@ echo "Building webview bundles..."
 (
     cd "$EXTENSION_DIR/webview"
     npm ci
+    rm -f ../media/{webview,office-preview}.{js,NOTICES.txt}
     npm run build
 )
 "$SCRIPT_DIR/check-webview-bundles.sh" "$EXTENSION_DIR/media"
@@ -142,6 +143,12 @@ fi
 # Compile with RITEMARK_GOOGLE_CLIENT_ID/_SECRET set (see RELEASING.md).
 if ! node "$PROJECT_ROOT/scripts/check-google-oauth-build.mjs" "$EXTENSION_DIR/out/extension.js"; then
     echo -e "${RED}Error: recompile the extension with the Google OAuth client before releasing.${NC}"
+    exit 1
+fi
+
+# Sprint 195: an update must also carry the Telegram app identity for QR setup.
+if ! node "$PROJECT_ROOT/scripts/check-telegram-app-build.mjs" "$EXTENSION_DIR/out/phone/phoneHost.js"; then
+    echo -e "${RED}Error: recompile the extension with the Telegram app identity before releasing.${NC}"
     exit 1
 fi
 
@@ -188,7 +195,7 @@ EOF
 #
 # Nothing outside this list reaches users: the installer lays these files over
 # the app's bundled extension. The preflight's unshipped-changes check keeps the
-# same list (SHIPPED_FILES in scripts/list-unshipped-extension-changes.mjs), and
+# same payload list (SHIPPED_FILES in scripts/list-unshipped-extension-changes.mjs), and
 # scripts/list-unshipped-extension-changes.test.mjs fails if the two differ.
 FILES=$(find "$EXTENSION_DIR/out" -type f -name '*.js' -not -name '*.map' | sed "s|^$EXTENSION_DIR/||" | sort)
 FILES="$FILES

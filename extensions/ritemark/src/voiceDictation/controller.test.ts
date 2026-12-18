@@ -4,6 +4,7 @@
  * Run: npx tsx src/voiceDictation/controller.test.ts
  */
 import assert from 'node:assert/strict';
+import { performance } from 'node:perf_hooks';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -58,6 +59,7 @@ interface Call { wav: Buffer; finish: (result: TranscriptionResult) => void; lan
 function harness(overrides: { modelExists?: boolean; mode?: DictationMode; recallCallMs?: number; modelPath?: string; callMs?: number; audioLevel?: (pcm: Buffer) => AudioLevel; lastLanguage?: string } = {}) {
   const messages: Array<Record<string, unknown>> = [];
   const notices: string[] = [];
+  const timingLines: string[] = [];
   const calls: Call[] = [];
   const state = { autoFinish: false };
   let waiting: (() => void) | null = null;
@@ -74,6 +76,7 @@ function harness(overrides: { modelExists?: boolean; mode?: DictationMode; recal
       modelPath: () => overrides.modelPath ?? '/nowhere/model.bin',
       modelExists: () => overrides.modelExists ?? true,
       notify: (message) => { notices.push(message); },
+      logTiming: (line) => { timingLines.push(line); },
       mode: overrides.mode ?? 'live',
       recallCallMs: () => overrides.recallCallMs,
       rememberCallMs: (ms) => { remembered.push(ms); },
@@ -101,7 +104,7 @@ function harness(overrides: { modelExists?: boolean; mode?: DictationMode; recal
   const texts = () => messages.filter(m => m.type === 'dictation:transcription').map(m => m.text);
   const problems = () => messages.filter(m => m.type === 'dictation:problem').map(m => m.problem);
   const statuses = () => messages.filter(m => m.type === 'dictation:status').map(m => m.status);
-  return { controller, messages, notices, calls, state, callStarted, texts, problems, statuses, remembered, captured, languages };
+  return { controller, messages, notices, calls, state, callStarted, texts, problems, statuses, remembered, captured, languages, timingLines };
 }
 
 function ok(text: string): TranscriptionResult {
@@ -246,12 +249,42 @@ async function run(): Promise<void> {
     h.controller.startDictation('auto');
     void h.controller.handleAudioChunk(chunk(PIN_LANGUAGE_SECONDS - 1, 1));
     const stopped = h.controller.stopDictation();
+    const duplicateStop = h.controller.stopDictation();
     await h.callStarted(1);
-    h.calls[0].finish({ success: true, text: 'Kõik on kõige kõige', confidence: 0.4 });
+    const at = performance.now() - 50;
+    const timing = {
+      model: 'model.bin', threads: 12, language: 'et', audioSeconds: PIN_LANGUAGE_SECONDS - 1,
+      audioReadyAt: at, spawnRequestedAt: at + 1, spawnedAt: at + 3, firstOutputAt: at + 4, closedAt: at + 20,
+      whisperMs: { load: 5, total: 14 },
+    };
+    h.calls[0].finish({ success: true, text: 'Kõik on kõige kõige', confidence: 0.4, timing });
     await h.callStarted(2);
     assert.equal(h.calls[1].language, 'auto', 'a short clip is heard again too');
-    h.calls[1].finish({ success: true, text: 'Can you rewrite', language: 'en', confidence: 0.95 });
-    await stopped;
+    assert.deepEqual(h.timingLines, [], 'the line waits until the rerun finishes');
+    h.calls[1].finish({
+      success: true, text: 'Can you rewrite', language: 'en', confidence: 0.95,
+      timing: { ...timing, language: 'auto', whisperMs: { load: 4, total: 15 } },
+    });
+    await Promise.all([stopped, duplicateStop]);
+    assert.equal(h.timingLines.length, 1);
+    const prefix = '[ritemark] Dictation timing ';
+    assert.ok(h.timingLines[0].startsWith(prefix));
+    assert.ok(!h.timingLines[0].includes('Can you rewrite'), 'the log contains no transcript');
+    const logged = JSON.parse(h.timingLines[0].slice(prefix.length));
+    assert.equal(logged.os, `${process.platform}-${process.arch}`);
+    assert.equal(logged.languageMode, 'remembered');
+    assert.ok(logged.textSentAfterStopMs >= 0);
+    assert.deepEqual(logged.calls.map((call: { language: string; guardRerun: boolean }) => [call.language, call.guardRerun]),
+      [['et', false], ['auto', true]]);
+    const [pass] = logged.calls;
+    assert.equal(pass.model, 'model.bin');
+    assert.equal(pass.threads, 12);
+    assert.equal(pass.audioSeconds, PIN_LANGUAGE_SECONDS - 1);
+    assert.equal(pass.spawnedAfterStopMs - pass.audioReadyAfterStopMs, 3);
+    assert.equal(pass.firstOutputAfterStopMs - pass.spawnedAfterStopMs, 1);
+    assert.equal(pass.spawnMs, 2);
+    assert.equal(pass.wallMs, 17);
+    assert.deepEqual(pass.whisperMs, { load: 5, total: 14 });
     assert.deepEqual(h.texts(), ['Can you rewrite'], 'the surer text wins');
     assert.deepEqual(h.languages, ['et'], 'the remembered language stays');
     h.controller.startDictation('auto');

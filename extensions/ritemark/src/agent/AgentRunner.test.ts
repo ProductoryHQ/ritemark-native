@@ -530,6 +530,23 @@ async function testSyntheticAuthSuccessEnvelopeFailsTheTurn(): Promise<void> {
   }, 'the SDK terminal is_error bit remains authoritative even with prior assistant activity');
 }
 
+function testWriteCompletionCallback() {
+  const files: string[] = [];
+  const written: string[] = [];
+  processAssistantMessage({ type: 'assistant', message: { content: [
+    { type: 'tool_use', id: 'good', name: 'Write', input: { file_path: 'draft.md' } },
+    { type: 'tool_use', id: 'bad', name: 'Edit', input: { file_path: 'other.md' } },
+    { type: 'tool_use', id: 'read', name: 'Read', input: { file_path: 'read.md' } },
+  ] } } as Parameters<typeof processAssistantMessage>[0], files, () => undefined);
+  processToolResultMessage({ type: 'user', message: { content: [
+    { type: 'tool_result', tool_use_id: 'good', content: 'Written' },
+    { type: 'tool_result', tool_use_id: 'bad', is_error: true, content: 'Failed' },
+    { type: 'tool_result', tool_use_id: 'read', content: 'Read' },
+  ] } } as Parameters<typeof processToolResultMessage>[0], files, undefined, (file) => written.push(file));
+  assert.deepEqual(written, ['draft.md']);
+  assert.deepEqual(files, written);
+}
+
 function testDocumentStepEvents() {
   const files: string[] = [];
   const events: Array<Parameters<Parameters<typeof processAssistantMessage>[2]>> = [];
@@ -585,6 +602,7 @@ function testDeclinedToolUseStep() {
 }
 
 async function main() {
+  testWriteCompletionCallback();
   testDocumentStepEvents();
   testDeclinedToolUseStep();
   testCanonicalModelIdentityMatching();

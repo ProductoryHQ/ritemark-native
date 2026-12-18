@@ -696,23 +696,27 @@ export class ConversationController {
   /**
    * Sprint 194 R7 (writes first): a role writes in its own chat, unasked, with no turn running. Appends one finished
    * turn: a host-written header (`origin: 'role-first'`) and the role's message. The role's latest free chat gets it,
-   * else a new chat for the role. Unread unless that chat is in front. Returns the chat, or null when the role's
-   * latest chat is busy (working or waiting on the person); the caller tries again later.
+   * else a new chat for the role. Unread unless that chat is in front. A role writing first waits for a busy
+   * chat to finish. A completed phone turn or computer signature can go into a new role chat in the meantime.
    */
-  async postRoleMessage(input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string; waitsForYes?: boolean }): Promise<ConversationRecordV1 | null> {
+  async postRoleMessage(input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string; waitsForYes?: boolean; userMessage?: true; fromPhone?: true }): Promise<ConversationRecordV1 | null> {
     if (this.disposed) throw new Error('Conversation controller is disposed');
     const scope = this.dependencies.currentScope();
     const summaries = (await this.dependencies.store.list(scope.scopeId))
       .filter((summary) => summary.integrity === 'verified' && summary.roleId === input.roleId)
       .sort((a, b) => Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt));
-    const latest = summaries[0];
-    if (latest && (latest.lifecycle.state === 'working' || latest.lifecycle.state === 'needs-user')) return null;
+    const newest = summaries[0];
+    const busy = newest && (newest.lifecycle.state === 'working' || newest.lifecycle.state === 'needs-user');
+    if (busy && !input.userMessage) return null;
+    const latest = busy ? undefined : newest;
     const occurredAt = this.now().toISOString();
     const turnId = this.randomId();
     const events = (sequence: number): ConversationEventV1[] => [
       {
         kind: 'user-message', eventId: this.randomId(), turnId, sequence, occurredAt, runtimeId: input.runtimeId,
-        text: input.header, mode: null, attachments: [], origin: 'role-first',
+        text: input.header, mode: null, attachments: [],
+        ...(input.userMessage ? {} : { origin: 'role-first' as const }),
+        ...(input.fromPhone ? { fromPhone: true as const } : {}),
         ...(input.waitsForYes ? { waitsForYes: true as const } : {}),
       },
       {
@@ -721,7 +725,7 @@ export class ConversationController {
       },
     ];
     const unreadMark = new Date(Date.parse(occurredAt) - 1).toISOString();
-    let record: ConversationRecordV1;
+    let record: ConversationRecordV1 | undefined;
     if (latest) {
       record = await this.mutateLatest(latest.conversationId, latest.bindingGeneration, (current) => {
         if (current.lifecycle.state === 'working' || current.lifecycle.state === 'needs-user') return null;
@@ -733,8 +737,12 @@ export class ConversationController {
           ...(inFront ? { readAt: occurredAt } : current.readAt ? {} : { readAt: unreadMark }),
         };
       });
-      if (record.events[record.events.length - 1]?.turnId !== turnId) return null;
-    } else {
+      if (record.events[record.events.length - 1]?.turnId !== turnId) {
+        if (!input.userMessage) return null;
+        record = undefined;
+      }
+    }
+    if (!record) {
       record = await this.dependencies.store.create({
         scopeId: scope.scopeId,
         scope: scope.descriptor,

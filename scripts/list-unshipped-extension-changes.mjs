@@ -18,13 +18,18 @@ import { pathToFileURL } from 'node:url';
 
 const EXTENSION_DIR = 'extensions/ritemark/';
 
-/** Shipped as-is besides out/**\/*.js. Must match release-extension.sh's FILES list (the test checks). */
-export const SHIPPED_FILES = [
+// Build outputs can still appear in a diff against a shell released before #1302.
+const GENERATED_WEBVIEW_FILES = [
   'media/webview.js',
   'media/webview.js.map',
   'media/office-preview.js',
   'media/office-preview.NOTICES.txt',
   'media/webview.NOTICES.txt',
+];
+
+/** Extension update payload besides out/**\/*.js. Keep in sync with release-extension.sh. */
+export const SHIPPED_FILES = [
+  ...GENERATED_WEBVIEW_FILES,
   'package.json',
 ];
 
@@ -40,6 +45,7 @@ const matchesAny = (relPath, entries) =>
 
 /** How a change to `relPath` (relative to extensions/ritemark/) fares in an extension release. */
 export function classifyExtensionPath(relPath) {
+  if (matchesAny(relPath, GENERATED_WEBVIEW_FILES)) return 'generated';
   if (matchesAny(relPath, SHIPPED_FILES)) return 'shipped';
   if (matchesAny(relPath, COMPILED_SOURCES)) return 'compiled';
   if (matchesAny(relPath, DEV_ONLY)) return 'dev-only';

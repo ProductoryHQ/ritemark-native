@@ -105,19 +105,6 @@ jobs:
         working-directory: r
         run: ./scripts/check-webview-bundles.sh vscode/extensions/ritemark/media
 
-      # TODO(#1302 PR5): Remove the committed-byte comparison when bundles are untracked.
-      - name: Compare with the committed bundles
-        shell: bash
-        working-directory: r
-        run: |
-          for output in webview.js office-preview.js webview.NOTICES.txt office-preview.NOTICES.txt; do
-            path="extensions/ritemark/media/$output"
-            if ! git show "${RITEMARK_RELEASE_COMMIT:-HEAD}:$path" | cmp -s "vscode/$path" -; then
-              echo "::error::$path: the bundle built on macOS differs from the committed one"
-              exit 1
-            fi
-          done
-
       - name: Remove non-x64-darwin binaries from claude-agent-sdk
         working-directory: r/vscode/extensions/ritemark
         run: |
@@ -154,10 +141,16 @@ jobs:
           RITEMARK_GOOGLE_CLIENT_ID: ${{ secrets.RITEMARK_GOOGLE_CLIENT_ID }}
           RITEMARK_GOOGLE_CLIENT_SECRET: ${{ secrets.RITEMARK_GOOGLE_CLIENT_SECRET }}
           RITEMARK_REQUIRE_GOOGLE_OAUTH: '1'
+          RITEMARK_TELEGRAM_API_ID: ${{ secrets.RITEMARK_TELEGRAM_API_ID }}
+          RITEMARK_TELEGRAM_API_HASH: ${{ secrets.RITEMARK_TELEGRAM_API_HASH }}
+          RITEMARK_REQUIRE_TELEGRAM_APP: '1'
         run: |
           npm run compile
           if [ -f ../../../scripts/check-google-oauth-build.mjs ]; then
             node ../../../scripts/check-google-oauth-build.mjs out/extension.js
+          fi
+          if [ -f ../../../scripts/check-telegram-app-build.mjs ]; then
+            node ../../../scripts/check-telegram-app-build.mjs --warn-if-missing out/phone/phoneHost.js
           fi
 
       # =========================================================================

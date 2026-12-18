@@ -5,7 +5,7 @@ Object.assign(globalThis, { React })
 const { createElement } = React
 const { renderToStaticMarkup } = await import('react-dom/server')
 const { parse } = await import('node-html-parser')
-const { DialogButton, DialogFooter } = await import('./dialog')
+const { DialogBody, DialogButton, DialogFooter } = await import('./dialog')
 
 const row = parse(renderToStaticMarkup(createElement(
   DialogFooter,
@@ -19,6 +19,14 @@ for (const name of ['flex-row', 'flex-nowrap', 'justify-end', 'max-[320px]:gap-1
 }
 assert.deepEqual(row.querySelectorAll('button').map((button) => button.text), ['Cancel', 'Open the other copy', 'Save'])
 
+// #1325: the footer and body have the same horizontal inset, including at 320 px and below.
+const body = parse(renderToStaticMarkup(createElement(DialogBody))).firstElementChild!
+assert.ok(body.classList.contains('p-5'))
+assert.ok(row.classList.contains('px-5'))
+for (const part of [body, row]) {
+  assert.ok(![...part.classList.values()].some((name) => /:p[xlrse]?-/.test(name)), 'no breakpoint changes the horizontal inset')
+}
+
 const [cancel, secondary, save] = row.querySelectorAll('button')
 for (const button of [cancel, secondary, save]) {
   assert.equal(button.getAttribute('data-slot'), 'button')
@@ -29,7 +37,8 @@ for (const button of [cancel, secondary, save]) {
 }
 assert.ok(cancel.parentNode.classList.contains('mr-auto'), 'Cancel sits at the left edge')
 assert.ok(cancel.parentNode.classList.contains('-ml-4'), "Cancel's label sits on the content edge: the margin takes back the button's 16 px")
-assert.ok(cancel.parentNode.classList.contains('max-[320px]:ml-0'), 'In a narrow sheet the footer and button padding already add up to the body edge')
+assert.ok(cancel.parentNode.classList.contains('max-[320px]:-ml-2'), 'In a narrow sheet the margin takes back the button’s 8 px')
+assert.ok(cancel.classList.contains('max-[320px]:px-2'))
 assert.ok(!secondary.parentNode.classList.contains('-ml-4') && !save.parentNode.classList.contains('-ml-4'), 'Only the text button moves')
 assert.ok(cancel.classList.contains('hover:bg-surface-soft'), 'Cancel uses the ghost style')
 assert.ok(![...cancel.classList.values()].some((name) => /^(bg-|border)/.test(name)))
@@ -52,7 +61,7 @@ assert.match(source, /scrollWidth > span\.clientWidth/)
 
 // The footers' own text Cancel buttons (ghost, size sm) take the shared margin, so their labels line up too
 const { DIALOG_TEXT_CANCEL } = await import('./dialog')
-assert.equal(DIALOG_TEXT_CANCEL, '-ml-3 max-[320px]:-ml-1')
+assert.equal(DIALOG_TEXT_CANCEL, '-ml-3')
 const fsMod = await import('node:fs')
 for (const file of ['../ai-sidebar/team/RoleSheet.tsx', '../ai-sidebar/team/RemoveRoleDialog.tsx', '../decks/theme/NewThemeSheet.tsx', '../decks/theme/ThemeTab.tsx', '../settings/WebPagesSettingsCard.tsx', '../publish/PublishSheet.tsx']) {
   const text = fsMod.readFileSync(new URL(file, import.meta.url), 'utf8')

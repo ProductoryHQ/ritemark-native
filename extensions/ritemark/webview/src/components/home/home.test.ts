@@ -129,6 +129,10 @@ assert.deepEqual(posted, [], 'drawing Home sends nothing')
   const css = readFileSync(new URL('./home.css', import.meta.url), 'utf8')
   assert.match(css, /\.rh-tiles \{[^}]*display: flex;[^}]*flex-wrap: wrap;[^}]*gap: 8px/)
   assert.match(css, /\.rh-tile \{[^}]*height: 36px/)
+  // #1304: the note wraps beneath the split action and the narrow card gives the action its whole width.
+  assert.match(css, /\.rh-guide \.rh-guide-go \{[^}]*flex-wrap: wrap;/)
+  assert.match(css, /\.rh-split \{[^}]*flex: none;[^}]*width: max-content;/)
+  assert.match(css, /@container rh-desk \(max-width: 360px\) \{[^}]*padding-inline: 12px;[^}]*\}\s*\.rh-guide \.rh-guide-go \{ margin-left: 0; \}/)
 }
 
 // ── What moved (Sprint 136, Windows round 5): Copilot Chat's line only while it is installed ──
@@ -268,6 +272,16 @@ assert.notEqual(filterProjects(rows, ''), rows, 'a copy, never the list itself')
 const replied = render(home({ waiting: { count: 1, items: [{ id: 'chat:c-9', source: 'chat', kind: 'reply', title: 'Plan Module 5', detail: null, ai: 'Claude', since: ago(3), colorSlot: 4 }] }, others: [] }))
 assert.match(replied, /class="rh-wait-icon"><span class="inline-flex shrink-0 [^"]*" style="color:[^"]+">/)
 assert.match(replied, />Claude replied in Plan Module 5</)
+
+// Sprint 194 (the Experience lead, 16 December 2026): a role's unasked message is "<Role> wrote to you", the chat
+// header's words; a real reply in a role's chat stays "<AI> replied in …"
+const wrote = render(home({ waiting: { count: 1, items: [{ id: 'chat:c-11', source: 'chat', kind: 'reply', title: 'Northwind', detail: null, ai: 'Claude', since: ago(1), colorSlot: 3, role: 'Writer' }] }, others: [] }))
+assert.match(wrote, />Writer wrote to you</)
+assert.doesNotMatch(wrote, /replied/)
+// Its icon is in the role's colours, as on the history dot, never the chat's bubble colour (the Experience lead, 18 December 2026)
+assert.match(wrote, /data-role-wait="unread" style="color:var\(--r-accent\)"/)
+const wroteYes = render(home({ waiting: { count: 1, items: [{ id: 'chat:c-12', source: 'chat', kind: 'reply', title: 'Writer', detail: null, ai: 'Claude', since: ago(1), colorSlot: 3, role: 'Writer', roleWaitsForYes: true }] }, others: [] }))
+assert.match(wroteYes, /data-role-wait="yes" style="color:var\(--r-error\)"/)
 
 // A chat titled by its first message is quoted, "to" not "in", the quote cut inside its marks (the Experience lead, 19 October)
 const quoted = render(home({ waiting: { count: 1, items: [{ id: 'chat:c-10', source: 'chat', kind: 'reply', title: 'In one sentence, what is a module plan?', detail: null, ai: 'Claude', since: ago(2), colorSlot: 1, quoted: true }] }, others: [] }))

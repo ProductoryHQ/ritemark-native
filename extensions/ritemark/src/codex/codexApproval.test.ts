@@ -10,7 +10,7 @@
  */
 
 import * as assert from 'assert';
-import { routeApprovalRequest, CODEX_APPROVAL_METHODS } from './codexApproval';
+import { routeApprovalRequest, CODEX_APPROVAL_METHODS, flowApprovesCodexRequest } from './codexApproval';
 import type { ReviewDecision } from './codexProtocol';
 
 // ============================================================================
@@ -163,4 +163,13 @@ import type { ReviewDecision } from './codexProtocol';
   console.log('✓ Test 10: threadId propagated out of ApprovalRouteResult (Sprint 99 B3)');
 }
 
-console.log('\nAll 10 tests passed!');
+// Test 11 (Sprint 198 PR 1 review): a flow approves only the requests it knows and declines the rest
+{
+  assert.strictEqual(flowApprovesCodexRequest(CODEX_APPROVAL_METHODS.execCommand), true, 'a command request is approved');
+  assert.strictEqual(flowApprovesCodexRequest(CODEX_APPROVAL_METHODS.fileChange), true, 'a file change is approved');
+  assert.strictEqual(flowApprovesCodexRequest('item/permissions/requestApproval'), false, 'an unknown request is declined');
+  assert.strictEqual(flowApprovesCodexRequest(''), false, 'an empty method is declined');
+  console.log('✓ Test 11: a flow declines requests it does not know');
+}
+
+console.log('\nAll 11 tests passed!');

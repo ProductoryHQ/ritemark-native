@@ -31,7 +31,7 @@ Source of truth for behaviour. It comes from [sprint-plan.md](sprint-plan.md), w
 
 ## R2 · Consent in the booking reply
 
-1. If the folder hasn't answered consent yet, the booking reply carries a small card with these words: "<Role> wants to come back to this on its own on <day> at <time>: <what>. Let roles in this folder run booked steps while you're away? They draft and never send."
+1. If the folder hasn't answered consent yet, the booking reply carries a small card with these words: "<Role> wants to come back to this on its own on <day> at <time>: <what>. Let roles and scheduled agents in this folder run while you're away? Roles draft and never send." (The Experience lead, 17 December 2026: the answer is the folder consent, which also governs scheduled agents.)
 2. The buttons are **Allow** and **Only when I'm here**. Allow sets the folder consent to granted. Only when I'm here sets it to declined, and steps then wait as in R6.
 3. The startup toast and the Toolbox switch for scheduled agents stay as they are (Sprint 107).
 

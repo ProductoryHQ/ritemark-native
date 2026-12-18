@@ -28,8 +28,8 @@
 
 ## PR 3: Writes first
 
-- [ ] The consent card in the booking reply (spec R2): Allow / Only when I'm here — split into PR 3b
-- [ ] PR 3b: writes first for an `ask_user` from a woken run (spec R7.1, third trigger), moved here in the review of #1342
+- [x] The consent card in the booking reply (spec R2): Allow / Only when I'm here — split into PR 3b
+- [x] PR 3b: writes first for an `ask_user` from a woken run (spec R7.1, third trigger), moved here in the review of #1342
 - [x] `ConversationController.postRoleMessage`: one finished turn with a `role-first` header, unread unless in front
 - [x] `writesFirst.ts`: fold the items, one message a day, respect the switch
 - [x] The badge counts unread role chats
@@ -38,14 +38,18 @@
 
 ## PR 4: Scheduled rows and the line below a signed card
 
-- [ ] No "Done" chip under a role's unasked message; the thumbs stay (Experience lead, 16 December)
-- [ ] Home's Waiting for you says "<Role> wrote to you" for a role's message, the chat header's words; "<AI> replied in …" stays for real replies (Experience lead, 16 December)
-- [ ] The history icon's amber unread dot: check whether role messages light it; if so, unread is the accent and a yes is red, with no fourth colour (Experience lead, 16 December)
-- [ ] Shots of the Home line and a message without "Done", Light and Dark
-- [ ] The card's line when the person's edit stopped a write (spec R4.2; the step file notes `edited-by-person`)
-- [ ] "Waits until tomorrow" from `StepScheduler.waits`
-- [ ] Open steps in the Toolbox with Open card, Run now and Drop
-- [ ] The step's line below a signed card
+- [x] (PR 3b) Quiet drafts that land while the role's chat is in front keep their mark until the chat is next opened (review of #1342)
+- [x] (PR 4a) No "Done" chip under a role's unasked message; the thumbs stay (Experience lead, 16 December)
+- [x] (PR 4a) Home's Waiting for you says "<Role> wrote to you" for a role's message, the chat header's words; "<AI> replied in …" stays for real replies (Experience lead, 16 December)
+- [x] (PR 4a) The history icon's amber unread dot: check whether role messages light it; if so, unread is the accent and a yes is red, with no fourth colour (Experience lead, 16 December). They did; a role's chat now marks it red for a yes and in the accent when only unread
+- [x] (PR 4a) Shots of the Home line and a message without "Done", Light and Dark
+- [x] (PR 4b) The card's line when the person's edit stopped a write (spec R4.2; the step file notes `edited-by-person`)
+- [x] (PR 4a) "Waits until tomorrow" from `StepScheduler.waits`
+- [x] (PR 4a) Open steps in the Toolbox with Open card, Run now and Drop
+- [x] (PR 4b) The step's line below a signed card
+- [x] (PR 4b) "Interrupted" on the card for a run Ritemark's closing cut short
+- [x] (PR 4b) Step runs named in the Toolbox's history, with no "Approval needed" (review of #1369); OpenCode calls in a woken step count against its tool turns
+- [x] (PR 4b) The Scheduled banner's Allow and Pause look like buttons (#1371); on Home, a role's yes first among replies of the same minute (the Experience lead, 18 December)
 - [ ] Shots to the Experience lead before the merge
 
 ## PR 5: Live checks

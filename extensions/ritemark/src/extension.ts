@@ -72,7 +72,7 @@ import { registerPageCommands } from './browser/pageCommands';
 import { BrowserHistoryStore } from './browser/BrowserHistoryStore';
 import { BrowserNavigationRecorder, DID_NAVIGATE_COMMAND } from './browser/browserNavigationRecorder';
 import { BrowserPanelProvider } from './browser/BrowserPanelProvider';
-import { initDaemon } from './daemon/index';
+import { initDaemon, stopPhoneService } from './daemon/index';
 import { findReplacedTextTab, findStuckMarkdownTabs } from './utils/stickyTabHealer';
 import { applyFirstRunThemeSettings } from './firstRunThemeSettings';
 import { openControlCatalogueIfAsked } from './views/ControlCataloguePanel';
@@ -532,6 +532,12 @@ export function activate(context: vscode.ExtensionContext) {
   });
 
   unifiedViewProvider.setSourceReader((request) => projectSearch.host.readDocument(request));
+  // Sprint 194 R9: a Scheduled step's Open card in the Toolbox
+  context.subscriptions.push(vscode.commands.registerCommand('ritemark.roles.openStepCard', async (cardId: unknown) => {
+    if (typeof cardId === 'string' && /^[a-z0-9]{6}$/.test(cardId) && isEnabled('task-board')) {
+      await taskBoard?.cardPages?.open({ cardId, preserveFocus: false });
+    }
+  }));
 
   // ── Google Docs publishing (Sprint 119) ────────────────────────────────────
   // Always composed, even with the flag off: flag-off hides the surfaces but
@@ -717,6 +723,16 @@ export function activate(context: vscode.ExtensionContext) {
     workspaceClaudeWatcher.onDidChange(refreshLib);
     workspaceClaudeWatcher.onDidDelete(refreshLib);
     context.subscriptions.push(workspaceClaudeWatcher);
+    // Sprint 194 R9: the steps roles booked are Scheduled rows; a booking, a run or a Drop changes their files
+    const roleStepsWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(workspacePath, '.agents/roles/*/steps/*.md')
+    );
+    // Sprint 194 PR 4b: a card shows its roles' step lines too
+    const refreshSteps = () => { refreshLib(); taskBoard?.controller?.scheduleRefresh(); };
+    roleStepsWatcher.onDidCreate(refreshSteps);
+    roleStepsWatcher.onDidChange(refreshSteps);
+    roleStepsWatcher.onDidDelete(refreshSteps);
+    context.subscriptions.push(roleStepsWatcher);
   }
 
   // User-side: ~/.claude/ is outside the workspace, so VS Code's watcher won't see it.
@@ -1190,6 +1206,7 @@ export function activate(context: vscode.ExtensionContext) {
 export async function deactivate() {
   // First and synchronous: a project switch's notes for the next window, now that this window is really going (#623).
   projectsHost?.switcher.writePendingNotes();
+  await stopPhoneService();
   await transcribeView?.prepareForShutdown();
   await unifiedViewProvider?.prepareForShutdown();
   await shutdownAnalytics();

@@ -422,13 +422,14 @@ export function CallActions({
           <AskForChangesButton card={card} where={where} narrow={narrow} />
         </div>
       )
-    case 'decision':
+    case 'decision': {
       if (!card.ask) return null
-      return (
+      const actions = (
         <div className={cn('tb-actions', stacked ? 'stack' : 'flex-wrap')}>
-          {card.ask.options.map((option, index) => (
-            <Tooltip key={option} label={`Answer “${option}”. ${agent} continues right away`} className={cn(stacked && 'w-full')}>
+          {card.ask.options.map((option, index) => {
+            const button = (
               <Button
+                key={option}
                 type="button"
                 size="sm"
                 variant="outline"
@@ -437,8 +438,15 @@ export function CallActions({
               >
                 <span className="truncate">{option}</span>
               </Button>
-            </Tooltip>
-          ))}
+            )
+            // Tooltip exception (the Experience lead, 18 December 2026: one place for the words).
+            if (card.draftApprovalLine && /^(approve|kinnita)$/i.test(option)) return button
+            return (
+              <Tooltip key={option} label={`Answer “${option}”. ${agent} continues right away`} className={cn(stacked && 'w-full')}>
+                {button}
+              </Tooltip>
+            )
+          })}
           <Tooltip label="Answer in your own words" className={cn(stacked && 'w-full')}>
             <Button type="button" size="sm" variant="outline" className={cn(stacked && 'w-full tb-opt')} onClick={() => openNote(card.id, where, 'answer')}>
               <span className="truncate">Something else…</span>
@@ -446,6 +454,13 @@ export function CallActions({
           </Tooltip>
         </div>
       )
+      return card.draftApprovalLine ? (
+        <div>
+          {actions}
+          <div className="mt-1 text-[11px] text-[var(--r-ink-muted)]">{card.draftApprovalLine}</div>
+        </div>
+      ) : actions
+    }
     case 'needs-you':
       return (
         <div className="tb-actions">

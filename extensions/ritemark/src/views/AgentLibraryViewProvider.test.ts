@@ -189,6 +189,11 @@ function runPage(html: string) {
   return {
     send: (data: unknown) => listeners.forEach(listener => listener({ data })),
     content: () => elements.get('content')!.innerHTML,
+    stepMenuLabels: (step: unknown) => {
+      const entries = (context.stepMenuEntries as (s: unknown) => unknown[])(step);
+      (context.showContextMenu as (x: number, y: number, item: null, a: undefined, e: unknown[]) => void)(0, 0, null, undefined, entries);
+      return elements.get('contextMenu')!.children.filter(child => child.className.startsWith('context-menu-item')).map(child => child.textContent);
+    },
     menuLabels: (item: AgentRow) => {
       (context.showContextMenu as (x: number, y: number, item: AgentRow) => void)(0, 0, item);
       return elements.get('contextMenu')!.children.filter(child => child.className.startsWith('context-menu-item')).map(child => child.textContent);
@@ -407,6 +412,45 @@ async function main(): Promise<void> {
     assert.equal(revealInOsLabel('darwin'), 'Reveal in Finder');
     assert.equal(revealInOsLabel('win32'), 'Reveal in File Explorer');
     assert.equal(revealInOsLabel('linux'), 'Open Containing Folder');
+  });
+
+  // Sprint 194 R9: the steps roles booked are Scheduled rows above the run history, with Open card, Run now and Drop
+  await test('a booked step is a Scheduled row with its role, sentence and time, and its menu', () => {
+    const { view, lastItems } = openPlace();
+    const page = runPage(view.webview.html);
+    const steps = [
+      { key: 'writer/2026-12-19-send', roleId: 'writer', stepId: '2026-12-19-send', roleName: 'Writer', card: 'abc123', what: 'Send the <Northwind> draft.v2', line: 'Tomorrow at 9:00', tip: 'Writer: Send the <Northwind> draft.v2\nTomorrow at 9:00', due: false, file: '/w/s.md' },
+      { key: 'checker/2026-12-18-read', roleId: 'checker', stepId: '2026-12-18-read', roleName: 'Checker', what: 'Read it', line: 'Due · waits for you', tip: 'Checker: Read it\nDue · waits for you to open Checker', due: true, file: '/w/t.md' },
+    ];
+    page.send({ ...lastItems(), scheduledSteps: steps, scheduledRuns: [] });
+    const content = page.content();
+    assert.match(content, /data-group="Scheduled"[^>]*>Scheduled<span class="count">2<\/span>/);
+    assert.match(content, /data-step="writer\/2026-12-19-send"/);
+    assert.match(content, /<span class="step-face" title="Writer" aria-label="Writer">W<\/span>/);
+    assert.ok(content.includes('title="Checker: Read it\nDue · waits for you to open Checker"'), 'the tooltip keeps the full reason');
+    // the sentence is plain text: escaped, and no part of it styled as a file extension
+    assert.ok(content.includes('<span class="step-what">Send the &lt;Northwind&gt; draft.v2</span>'), content);
+    assert.match(content, /<span class="step-when">Tomorrow at 9:00</);
+    assert.match(content, /<span class="step-when step-due">Due · waits for you</);
+    assert.ok(content.indexOf('Send the') < content.indexOf('Read it'));
+    assert.deepEqual(page.stepMenuLabels(steps[0]), ['Open card', 'Run now', 'Drop']);
+    assert.deepEqual(page.stepMenuLabels(steps[1]), ['Open', 'Run now', 'Drop']);
+  });
+
+  // Sprint 194 PR 4b: a role's step run reads "<Role>: <what>" and has no "Approval needed"; a cron run's stays
+  await test('a step run in the history is named and offers nothing to approve', () => {
+    const { view, lastItems } = openPlace();
+    const page = runPage(view.webview.html);
+    const runs = [
+      { taskId: 'step:writer/2026-12-19-check', runId: 'r1', outcome: 'blocked', startedAt: new Date().toISOString(), label: 'Writer: Check whether Northwind replied', stepRun: true, blockedAction: { kind: 'file-write', target: 'notes.md' } },
+      { taskId: 'digest', runId: 'r2', outcome: 'blocked', startedAt: new Date().toISOString(), blockedAction: { kind: 'file-write', target: 'x.md' } },
+    ];
+    page.send({ ...lastItems(), scheduledRuns: runs, scheduledSteps: [] });
+    const content = page.content();
+    assert.ok(content.includes('Writer: Check whether Northwind replied'), content);
+    assert.ok(content.includes('data-task="step:writer/2026-12-19-check"'), 'the row keeps the task id for actions');
+    assert.equal((content.match(/sched-approve/g) || []).length, 1, 'only the cron run offers Approval needed');
+    assert.match(content, /data-task="digest"[^>]*>[\s\S]*?Approval needed/);
   });
 
   await test('the row menu says Reveal in File Explorer on Windows and Reveal in Finder on the Mac', () => {

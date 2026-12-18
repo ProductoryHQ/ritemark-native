@@ -74,6 +74,31 @@ test('validates host update payloads at runtime', () => {
   assert.equal(message.type, 'document:update');
 });
 
+test("a document carries Ritemark's own signature record, never just the file's front matter", () => {
+  const update = (signature: Record<string, unknown>) => parseDocumentHostMessage({
+    type: 'document:update',
+    ...identity,
+    revision: 1, baseDiskHash: sha, modelHash: sha, payloadHash: sha, reason: 'open', attempt: 1,
+    payload: {
+      fileType: 'markdown', filename: 'Memo.md', content: '# Memo',
+      properties: { signed: '2026-12-18 08:16', signedBy: 'you' }, hasProperties: true, imageMappings: {},
+      features: { voiceDictation: false, markdownExport: true }, ...signature,
+    },
+  });
+  for (const state of ['verified', 'changed'] as const) {
+    const message = update({ signatureState: state, signatureFrom: 'phone' });
+    assert.ok(message.type === 'document:update' && message.payload.fileType === 'markdown');
+    assert.equal(message.payload.signatureState, state);
+    assert.equal(message.payload.signatureFrom, 'phone');
+  }
+  const none = update({});
+  assert.ok(none.type === 'document:update' && none.payload.fileType === 'markdown');
+  assert.equal(none.payload.signatureState, undefined);
+  assert.throws(() => update({ signatureState: true }), DocumentProtocolError);
+  assert.throws(() => update({ signatureFrom: 'email' }), DocumentProtocolError);
+  assert.throws(() => update({ signedBodyChanged: false }), DocumentProtocolError);
+});
+
 test('a document carries the operating system\'s language for dictation (#486)', () => {
   const update = (systemLanguage: unknown) => parseDocumentHostMessage({
     type: 'document:update',

@@ -27,6 +27,9 @@ try {
   assert.equal(roleTurnFor(project, 'writer').ok && (roleTurnFor(project, 'writer') as typeof first).contextHash, first.contextHash);
   assert.equal(roleSessionIsStale(undefined, first), false, 'first turn in this window keeps the session');
   assert.equal(roleSessionIsStale(first.contextHash, first), false);
+  const signed = roleTurnFor(project, 'writer', 'Your person signed Memo.md.');
+  assert.ok(signed.ok && signed.context.includes('Your person signed Memo.md.'));
+  assert.equal(roleSessionIsStale(first.contextHash, signed), true);
   fs.writeFileSync(path.join(project, '.agents', 'roles', 'writer', 'notes.md'), '2026-12-09 Short intros.\n');
   const second = roleTurnFor(project, 'writer');
   assert.ok(second.ok && second.notesCount === 1 && second.contextHash !== first.contextHash);

@@ -286,6 +286,16 @@ export function presentCard(
  * "Claude finished in 4m 12s" for a result, when the turn's length is known. Sprint 186 R8: a card a role ran
  * says the role's name ("Writer finished in 19s"), when the role is still on the team and ran on that AI.
  */
+/**
+ * Who asks on a decision card: the role's name when a role on the team asked on that AI (as `finishedLine`),
+ * else the AI's name ("Writer asks:", not "Claude asks:"; Sprint 195 PR 3c, the phone draft's card).
+ */
+export function askerName(card: BoardCardView, fallback: string, roleNameOf?: (roleId: string) => string | null): string {
+  const runtime = card.ask ? runtimeOfActor(card.ask.by) : undefined
+  const roleName = card.handoff?.roleId && runtime && card.handoff.runtimeId === runtime ? roleNameOf?.(card.handoff.roleId) : null
+  return roleName ?? fallback
+}
+
 export function finishedLine(card: BoardCardView, roleNameOf?: (roleId: string) => string | null): string | null {
   if (!card.result) return null
   const runtime = runtimeOfActor(card.result.by)

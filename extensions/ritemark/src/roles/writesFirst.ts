@@ -10,7 +10,8 @@ import type { AgentId } from '../agent/types';
 
 export type WritesFirstItem =
   | { kind: 'drafted'; what: string; runtimeId?: AgentId }
-  | { kind: 'dropped'; what: string; why: string; runtimeId?: AgentId };
+  | { kind: 'dropped'; what: string; why: string; runtimeId?: AgentId }
+  | { kind: 'asked'; what: string; question: string; runtimeId?: AgentId };
 // `runtimeId`: the AI the step ran on, kept with the item so a later pass can post it for a role with no Runs on
 // (review of #1342, round 2).
 
@@ -52,9 +53,10 @@ const quoted = (text: string) => escapeMarkdown(trimEnd(text));
 export function writesFirstLine(item: WritesFirstItem): string {
   // The Experience lead's words (16 December 2026): what was not sent first, then where it is; a step not done
   // gives the person the action.
-  return item.kind === 'drafted'
-    ? `I drafted the follow-up to "${quoted(item.what)}". Nothing was sent; it's in Waiting for you.`
-    : `I didn't do "${quoted(item.what)}": ${quoted(item.why)}. Tell me if I should.`;
+  if (item.kind === 'drafted') return `I drafted the follow-up to "${quoted(item.what)}". Nothing was sent; it's in Waiting for you.`;
+  // A question keeps its "?"; one written as a request ends with "." (review of #1362, nit 3).
+  if (item.kind === 'asked') return `I need your answer before I go on with "${quoted(item.what)}": ${quoted(item.question)}${/\?\s*$/.test(item.question) ? '?' : '.'} Answer it in Waiting for you.`;
+  return `I didn't do "${quoted(item.what)}": ${quoted(item.why)}. Tell me if I should.`;
 }
 
 /** The whole message: one line, or a short list when several things fold into it. */
@@ -90,7 +92,7 @@ export async function offerWritesFirst(
     // The name is capped where role.md is read (ROLE_NAME_LIMIT); it is shown, never sent to a model as words.
     header: `${role.name} wrote to you`,
     // A draft waits for the person's yes (its face's mark is red); a step not done alone never does.
-    waitsForYes: items.some((item) => item.kind === 'drafted'),
+    waitsForYes: items.some((item) => item.kind === 'drafted' || item.kind === 'asked'),
     text: writesFirstMessage(items),
     title: role.name,
   });
@@ -191,14 +193,14 @@ export async function settleWritesFirst(
   if (outcome === 'posted' || outcome === 'nothing') await setPendingItems(role.id, []);
   else if (outcome === 'off') {
     await setPendingItems(role.id, []);
-    await addQuietDrafts(role.id, items.filter((item) => item.kind === 'drafted').length);
+    await addQuietDrafts(role.id, items.filter((item) => item.kind === 'drafted' || item.kind === 'asked').length);
   } else await setPendingItems(role.id, items);
   return outcome;
 }
 
 // ── The host's chat, handed over once the AI sidebar exists ──
 
-type RoleMessagePoster = (input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string; waitsForYes: boolean }) => Promise<boolean>;
+type RoleMessagePoster = (input: { roleId: string; runtimeId: AgentId; header: string; text: string; title: string; waitsForYes: boolean; userMessage?: true; fromPhone?: true }) => Promise<boolean>;
 
 let poster: RoleMessagePoster | null = null;
 
