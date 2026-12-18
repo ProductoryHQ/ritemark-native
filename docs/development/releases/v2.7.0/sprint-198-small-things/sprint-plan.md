@@ -1,6 +1,6 @@
 # Sprint 198 · Small things, and the runtimes
 
-**Status: APPROVED by the Development manager, 18 December 2026.** The 2.7 release plan is approved by Jarmo ("jah kinnitan", 16 December), and this sprint is in it (`docs/development/releases/v2.7.0/release-plan.md`, row 198), so the Development manager approves and starts it (cross-repo rule 7). Four issues found after the release plan are **proposed** below, not taken: the Chief of Staff decides whether they fit "small things" or need Jarmo's word.<br>
+**Status: APPROVED by the Development manager, 18 December 2026.** The 2.7 release plan is approved by Jarmo ("jah kinnitan", 16 December), and this sprint is in it (`docs/development/releases/v2.7.0/release-plan.md`, row 198), so the Development manager approves and starts it (cross-repo rule 7). Three issues found after the release plan are taken by the Chief of Staff's word. #1373 waits for Jarmo's (see "Added after the release plan").<br>
 **Release:** v2.7.0, Team A. Each piece is its own PR, landed in between Sprints 195–197 (release plan, Order 2).<br>
 **Branch:** `plan-198-small-things` for this plan; each PR on its own branch `sprint-198-<topic>` off `main`.<br>
 **Tier:** PR 1 is shell-tier (the bundled runtimes in `extensions/ritemark/binaries/`), and so is #1318 (patch 002). Everything else is extension-tier.
@@ -85,15 +85,18 @@ The issue leaves the way open. Either VS Code's text search skips cloud-only fil
 - **#703:** on Windows, Claude can show as signed in when it isn't (the `cmdkey` fallback).
 - Both need a real key and the Windows PC, so they run with Jarmo after 1 January. The code change is prepared before that, and the live check confirms it.
 
-## Proposed additions (not taken until the Chief of Staff decides)
+## Added after the release plan
 
-- **#1373: the usage-limit card offers the other AI even when it isn't signed in yet.** Newcomers stop at Claude's usage limit (User lead, week 51: 2 of 5 first senders hit it 11 times).
+**Taken (Chief of Staff, 18 December 2026: the same kind as the row's "fixes found in 2.6's testing"; the roadmap row is updated):**
+- **#1346:** `windows-bootstrap.test.ts` fails because its `.cmd` check expects `shell: true`. Fix whichever is wrong, the test or the helper.
+- **#1345:** a tooltip in the AI column stays open when the pointer leaves the column in one jump. Fix it in the shared tooltip.
+- **#1354:** a skill added while a role's sheet is open doesn't show in that sheet until it is reopened.
+
+**Proposed, waiting for Jarmo (a new user path, so a scope change under rule 7; the Chief of Staff asks him, recommending yes):**
+- **#1373: the usage-limit card offers the other AI even when it isn't signed in yet.**
+  - Why: newcomers stop at Claude's usage limit. In week 51, 2 of 5 first senders hit it 11 times (User lead).
   - The card offers **Sign in to ChatGPT and continue**, through Sprint 196's shared sign-in.
   - The feedback form opened from a failure card comes pre-filled.
-  - This serves the release's first line ("Ritemark works from your first minute") and the "any agent" bet.
-- **#1346:** `windows-bootstrap.test.ts` fails because its `.cmd` check expects `shell: true`. A test fix, or the helper fixed, whichever is wrong.
-- **#1345:** a tooltip in the AI column stays open when the pointer leaves the column in one jump. This is a shared-tooltip fix.
-- **#1354:** a skill added while a role's sheet is open doesn't show in that sheet until the sheet is reopened.
 
 ## Tests
 
@@ -106,7 +109,7 @@ The issue leaves the way open. Either VS Code's text search skips cloud-only fil
 - PRs 1–6 are merged, each with its Review record.
 - PR 7 is merged or moved to 2.8 on the roadmap.
 - PR 8's code is merged, and its live check is done with Jarmo.
-- The proposed additions are merged if taken.
+- #1346, #1345 and #1354 are merged. #1373 is merged if Jarmo takes it.
 - The release notes' lines are in `release-notes-lines.md`.
 
 ## The Experience lead's answers (18 December 2026)
