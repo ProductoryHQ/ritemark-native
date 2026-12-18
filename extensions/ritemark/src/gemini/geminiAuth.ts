@@ -181,7 +181,7 @@ export class GeminiAuth {
 
   private async client(): Promise<{ client: AuthClient; binary: Extract<AcpAgentBinary, { ok: true }> } | { problem: GeminiSignInState }> {
     const binary = await this.options.locate();
-    if (!binary.ok) return { problem: { state: binary.refused ? 'refused' : 'not-installed', message: binary.message } };
+    if (!binary.ok) return { problem: { state: binary.refused ? 'refused' : 'not-installed', message: binary.message, ...(binary.getAgent ? { getAgent: true as const } : {}) } };
     const make = this.options.makeClient ?? defaultClient;
     return { client: make(binary, this.options.clientInfo), binary };
   }

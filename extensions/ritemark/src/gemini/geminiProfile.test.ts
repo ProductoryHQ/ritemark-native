@@ -208,7 +208,7 @@ void (async () => {
   const located = (location: AgyLocation | null, settingProblem?: 'not-absolute' | 'not-found') =>
     async (): Promise<AgyResolution> => (location ? { location } : { location: null, settingProblem });
   const missing = await createAgyLocator({ resolve: located(null) })();
-  assert.deepEqual(missing, { ok: false, message: "Google's agent isn't on this computer yet." });
+  assert.deepEqual(missing, { ok: false, message: "Google's agent isn't on this computer yet.", getAgent: true });
   assert.equal((await createAgyLocator({ resolve: located(null, 'not-absolute') })()).ok, false);
   assert.deepEqual(await createAgyLocator({ resolve: located(null, 'not-found') })(), { ok: false, message: "Google's agent isn't at the path set in Settings." });
 
@@ -254,7 +254,7 @@ void (async () => {
   const homebrew = await createAgyLocator({ resolve: located({ path: '/opt/homebrew/Caskroom/antigravity-cli/1.5.24/antigravity', source: 'path', homebrew: true }), check, stat: async () => ({ size: 1, mtimeMs: 1 }) })();
   assert.deepEqual(homebrew.ok && homebrew.env, { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
   const refused = await createAgyLocator({ resolve: async () => ({ location: null, refused: { path: '/opt/homebrew/bin/agy', reason: 'unrecognized-wrapper' } }), check: async () => { throw new Error('must never check wrapper'); } })();
-  assert.ok(!refused.ok && refused.refused && refused.message.includes('Homebrew installed'));
+  assert.ok(!refused.ok && refused.refused && refused.getAgent && refused.message.includes('Homebrew installed'));
 
   // ── No secret is read under gemini/ (technical plan, Workstream 3) ────────
   const FORBIDDEN = [/keychain/i, /keytar/i, /find-generic-password/i, /SecItemCopy/i, /oauth_creds/i, /refresh_token/i, /access_token/i, /\.gemini\//, /[~/\\]\.antigravity/i, /credentials\.json/i];

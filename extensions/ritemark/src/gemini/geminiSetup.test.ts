@@ -20,6 +20,7 @@ function fakeAuth() {
     canSignOut: () => true,
     onDidChange: (l: () => void) => { listener = l; return () => { listener = null; }; },
     check: async () => { calls.push('check'); return { state: 'signed-out' as const }; },
+    recheck: async () => { calls.push('recheck'); return { state: 'signed-out' as const }; },
     signIn: async () => { calls.push('signIn'); return { state: 'signed-in' as const }; },
     cancelSignIn: () => { calls.push('cancel'); },
     signOut: async () => { calls.push('signOut'); return { ok: true as const }; },
@@ -115,10 +116,15 @@ void (async () => {
   }
   {
     // Sprint 198 PR 5 review: a refused Homebrew copy, then a Get Google's agent that fails, says why, not the refusal again
-    const { s, emitted, setResolution } = setup({ download: async () => { throw new Error('no network'); } });
+    const { s, f, emitted, setResolution } = setup({ download: async () => { throw new Error('no network'); } });
     setResolution({ location: null, refused: { path: '/opt/homebrew/bin/agy', reason: 'unrecognized-wrapper' } });
     await s.getAgent();
-    assert.equal(emitted[emitted.length - 1].install.state, 'check-failed', 'the failed Get is shown, not the same refusal and button');
+    const failure = { state: 'check-failed', message: "Google's agent couldn't be downloaded. Check your connection and try again." };
+    assert.deepEqual(emitted[emitted.length - 1].install, failure, 'a failed download is shown before the refusal');
+    assert.deepEqual((await s.status()).install, failure, 'ordinary status reads keep the failure');
+    assert.deepEqual((await s.refresh(false)).install, failure, 'opening Settings keeps the failure');
+    assert.equal((await s.refresh(true)).install.state, 'refused', 'Check again clears the failure');
+    assert.ok(f.calls.includes('recheck'), 'Check again refreshes Gemini availability too');
   }
   {
     // Round 2 review: a Homebrew copy found and signed but failing the start-up check keeps Check again, not a Get that
@@ -161,17 +167,49 @@ void (async () => {
   }
   {
     // A first Get that fails: the design's sentence (agy's text never shown)
-    const { s, emitted, setResolution } = setup({ download: async () => { throw new Error('hash mismatch for https://storage.googleapis.com/x'); } });
+    const { s, emitted, setResolution } = setup({ download: async () => { throw new AgyInstallError('hash-mismatch', 'hash mismatch for https://storage.googleapis.com/x'); } });
     setResolution({ location: null });
     await s.getAgent();
     assert.deepEqual(emitted[emitted.length - 1].install, { state: 'check-failed', message: "Google's agent didn't pass Ritemark's check, so it wasn't installed." });
   }
   {
-    // An Update that fails leaves the copy that works in place
-    const { s, emitted } = setup({ download: async () => { throw new Error('hash mismatch'); } });
+    const { s, setResolution } = setup({ fetchManifest: async () => { throw new Error('offline'); } });
+    setResolution({ location: null });
+    assert.deepEqual((await s.getAgent()).install, { state: 'check-failed', message: "Google's agent couldn't be downloaded. Check your connection and try again." });
+    setResolution({ location: { path: '/usr/local/bin/agy', source: 'path' } });
+    assert.equal((await s.status()).install.state, 'installed');
+    setResolution({ location: null });
+    assert.equal((await s.status()).install.state, 'missing', 'uninstall does not revive an old Get failure');
+  }
+  {
+    let settingPath: string | undefined;
+    const { s, setResolution } = setup({ settingPath: () => settingPath, download: async () => { throw new Error('offline'); } });
+    setResolution({ location: null });
+    await s.getAgent();
+    settingPath = '/another/agy';
+    setResolution({ location: null, settingProblem: 'not-found' });
+    assert.equal((await s.status()).install.state, 'missing', 'a changed setting clears the failure');
+    await s.getAgent();
+    settingPath = '/different/agy';
+    assert.equal((await s.status()).install.state, 'missing', 'a new setting with the same resolution also clears the failure');
+  }
+  {
+    const { s, setResolution } = setup({ download: async () => { throw new AgyInstallError('signature', 'bad signature'); } });
+    setResolution({ location: null, refused: { path: '/opt/homebrew/bin/agy', reason: 'signature' } });
+    await s.getAgent();
+    assert.equal((await s.status()).install.state, 'check-failed');
+    setResolution({ location: null });
+    assert.equal((await s.status()).install.state, 'missing', 'removing a refused wrapper clears the failure');
+  }
+  for (const reason of ['download', 'hash-mismatch'] as const) {
+    // An Update that fails leaves the copy that works in place and says why.
+    const { s, emitted, setResolution } = setup({ download: async () => { throw new AgyInstallError(reason, 'failed'); } });
     await s.getAgent();
     const last = emitted[emitted.length - 1].install;
     assert.equal(last.state === 'installed' && last.version, '1.5.24', 'the working copy stays');
+    assert.equal(last.state === 'installed' && last.updateFailed, reason === 'download' ? 'download' : 'check');
+    setResolution({ location: null });
+    assert.equal((await s.status()).install.state, 'missing', 'uninstall clears an old failed Update');
   }
   {
     // Before activation said where Ritemark's copies live, nothing is downloaded

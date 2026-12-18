@@ -106,6 +106,7 @@ export function OnboardingWizard() {
           onReopen={reopenSignIn}
           geminiState={availabilities.gemini?.state}
           geminiDetail={availabilities.gemini?.detail}
+          geminiGetAgent={availabilities.gemini?.getAgent}
         />
       )}
       {step === 'ready' && (
@@ -233,6 +234,7 @@ function AuthenticateStep({
   onReopen,
   geminiState,
   geminiDetail,
+  geminiGetAgent,
 }: {
   status: OnboardingStatus;
   installStates: Record<OnboardingDependency, OnboardingInstallState>;
@@ -248,8 +250,9 @@ function AuthenticateStep({
   /** Sprint 180 PR 6: the sheet's readiness state of Gemini. */
   geminiState?: string;
   geminiDetail?: string | null;
+  geminiGetAgent?: true;
 }) {
-  const gemini = geminiSheetCard(geminiState, geminiDetail);
+  const gemini = geminiSheetCard(geminiState, geminiDetail, geminiGetAgent);
   return (
     <div className="space-y-4">
       <div>
@@ -613,6 +616,7 @@ function GeminiCard({ card }: { card: GeminiSheetCard }) {
             className="text-xs"
             onClick={() => vscode.postMessage({ type: waiting ? 'gemini:cancelSignIn' : 'turn-failure/gemini-sign-in' })}
           >
+            {card.action.icon && <Icon name={card.action.icon} size={14} tone="inherit" />}
             {card.action.label}
           </Button>
         </Tooltip>

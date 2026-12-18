@@ -7,8 +7,8 @@ import type { GeminiNotice } from './notice';
 
 export type GeminiSignInState =
   | { state: 'checking' }
-  | { state: 'not-installed'; message: string }
-  | { state: 'refused'; message: string }
+  | { state: 'not-installed'; message: string; getAgent?: true }
+  | { state: 'refused'; message: string; getAgent?: true }
   | { state: 'signed-out' }
   | { state: 'signing-in' }
   | { state: 'signed-in'; plan?: string }

@@ -15,6 +15,7 @@
 
 import * as fs from 'fs/promises';
 import type { AcpAgentBinary, AcpAgentProfile } from '../acp/acpProfile';
+import type { GeminiInstall } from './geminiSettingsTypes';
 import {
   AGY_ACP_ARGS,
   agyEnv,
@@ -52,6 +53,13 @@ export function agyMissingMessage(resolution: Extract<AgyResolution, { location:
   return "Google's agent isn't on this computer yet.";
 }
 
+/** The same unresolved install state for Settings and the runtime's availability. */
+export function unresolvedAgyInstall(resolution: Extract<AgyResolution, { location: null }>, settingPath?: string): Extract<GeminiInstall, { state: 'missing' | 'refused' }> {
+  const message = agyMissingMessage(resolution);
+  if (resolution.refused) return { state: 'refused', message, source: 'path', path: resolution.refused.path, getAgent: true };
+  return { state: 'missing', message, ...(settingPath ? { settingPath } : {}) };
+}
+
 const NO_DOWNLOAD_ROOT = '';
 
 /** Find and check Google's agent; accepted copies are remembered by path, size and modification time. */
@@ -65,11 +73,13 @@ export function createAgyLocator(options: GeminiLocateOptions = {}): () => Promi
   });
 
   return async () => {
-    const resolution = await resolve({
-      settingPath: options.settingPath?.(),
-      downloadRoot: options.downloadRoot?.() ?? NO_DOWNLOAD_ROOT,
-    });
-    if (!resolution.location) return { ok: false, message: agyMissingMessage(resolution), ...(resolution.refused ? { refused: true as const } : {}) };
+    const settingPath = options.settingPath?.()?.trim();
+    const resolution = await resolve({ settingPath, downloadRoot: options.downloadRoot?.() ?? NO_DOWNLOAD_ROOT });
+    if (!resolution.location) {
+      const install = unresolvedAgyInstall(resolution, settingPath);
+      if (install.state === 'refused') return { ok: false, message: install.message, refused: true, getAgent: install.getAgent };
+      return { ok: false, message: install.message, ...(!install.settingPath && !resolution.settingProblem ? { getAgent: true as const } : {}) };
+    }
     const location = resolution.location;
 
     let identity: { size: number; mtimeMs: number };

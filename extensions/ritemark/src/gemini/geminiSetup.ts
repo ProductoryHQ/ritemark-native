@@ -17,7 +17,7 @@ import type { GeminiInstall, GeminiSettingsStatus } from './geminiSettingsTypes'
 import type { GeminiAuth, GeminiSignOutResult } from './geminiAuth';
 import { agyCheckMessage, agyIncompatibleMessage, checkStagedAgy, resolveAgy, checkAgy, type AgyLocation, type AgyResolution } from './agyBinary';
 import { AgyInstallError, compareVersions, downloadAgy, fetchAgyManifest, type AgyManifestEntry } from './agyRelease';
-import { agyMissingMessage } from './geminiProfile';
+import { unresolvedAgyInstall } from './geminiProfile';
 import { testChannelRequested } from '../analytics/consent';
 import * as fs from 'fs/promises';
 
@@ -51,7 +51,7 @@ const MANIFEST_EVERY_MS = 60 * 60_000;
 
 export class GeminiSetup {
   private _getting: Extract<GeminiInstall, { state: 'getting' }> | null = null;
-  private _lastFailure: Extract<GeminiInstall, { state: 'check-failed' }> | null = null;
+  private _lastFailure: { install: Extract<GeminiInstall, { state: 'check-failed' }>; resolutionKey: string } | null = null;
   /** Sprint 180 PR 6: the last Update of Ritemark's copy failed, and how; null once one succeeds or none is offered. */
   private _updateFailed: 'download' | 'check' | null = null;
   private _latest: { entry: AgyManifestEntry; at: number } | null = null;
@@ -67,17 +67,26 @@ export class GeminiSetup {
     return this.options.now?.() ?? Date.now();
   }
 
+  /** Remember the setting and resolution that a failed Get was offered for. */
+  private async resolveInstall() {
+    const settingPath = this.options.settingPath()?.trim();
+    const resolve = this.options.resolve ?? resolveAgy;
+    const resolution = await resolve({ settingPath, downloadRoot: this.options.downloadRoot() ?? '' });
+    const resolutionKey = JSON.stringify([settingPath ?? '', resolution.location
+      ? [resolution.location.path, resolution.location.source, resolution.location.homebrew]
+      : [resolution.settingProblem, resolution.refused?.path, resolution.refused?.reason]]);
+    return { settingPath, resolution, resolutionKey };
+  }
+
   /** Where agy is and whether it passed Ritemark's check, without asking Google anything. */
   async install(): Promise<GeminiInstall> {
     if (this._getting) return this._getting;
-    const resolve = this.options.resolve ?? resolveAgy;
-    const resolution = await resolve({ settingPath: this.options.settingPath(), downloadRoot: this.options.downloadRoot() ?? '' });
+    const { settingPath, resolution, resolutionKey } = await this.resolveInstall();
+    if (this._lastFailure?.resolutionKey !== resolutionKey) this._lastFailure = null;
     if (!resolution.location) {
       // A failed Get Google's agent says why before the refusal is offered again (Sprint 198 PR 5 review)
-      if (this._lastFailure) return this._lastFailure;
-      if (resolution.refused) return { state: 'refused', message: agyMissingMessage(resolution), source: 'path', path: resolution.refused.path, getAgent: true };
-      const settingPath = this.options.settingPath()?.trim();
-      return { state: 'missing', message: agyMissingMessage(resolution), ...(settingPath ? { settingPath } : {}) };
+      if (this._lastFailure) return this._lastFailure.install;
+      return unresolvedAgyInstall(resolution, settingPath);
     }
     const result = await this.checked(resolution.location);
     if (!result.ok) {
@@ -152,9 +161,11 @@ export class GeminiSetup {
     if (fresh) {
       this._latest = null;
       this._checked = null;
+      this._lastFailure = null;
     }
     const install = await this.install();
-    if (install.state === 'installed') await this.options.auth.check();
+    if (fresh) await this.options.auth.recheck();
+    else if (install.state === 'installed') await this.options.auth.check();
     return this.publish();
   }
 
@@ -170,7 +181,9 @@ export class GeminiSetup {
     this._lastFailure = null;
     this._updateFailed = null;
     await this.publish();
+    let resolutionKey: string | undefined;
     try {
+      ({ resolutionKey } = await this.resolveInstall());
       const entry = await this.latest(true);
       if (!entry) throw new Error("Google's release list could not be reached.");
       const download = this.options.download ?? ((e: AgyManifestEntry, r: string, onProgress: (received: number, total: number | null) => void) =>
@@ -181,9 +194,14 @@ export class GeminiSetup {
       if (install.state === 'installed') await this.options.auth.check();
     } catch (error) {
       this._getting = null;
-      this._lastFailure = { state: 'check-failed', message: "Google's agent didn't pass Ritemark's check, so it wasn't installed." };
-      // Sprint 180 PR 6 (the Experience lead): an Update that failed says whether it didn't download or didn't pass the check
       this._updateFailed = updateFailureOf(error);
+      // #1389: the download line is for the Experience lead to review.
+      if (resolutionKey !== undefined) {
+        const message = this._updateFailed === 'download'
+          ? "Google's agent couldn't be downloaded. Check your connection and try again."
+          : "Google's agent didn't pass Ritemark's check, so it wasn't installed.";
+        this._lastFailure = { resolutionKey, install: { state: 'check-failed', message } };
+      }
     }
     return this.publish();
   }

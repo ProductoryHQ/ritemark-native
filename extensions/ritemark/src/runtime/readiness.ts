@@ -107,14 +107,14 @@ export function readinessOfFailedRead(error: unknown): Readiness {
 }
 
 /**
- * Whether two answers say the same thing to a person: state, how, and the detail shown. Diagnostics and versions
+ * Whether two answers say the same thing to a person: state, how, the detail shown and Gemini’s Get action. Diagnostics and versions
  * don't count (#747).
  */
 export function sameReadiness(a: Readiness, b: Readiness): boolean {
-  return a.state === b.state && a.usable === b.usable && a.how === b.how && a.detail === b.detail;
+  return a.state === b.state && a.usable === b.usable && a.how === b.how && a.detail === b.detail && a.getAgent === b.getAgent;
 }
 
 /** The availability part alone, for the places that pass a `RuntimeAvailability` on unchanged. */
 export function availabilityOf(answer: Readiness): RuntimeAvailability {
-  return { state: answer.state, usable: answer.usable, detail: answer.detail };
+  return { state: answer.state, usable: answer.usable, detail: answer.detail, ...(answer.getAgent ? { getAgent: true as const } : {}) };
 }

@@ -8,6 +8,7 @@ import {
 } from './runtimeAvailability';
 import { RuntimeNotice, type RuntimeNoticeAction } from './RuntimeNotice';
 import { signInRecoveryWords } from './composerWords';
+import { geminiAgentSettingsWords } from './geminiSheetCard';
 import type { AgentId } from './types';
 import { vscode } from '../../lib/vscode';
 
@@ -43,7 +44,7 @@ function stateMessage(
     : availability.state === 'needs-configuration'
       ? `${label} does not have the account or provider setup required to answer.`
       : availability.state === 'not-installed'
-        ? `${label} must be installed before it can answer.`
+        ? (runtimeId === 'gemini' && availability.detail) || `${label} must be installed before it can answer.`
         : availability.state === 'broken'
           ? (runtimeId === 'gemini' && availability.detail) || `${label} is present but Ritemark could not start it correctly.`
           : availability.state === 'error'
@@ -140,8 +141,9 @@ export function RuntimeAvailabilityNotice({
     } else if (availability.state === 'disabled' || availability.state === 'needs-configuration') {
       recoveryAction = { label: 'Open AI Settings', icon: 'gear', tooltip: 'Opens Ritemark Settings for this AI.', onAction: openAgentSettings };
     }
-  } else if (runtimeId === 'gemini' && availability.state === 'broken') {
-    recoveryAction = { label: "Get Google's agent", icon: 'gear', tooltip: "Opens Settings at Gemini, to get Google's agent", onAction: () => vscode.postMessage({ type: 'turn-failure/gemini-sign-in' }) };
+  } else if (runtimeId === 'gemini' && (availability.state === 'broken' || availability.state === 'not-installed')) {
+    const words = geminiAgentSettingsWords(availability.getAgent);
+    recoveryAction = { label: words.label, icon: 'gear', tooltip: words.tip, onAction: () => vscode.postMessage({ type: 'turn-failure/gemini-sign-in' }) };
   } else if (availability.state !== 'auth-in-progress') {
     recoveryAction = { label: 'Open AI Settings', icon: 'gear', tooltip: 'Opens Ritemark Settings for this AI.', onAction: openAgentSettings };
   }

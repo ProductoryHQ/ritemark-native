@@ -38,6 +38,8 @@ export interface RuntimeAvailability {
   state: RuntimeAvailabilityState;
   usable: boolean;
   detail: string | null;
+  /** Gemini: Settings offers Get Google's agent for this resolution. */
+  getAgent?: true;
 }
 
 export type RuntimeHydration = Record<

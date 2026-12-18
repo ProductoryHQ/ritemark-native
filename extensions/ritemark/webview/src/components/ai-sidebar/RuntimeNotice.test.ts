@@ -33,7 +33,7 @@ const { TurnFailureCard } = await import('./TurnFailureCard')
 const { Icon } = await import('../ui/Icon')
 
 /** An icon's drawing, to tell `check` from `check-circle` in the notice's markup. */
-const drawing = (name: 'check' | 'check-circle' | 'warning' | 'info') => parse(renderToStaticMarkup(createElement(Icon, { name, size: 14, tone: 'inherit' }))).querySelector('svg')!.innerHTML
+const drawing = (name: 'check' | 'check-circle' | 'warning' | 'info' | 'gear') => parse(renderToStaticMarkup(createElement(Icon, { name, size: 14, tone: 'inherit' }))).querySelector('svg')!.innerHTML
 
 /** The notice's icon chip: the first span holding an svg. */
 function chipOf(markup: string) {
@@ -137,4 +137,21 @@ console.log("RuntimeNotice: a failed turn's done card is a check in ink on a qui
   const input = readFileSync(new URL('./ChatInput.tsx', import.meta.url), 'utf8')
   if (!notice.includes(`case 'broken': return runtimeId === 'gemini' ? "Gemini can't start"`)) throw new Error('the refused Gemini notice title')
   if (!input.includes("'Gemini can\\'t start. Choose another AI or use the button above.'")) throw new Error('the refused Gemini placeholder')
+}
+
+// #1391: the notice names Get only when Settings offers it, otherwise opens Gemini settings.
+for (const state of ['broken', 'not-installed'] as const) {
+  for (const getAgent of [true, undefined] as const) {
+    const markup = renderToStaticMarkup(createElement(RuntimeAvailabilityNotice, {
+      runtimeId: 'gemini',
+      availability: { state, usable: false, detail: 'Cannot use this copy.', getAgent },
+      alternativeRuntime: null,
+    }))
+    const label = getAgent ? "Get Google's agent" : 'Open Gemini settings'
+    const action = parse(markup).querySelectorAll('button').find(button => button.text === label)
+    assert.ok(action, label)
+    assert.equal(action.querySelector('svg')?.innerHTML, drawing('gear'))
+    assert.ok(!markup.includes('--r-success'))
+    assert.ok(!parse(markup).querySelectorAll('button').some(button => button.text === (getAgent ? 'Open Gemini settings' : "Get Google's agent")))
+  }
 }
