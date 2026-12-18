@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { claudeReach } from './reach';
-import { columnNote, ownEntry, reachLayout, reachTable, type ReachTableData } from './reachTable';
+import { columnNote, ownEntry, reachBlocks, reachLayout, reachTable, type ReachTableData } from './reachTable';
 
 // Claude as its start message says it (the fixture shape of reach.test.ts)
 const claude = claudeReach({
@@ -91,4 +91,14 @@ assert.equal(reachLayout(480, 2), 'table');
 assert.equal(reachLayout(485, 4), 'blocks', 'four columns need 486 px');
 assert.equal(reachLayout(520, 4), 'table', 'Settings’ 520 px column holds the table');
 assert.equal(reachLayout(0, 4), 'table', 'before it is measured');
+// The narrow layout: shared rows once, then each AI's own (the Experience lead, #1394)
+const withClaudeOnly = reachTable({ ...data, projectSkills: [], byRuntime: { 'claude-code': { items: [...claude, { kind: 'skill', name: 'house-style', origin: 'project' }], at: 1 } } }, [...columns], { 'claude-code': 'ready', codex: 'ready', opencode: 'ready', gemini: 'ready' });
+const blocks = reachBlocks(withClaudeOnly);
+assert.deepEqual(blocks.shared.map((g) => [g.title, g.rows.map((r) => r.name)]), [['From Ritemark', ['Browser', 'Tasks']]], 'rows every AI can use, once');
+assert.deepEqual(blocks.perAi['claude-code']?.rows.map((r) => r.name), ['cite-sources', 'house-style', 'figma', 'Notion', 'outline', 'pakkumise-tegija', 'simplify'], 'project skills only Claude reads go in its block');
+const sharedSkill = reachBlocks(model);
+assert.deepEqual(sharedSkill.shared.map((g) => [g.title, g.rows.map((r) => r.name)]), [['From Ritemark', ['Browser', 'Tasks']], ["This project's skills", ['cite-sources']]], '.agents/skills is shared; Gemini, which can’t run, doesn’t split it off');
+assert.deepEqual(blocks.perAi.codex?.rows.map((r) => r.name), ['figma', 'Gmail', 'koosoleku-memo']);
+assert.equal(blocks.perAi.gemini?.empty, true, 'known and nothing: “none found”');
+assert.equal(blocks.perAi.opencode?.empty, false, 'not known yet: no “none found”');
 console.log('reachTable: ok');

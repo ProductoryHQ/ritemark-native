@@ -221,6 +221,37 @@ export function reachTable(data: ReachTableData, columns: AgentId[], states: Par
   return { columns, groups, feet };
 }
 
+/** The narrow layout: the rows every AI here shares, once, then each AI's own (the Experience lead, #1394). */
+export interface ReachBlocks {
+  /** From Ritemark and This project's skills, the rows no AI here lacks: shown once, without marks. */
+  shared: ReachTableGroup[];
+  perAi: Partial<Record<AgentId, {
+    note?: string;
+    /** Its own rows, and project rows only some AIs read. */
+    rows: ReachTableRow[];
+    /** Its own list is known and holds nothing. */
+    empty: boolean;
+  }>>;
+}
+
+export const SHARED_TITLE = 'Every AI here can use';
+
+export function reachBlocks(model: ReachTableModel): ReachBlocks {
+  const everyone = (row: ReachTableRow) => model.columns.every((id) => row.has[id] !== false);
+  const shared = model.groups
+    .filter((group) => group.id !== 'own')
+    .map((group) => ({ ...group, rows: group.rows.filter(everyone) }))
+    .filter((group) => group.rows.length > 0);
+  const perAi: ReachBlocks['perAi'] = {};
+  for (const id of model.columns) {
+    const notShared = model.groups.filter((g) => g.id === 'project').flatMap((g) => g.rows).filter((row) => !everyone(row) && row.has[id] === true);
+    const own = model.groups.filter((g) => g.id === 'own').flatMap((g) => g.rows).filter((row) => row.has[id] === true);
+    const rows = [...notShared, ...own];
+    perAi[id] = { note: model.feet[id]?.note, rows, empty: rows.length === 0 && !model.feet[id]?.unknown };
+  }
+  return { shared, perAi };
+}
+
 /**
  * The Experience lead's rule (18 December, #1241): below 480 px, one block per AI, with no horizontal scroll. A table
  * whose columns don't fit (each AI's single-line "Manage in …" needs its width) also becomes blocks.

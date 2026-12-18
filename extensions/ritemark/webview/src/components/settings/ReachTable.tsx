@@ -7,7 +7,7 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AGENTS, type AgentId } from '../../../../src/agent/types'
-import { reachLayout, reachTable, type ReachColumnFoot, type ReachColumnState, type ReachTableData, type ReachTableModel } from '../../../../src/runtime/reachTable'
+import { reachBlocks, reachLayout, reachTable, SHARED_TITLE, type ReachColumnFoot, type ReachColumnState, type ReachTableData, type ReachTableModel } from '../../../../src/runtime/reachTable'
 import type { GeminiSettingsStatus } from '../../../../src/gemini/geminiSettingsTypes'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/Icon'
@@ -95,6 +95,16 @@ function Manage({ id, foot, fileFound, onOpenFile, short = false }: { id: AgentI
   )
 }
 
+/** A block's row: its name and where it comes from, no mark (the block says whose it is). */
+function Row({ row }: { row: ReachTableModel['groups'][number]['rows'][number] }) {
+  return (
+    <div data-reach-row={row.key} className="border-t border-[var(--r-hairline)] py-1 first:border-t-0">
+      <div className="truncate text-[13px] font-medium text-[var(--r-ink-strong)]">{row.name}</div>
+      <div data-reach-source className="truncate text-[12px] text-[var(--r-ink-muted)]">{row.source}</div>
+    </div>
+  )
+}
+
 function Note({ children }: { children: ReactNode }) {
   return <span data-reach-note className="block text-[11px] font-normal leading-[14px] text-[var(--r-ink-muted)]">{children}</span>
 }
@@ -121,6 +131,7 @@ export function ReachTable({ data, columns, states, onOpenFile, initialWidth = 0
   const model: ReachTableModel = reachTable(data, columns, states)
   const fileFound = (id: AgentId) => Boolean(id === 'opencode' ? data.opencodeFileFound : id === 'gemini' ? data.geminiFileFound : false)
   const layout = reachLayout(width, columns.length)
+  const blocks = reachBlocks(model)
   const age = (id: AgentId) => {
     const reported = data.byRuntime[id]
     return reported && states[id] !== 'not-installed' ? `Read from its last chat here, ${ageWords(reported.at)}` : undefined
@@ -177,29 +188,31 @@ export function ReachTable({ data, columns, states, onOpenFile, initialWidth = 0
           </tfoot>
         </table>
       ) : (
+        // Below the breakpoint: what every AI here shares, once, then one short block per AI (the Experience lead, #1394)
         <div className="flex flex-col gap-3">
-          {columns.map((id) => (
-            <section key={id} data-reach-block={id} className="rounded-md border border-[var(--r-hairline)] px-3 py-2">
-              <h4 className="m-0 text-[13px] font-semibold text-[var(--r-ink-strong)]">{AGENTS[id].label}</h4>
-              {model.feet[id]?.note && <Note>{model.feet[id]!.note}</Note>}
-              {model.groups.map((group) => (
+          {blocks.shared.length > 0 && (
+            <section data-reach-shared className="rounded-md border border-[var(--r-hairline)] px-3 py-2">
+              <h4 className="m-0 text-[13px] font-semibold text-[var(--r-ink-strong)]">{SHARED_TITLE}</h4>
+              {blocks.shared.map((group) => (
                 <div key={group.id} data-reach-group={group.id}>
                   <div className="pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-[0.5px] text-[var(--r-ink-muted)]">{group.title}</div>
-                  {group.rows.length === 0 && <div className="text-[12px] text-[var(--r-ink-muted)]">{group.id === 'project' ? 'No skills in .agents/skills here yet.' : 'No skills or connectors of its own found yet.'}</div>}
-                  {group.rows.map((row) => (
-                    <div key={row.key} data-reach-row={row.key} className="flex items-center gap-3 border-t border-[var(--r-hairline)] py-1 first:border-t-0">
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13px] font-medium text-[var(--r-ink-strong)]">{row.name}</div>
-                        <div data-reach-source className="truncate text-[12px] text-[var(--r-ink-muted)]">{row.source}</div>
-                      </div>
-                      <div className="shrink-0"><Mark has={row.has[id]} ai={AGENTS[id].label} /></div>
-                    </div>
-                  ))}
+                  {group.rows.map((row) => <Row key={row.key} row={row} />)}
                 </div>
               ))}
-              <div className="mt-2"><Manage id={id} foot={model.feet[id]!} fileFound={fileFound(id)} onOpenFile={onOpenFile} /></div>
             </section>
-          ))}
+          )}
+          {columns.map((id) => {
+            const block = blocks.perAi[id]
+            return (
+              <section key={id} data-reach-block={id} className="rounded-md border border-[var(--r-hairline)] px-3 py-2">
+                <h4 className="m-0 text-[13px] font-semibold text-[var(--r-ink-strong)]">{AGENTS[id].label}</h4>
+                {block?.note && <Note>{block.note}</Note>}
+                {block?.rows.map((row) => <Row key={row.key} row={row} />)}
+                {block?.empty && <div data-reach-empty className="pt-1 text-[12px] text-[var(--r-ink-muted)]">No skills or connectors of its own found yet.</div>}
+                <div className="mt-2"><Manage id={id} foot={model.feet[id]!} fileFound={fileFound(id)} onOpenFile={onOpenFile} /></div>
+              </section>
+            )
+          })}
         </div>
       )}
       {/* What a blank and a — mean, on one line (the Experience lead, #1394) */}
