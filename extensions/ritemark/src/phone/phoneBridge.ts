@@ -21,7 +21,7 @@ export interface PhoneStateChange {
 /** Start the saved bots for a single folder. Activation and role turns are supplied by later PRs. */
 export function createPhoneBridge(deps: PhoneBridgeDeps) {
   const listeners = new Set<(event: PhoneStateChange) => void>();
-  const pollers: PhonePoller[] = [];
+  const pollers = new Map<string, PhonePoller>();
   const locks = new PhoneLock(deps.globalStoragePath);
   let stopped = false;
 
@@ -42,7 +42,7 @@ export function createPhoneBridge(deps: PhoneBridgeDeps) {
           }
         },
       });
-      pollers.push(poller);
+      pollers.set(bot.roleId, poller);
       poller.start();
     }
   })();
@@ -55,12 +55,22 @@ export function createPhoneBridge(deps: PhoneBridgeDeps) {
       listeners.add(listener);
       return { dispose: () => { listeners.delete(listener); } };
     },
+    async stopBot(workspaceId: string, roleId: string) {
+      if (workspaceId !== deps.workspaceId) return;
+      // Even if starting the bridge failed, turning off a saved bot must work.
+      await ready.catch(() => undefined);
+      const poller = pollers.get(roleId);
+      if (poller) {
+        await poller.stop();
+        pollers.delete(roleId);
+      }
+    },
     async stop() {
       stopped = true;
       try {
         await ready;
       } finally {
-        await Promise.all(pollers.map(poller => poller.stop()));
+        await Promise.all([...pollers.values()].map(poller => poller.stop()));
         listeners.clear();
       }
     },
