@@ -9,39 +9,39 @@ const REPO_ROOT = path.dirname(SCRIPT_DIR);
 const TARGETS = ['darwin-arm64', 'darwin-x64', 'win32-x64'];
 
 const APPROVED_COMPONENTS = {
-  'codex/package': { vendor: 'openai', version: '0.174.0', targets: TARGETS, license: 'Apache-2.0', notice: '/openai/codex/' },
-  'claude/runtime': { vendor: 'anthropic', version: '2.1.337', targets: TARGETS, license: 'LicenseRef-Anthropic-Proprietary', notice: 'code.claude.com/' },
+  'codex/package': { vendor: 'openai', version: '0.179.0', targets: TARGETS, license: 'Apache-2.0', notice: '/openai/codex/' },
+  'claude/runtime': { vendor: 'anthropic', version: '2.1.352', targets: TARGETS, license: 'LicenseRef-Anthropic-Proprietary', notice: 'code.claude.com/' },
   'opencode/runtime': { vendor: 'anomalyco', version: '1.19.6', targets: TARGETS, license: 'MIT', notice: '/anomalyco/opencode/' },
   'opencode/ripgrep': { vendor: 'BurntSushi', version: '15.1.0', targets: TARGETS, license: 'MIT OR Unlicense', notice: '/BurntSushi/ripgrep/' },
 };
 
 const CODEX_MEMBERS = {
   'darwin-arm64': {
-    'app-server': ['bin/codex-app-server', '0.174.0', '--version'],
-    'code-mode-host': ['bin/codex-code-mode-host', '0.174.0', '--help'],
-    'exec-server': ['bin/codex-exec-server', '0.174.0', '--version'],
-    'package-metadata': ['codex-package.json', '0.174.0', null],
+    'app-server': ['bin/codex-app-server', '0.179.0', '--version'],
+    'code-mode-host': ['bin/codex-code-mode-host', '0.179.0', '--help'],
+    'exec-server': ['bin/codex-exec-server', '0.179.0', '--version'],
+    'package-metadata': ['codex-package.json', '0.179.0', null],
     ripgrep: ['codex-path/rg', '16.0.0', '--version'],
   },
   'darwin-x64': {
-    'app-server': ['bin/codex-app-server', '0.174.0', '--version'],
-    'code-mode-host': ['bin/codex-code-mode-host', '0.174.0', '--help'],
-    'exec-server': ['bin/codex-exec-server', '0.174.0', '--version'],
-    'package-metadata': ['codex-package.json', '0.174.0', null],
+    'app-server': ['bin/codex-app-server', '0.179.0', '--version'],
+    'code-mode-host': ['bin/codex-code-mode-host', '0.179.0', '--help'],
+    'exec-server': ['bin/codex-exec-server', '0.179.0', '--version'],
+    'package-metadata': ['codex-package.json', '0.179.0', null],
     ripgrep: ['codex-path/rg', '16.0.0', '--version'],
   },
   'win32-x64': {
-    'app-server': ['bin/codex-app-server.exe', '0.174.0', '--version'],
-    'code-mode-host': ['bin/codex-code-mode-host.exe', '0.174.0', '--help'],
-    'exec-server': ['bin/codex-exec-server.exe', '0.174.0', '--version'],
-    'package-metadata': ['codex-package.json', '0.174.0', null],
+    'app-server': ['bin/codex-app-server.exe', '0.179.0', '--version'],
+    'code-mode-host': ['bin/codex-code-mode-host.exe', '0.179.0', '--help'],
+    'exec-server': ['bin/codex-exec-server.exe', '0.179.0', '--version'],
+    'package-metadata': ['codex-package.json', '0.179.0', null],
     ripgrep: ['codex-path/rg.exe', '16.0.0', '--version'],
-    'command-runner': ['codex-resources/codex-command-runner.exe', '0.174.0', null],
-    'windows-sandbox-setup': ['codex-resources/codex-windows-sandbox-setup.exe', '0.174.0', null],
+    'command-runner': ['codex-resources/codex-command-runner.exe', '0.179.0', null],
+    'windows-sandbox-setup': ['codex-resources/codex-windows-sandbox-setup.exe', '0.179.0', null],
   },
 };
 
-const APPROVED_SDKS = { claude: '0.3.337', acp: '1.4.0' };
+const APPROVED_SDKS = { claude: '0.3.352', acp: '1.4.0' };
 const CLAUDE_OPTIONAL_PACKAGES = [
   '@anthropic-ai/claude-agent-sdk-darwin-arm64',
   '@anthropic-ai/claude-agent-sdk-darwin-x64',
@@ -89,6 +89,8 @@ export function validateAgentRuntimeManifest(manifest, packageJson, packageLock)
       if (row.license?.spdx !== approved.license) errors.push(`${rowKey} license must be ${approved.license}; found ${row.license?.spdx ?? '<missing>'}`);
       if (row.license?.redistribution !== (key === 'claude/runtime' ? 'permitted-by-vendor-confirmation' : 'permitted')) errors.push(`${rowKey} redistribution evidence is missing or invalid`);
       if (!row.license?.noticeUrl?.includes(approved.notice)) errors.push(`${rowKey} license notice URL must identify ${approved.notice}`);
+      // A notice pinned to a repository file names the shipped version, so a bump can't leave it on the old one
+      if (row.license?.noticeUrl?.includes('/blob/') && !row.license.noticeUrl.includes(row.version)) errors.push(`${rowKey} license notice URL must name version ${row.version}`);
     }
     if (!isExactVersion(row.version)) errors.push(`${rowKey} version is not exact: ${row.version}`);
     if (!validSha(row.sha256)) errors.push(`${rowKey} has an invalid archive SHA-256`);

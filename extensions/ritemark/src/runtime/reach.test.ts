@@ -9,7 +9,7 @@ import * as path from 'path';
 import { acpReach, claudeReach, REACH_LIMIT } from './reach';
 import { discoverCommands, listProjectClaudeNames, listProjectSkillNames } from '../agent/discovery';
 
-// Claude: a real-shaped init (SDK 0.3.337 SDKSystemMessage), names only.
+// Claude: a real-shaped init (SDK 0.3.352 SDKSystemMessage), names only.
 const init = {
   type: 'system', subtype: 'init', session_id: 's1',
   tools: ['Read', 'Edit', 'mcp__ritemark-board__card_add'],

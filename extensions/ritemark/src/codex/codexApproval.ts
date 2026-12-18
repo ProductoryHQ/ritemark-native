@@ -68,3 +68,8 @@ export function routeApprovalRequest(request: {
   // Unknown method — deny
   return { type: 'denied', requestId: request.id, threadId, method: request.method };
 }
+
+/** The Codex requests a flow approves on its own: commands and file changes. Any other request is declined. */
+export function flowApprovesCodexRequest(method: string): boolean {
+  return method === CODEX_APPROVAL_METHODS.execCommand || method === CODEX_APPROVAL_METHODS.fileChange;
+}

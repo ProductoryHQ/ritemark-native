@@ -1,30 +1,30 @@
 {
   "schemaVersion": "3",
-  "generated": "2026-12-05",
+  "generated": "2026-12-18",
   "description": "Source-of-truth manifest for complete bundled agent runtime packages and dependencies. Payloads install under binaries/agents/<platform>-<arch> while preserving vendor package layouts.",
   "runtimes": [
     {
       "agent": "codex",
       "component": "package",
       "vendor": "openai",
-      "version": "0.174.0",
+      "version": "0.179.0",
       "platform": "darwin",
       "arch": "arm64",
       "sourceType": "github-release-package",
-      "sourceUrl": "https://github.com/openai/codex/releases/download/rust-v0.174.0/codex-app-server-package-aarch64-apple-darwin.tar.gz",
+      "sourceUrl": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-app-server-package-aarch64-apple-darwin.tar.gz",
       "archiveFilename": "codex-app-server-package-aarch64-apple-darwin.tar.gz",
       "archiveFormat": "tar.gz",
-      "sha256": "6ec329efb81f4e95b0f235413fc1051bacf5bd048dcfed27bc539751fc454fa0",
+      "sha256": "92c9f6583428ad507ffea3eb5aceb017eb034e12db40979b768d99359b594605",
       "installRoot": "codex",
       "exactArchiveMembers": true,
       "packageMetadataPath": "codex-package.json",
       "members": [
         {
           "component": "app-server",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "bin/codex-app-server",
           "installPath": "bin/codex-app-server",
-          "sha256": "0b4f1d12268d51f1c3c85c3b16bbebd9f52b2fb71ab03319f60ad1f959065158",
+          "sha256": "bdee884d9c391655f9b85034bf39774fe6abcdeb1ad2dc4d47a08524dcd13ef0",
           "executable": true,
           "validationArgs": [
             "--version"
@@ -33,10 +33,10 @@
         },
         {
           "component": "code-mode-host",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "bin/codex-code-mode-host",
           "installPath": "bin/codex-code-mode-host",
-          "sha256": "6922d7de29927ca2125a4eb2272a206d474c96237145430186c42fa514ea9e56",
+          "sha256": "39b3de4a7eef0976b0338f163fea3181a3be83625f2ed82d7a5af3ed7d0b8255",
           "executable": true,
           "validationArgs": [
             "--help"
@@ -45,10 +45,10 @@
         },
         {
           "component": "exec-server",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "bin/codex-exec-server",
           "installPath": "bin/codex-exec-server",
-          "sha256": "f79bf8381a3358bc6d9d4715c1b64711ee5c79da0f9c002897d9c426254df6af",
+          "sha256": "8585b2c78ce782385c85f5b9974a369197ea4516732cb80799a69649cbd22a38",
           "executable": true,
           "validationArgs": [
             "--version"
@@ -57,10 +57,10 @@
         },
         {
           "component": "package-metadata",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "codex-package.json",
           "installPath": "codex-package.json",
-          "sha256": "f9ab99a7ad3dbd91d8895e8c52cc88597708c51fe1aa7c18c31f03b477bf93cf",
+          "sha256": "98d7b358dde8a368ce401a597456c64eaf2e0f7dfd78bc09b94f17cede91a728",
           "executable": false,
           "validationArgs": [],
           "expectedFileArchPattern": ""
@@ -70,7 +70,7 @@
           "version": "16.0.0",
           "archivePath": "codex-path/rg",
           "installPath": "codex-path/rg",
-          "sha256": "ec2f4783fe6e36050a8b466c997ebb2046ee2a8555c25c18a08cbdde1362df68",
+          "sha256": "8add767c59552481cb779f1ff74897d9dee97968b19bd88e06bc17abfd792443",
           "executable": true,
           "validationArgs": [
             "--version"
@@ -81,31 +81,31 @@
       "license": {
         "spdx": "Apache-2.0",
         "redistribution": "permitted",
-        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.174.0/LICENSE"
+        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.179.0/LICENSE"
       }
     },
     {
       "agent": "codex",
       "component": "package",
       "vendor": "openai",
-      "version": "0.174.0",
+      "version": "0.179.0",
       "platform": "darwin",
       "arch": "x64",
       "sourceType": "github-release-package",
-      "sourceUrl": "https://github.com/openai/codex/releases/download/rust-v0.174.0/codex-app-server-package-x86_64-apple-darwin.tar.gz",
+      "sourceUrl": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-app-server-package-x86_64-apple-darwin.tar.gz",
       "archiveFilename": "codex-app-server-package-x86_64-apple-darwin.tar.gz",
       "archiveFormat": "tar.gz",
-      "sha256": "73ed5102f0941457e07b857f985d5acc528fc26e8cb18fa99901e1298bc55e59",
+      "sha256": "470c8abfe49c17f0560113f94c5546982be4855bf3765ce1d952ee4dbef2ea31",
       "installRoot": "codex",
       "exactArchiveMembers": true,
       "packageMetadataPath": "codex-package.json",
       "members": [
         {
           "component": "app-server",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "bin/codex-app-server",
           "installPath": "bin/codex-app-server",
-          "sha256": "6cda810597df940e607039f6ae9f41be711584f720ab16a899669234036cb2de",
+          "sha256": "65207af13e07a22152521673a562d15f822f0d1bc878c9900587f1a1abf252fe",
           "executable": true,
           "validationArgs": [
             "--version"
@@ -114,10 +114,10 @@
         },
         {
           "component": "code-mode-host",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "bin/codex-code-mode-host",
           "installPath": "bin/codex-code-mode-host",
-          "sha256": "657fcfa85122974aadfa1c8e1bc891f74b74df04aae75028525b3cfe22346770",
+          "sha256": "ebcf8d79612c235a8f72c16eacf34c6e9fcb2b8065c89dc211ca293a77485af7",
           "executable": true,
           "validationArgs": [
             "--help"
@@ -126,10 +126,10 @@
         },
         {
           "component": "exec-server",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "bin/codex-exec-server",
           "installPath": "bin/codex-exec-server",
-          "sha256": "06bb1f644163ac1628aa80340f8c461aa56121a5188a6f887bae310ccaf386f8",
+          "sha256": "d43f2e73908f6930569ba30295d525c1a35b3df0d8d74064e85d75482540a55c",
           "executable": true,
           "validationArgs": [
             "--version"
@@ -138,10 +138,10 @@
         },
         {
           "component": "package-metadata",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "codex-package.json",
           "installPath": "codex-package.json",
-          "sha256": "e48f80e1738179707d4f3a7c1c1b38e90dba4905ead6b0c270b08362c777e0c2",
+          "sha256": "5b3250bffd3e2a08fa766206be96a961b43161bd01cfaabe2e847a69dd9f3597",
           "executable": false,
           "validationArgs": [],
           "expectedFileArchPattern": ""
@@ -151,7 +151,7 @@
           "version": "16.0.0",
           "archivePath": "codex-path/rg",
           "installPath": "codex-path/rg",
-          "sha256": "d0f30683f6d9bebd4e00b0f1ad753c52682eb7f6b3c643ba8172023220985b23",
+          "sha256": "4d4a46843012da6ccf5f40f87b7b4d379f022a8aea62564f2bb7bf9d71da83c2",
           "executable": true,
           "validationArgs": [
             "--version"
@@ -162,31 +162,31 @@
       "license": {
         "spdx": "Apache-2.0",
         "redistribution": "permitted",
-        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.174.0/LICENSE"
+        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.179.0/LICENSE"
       }
     },
     {
       "agent": "codex",
       "component": "package",
       "vendor": "openai",
-      "version": "0.174.0",
+      "version": "0.179.0",
       "platform": "win32",
       "arch": "x64",
       "sourceType": "github-release-package",
-      "sourceUrl": "https://github.com/openai/codex/releases/download/rust-v0.174.0/codex-app-server-package-x86_64-pc-windows-msvc.tar.gz",
+      "sourceUrl": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-app-server-package-x86_64-pc-windows-msvc.tar.gz",
       "archiveFilename": "codex-app-server-package-x86_64-pc-windows-msvc.tar.gz",
       "archiveFormat": "tar.gz",
-      "sha256": "e0638acf2a8563038b63e2a220f33c7bd31264cb75ea12059656285c21e3dd2c",
+      "sha256": "8894c99c9868dc92f0d4e2420381958a33a8bc06ff3e1a1449e54f24dfab483d",
       "installRoot": "codex",
       "exactArchiveMembers": true,
       "packageMetadataPath": "codex-package.json",
       "members": [
         {
           "component": "app-server",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "bin/codex-app-server.exe",
           "installPath": "bin/codex-app-server.exe",
-          "sha256": "cc6fd93677861a13631a4229bdffa111179779f781897b33998bb630469b91ff",
+          "sha256": "0b2fff4f7251cd133b451c667fe49f8e60d3d3f5f5b0b7493f128fa4869f68a1",
           "executable": true,
           "validationArgs": [
             "--version"
@@ -195,10 +195,10 @@
         },
         {
           "component": "code-mode-host",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "bin/codex-code-mode-host.exe",
           "installPath": "bin/codex-code-mode-host.exe",
-          "sha256": "6d736b787fb5c873e7357ee0ec252e1cf93fc523efb2b8668e00b03a7371d148",
+          "sha256": "99dda69333934211bbe36af14bd281dfd9627f82926bb383dd48d40758217cfa",
           "executable": true,
           "validationArgs": [
             "--help"
@@ -207,10 +207,10 @@
         },
         {
           "component": "exec-server",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "bin/codex-exec-server.exe",
           "installPath": "bin/codex-exec-server.exe",
-          "sha256": "0daabe8337213d1ddd2a6dce8ac043d02891156e3c754771cf295bde021fc921",
+          "sha256": "f49f18f1784abddfa10c6c7b1948abf11dd6e1c6e777188ca91fb65af284d28f",
           "executable": true,
           "validationArgs": [
             "--version"
@@ -219,10 +219,10 @@
         },
         {
           "component": "package-metadata",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "codex-package.json",
           "installPath": "codex-package.json",
-          "sha256": "e781695bbd9bc814cae4ae08327fcb77bcfce65ebcd4d05e3a9ae6957c541654",
+          "sha256": "76225431385cd5e8c26ce4a45c7b2412128776e1bdd79dd081ccd54573d99b06",
           "executable": false,
           "validationArgs": [],
           "expectedFileArchPattern": ""
@@ -241,20 +241,20 @@
         },
         {
           "component": "command-runner",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "codex-resources/codex-command-runner.exe",
           "installPath": "codex-resources/codex-command-runner.exe",
-          "sha256": "a47c6b16299b2cb9659c233ecb24aaafb2330fbf894380672f00568f98e6299a",
+          "sha256": "3ad337c73777210c366cb95898b62e95bcc131fb37025088b1780d9ec71f6eb4",
           "executable": true,
           "validationArgs": [],
           "expectedFileArchPattern": "PE32+ executable (GUI) x86-64, for MS Windows"
         },
         {
           "component": "windows-sandbox-setup",
-          "version": "0.174.0",
+          "version": "0.179.0",
           "archivePath": "codex-resources/codex-windows-sandbox-setup.exe",
           "installPath": "codex-resources/codex-windows-sandbox-setup.exe",
-          "sha256": "5ec6df756e2c09bd03ad1d7c44283aa154aff234d8a912a650f9a5f1ac2b3e3c",
+          "sha256": "234e98f05228836f1702e1fa0046f1a30d5222ad20ebda6f76b3ed76d18b5040",
           "executable": true,
           "validationArgs": [],
           "expectedFileArchPattern": "PE32+ executable (console) x86-64, for MS Windows"
@@ -263,20 +263,20 @@
       "license": {
         "spdx": "Apache-2.0",
         "redistribution": "permitted",
-        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.174.0/LICENSE"
+        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.179.0/LICENSE"
       }
     },
     {
       "agent": "claude",
       "component": "runtime",
       "vendor": "anthropic",
-      "version": "2.1.337",
+      "version": "2.1.352",
       "platform": "darwin",
       "arch": "arm64",
       "sourceType": "npm-optional-package",
       "npmPackage": "@anthropic-ai/claude-code-darwin-arm64",
-      "sourceUrl": "https://registry.npmjs.org/@anthropic-ai/claude-code-darwin-arm64/-/claude-code-darwin-arm64-2.1.337.tgz",
-      "archiveFilename": "claude-code-darwin-arm64-2.1.337.tgz",
+      "sourceUrl": "https://registry.npmjs.org/@anthropic-ai/claude-code-darwin-arm64/-/claude-code-darwin-arm64-2.1.352.tgz",
+      "archiveFilename": "claude-code-darwin-arm64-2.1.352.tgz",
       "archiveFormat": "tar.gz",
       "archivePath": "package/claude",
       "installName": "claude",
@@ -289,22 +289,22 @@
         "redistribution": "permitted-by-vendor-confirmation",
         "noticeUrl": "https://code.claude.com/docs/en/legal-and-compliance"
       },
-      "npmIntegrity": "sha512-7cFftiaL0zheWdlM9h04yR2Zg437tc3990hrKCSdu4FU9qJowg1ZRzqCKdGMJZaP9k7kFIswltBHDoNk3iDAXQ==",
-      "sha256": "d5b8bd31f76cd5691b6f44fa313b6dcdd72031a98638be5cf7d8fe0cb6c17388",
+      "npmIntegrity": "sha512-nFQT/8DKTi9isnACGbYzaaeokR9BlgUmVHGpw+f7XINBPtgTz4SBthcPH2wiHWDoTVOSIoC+NsBmTarVZvi2bA==",
+      "sha256": "99c8a19ae9d3586344030898302231c15bf10dca71df5b9c37fb5d2f8f2daa90",
       "installPath": "claude",
-      "installedSha256": "75b51a9f6ec341865954479a8ea2096e4831222816712b51bb32ace1ee45657f"
+      "installedSha256": "366bea1a9845844a54b928f99fb746a1c1924c3eaceac684b9f601e7a65d5148"
     },
     {
       "agent": "claude",
       "component": "runtime",
       "vendor": "anthropic",
-      "version": "2.1.337",
+      "version": "2.1.352",
       "platform": "darwin",
       "arch": "x64",
       "sourceType": "npm-optional-package",
       "npmPackage": "@anthropic-ai/claude-code-darwin-x64",
-      "sourceUrl": "https://registry.npmjs.org/@anthropic-ai/claude-code-darwin-x64/-/claude-code-darwin-x64-2.1.337.tgz",
-      "archiveFilename": "claude-code-darwin-x64-2.1.337.tgz",
+      "sourceUrl": "https://registry.npmjs.org/@anthropic-ai/claude-code-darwin-x64/-/claude-code-darwin-x64-2.1.352.tgz",
+      "archiveFilename": "claude-code-darwin-x64-2.1.352.tgz",
       "archiveFormat": "tar.gz",
       "archivePath": "package/claude",
       "installName": "claude",
@@ -317,22 +317,22 @@
         "redistribution": "permitted-by-vendor-confirmation",
         "noticeUrl": "https://code.claude.com/docs/en/legal-and-compliance"
       },
-      "npmIntegrity": "sha512-J3yNExF9wP3Ob78Hn+hJSw3kiDsiDj8k5pbnG9LRlNb2ukFMka5r3c4jPfgWps/9Drh94bh1u3YZCX7blIy7OA==",
-      "sha256": "9df25e47525c1524fde0cf71c8325d61a6db7121fa1b04ac121195ed19504d56",
+      "npmIntegrity": "sha512-ZN5ys1kvL3ysgHumEdwsZTvChLmmwQb2ENRE9o0I0hFPp/lom4IJ/AAfG/yVjIR3MHjTW2p4ScWSVKZ/vT/Ukw==",
+      "sha256": "da21aa37ad98e9868d788772cf1ebf15f3ac11b2359dbdafdf00df00becc8fec",
       "installPath": "claude",
-      "installedSha256": "c42fbaf51be2563b983cc7ec7926688fa1dc994857c1c550220b0099fcdf4d8f"
+      "installedSha256": "172c1ec0299008064dc4247800cdfa93099a24d820832b159ca30295f8e4bdc0"
     },
     {
       "agent": "claude",
       "component": "runtime",
       "vendor": "anthropic",
-      "version": "2.1.337",
+      "version": "2.1.352",
       "platform": "win32",
       "arch": "x64",
       "sourceType": "npm-optional-package",
       "npmPackage": "@anthropic-ai/claude-code-win32-x64",
-      "sourceUrl": "https://registry.npmjs.org/@anthropic-ai/claude-code-win32-x64/-/claude-code-win32-x64-2.1.337.tgz",
-      "archiveFilename": "claude-code-win32-x64-2.1.337.tgz",
+      "sourceUrl": "https://registry.npmjs.org/@anthropic-ai/claude-code-win32-x64/-/claude-code-win32-x64-2.1.352.tgz",
+      "archiveFilename": "claude-code-win32-x64-2.1.352.tgz",
       "archiveFormat": "tar.gz",
       "archivePath": "package/claude.exe",
       "installName": "claude.exe",
@@ -345,10 +345,10 @@
         "redistribution": "permitted-by-vendor-confirmation",
         "noticeUrl": "https://code.claude.com/docs/en/legal-and-compliance"
       },
-      "npmIntegrity": "sha512-UL6I9L06tdtIB0hULFTJjqzE0JMtvi03sNb0KVKTiqO/UrRKVsDlUEjSDZQ1Y5k9459i74V2GpXo9VtMZEAoaw==",
-      "sha256": "e2eeba4ef886073167c0534adc70809ee95478008688e7f58df75ea499ca18dd",
+      "npmIntegrity": "sha512-24We+st8vJQCn+EaOp6Op7gbS50yFU+ulHUaBdTDup0T2aTEdyz9UzGLyIalFUhG+x0Pmk1F72jW1x20vaoZYA==",
+      "sha256": "8d9d1c3f1445568bf4fd2ce7ed74da46d2bf257200ac7d7ce56f03c157351ffd",
       "installPath": "claude.exe",
-      "installedSha256": "22c67de30d21ccd540329b9c81d045f023338be79ebfbce700be8656bae44a9a"
+      "installedSha256": "4302cbd6697cfa9e0d91c268092968c0b1b0b4e4a3865000d87e0d8c8381a7e7"
     },
     {
       "agent": "opencode",
