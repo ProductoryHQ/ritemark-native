@@ -187,6 +187,8 @@ import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleT
 import { takeWaitingSteps } from '../roles/roleSteps';
 import { clearQuietForFront, onQuietDraftsChanged, setRoleMessagePoster } from '../roles/writesFirst';
 import { decideStepConsent, setStepConsentAsker, stepConsentWords } from '../roles/stepConsent';
+import { PhoneSetupHost } from '../phone/phoneSetupHost';
+import { PhoneBots } from '../phone/phoneBots';
 import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
 import { isRoleId } from '../roles/roleId';
 import { roleTaskSelection } from '../roles/roleTaskSelection';
@@ -653,8 +655,31 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
     // Sprint 182: the prompt box's dictation, on the editor's engine; made on the first dictation message
     let dictationRouting: DictationRouting | undefined;
     let composerSignIn: ComposerSignInSession | undefined;
+    const phoneRoot = this._roleProjectRoot();
+    const phone = phoneRoot && this._secrets && this._dictationContext
+      ? new PhoneSetupHost({
+        workspaceId: phoneRoot,
+        folderName: basename(phoneRoot),
+        extensionPath: this._extensionUri.fsPath,
+        bots: new PhoneBots(this._secrets),
+        workspaceState: this._dictationContext.workspaceState,
+        roleName: roleId => {
+          if (!isRoleId(roleId)) return undefined;
+          const entry = readRole(phoneRoot, roleId);
+          return entry?.ok ? entry.role.name : undefined;
+        },
+        post: message => {
+          if (this._isCurrentSidebarView(webviewView.webview, viewGeneration)) {
+            void webviewView.webview.postMessage(message);
+          }
+        },
+      }) : undefined;
     // Handle messages from the webview
     webviewView.webview.onDidReceiveMessage(async (message) => {
+      if (typeof message.type === 'string' && message.type.startsWith('roles/phone-')) {
+        if (phone && this._isCurrentSidebarView(webviewView.webview, viewGeneration)) await phone.handle(message);
+        return;
+      }
       if (message.type === 'composer:sign-in' || message.type === 'composer:cancel-sign-in'
         || message.type === 'composer:reopen-sign-in') {
         const request = decodeComposerSignInRequest(message);
@@ -2515,6 +2540,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       if (webviewView.visible) modelCatalog.pollFeedIfStale();
     });
     webviewView.onDidDispose(() => {
+      phone?.dispose();
       void composerSignIn?.dispose();
       composerSignIn = undefined;
       dictationRouting?.dispose(webviewView.webview);

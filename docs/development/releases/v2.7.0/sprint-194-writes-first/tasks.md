@@ -43,10 +43,13 @@
 - [x] (PR 4a) Home's Waiting for you says "<Role> wrote to you" for a role's message, the chat header's words; "<AI> replied in …" stays for real replies (Experience lead, 16 December)
 - [x] (PR 4a) The history icon's amber unread dot: check whether role messages light it; if so, unread is the accent and a yes is red, with no fourth colour (Experience lead, 16 December). They did; a role's chat now marks it red for a yes and in the accent when only unread
 - [x] (PR 4a) Shots of the Home line and a message without "Done", Light and Dark
-- [ ] The card's line when the person's edit stopped a write (spec R4.2; the step file notes `edited-by-person`)
+- [x] (PR 4b) The card's line when the person's edit stopped a write (spec R4.2; the step file notes `edited-by-person`)
 - [x] (PR 4a) "Waits until tomorrow" from `StepScheduler.waits`
 - [x] (PR 4a) Open steps in the Toolbox with Open card, Run now and Drop
-- [ ] The step's line below a signed card
+- [x] (PR 4b) The step's line below a signed card
+- [x] (PR 4b) "Interrupted" on the card for a run Ritemark's closing cut short
+- [x] (PR 4b) Step runs named in the Toolbox's history, with no "Approval needed" (review of #1369); OpenCode calls in a woken step count against its tool turns
+- [x] (PR 4b) The Scheduled banner's Allow and Pause look like buttons (#1371); on Home, a role's yes first among replies of the same minute (the Experience lead, 18 December)
 - [ ] Shots to the Experience lead before the merge
 
 ## PR 5: Live checks

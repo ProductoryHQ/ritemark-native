@@ -11,6 +11,7 @@ import { Icon } from '../../ui/Icon';
 import { Tooltip } from '../../ui/tooltip';
 import { useAISidebarStore } from '../store';
 import { RoleRuntimeSelect, useRoleModelCatalogs } from './RoleRunsOnFields';
+import { RolePhone } from './RolePhone';
 import { FaceAvatar } from './FaceAvatar';
 import { FACES } from './faces';
 import { roleRunsOnSummary } from './roleRunsOn';
@@ -104,6 +105,7 @@ function RoleCard({ role, closable }: { role: TeamRoleV1; closable: boolean }) {
           {summary && <p className="m-0 max-w-full truncate text-[12px] text-[var(--r-ink-muted)]">{summary}</p>}
         </>
       )}
+      {!role.cloudOnly && <RolePhone key={role.id} roleId={role.id} name={role.name} />}
       {save?.error && !sheetOpen && <p role="alert" className="m-0 text-[12px] text-[var(--r-error)]">{save.error}</p>}
       <div className="mt-1 flex flex-wrap justify-center gap-1">
         <Tooltip label={`Start a new conversation with ${role.name}`} side="top">

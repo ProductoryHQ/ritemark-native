@@ -16,3 +16,8 @@ export function resolveTelegramApp(
   if (!/^[0-9]+$/.test(apiId) || !/^[0-9a-f]{32}$/.test(apiHash)) return null;
   return { apiId: Number(apiId), apiHash };
 }
+
+/** The setup UI's name for the same reader (PR 4b): one reader, one rule. */
+export function telegramAppIdentity(): { apiId: number; apiHash: string } | null {
+  return resolveTelegramApp();
+}

@@ -38,7 +38,7 @@ const READ_KINDS = new Set(['read', 'search']);
 /** The ACP kinds that change files: Auto passes them only once the gate has seen and checked a path. */
 const CHANGE_KINDS = new Set(['edit', 'delete', 'move']);
 /** Kinds the board's own tools may never have: a board allowance must not carry a command or a file change. */
-const NEVER_BOARD_KINDS = new Set(['execute', 'edit', 'delete', 'move']);
+export const NEVER_BOARD_KINDS: ReadonlySet<string> = new Set(['execute', 'edit', 'delete', 'move']);
 
 type ToolCall = RequestPermissionRequest['toolCall'] | undefined;
 

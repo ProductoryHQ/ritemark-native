@@ -273,6 +273,8 @@ test('pasted key waits for confirmation, skips groups, then accepts a second use
     if (call.method !== 'getUpdates') return configure(call);
     if (call.body.offset === 0) ok(call.response, [message(1, 99, 'group'), message(2, 99)]);
     else if (call.body.offset === 3) ok(call.response, [message(3, 42)]);
+    // Review of #1376: before saving, the setup messages are confirmed on Telegram's side.
+    else if (call.body.offset === 4 && call.body.timeout === 0) ok(call.response, []);
     else assert.fail('Unexpected offset');
   });
   const bots = new PhoneBots(new MemorySecrets());
@@ -287,7 +289,8 @@ test('pasted key waits for confirmation, skips groups, then accepts a second use
     },
   });
   // Only getMe before the person confirmed; the description and settings change after.
-  assert.deepEqual(calls.map(({ method }) => method), ['getMe', 'getUpdates', 'getUpdates', 'setMyDescription', 'setMySettings']);
+  assert.deepEqual(calls.map(({ method }) => method), ['getMe', 'getUpdates', 'getUpdates', 'getUpdates', 'setMyDescription', 'setMySettings']);
+  assert.deepEqual(calls[3].body, { offset: 4, timeout: 0, limit: 1, allowed_updates: ['message', 'callback_query'] }, 'the setup messages are confirmed before the bot is saved');
   assert.deepEqual(seen, [{ firstName: 'Person 99', username: 'person99' }, { firstName: 'Person 42', username: 'person42' }]);
   assert.equal(waiting, 2);
   // nextOffset is past the confirming message, so the poller won't answer it again.

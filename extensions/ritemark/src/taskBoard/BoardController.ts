@@ -52,6 +52,7 @@ import {
   WIP_LIMIT_MAX,
   type BoardAnswer,
   type BoardRoleView,
+  type BoardStepLineView,
   type BoardCall,
   type BoardCardView,
   type BoardErrorCode,
@@ -119,6 +120,8 @@ export interface BoardControllerDependencies {
   fileExists: (relativePath: string) => Promise<boolean>;
   /** Sprint 186 R8: the project's roles that can be read, for Give to (none when absent). */
   roles?: () => BoardRoleView[];
+  /** Sprint 194 PR 4b: the cards' step lines, read from the roles' step files for each snapshot. */
+  steps?: () => BoardStepLineView[];
   roleForAction?: (id: string) => BoardRoleView | undefined;
   setBadge?: (count: number) => void;
   /** Idea review (W6): one tool-free call to an agent; rejects with the copy to show. */
@@ -352,6 +355,7 @@ export class BoardController {
       }),
       defaultRuntime: this.defaultRuntime(),
       roles: this.deps.roles?.() ?? [],
+      steps: this.deps.steps?.() ?? [],
       revision,
       boardId: this.store.id,
     };
@@ -904,6 +908,15 @@ export class BoardController {
     return this.answerWith(card, runtime, option);
   }
 
+  /** The phone continuation uses the restricted phone runner, after this shared decision mutation. */
+  async answerFromPhone(cardId: string, askAt: string, choice: string, signal?: AbortSignal): Promise<BoardAnswer> {
+    const card = await this.store.get(cardId);
+    if (!card || card.archived !== undefined || card.ask?.at !== askAt || !card.ask.options.includes(choice)) {
+      return answerError('invalid', 'That decision is no longer waiting.');
+    }
+    return this.answerWith(card, null, choice, askAt, signal);
+  }
+
   async retry(cardId: string, runtimeId?: AgentId): Promise<BoardAnswer> {
     const card = await this.store.get(cardId);
     if (!card) return answerError('not-found', 'That card is no longer on the board.');
@@ -965,7 +978,7 @@ export class BoardController {
   }
 
   /** ask_user: leave a decision on the card; the answer comes back as a turn. */
-  async askUser(cardId: string, actor: BoardActor, input: { question: string; options: string[] }): Promise<BoardAnswer> {
+  async askUser(cardId: string, actor: BoardActor, input: { question: string; options: string[] }): Promise<BoardAnswer & { askedAt?: string }> {
     const question = input.question.replace(/\s+/g, ' ').trim();
     if (!question) return answerError('invalid', 'The question is empty.');
     if (question.length > CARD_LIMITS.question) return answerError('invalid', `A question can be at most ${CARD_LIMITS.question} characters.`);
@@ -982,7 +995,7 @@ export class BoardController {
         ...card,
         ask: { by: actor, at, question, options },
       }));
-      return { ok: true, cardId };
+      return { ok: true, cardId, askedAt: at };
     } catch (error) {
       return fromStoreError(error);
     }
@@ -1002,12 +1015,16 @@ export class BoardController {
 
   // ── Internals ─────────────────────────────────────────────────────────────
 
-  private async answerWith(card: Card, runtime: AgentId, choice: string): Promise<BoardAnswer> {
+  private async answerWith(card: Card, runtime: AgentId | null, choice: string, askAt?: string, signal?: AbortSignal): Promise<BoardAnswer> {
     if (this.isLocked(card.id)) return answerError('busy', 'The agent is still working on this card.');
-    const gate = await this.availability(runtime);
+    const gate = runtime ? await this.availability(runtime) : null;
     if (gate) return gate;
     try {
       await this.store.mutate(card.id, { by: 'you', what: `You chose: ${shortTitle(choice)}` }, (current) => {
+        if (signal?.aborted) throw new BoardStoreError('invalid', 'The phone contact was stopped.');
+        if (askAt && (current.ask?.at !== askAt || !current.ask.options.includes(choice))) {
+          throw new BoardStoreError('invalid', 'That decision is no longer waiting.');
+        }
         const next: Card = { ...current };
         delete next.ask;
         return next;
@@ -1015,6 +1032,7 @@ export class BoardController {
     } catch (error) {
       return fromStoreError(error);
     }
+    if (!runtime) return { ok: true, cardId: card.id };
     const fresh = (await this.store.get(card.id)) ?? card;
     return this.startTurn(fresh, runtime, { kind: 'answer', text: `I choose: ${choice}` }, null);
   }

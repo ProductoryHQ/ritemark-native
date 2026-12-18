@@ -302,6 +302,7 @@ export function createBoardToolGroup(controller: () => BoardController | null): 
     if (!current) throw new Error('This window has no task board (no project folder, or the board is turned off).');
     return current;
   };
+  const askingFromPhone = new WeakSet<object>();
   return {
     id: 'board',
     server: 'ritemark_board',
@@ -438,11 +439,26 @@ export function createBoardToolGroup(controller: () => BoardController | null): 
           options: z.array(z.string()).describe('2 to 4 short options, at most 80 characters each.'),
         },
         run: async (args, context) => {
-          const answer = await board().askUser(String(args.card_id), ACTOR_OF_RUNTIME[context.runtimeId], {
-            question: String(args.question),
-            options: args.options as string[],
-          });
-          return answerText(answer, 'The decision is on the card under Your calls. End your turn; the answer comes back here.');
+          const phone = context.browserPage?.phoneRun;
+          if (phone && (phone.asked || askingFromPhone.has(phone))) {
+            return { text: 'Ask one question at a time.', isError: true };
+          }
+          if (phone) askingFromPhone.add(phone);
+          try {
+            const answer = await board().askUser(String(args.card_id), ACTOR_OF_RUNTIME[context.runtimeId], {
+              question: String(args.question),
+              options: args.options as string[],
+            });
+            if (phone && answer.ok) phone.asked = {
+              text: String(args.question ?? '').replace(/\s+/g, ' ').trim(),
+              options: (args.options as string[]).map(option => option.replace(/\s+/g, ' ').trim()).filter(Boolean),
+              cardId: String(args.card_id),
+              askAt: answer.askedAt,
+            };
+            return answerText(answer, 'The decision is on the card under Your calls. End your turn; the answer comes back here.');
+          } finally {
+            if (phone) askingFromPhone.delete(phone);
+          }
         },
       },
     ]),
@@ -794,11 +810,6 @@ function readOnlyInStepRun(list: RitemarkTool[]): RitemarkTool[] {
       const result = await tool.run(args, context);
       const run = context.browserPage?.stepRun;
       if (run && !result.isError) run.asked = String(args.question ?? '').replace(/\s+/g, ' ').trim();
-      const phone = context.browserPage?.phoneRun;
-      if (phone && !result.isError) phone.asked = {
-        text: String(args.question ?? '').replace(/\s+/g, ' ').trim(),
-        ...(Array.isArray(args.options) ? { options: (args.options as string[]).map((option) => option.replace(/\s+/g, ' ').trim()).filter(Boolean) } : {}),
-      };
       return result;
     },
   } : STEP_RUN_BOARD_TOOLS.has(tool.name) ? tool : {

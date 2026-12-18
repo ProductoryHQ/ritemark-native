@@ -298,13 +298,32 @@ async function phoneCases(): Promise<void> {
         assert.equal((await runTool(book, { when: '2026-12-19', what: 'Book a step Friday' }, context)).isError, true);
         assert.deepEqual(listRoleSteps(workspace, 'writer'), []);
         assert.equal((await runTool(ask, { card_id: cardId, ...question }, context)).isError, undefined);
+        assert.deepEqual(await runTool(ask, { card_id: cardId, question: 'Second question?', options: ['Yes', 'No'] }, context), {
+          text: 'Ask one question at a time.', isError: true,
+        });
         assert.equal((await runTool(update, { card_id: cardId, title: 'No' }, context)).isError, true);
         const injector = new RitemarkToolsInjector();
         assert.deepEqual(await injector.handleIpc({ op: 'list', group: 'browser' } as never, 'opencode', config.browserPage), { tools: [] });
-      })), { kind: 'question', text: question.question, options: question.options });
+      })), { kind: 'question', text: question.question, options: question.options, cardId, askAt: friday.toISOString() });
       const snapshot = await board.snapshot();
       assert.equal(snapshot.cards[0].ask?.question, question.question);
       assert.deepEqual(cardItems(snapshot.calls, () => 'Address').map((item) => [item.cardId, item.kind]), [[cardId, 'decision']]);
+      // A real approval question identifies the phone runner's own draft and
+      // its exact hash. A non-approval question above does not expose a draft.
+      const caps = state.get('ritemark.phone.turns');
+      const count = records.length;
+      const approval = { question: 'Approve the draft?', options: ['Approve', 'Change something'] };
+      const result = await run(9, phoneDeps([], async config => {
+        const context = { runtimeId: 'claude-code' as const, browserPage: config.browserPage };
+        assert.equal((await runTool(ask, { card_id: cardId, ...approval }, context)).isError, undefined);
+      }));
+      assert.deepEqual(result, {
+        kind: 'question', text: approval.question, options: approval.options, cardId, askAt: friday.toISOString(),
+        draft: { path: draft, hash: sha256OfFile(path.join(workspace, draft)) },
+      });
+      state.set('ritemark.phone.turns', caps);
+      records.splice(count);
+
     } finally {
       await board.settled();
       board.dispose();
@@ -328,6 +347,31 @@ async function phoneCases(): Promise<void> {
     assert.deepEqual(queued, [{ ids: [7, 8], result: { kind: 'answer', text: 'done' } }]);
     assert.equal(calls, 2);
     assert.ok(prompts.at(-1)!.indexOf('Message 7') < prompts.at(-1)!.indexOf('Message 8'));
+
+    // Signed phone drafts are preserved; the next turn writes the next numbered draft, with its own hash.
+    {
+      const { signDraft } = await import('../phone/signDraft');
+      const caps = state.get('ritemark.phone.turns');
+      const count = records.length;
+      const second = draft.replace(/\.md$/, '-2.md');
+      const third = draft.replace(/\.md$/, '-3.md');
+      const sign = async (relative: string) => {
+        await signDraft({ workspace, path: relative, hash: sha256OfFile(path.join(workspace, relative))!, memory: phoneDeps().memory, now: friday }, 'phone');
+        return fs.readFileSync(path.join(workspace, relative), 'utf8');
+      };
+      const signedFirst = await sign(draft);
+      await run(9, phoneDeps([{ req: write(draft), text: 'overwrite' }, { req: write(second), text: 'Second draft' }]));
+      assert.equal(fs.readFileSync(path.join(workspace, draft), 'utf8'), signedFirst);
+      assert.equal(fs.readFileSync(path.join(workspace, second), 'utf8'), 'Second draft');
+      await run(10, phoneDeps([{ req: write(second), text: 'Revised second' }]));
+      assert.equal(fs.readFileSync(path.join(workspace, second), 'utf8'), 'Revised second');
+      const signedSecond = await sign(second);
+      await run(11, phoneDeps([{ req: write(third), text: 'Third draft' }]));
+      assert.equal(fs.readFileSync(path.join(workspace, second), 'utf8'), signedSecond);
+      assert.equal(fs.readFileSync(path.join(workspace, third), 'utf8'), 'Third draft');
+      state.set('ritemark.phone.turns', caps);
+      records.splice(count);
+    }
 
     // Caps count batches, survive a fresh dependency object, and reserve across concurrent roles.
     for (let i = 0; i < 23; i++) assert.equal((await run(100 + i)).kind, 'answer');
@@ -680,6 +724,55 @@ async function main(): Promise<void> {
       assert.equal(held.line, 'Due · waits for you');
       assert.equal(held.tip, `Researcher-in-chief: ${due.what}\nDue · waits for you to open Researcher-in-chief`);
       assert.equal(scheduledStepRows([due], new Map(), friday, () => undefined)[0].line, 'Due now');
+    }
+
+    // ── PR 4b: a permission named like a Ritemark tool is still refused in a step (review of #1377) ──
+    {
+      const pt = project('opencode-tool');
+      bookStep(pt, { roleId: 'writer', when: '2026-12-18T08:00', what: 'Tidy', by: 'claude-code' }, { now: wednesday });
+      const [toolStep] = listRoleSteps(pt, 'writer');
+      const seenTool = { approved: [] as string[], refused: [] as string[], recorded: [] as string[] };
+      const deps = fakeDeps([{ req: { requestId: 'r', agentId: 'opencode', kind: 'shell-command', command: 'ritemark_roles_drop_step' } }], seenTool);
+      deps.groups = () => [{ id: 'roles', server: 'ritemark_roles', codexPrefix: 'ritemark_roles_', tools: [{ name: 'drop_step' }] }] as never;
+      await runStep(pt, toolStep, { late: false }, deps);
+      assert.equal(seenTool.approved.length, 0, 'a title can be chosen for a shell call, so a name alone allows nothing');
+    }
+
+    // ── PR 4b: the lines a card shows about its roles' steps ──
+    {
+      const { cardStepLines } = await import('../roles/cardStepLines');
+      const { localIso } = await import('../roles/roleSteps');
+      // Local times, so the words don't depend on the machine's zone (CI runs in UTC).
+      const at = (day: number, hour = 9) => localIso(new Date(2026, 11, day, hour, 0));
+      const step = (fields: Record<string, unknown>) => ({ id: 's', roleId: 'writer', when: at(19), what: 'Check whether Northwind replied', card: 'abc123', status: 'booked', booked: '', by: 'claude-code', extra: {}, ...fields }) as import('../roles/roleSteps').RoleStep;
+      const name = (id: string) => (id === 'writer' ? 'Writer' : undefined);
+      assert.deepEqual(cardStepLines([step({})], friday, name), [
+        { cardId: 'abc123', roleId: 'writer', kind: 'booked', text: 'Writer comes back tomorrow at 9:00: Check whether Northwind replied' },
+      ]);
+      // The spec's words when the person's edit stopped the write (R4.2).
+      assert.deepEqual(cardStepLines([step({ status: 'done', extra: { ran: 'x', note: 'edited-by-person' } })], friday, name).map((l) => [l.kind, l.text]),
+        [['edited', 'You edited the draft; Writer left it alone.']]);
+      // A run that started and never finished: interrupted, booked or late.
+      for (const status of ['booked', 'late']) {
+        assert.deepEqual(cardStepLines([step({ status, extra: { ran: 'x' } })], friday, name).map((l) => [l.kind, l.text]),
+          [['interrupted', 'Writer didn\'t finish "Check whether Northwind replied": Ritemark closed while it was working. Ask Writer to try again.']]);
+      }
+      // A plain done or dropped step, or a step with no card, says nothing.
+      assert.deepEqual(cardStepLines([step({ status: 'done', extra: { ran: 'x' } }), step({ status: 'dropped' }), step({ card: undefined })], friday, name), []);
+      // One of each kind per card, the open step first, and the newest finished one.
+      const lines = cardStepLines([
+        step({ id: 'a', when: at(16), status: 'done', extra: { ran: 'x', note: 'edited-by-person' } }),
+        step({ id: 'b', when: at(17), status: 'done', extra: { ran: 'x', note: 'edited-by-person' } }),
+        step({ id: 'c', when: at(20) }),
+        step({ id: 'd', roleId: 'gone', when: at(21), card: 'zzz999' }),
+      ], friday, name);
+      assert.deepEqual(lines.map((l) => [l.cardId, l.kind]), [['zzz999', 'booked'], ['abc123', 'booked'], ['abc123', 'edited']]);
+      // A later step that ran cleanly settles it: the older "edited" line goes (review of #1377, nit 3).
+      assert.deepEqual(cardStepLines([
+        step({ id: 'a', when: at(16), status: 'done', extra: { ran: 'x', note: 'edited-by-person' } }),
+        step({ id: 'b', when: at(17), status: 'done', extra: { ran: 'x' } }),
+      ], friday, name), []);
+      assert.equal(lines[0].text.startsWith('gone comes back'), true, 'an unreadable role is named by its id');
     }
 
     // Role folders are never cron agents.

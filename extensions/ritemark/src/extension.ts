@@ -72,7 +72,7 @@ import { registerPageCommands } from './browser/pageCommands';
 import { BrowserHistoryStore } from './browser/BrowserHistoryStore';
 import { BrowserNavigationRecorder, DID_NAVIGATE_COMMAND } from './browser/browserNavigationRecorder';
 import { BrowserPanelProvider } from './browser/BrowserPanelProvider';
-import { initDaemon } from './daemon/index';
+import { initDaemon, stopPhoneService } from './daemon/index';
 import { findReplacedTextTab, findStuckMarkdownTabs } from './utils/stickyTabHealer';
 import { applyFirstRunThemeSettings } from './firstRunThemeSettings';
 import { openControlCatalogueIfAsked } from './views/ControlCataloguePanel';
@@ -727,9 +727,11 @@ export function activate(context: vscode.ExtensionContext) {
     const roleStepsWatcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(workspacePath, '.agents/roles/*/steps/*.md')
     );
-    roleStepsWatcher.onDidCreate(refreshLib);
-    roleStepsWatcher.onDidChange(refreshLib);
-    roleStepsWatcher.onDidDelete(refreshLib);
+    // Sprint 194 PR 4b: a card shows its roles' step lines too
+    const refreshSteps = () => { refreshLib(); taskBoard?.controller?.scheduleRefresh(); };
+    roleStepsWatcher.onDidCreate(refreshSteps);
+    roleStepsWatcher.onDidChange(refreshSteps);
+    roleStepsWatcher.onDidDelete(refreshSteps);
     context.subscriptions.push(roleStepsWatcher);
   }
 
@@ -1204,6 +1206,7 @@ export function activate(context: vscode.ExtensionContext) {
 export async function deactivate() {
   // First and synchronous: a project switch's notes for the next window, now that this window is really going (#623).
   projectsHost?.switcher.writePendingNotes();
+  await stopPhoneService();
   await transcribeView?.prepareForShutdown();
   await unifiedViewProvider?.prepareForShutdown();
   await shutdownAnalytics();

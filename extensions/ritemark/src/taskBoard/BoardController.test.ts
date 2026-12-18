@@ -255,6 +255,13 @@ async function main(): Promise<void> {
     assert.deepEqual(withAsk.ask?.options, ['Poznań and Duisburg', 'Aarhus and Duisburg']);
     assert.equal(withAsk.call, 'decision');
     assert.equal(withAsk.history.at(-1)?.what, 'Asked: Which two hubs?');
+    assert.equal((await controller.answerFromPhone(plan, 'stale', 'Aarhus and Duisburg')).ok, false);
+    assert.equal((await controller.answerFromPhone(plan, withAsk.ask!.at, 'Aarhus and Duisburg')).ok, true);
+    assert.equal((await controller.answerFromPhone(plan, withAsk.ask!.at, 'Aarhus and Duisburg')).ok, false);
+    const answered = (await controller.refresh()).cards.find(c => c.id === plan)!;
+    assert.equal(answered.ask, null);
+    assert.equal(answered.history.at(-1)?.what, 'You chose: Aarhus and Duisburg');
+
     for (const [input, words] of [
       [{ question: '', options: ['A', 'B'] }, 'empty'],
       [{ question: 'Q?', options: ['Only one'] }, '2 to 4 options'],
