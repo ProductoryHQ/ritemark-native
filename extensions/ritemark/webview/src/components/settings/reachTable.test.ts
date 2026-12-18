@@ -60,4 +60,13 @@ assert.deepEqual(got, { 'claude-code': 'not-installed', codex: 'not-installed', 
 const ready = reachColumnStates({ ...(settings as object), componentStatus: { claudeCode: { state: 'ready' } }, openaiKeyConfigured: true } as never, { enabled: true, authenticated: true } as never, false,
   { install: { state: 'missing', message: '' }, sign: { state: 'signed-out' } } as never, {})
 assert.deepEqual(ready, { 'claude-code': 'ready', codex: 'ready', gemini: 'not-installed', opencode: 'ready' })
+// The agents list under the table is "Each AI's agents", with its per-AI subheading (the Experience lead, #1394)
+const { ReachSection } = await import('./ReachSection')
+const section = renderToStaticMarkup(createElement(ReachSection, {
+  data: { type: 'settings:reach', ...data, eachAiOwn: [], revealLabel: 'Reveal in Finder' } as never,
+  shown: { gemini: true, opencode: true }, states, onAction() {},
+}))
+assert.match(section, /<h3[^>]*>Each AI&#x27;s agents<\/h3>/)
+assert.ok(!/<h3[^>]*>Each AI&#x27;s own<\/h3>/.test(section), 'the table’s group keeps “Each AI’s own”; the list no longer does')
+assert.ok(section.includes('>Claude</div>'), 'its per-AI subheading stays')
 console.log('reachTable (webview): ok')

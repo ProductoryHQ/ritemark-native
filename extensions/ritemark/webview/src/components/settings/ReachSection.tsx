@@ -110,7 +110,8 @@ export function ReachSection({ data, shown, states = {}, onOpenOpenCodeFile, hig
       <SettingsGroup>What each AI can use</SettingsGroup>
       <ReachTable data={data} columns={columns} states={states} onOpenOpenCodeFile={onOpenOpenCodeFile} />
 
-      <SettingsGroup>Each AI's own</SettingsGroup>
+      {/* The agents list under the table (the Experience lead on #1394: the table's group keeps "Each AI's own") */}
+      <SettingsGroup>Each AI's agents</SettingsGroup>
       <div className="px-1" data-each-ai-own>
         <div className="flex items-center gap-2 py-1">
           <div className="flex-1 text-[12px] font-semibold text-[var(--r-ink-muted)]">Claude</div>
