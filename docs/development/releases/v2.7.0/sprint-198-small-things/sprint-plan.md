@@ -3,7 +3,13 @@
 **Status: APPROVED by the Development manager, 18 December 2026.** The 2.7 release plan is approved by Jarmo ("jah kinnitan", 16 December), and this sprint is in it (`docs/development/releases/v2.7.0/release-plan.md`, row 198), so the Development manager approves and starts it (cross-repo rule 7). Three issues found after the release plan are taken by the Chief of Staff's word. #1373 waits for Jarmo's (see "Added after the release plan").<br>
 **Release:** v2.7.0, Team A. Each piece is its own PR, landed in between Sprints 195–197 (release plan, Order 2).<br>
 **Branch:** `plan-198-small-things` for this plan; each PR on its own branch `sprint-198-<topic>` off `main`.<br>
-**Tier:** PR 1 is shell-tier (the bundled runtimes in `extensions/ritemark/binaries/`), and so is #1318 (patch 002). Everything else is extension-tier.
+**Tier:** shell-tier are:
+- PR 1, the bundled runtimes in `extensions/ritemark/binaries/`;
+- PR 2b (#1309, #1310), the frame's menus in patches 018 and 019;
+- PR 4 (#1285), VS Code's text search;
+- PR 6 (#1318), patch 002.
+
+Everything else is extension-tier.
 
 ## Goal
 
@@ -36,6 +42,10 @@ The fixes 2.6's testing found, and the bundled AIs brought up to date, each as a
 - **Review:** High tier, because it is shell-tier.
 
 ### PR 2 · Narrow and Dark polish (#1304, #1309, #1310, #1325, #1326)
+
+The work splits into two PRs:
+- **PR 2a** (#1304, #1325, #1326): the webview, extension-tier.
+- **PR 2b** (#1309, #1310): the frame's + and More menus, set in patches 018 and 019 (the issue's "likely shell"), so shell-tier and High.
 
 - **#1304:** the Settings list at 280 px overlaps Sign in, and Home cuts "Sign in with Claude…" at 1440.
 - **#1309, #1310:** the + menu and More menu offsets, and Transcribe's icon and alignment in More.
@@ -90,7 +100,7 @@ The issue leaves the way open. Either VS Code's text search skips cloud-only fil
 **Taken (Chief of Staff, 18 December 2026: the same kind as the row's "fixes found in 2.6's testing"; the roadmap row is updated):**
 - **#1346:** `windows-bootstrap.test.ts` fails because its `.cmd` check expects `shell: true`. Fix whichever is wrong, the test or the helper.
 - **#1345:** a tooltip in the AI column stays open when the pointer leaves the column in one jump. Fix it in the shared tooltip.
-- **#1354:** a skill added while a role's sheet is open doesn't show in that sheet until it is reopened.
+- **#1354:** a skill added while a role's sheet is open doesn't show in that sheet until it is reopened. The triage routine already opened agent PR #1356 for it; that PR is reviewed and finished, not rebuilt.
 
 **Proposed, waiting for Jarmo (a new user path, so a scope change under rule 7; the Chief of Staff asks him, recommending yes):**
 - **#1373: the usage-limit card offers the other AI even when it isn't signed in yet.**
