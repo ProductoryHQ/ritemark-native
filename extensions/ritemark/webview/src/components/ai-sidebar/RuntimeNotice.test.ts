@@ -136,7 +136,35 @@ console.log("RuntimeNotice: a failed turn's done card is a check in ink on a qui
   const notice = readFileSync(new URL('./RuntimeAvailabilityNotice.tsx', import.meta.url), 'utf8')
   const input = readFileSync(new URL('./ChatInput.tsx', import.meta.url), 'utf8')
   if (!notice.includes(`case 'broken': return runtimeId === 'gemini' ? "Gemini can't start"`)) throw new Error('the refused Gemini notice title')
-  if (!input.includes("'Gemini can\\'t start. Choose another AI or use the button above.'")) throw new Error('the refused Gemini placeholder')
+  if (!input.includes("'Gemini can\\'t start. Choose another AI or use the note above.'")) throw new Error('the refused Gemini placeholder')
+}
+
+// The Experience lead (18 December 2026): a footer whose actions don't fit on one line stacks them the footer's full
+// width, primary first, and Tell us about this last, at the left; on one line the order stays as it was
+{
+  const { RuntimeNoticeActions } = await import('./RuntimeNotice')
+  const actions = {
+    title: "Gemini can't start", message: 'Cannot use this copy.', feedback: true,
+    primaryAction: { label: 'Use ChatGPT', tooltip: 'Continue with ChatGPT.', onAction: () => {} },
+    secondaryAction: { label: 'Open Gemini settings', icon: 'gear' as const, tooltip: 'Opens Settings at Gemini', onAction: () => {} },
+  }
+  const stacked = parse(renderToStaticMarkup(createElement(RuntimeNoticeActions, { ...actions, stacked: true })))
+  const stack = stacked.querySelector('[data-notice-actions="stacked"]')!
+  assert.ok(stack.classList.contains('flex-col'))
+  assert.deepEqual(stack.querySelectorAll('button').map(button => button.text), ['Use ChatGPT', 'Open Gemini settings', 'Tell us about this'])
+  for (const label of ['Use ChatGPT', 'Open Gemini settings']) {
+    const button = stack.querySelectorAll('button').find(b => b.text === label)!
+    assert.ok(button.classList.contains('w-full'), `${label} is the footer's width`)
+    assert.ok(button.parentNode.classList.contains('w-full'), `${label}'s tooltip wrapper is the footer's width`)
+  }
+  const elements = stack.childNodes.filter(node => node.nodeType === 1) as ReturnType<typeof parse>[]
+  const feedbackLast = elements[elements.length - 1]
+  assert.ok(feedbackLast.classList.contains('self-start'), 'Tell us about this is last, at the left')
+  const line = parse(renderToStaticMarkup(createElement(RuntimeNoticeActions, { ...actions, stacked: false })))
+  assert.ok(line.querySelector('[data-notice-actions="line"]'))
+  assert.deepEqual(line.querySelectorAll('button').map(button => button.text), ['Tell us about this', 'Open Gemini settings', 'Use ChatGPT'])
+  assert.ok(!line.querySelectorAll('button').some(button => button.classList.contains('w-full')))
+  console.log('RuntimeNotice: cramped actions stack, primary first, Tell us about this last')
 }
 
 // #1391: the notice names Get only when Settings offers it, otherwise opens Gemini settings.
