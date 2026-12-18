@@ -682,23 +682,16 @@ async function main(): Promise<void> {
       assert.equal(scheduledStepRows([due], new Map(), friday, () => undefined)[0].line, 'Due now');
     }
 
-    // ── PR 4b: OpenCode's permission for a Ritemark tool of the run's own groups is given, and spends no turn ──
+    // ── PR 4b: a permission named like a Ritemark tool is still refused in a step (review of #1377) ──
     {
       const pt = project('opencode-tool');
       bookStep(pt, { roleId: 'writer', when: '2026-12-18T08:00', what: 'Tidy', by: 'claude-code' }, { now: wednesday });
       const [toolStep] = listRoleSteps(pt, 'writer');
       const seenTool = { approved: [] as string[], refused: [] as string[], recorded: [] as string[] };
-      const ask = (command: string): UnifiedApprovalRequest => ({ requestId: 'r', agentId: 'opencode', kind: 'shell-command', command });
-      const deps = fakeDeps([
-        { req: ask('ritemark_roles_drop_step') },
-        { req: ask('ritemark_browser_open') },
-        { req: ask('ritemark_roles_drop_step && rm -rf notes') },
-        { req: { ...ask('ritemark_roles_drop_step'), agentId: 'codex' } },
-      ], seenTool);
+      const deps = fakeDeps([{ req: { requestId: 'r', agentId: 'opencode', kind: 'shell-command', command: 'ritemark_roles_drop_step' } }], seenTool);
       deps.groups = () => [{ id: 'roles', server: 'ritemark_roles', codexPrefix: 'ritemark_roles_', tools: [{ name: 'drop_step' }] }] as never;
-      const report = await runStep(pt, toolStep, { late: false }, deps);
-      assert.equal(seenTool.approved.length, 1, 'only OpenCode\'s exact roles tool');
-      assert.deepEqual(report.refused.map((r) => r.detail.target), ['ritemark_browser_open', 'ritemark_roles_drop_step && rm -rf notes', 'ritemark_roles_drop_step']);
+      await runStep(pt, toolStep, { late: false }, deps);
+      assert.equal(seenTool.approved.length, 0, 'a title can be chosen for a shell call, so a name alone allows nothing');
     }
 
     // ── PR 4b: the lines a card shows about its roles' steps ──
