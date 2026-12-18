@@ -7,6 +7,7 @@
 
 import type { FlowNode, ExecutionContext, ProgressCallback } from '../types';
 import { CodexAppServer } from '../../codex';
+import { flowApprovesCodexRequest } from '../../codex/codexApproval';
 import { isEnabled } from '../../features/featureGate';
 import { interpolateVariables } from './interpolate';
 
@@ -143,10 +144,16 @@ export async function executeCodexNode(
         }
       };
 
-      // Auto-approve all requests in flow context
+      // A flow runs unattended: it approves the command and file-change requests it knows, and declines any other
+      // request, as the chat runtime does (Sprint 198 PR 1 review: Codex 0.179 adds request kinds)
       const onServerRequest = (request: { id: string | number; method: string; params: unknown }) => {
-        appServer.sendApprovalResponse(request.id, 'accept');
-        onProgress?.({ type: 'tool_use', message: 'Auto-approved action' });
+        if (flowApprovesCodexRequest(request.method)) {
+          appServer.sendApprovalResponse(request.id, 'accept');
+          onProgress?.({ type: 'tool_use', message: 'Auto-approved action' });
+        } else {
+          appServer.sendApprovalResponse(request.id, 'decline');
+          onProgress?.({ type: 'tool_use', message: `Declined a request this flow can't answer (${request.method})` });
+        }
       };
 
       // Turn completed

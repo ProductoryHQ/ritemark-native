@@ -120,3 +120,11 @@ test('requires approved license evidence and target architecture', () => {
   assert.ok(errors.some(error => error.includes('license notice URL')));
   assert.ok(errors.some(error => error.includes('must declare the arm64 architecture')));
 });
+
+test('rejects a license notice pinned to another version (Sprint 198 PR 1 review)', () => {
+  const errors = validateMutation(({ manifest }) => {
+    const row = manifest.runtimes.find(entry => entry.agent === 'codex');
+    row.license.noticeUrl = row.license.noticeUrl.replace(row.version, '0.174.0');
+  });
+  assert.ok(errors.some(error => error.includes('license notice URL must name version')));
+});

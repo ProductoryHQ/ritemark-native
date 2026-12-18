@@ -18,7 +18,7 @@ Ritemark now depends on these Claude Code behaviours (Phase 0 on 2.1.289 / SDK 0
 
 OpenCode `1.19.6` (still npm `latest`), OpenCode's ripgrep `15.1.0` and the ACP SDK `1.4.0` are unchanged. The Codex package layout is unchanged: the same members on every target. The ACP SDK 2.x move is assessed in `releases/v2.7.0/sprint-198-small-things/research/acp-sdk-2.md`: not contained, proposed for 2.8.
 
-**Why:** Sprint 198 PR 1 (#1308): each is npm `latest`, or the latest Codex GitHub release (`rust-v0.179.0`, 17 December), on 18 December. Currency, not a fix: `check:anthropic-models` was OK at 2.1.337.
+**Why:** Sprint 198 PR 1 (#1384, for issue #1308): each is npm `latest`, or the latest Codex GitHub release (`rust-v0.179.0`, 17 December), on 18 December. Currency, not a fix: `check:anthropic-models` was OK at 2.1.337.
 - **Claude Agent SDK** (changelog 0.3.338–0.3.352), what touches Ritemark's host:
   - 0.3.352 fixes `result` holding only the last text block of the final reply, and resumed sessions losing their earlier conversation.
   - 0.3.347 (marked breaking) and 0.3.340: in `acceptEdits`, Bash commands with `$`, brackets, comments, assignments, newlines or non-ASCII letters, and `mv`, now go to `canUseTool`. Ritemark's Auto is `acceptEdits` with the rest allowed in `canUseTool`, so Auto still doesn't ask; Ask is `default` and already asked.

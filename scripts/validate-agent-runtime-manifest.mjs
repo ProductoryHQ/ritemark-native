@@ -89,6 +89,8 @@ export function validateAgentRuntimeManifest(manifest, packageJson, packageLock)
       if (row.license?.spdx !== approved.license) errors.push(`${rowKey} license must be ${approved.license}; found ${row.license?.spdx ?? '<missing>'}`);
       if (row.license?.redistribution !== (key === 'claude/runtime' ? 'permitted-by-vendor-confirmation' : 'permitted')) errors.push(`${rowKey} redistribution evidence is missing or invalid`);
       if (!row.license?.noticeUrl?.includes(approved.notice)) errors.push(`${rowKey} license notice URL must identify ${approved.notice}`);
+      // A notice pinned to a repository file names the shipped version, so a bump can't leave it on the old one
+      if (row.license?.noticeUrl?.includes('/blob/') && !row.license.noticeUrl.includes(row.version)) errors.push(`${rowKey} license notice URL must name version ${row.version}`);
     }
     if (!isExactVersion(row.version)) errors.push(`${rowKey} version is not exact: ${row.version}`);
     if (!validSha(row.sha256)) errors.push(`${rowKey} has an invalid archive SHA-256`);

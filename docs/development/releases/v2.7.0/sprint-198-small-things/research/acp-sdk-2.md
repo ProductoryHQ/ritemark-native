@@ -1,6 +1,6 @@
 # ACP SDK 1.4.0 → 2.x: what the move would take
 
-Sprint 198 PR 1 (#1308), 18 December 2026. Assessment only: no code changed. Ritemark pins `@agentclientprotocol/sdk` 1.4.0; npm `latest` is 2.15.0 (11 December). Sources: the SDK's GitHub release notes v1.5.0–v2.15.0 and its `MIGRATION_STABLE_UNSTABLE.md` (agentclientprotocol/typescript-sdk), read against `extensions/ritemark/src/acp/` and `src/gemini/` on `origin/main` 29541c52e.
+Sprint 198 PR 1 (#1384, for issue #1308), 18 December 2026. Assessment only: no code changed. Ritemark pins `@agentclientprotocol/sdk` 1.4.0; npm `latest` is 2.15.0 (11 December). Sources: the SDK's GitHub release notes v1.5.0–v2.15.0 and its `MIGRATION_STABLE_UNSTABLE.md` (agentclientprotocol/typescript-sdk), read against `extensions/ritemark/src/acp/` and `src/gemini/` on `origin/main` 29541c52e.
 
 ## The breaking changes in 2.x
 
@@ -18,7 +18,7 @@ The wire protocol does not change: SDK 2.0 keeps ACP v1 as the default, and the 
 
 Session handling depends on `configOptions`. `acpManager.ts` reads them from `session/new` and `session/resume` to pin the required mode (`pinRequiredMode`), to list OpenCode's models and to read the thought level. Under the stable entrypoint those fields are unstable and could be stripped, so Ritemark would have to import from `/unstable` everywhere, as the guide asks, and check what it advertises in `initialize`. A TypeScript build passing would not prove this; the guide says so itself.
 
-Types: `src/gemini/agyBinary.ts`, `geminiAuth.ts`, `geminiPermission.ts`, `acpProfile.ts`, `acpFsProxy.ts`, `acpManager.ts` and `AcpRuntime.ts` import SDK types (`InitializeResponse`, `NewSessionResponse`, `RequestPermissionRequest` and others). They would all move to the chosen entrypoint together.
+Types: `src/gemini/agyBinary.ts`, `geminiAuth.ts` and `geminiPermission.ts`, and `src/acp/acpProfile.ts`, `acpFsProxy.ts`, `acpManager.ts` and `AcpRuntime.ts` import SDK types (`InitializeResponse`, `NewSessionResponse`, `RequestPermissionRequest` and others). They would all move to the chosen entrypoint together.
 
 Gemini (agy) and OpenCode over ACP: both agents keep speaking ACP v1 over stdio, so nothing changes on their side. The risk is all in Ritemark's client, and it is shared: one rewrite of `acpClient.ts` changes both runtimes at once. Both then need a live turn, approval allow and deny, cancel and resume checked again. OpenCode's live gate runs keyless with a free model; Gemini needs a signed-in account, so Jarmo would check it in the RC.
 

@@ -81,7 +81,7 @@
       "license": {
         "spdx": "Apache-2.0",
         "redistribution": "permitted",
-        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.174.0/LICENSE"
+        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.179.0/LICENSE"
       }
     },
     {
@@ -162,7 +162,7 @@
       "license": {
         "spdx": "Apache-2.0",
         "redistribution": "permitted",
-        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.174.0/LICENSE"
+        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.179.0/LICENSE"
       }
     },
     {
@@ -263,7 +263,7 @@
       "license": {
         "spdx": "Apache-2.0",
         "redistribution": "permitted",
-        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.174.0/LICENSE"
+        "noticeUrl": "https://github.com/openai/codex/blob/rust-v0.179.0/LICENSE"
       }
     },
     {
