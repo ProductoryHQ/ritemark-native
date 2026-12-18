@@ -22,11 +22,11 @@ export type RoleTurn =
   }
   | { ok: false; roleId: string; reason: string };
 
-export function roleTurnFor(workspacePath: string, roleId: string): RoleTurn {
+export function roleTurnFor(workspacePath: string, roleId: string, signedDraftContext = ''): RoleTurn {
   const entry = readRole(workspacePath, roleId);
   if (!entry.ok) return { ok: false, roleId, reason: entry.reason };
   const notes = readNotes(workspacePath, roleId);
-  const context = buildRoleContext(entry.role, notes);
+  const context = [buildRoleContext(entry.role, notes), signedDraftContext].filter(Boolean).join('\n\n');
   return {
     ok: true,
     roleId,

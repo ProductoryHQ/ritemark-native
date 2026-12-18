@@ -183,6 +183,7 @@ import {
   SINGLE_RUNTIME_ATTACHMENT_LIMIT,
 } from '../conversations/runtimeAttachmentPolicy';
 import { buildNormalizedContextPack } from '../conversations/contextPack';
+import { roleSignedDrafts } from '../phone/signDraft';
 import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
 import { takeWaitingSteps } from '../roles/roleSteps';
 import { clearQuietForFront, onQuietDraftsChanged, setRoleMessagePoster } from '../roles/writesFirst';
@@ -1432,7 +1433,8 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           // The chat's own role wins: a chat runs as one role (a card given to another role gets a new chat).
           const turnRoleId = acceptedConversation?.roleId ?? messageRoleId;
           const roleTurn = turnRoleId
-            ? roleTurnFor(this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', turnRoleId)
+            ? roleTurnFor(this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', turnRoleId,
+                this._dictationContext ? roleSignedDrafts(this._dictationContext.workspaceState, turnRoleId) : '')
             : null;
           const conversationTurnId = typeof message.conversationTurnId === 'string' && message.conversationTurnId.length <= 128
             ? message.conversationTurnId

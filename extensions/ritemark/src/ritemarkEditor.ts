@@ -37,6 +37,7 @@ import {
 import { DocumentSyncCoordinator } from './editorSync/DocumentSyncCoordinator';
 import type { DocumentEditPayload, DocumentRenderPayload, DocumentSyncBootstrap } from './editorSync/protocol';
 import { canonicalMarkdownProjection } from './editorSync/state';
+import { signedBodyChanged } from './phone/signDraft';
 import { joinFrontMatter, splitFrontMatter, type DocumentProperties } from './editorSync/frontMatter';
 import { versionedWebviewAssetUri } from './views/webviewAssetUri';
 import { markdownImageFilePaths, pictureFileInside, sameMarkdownImageFile } from './utils/imagePaths';
@@ -405,6 +406,10 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
     // Send the projection form, or the echo of an accepted edit is mistaken for
     // an external change and re-applied over the user's typing.
     const content = canonicalMarkdownProjection(parsed.content);
+    const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath;
+    const signatureChanged = parsed.properties.signed && parsed.properties.signedBy && root
+      ? signedBodyChanged(this.context.workspaceState, path.relative(root, filePath).split(path.sep).join('/'), parsed.content)
+      : undefined;
     const imageMappings = this.transformImagePaths(
       content,
       document.uri,
@@ -442,6 +447,7 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
       content,
       properties: cardMode ? {} : parsed.properties,
       hasProperties: cardMode ? false : parsed.hasProperties,
+      ...(typeof signatureChanged === 'boolean' ? { signedBodyChanged: signatureChanged } : {}),
       imageMappings,
       features: {
         voiceDictation: isEnabled('voice-dictation'),

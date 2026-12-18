@@ -16,6 +16,7 @@ export interface DraftToSign {
   hash: string;
   memory: PhoneRunMemory;
   now: Date;
+  roleId?: string;
 }
 
 /** Resolve every parent below the folder without following links. */
@@ -51,8 +52,20 @@ export function readDraft(file: Pick<DraftToSign, 'workspace' | 'path' | 'hash'>
   return { original, mode };
 }
 
+/** Compare the saved signature with the exact body, including its line endings. */
+export function signedBodyChanged(memory: Pick<PhoneRunMemory, 'get'>, relative: string, body: string): boolean {
+  const hash = memory.get<string>(`ritemark.signed.${relative}`);
+  return hash !== undefined && hash !== createHash('sha256').update(body).digest('hex');
+}
+
+/** Host-owned context for the role's next turn, including older signed drafts. */
+export function roleSignedDrafts(memory: Pick<PhoneRunMemory, 'get'>, roleId: string): string {
+  const paths = memory.get<string[]>(`ritemark.phone.signedRole.${roleId}`) ?? [];
+  return paths.length ? `Your person signed these drafts: ${paths.join(', ')}. They are final signed copies.` : '';
+}
+
 /** Only an explicit owner decision calls this. Keep the Markdown body byte for byte. */
-export async function signDraft(file: DraftToSign, from: 'phone'): Promise<void> {
+export async function signDraft(file: DraftToSign, from: 'phone' | 'computer'): Promise<void> {
   const target = draftTarget(file);
   const { original, mode } = readDraft(file);
   const source = original.toString('utf8');
@@ -75,4 +88,9 @@ export async function signDraft(file: DraftToSign, from: 'phone'): Promise<void>
     throw error;
   }
   await file.memory.update(`ritemark.signed.${file.path}`, hash);
+  if (file.roleId) {
+    const key = `ritemark.phone.signedRole.${file.roleId}`;
+    const paths = file.memory.get<string[]>(key) ?? [];
+    await file.memory.update(key, [...new Set([...paths, file.path])].slice(-50));
+  }
 }

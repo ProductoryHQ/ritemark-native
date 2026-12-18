@@ -12,6 +12,8 @@
  */
 
 import * as path from 'path';
+import { roleMessagePoster } from '../roles/writesFirst';
+import { isEstonian } from '../phone/phoneWords';
 import { listRoles, readRole } from '../roles/roleFiles';
 import { listRoleSteps } from '../roles/roleSteps';
 import { cardStepLines } from '../roles/cardStepLines';
@@ -144,6 +146,12 @@ export function registerTaskBoard(deps: TaskBoardHostDependencies): TaskBoardHos
       store,
       ledger,
       folderName: folder.name,
+      phoneLanguage: () => isEstonian(vscode.env.language),
+      postSignedDraft: async ({ roleId, runtimeId, choice, reply }) => {
+        const role = readRole(root, roleId);
+        await roleMessagePoster()?.({ roleId, runtimeId, header: choice, text: reply,
+          title: role.ok ? role.role.name : roleId, waitsForYes: false, userMessage: true });
+      },
       settings: {
         get: <T>(key: string) => context.workspaceState.get<T>(key),
         update: (key, value) => Promise.resolve(context.workspaceState.update(key, value)),

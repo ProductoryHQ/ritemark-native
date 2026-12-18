@@ -297,10 +297,11 @@ These override the lines above where they differ.
 **The Experience lead** (the words are exact; Estonian is the lead's too):
 1. **Signing:**
    - The frontmatter gets `signed: 2026-12-18 08:16` (local time), `signedBy: you`, and `signedFrom: phone` when the yes came from the phone.
-   - In the editor a small green chip sits next to the title: "Signed by you · 18 Dec 08:16". From the phone it reads "Signed by you from your phone · 18 Dec 08:16".
+   - In the editor a chip with ink text and a check-seal icon on the quiet chip surface sits next to the title: "Signed by you · 18 Dec 08:16". From the phone it reads "Signed by you from your phone · 18 Dec 08:16". (the Experience lead, 18 December 2026: no green, per greenIsTheReadyDot)
    - If the body changes after signing, the chip turns muted: "Signed 18 Dec 08:16 · changed since". The body hash is kept in `workspaceState`, not in the frontmatter.
    - The file chip in the role's conversation carries "Signed".
    - There is no banner, and nothing in the file list.
+   - Approve on a draft card at the computer signs too, with the same line and reply (the Experience lead, 18 December 2026).
 2. **The card row, "On your phone":**
    - Off: "Text Writer from Telegram" + **Set up**.
    - On: "On" + **Open in Telegram** (a t.me link), with **Turn off** in the row's ⋯ menu.

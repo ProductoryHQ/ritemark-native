@@ -105,13 +105,15 @@ async function fixture(t: TestContext, overrides: Partial<PhoneHandlerDeps> = {}
 }
 
 test('hello once, text, typing, inbox and forwarded messages; only the owner receives replies', async t => {
-  const f = await fixture(t);
+  const posted: string[][] = [];
+  const f = await fixture(t, { postConversation: async (roleId, text, answer) => { posted.push([roleId, text, answer]); } });
   await f.hello();
   await f.hello();
   assert.equal(f.messages().length, 1);
   assert.match(f.latest().text, /Writer/);
   await f.submit(update(1, { text: 'Hello' }));
   assert.equal(f.latest().text, 'Here is my answer.');
+  assert.deepEqual(posted, [[bot.roleId, 'Hello', 'Here is my answer.']]);
   assert.ok(f.calls.some(c => c.method === 'sendChatAction' && c.body.action === 'typing'));
   assert.deepEqual(f.turns[0], { text: 'Hello', forwarded: false, updateId: 1, receivedAt: date.getTime() });
   await f.submit(update(2, { text: 'Forwarded quote', forward_origin: { type: 'user', date: 1 } }));
@@ -159,7 +161,8 @@ test('questions use localized buttons, role options and open questions; buttons 
 });
 
 test('approve signs the requested unchanged draft with a body hash and consumes the keyboard', async t => {
-  const f = await fixture(t);
+  const posted: string[][] = [];
+  const f = await fixture(t, { postConversation: async (roleId, text, answer) => { posted.push([roleId, text, answer]); } });
   const folder = path.join(f.workspace, 'Northwind');
   fs.mkdirSync(folder);
   const relative = 'Northwind/Memo.md';
@@ -182,8 +185,23 @@ test('approve signs the requested unchanged draft with a body hash and consumes 
   assert.equal(fs.readFileSync(path.join(folder, 'Other.md'), 'utf8'), 'Do not change');
   assert.equal(f.turns.length, 1);
   assert.equal(f.latest().text, 'Allkirjastasid kell 08:16. See on failis Northwind/Memo.md. Ma pole seda kellelegi saatnud.');
+  assert.deepEqual(posted.at(-1), [bot.roleId, 'Approve', phoneWords(true).signed('08:16', relative)]);
   await f.submit({ update_id: 3, callback_query: { id: '3', from: person, data: callbackData, message: { message_id: messageId, chat, date: 1 } } });
   assert.deepEqual(f.answers, ['Approve']);
+});
+
+test('a question already answered at the computer cannot sign from an old phone keyboard', async t => {
+  const f = await fixture(t, { decisionIsCurrent: async () => false });
+  const relative = 'Memo.md';
+  const file = path.join(f.workspace, relative);
+  fs.writeFileSync(file, 'Memo body');
+  f.result({ kind: 'question', ...decision, text: 'Approve?', options: ['Approve', 'Change something'],
+    draft: { path: relative, hash: sha256OfFile(file)! } });
+  await f.submit(update(1, { text: 'Show draft' }));
+  await f.press(2, 0);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'Memo body');
+  assert.equal(f.state.get('ritemark.signed.Memo.md'), undefined);
+  assert.deepEqual(f.answers, []);
 });
 
 test('a stale draft or forwarded yes cannot sign', async t => {

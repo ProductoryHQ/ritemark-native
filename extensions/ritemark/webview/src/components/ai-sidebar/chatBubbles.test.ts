@@ -10,7 +10,7 @@ const React = await import('react')
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
 const { createElement } = React
 const { renderToStaticMarkup } = await import('react-dom/server')
-const { UserPromptBubble } = await import('./ChatBubbles')
+const { UserPromptBubble, AIResponseBubble } = await import('./ChatBubbles')
 
 const card = 'Draft Module 4 from the brief\n\nDone when: Module 4 has the case, five questions and a closing exercise\n\nFiles: Brief.md, Modules/Module 4.md'
 const markup = renderToStaticMarkup(createElement(UserPromptBubble, { activeFilePath: '/p/Brief.md', activeFileLabel: 'Draft Module 4 from the brief', children: card }))
@@ -23,4 +23,10 @@ assert.equal(text[2], card.replace(/&/g, '&amp;'), 'the text is unchanged, newli
 // The task mark's row above it is not in the pre-wrap element.
 assert.ok(markup.indexOf('Draft Module 4 from the brief') < markup.indexOf('data-user-prompt-text'), 'the label row comes first')
 
+const phonePrompt = renderToStaticMarkup(createElement(UserPromptBubble, { fromPhone: true, children: 'Hello' }))
+const phoneAnswer = renderToStaticMarkup(createElement(AIResponseBubble, { fromPhone: true, content: 'Hello back' }))
+assert.match(phonePrompt, /from your phone/)
+assert.match(phoneAnswer, /from your phone/)
+assert.doesNotMatch(markup, /from your phone/)
+assert.doesNotMatch(renderToStaticMarkup(createElement(AIResponseBubble, { content: 'Hello back' })), /from your phone/)
 console.log('chatBubbles: all passed')

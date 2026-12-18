@@ -195,6 +195,15 @@ async function run(): Promise<void> {
     // The transcript draws a header, not a user bubble (Claude and Codex both).
     const projected = projectionToConversation(projectConversation(second!));
     assert.equal(projected.codexConversation[0].origin, 'role-first');
+    const phone = await controller.postRoleMessage({ roleId: 'writer', runtimeId: 'codex', header: 'From the train', text: 'Here is the draft.', title: 'Writer', userMessage: true, fromPhone: true });
+    assert.ok(phone);
+    const phoneRecord = decodeConversationRecordV1(JSON.parse(JSON.stringify(phone)));
+    const phoneTurn = projectionToConversation(projectConversation(phoneRecord)).codexConversation.at(-1)!;
+    assert.equal(phoneTurn.fromPhone, true);
+    assert.equal(phoneTurn.origin, undefined);
+    assert.equal(phoneTurn.userPrompt, 'From the train');
+    assert.equal(phoneTurn.streamingText, 'Here is the draft.');
+    assert.equal(projected.codexConversation[0].fromPhone, undefined);
     // The face's mark and tooltip.
     const unreadSummary = { ...summary };
     assert.equal(summary.roleWaitsForYes, true);

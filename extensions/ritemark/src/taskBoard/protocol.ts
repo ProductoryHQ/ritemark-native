@@ -100,6 +100,7 @@ export interface BoardCardView {
   updated: string | null;
   result: CardResult | null;
   ask: CardAsk | null;
+  draftApprovalLine?: string;
   review: CardReview | null;
   /** An agent is reviewing this idea now (machine-local, under a minute). */
   reviewing: { runtimeId: AgentId; since: string } | null;

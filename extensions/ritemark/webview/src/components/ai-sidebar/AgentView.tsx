@@ -82,7 +82,7 @@ export function AgentTurnBlock({
       ) : turn.origin === 'role-first' ? (
         <RoleFirstHeader>{turn.userPrompt}</RoleFirstHeader>
       ) : (
-        <UserPromptBubble attachments={turn.attachments} activeFilePath={turn.activeFilePath} activeFileLabel={turn.activeFileLabel} from={turn.from}>
+        <UserPromptBubble attachments={turn.attachments} activeFilePath={turn.activeFilePath} activeFileLabel={turn.activeFileLabel} from={turn.from} fromPhone={turn.fromPhone}>
           {turn.userPrompt}
         </UserPromptBubble>
       )}

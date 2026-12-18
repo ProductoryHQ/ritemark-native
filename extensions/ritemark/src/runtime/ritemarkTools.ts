@@ -448,6 +448,7 @@ export function createBoardToolGroup(controller: () => BoardController | null): 
             const answer = await board().askUser(String(args.card_id), ACTOR_OF_RUNTIME[context.runtimeId], {
               question: String(args.question),
               options: args.options as string[],
+              ...(phone?.holdDraftApproval ? { holdPhoneDraftApproval: true } : {}),
             });
             if (phone && answer.ok) phone.asked = {
               text: String(args.question ?? '').replace(/\s+/g, ' ').trim(),

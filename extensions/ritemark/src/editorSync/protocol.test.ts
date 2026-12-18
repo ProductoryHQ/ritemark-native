@@ -74,6 +74,25 @@ test('validates host update payloads at runtime', () => {
   assert.equal(message.type, 'document:update');
 });
 
+test('a document carries the host signature comparison', () => {
+  const update = (signedBodyChanged: unknown) => parseDocumentHostMessage({
+    type: 'document:update',
+    ...identity,
+    revision: 1, baseDiskHash: sha, modelHash: sha, payloadHash: sha, reason: 'open', attempt: 1,
+    payload: {
+      fileType: 'markdown', filename: 'Memo.md', content: '# Memo',
+      properties: { signed: '2026-12-18 08:16', signedBy: 'you' }, hasProperties: true, imageMappings: {},
+      features: { voiceDictation: false, markdownExport: true }, signedBodyChanged,
+    },
+  });
+  for (const changed of [true, false]) {
+    const message = update(changed);
+    assert.ok(message.type === 'document:update' && message.payload.fileType === 'markdown');
+    assert.equal(message.payload.signedBodyChanged, changed);
+  }
+  assert.throws(() => update('true'), DocumentProtocolError);
+});
+
 test('a document carries the operating system\'s language for dictation (#486)', () => {
   const update = (systemLanguage: unknown) => parseDocumentHostMessage({
     type: 'document:update',

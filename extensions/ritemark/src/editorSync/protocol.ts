@@ -18,6 +18,7 @@ export type DocumentRenderPayload =
       content: string;
       properties: Record<string, unknown>;
       hasProperties: boolean;
+      signedBodyChanged?: boolean;
       imageMappings: Record<string, string>;
       features: DocumentFeaturePayload;
       isAgentMode?: boolean;
@@ -410,7 +411,8 @@ function parseRenderPayload(value: unknown): DocumentRenderPayload {
     return { fileType, filename, content, sizeBytes: integer(input, 'sizeBytes') };
   }
   if (fileType !== 'markdown') throw new DocumentProtocolError('Unknown render file type');
-  exactKeys(input, ['fileType', 'filename', 'content', 'properties', 'hasProperties', 'imageMappings', 'features', 'isAgentMode', 'agentFrontmatter', 'agentFlows', 'agentSkills', 'cardMode', 'deckMode', 'themeMode', 'systemLanguage', 'commentSendAtOnce', 'commentRoles']);
+  exactKeys(input, ['fileType', 'filename', 'content', 'properties', 'hasProperties', 'imageMappings', 'features', 'isAgentMode', 'agentFrontmatter', 'agentFlows', 'agentSkills', 'cardMode', 'deckMode', 'themeMode', 'systemLanguage', 'commentSendAtOnce', 'commentRoles', 'signedBodyChanged']);
+  if (input.signedBodyChanged !== undefined && typeof input.signedBodyChanged !== 'boolean') throw new DocumentProtocolError('signedBodyChanged must be boolean');
   if (typeof input.hasProperties !== 'boolean') throw new DocumentProtocolError('hasProperties must be boolean');
   if (input.isAgentMode !== undefined && typeof input.isAgentMode !== 'boolean') throw new DocumentProtocolError('isAgentMode must be boolean');
   if (input.deckMode !== undefined && input.deckMode !== true) throw new DocumentProtocolError('deckMode must be true when present');
@@ -439,6 +441,7 @@ function parseRenderPayload(value: unknown): DocumentRenderPayload {
     content,
     properties: record(input.properties, 'properties'),
     hasProperties: input.hasProperties,
+    ...(typeof input.signedBodyChanged === 'boolean' ? { signedBodyChanged: input.signedBodyChanged } : {}),
     imageMappings: stringRecord(input.imageMappings, 'imageMappings'),
     features: {
       voiceDictation: features.voiceDictation,

@@ -223,6 +223,17 @@ const waitingRows: Array<{ kind: string; card: BoardCardView; answers: Record<st
     },
   },
   {
+    kind: 'decision',
+    card: card('waitP1', {
+      stage: 'doing', move: 'you', call: 'decision',
+      ask: { by: 'claude', at: ago(20), question: 'Approve?', options: ['Approve', 'Change something'] },
+      draftApprovalLine: 'Approve signs Memo.md in your folder. Nothing is sent to anyone.',
+    }),
+    answers: {
+      Approve: { message: { type: 'board/answer', cardId: 'waitP1', optionIndex: 0 } },
+    },
+  },
+  {
     kind: 'review',
     card: card('waitR1', {
       stage: 'doing',
@@ -275,6 +286,7 @@ for (const { kind, card: waiting, answers } of waitingRows) {
   const rendered = clicks
   clicks = null
   const root = parse(markup)
+  if (waiting.draftApprovalLine) assert.ok(root.text.includes(waiting.draftApprovalLine))
   assert.ok(root.querySelector('[data-waiting]'), `${kind}: the row is marked as waiting`)
   assert.deepEqual(deadControls(markup), [], `${kind}: every control on the waiting row takes clicks`)
   for (const [label, expect] of Object.entries(answers)) {

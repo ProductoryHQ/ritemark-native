@@ -4,7 +4,10 @@ import { countWords, onDocChanged } from '../lib/docChange'
 import { useEditor, EditorContent, useEditorState, type Editor as TipTapEditor } from '@tiptap/react'
 import { DOMSerializer } from '@tiptap/pm/model'
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model'
-import { TextSelection } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { createPortal } from 'react-dom'
+import { SignedChip } from './SignedChip'
 import { closeHistory } from '@tiptap/pm/history'
 import { createNodeFromContent, type AnyExtension } from '@tiptap/core'
 import { sendToExtension, onMessage } from '../bridge'
@@ -77,6 +80,7 @@ interface EditorProps {
   /** Sprint 130: content above the document inside the same scroll (a task
    *  card's title, state and files on its page). */
   header?: React.ReactNode
+  signature?: { text: string; changed?: boolean }
   /** Sprint 157: extra schema extensions for a mode of the editor (a deck's slide node and its guard), fixed at
    *  mount like the rest of the list. */
   extensions?: AnyExtension[]
@@ -171,6 +175,7 @@ export function Editor({
   syncTarget,
   onExternalApplied,
   header,
+  signature,
   extensions,
   viewOfIncoming,
   countDocumentWords,
@@ -861,6 +866,31 @@ export function Editor({
     }
   }, [showBlockMenu, setBlockMenuOpen])
 
+  const [signatureMount, setSignatureMount] = useState<HTMLSpanElement | null>(null)
+  const hasSignature = Boolean(signature)
+  useEffect(() => {
+    if (!editor || !hasSignature) return
+    const mount = document.createElement('span')
+    mount.style.marginInlineStart = '0.5rem'
+    mount.contentEditable = 'false'
+    const key = new PluginKey('signed-document-chip')
+    editor.registerPlugin(new Plugin({
+      key,
+      props: {
+        decorations(state) {
+          const first = state.doc.firstChild
+          const position = first?.type.name === 'heading' ? first.nodeSize - 1 : 0
+          return DecorationSet.create(state.doc, [Decoration.widget(position, mount, { side: 1, key: 'signed-document-chip' })])
+        },
+      },
+    }))
+    setSignatureMount(mount)
+    return () => {
+      if (!editor.isDestroyed) editor.unregisterPlugin(key)
+      setSignatureMount(null)
+    }
+  }, [editor, hasSignature])
+
   return (
     <div
       ref={setScrollContainer}
@@ -868,6 +898,7 @@ export function Editor({
     >
       {header}
       <EditorContent editor={editor} />
+      {signature && signatureMount && createPortal(<SignedChip {...signature} />, signatureMount)}
 
       {editor ? (
         <>

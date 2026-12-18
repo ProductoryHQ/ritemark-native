@@ -422,12 +422,12 @@ export function CallActions({
           <AskForChangesButton card={card} where={where} narrow={narrow} />
         </div>
       )
-    case 'decision':
+    case 'decision': {
       if (!card.ask) return null
-      return (
+      const actions = (
         <div className={cn('tb-actions', stacked ? 'stack' : 'flex-wrap')}>
           {card.ask.options.map((option, index) => (
-            <Tooltip key={option} label={`Answer “${option}”. ${agent} continues right away`} className={cn(stacked && 'w-full')}>
+            <Tooltip key={option} label={card.draftApprovalLine && /^(approve|kinnita)$/i.test(option) ? card.draftApprovalLine : `Answer “${option}”. ${agent} continues right away`} className={cn(stacked && 'w-full')}>
               <Button
                 type="button"
                 size="sm"
@@ -446,6 +446,13 @@ export function CallActions({
           </Tooltip>
         </div>
       )
+      return card.draftApprovalLine ? (
+        <div>
+          {actions}
+          <div className="mt-1 text-[11px] text-[var(--r-ink-muted)]">{card.draftApprovalLine}</div>
+        </div>
+      ) : actions
+    }
     case 'needs-you':
       return (
         <div className="tb-actions">
