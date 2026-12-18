@@ -12,7 +12,9 @@
  */
 
 import * as path from 'path';
-import { readRole } from '../roles/roleFiles';
+import { listRoles, readRole } from '../roles/roleFiles';
+import { listRoleSteps } from '../roles/roleSteps';
+import { cardStepLines } from '../roles/cardStepLines';
 import { listRoleChoices, roleChoice } from '../roles/rolesProtocol';
 import { promises as fsp } from 'fs';
 import * as vscode from 'vscode';
@@ -156,6 +158,20 @@ export function registerTaskBoard(deps: TaskBoardHostDependencies): TaskBoardHos
       },
       // Sprint 186 R8: the team, read again for each snapshot (a few small files); unreadable roles are left out.
       roles: () => listRoleChoices(root),
+      // Sprint 194 PR 4b: the lines a card shows about its roles' steps; a few small files, read for each snapshot.
+      steps: () => {
+        try {
+          const names = new Map<string, string>();
+          const steps = listRoles(root).flatMap((entry) => {
+            if (!entry.ok) return [];
+            names.set(entry.role.id, entry.role.name);
+            return listRoleSteps(root, entry.role.id);
+          });
+          return cardStepLines(steps, new Date(), (id) => names.get(id));
+        } catch {
+          return [];
+        }
+      },
       roleForAction: id => roleChoice(readRole(root, id)),
       setBadge,
       // Review with {Agent} (W6): a one-shot runtime with the AI sidebar's

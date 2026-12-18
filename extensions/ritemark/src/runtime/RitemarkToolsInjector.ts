@@ -127,6 +127,10 @@ export class RitemarkToolsInjector {
     if (browserPage?.phoneRun?.spend && !browserPage.phoneRun.spend()) {
       return { text: 'This phone turn has used its tool turns. Stop now.', isError: true };
     }
+    // Sprint 194 PR 4b: a woken step's OpenCode calls count against its tool turns too (review of #1369).
+    if (browserPage?.stepRun?.spend && !browserPage.stepRun.spend()) {
+      return { text: 'This step has used its tool turns. Stop now.', isError: true };
+    }
     const tool = group.tools.find((item) => item.name === request.tool);
     if (!tool) return { text: `Unknown tool: ${String(request.tool)}`, isError: true };
     const result = await runTool(tool, request.params, { runtimeId, ...(browserPage ? { browserPage } : {}) });
