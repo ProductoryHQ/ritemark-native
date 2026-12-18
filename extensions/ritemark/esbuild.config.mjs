@@ -9,6 +9,8 @@
 import esbuild from 'esbuild';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 
 const watch = process.argv.includes('--watch');
 
@@ -74,7 +76,24 @@ const options = {
     // `ignore`, marked and papaparse are inlined, so an extension release carries them
     // (audit A2: pdf.js's legacy build bundles into CJS and runs with no canvas package).
     'search/searchWorker': 'src/search/worker/searchWorker.ts',
+    // Sprint 195: the phone's Telegram client and voice-note decoder (about 2.4 MB).
+    // Loaded only when a phone bot is set up or a voice note arrives
+    // (src/phone/loadPhoneHost.ts), so it never weighs on startup.
+    'phone/phoneHost': 'src/phone/phoneHost.ts',
   },
+  plugins: [{
+    // ogg-opus-decoder imports its 4 MB machine-learning decoder only when
+    // speechQualityEnhancement is on. Ritemark never turns it on (voiceNote.ts),
+    // so the import is answered with a module that says so instead of bundled.
+    name: 'no-opus-ml',
+    setup(build) {
+      build.onResolve({ filter: /^@wasm-audio-decoders\/opus-ml$/ }, () => ({ path: 'opus-ml', namespace: 'no-opus-ml' }));
+      build.onLoad({ filter: /.*/, namespace: 'no-opus-ml' }, () => ({
+        contents: "throw new Error('Ritemark does not bundle the Opus ML decoder.');",
+        loader: 'js',
+      }));
+    },
+  }],
   outdir: 'out',
   bundle: true,
   platform: 'node',
@@ -107,6 +126,11 @@ const isEntryPoint =
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isEntryPoint) {
+  // mtcute's web crypto normally fetches a sibling .wasm URL, which Node cannot
+  // fetch from disk. Embed the portable (non-SIMD) binary in the host instead.
+  options.define.__RITEMARK_TELEGRAM_WASM__ = JSON.stringify(readFileSync(
+    createRequire(import.meta.url).resolve('@mtcute/wasm/mtcute.wasm'),
+  ).toString('base64'));
   // Release builds (build-prod*.sh, the CI build workflows) set this so a
   // missing client stops the build instead of shipping an app where Google
   // Docs publishing is silently unavailable. Older sources ignore the variable.
