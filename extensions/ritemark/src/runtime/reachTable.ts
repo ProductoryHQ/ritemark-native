@@ -261,7 +261,11 @@ export function reachBlocks(model: ReachTableModel): ReachBlocks {
   // Only what every AI that can run here positively has (✓); a blank is not a ✓ (review of #1394, round 2). An AI that
   // can't run here (not on this computer, being fetched, refused) isn't "here", so it doesn't split the shared rows.
   const here = model.columns.filter((id) => model.feet[id]?.canRun !== false);
-  const everyone = (row: ReachTableRow) => here.length > 0 && here.every((id) => row.has[id] === true);
+  // No AI can run here yet (a newcomer's first minute): the shared block still lists what Ritemark and the project give,
+  // checked against every column, where a blank doesn't split a row off (review of #1394)
+  const everyone = (row: ReachTableRow) => here.length > 0
+    ? here.every((id) => row.has[id] === true)
+    : model.columns.every((id) => row.has[id] !== false);
   const shared = model.groups
     .filter((group) => group.id !== 'own')
     .map((group) => ({ ...group, rows: group.rows.filter(everyone) }))

@@ -124,4 +124,7 @@ const blank = reachBlocks(reachTable({ ...data, projectSkills: [], fromFiles: {}
 assert.deepEqual(blank.shared.map((g) => g.id), ['ritemark'], 'not shared');
 assert.deepEqual(blank.perAi['claude-code']?.rows.map((r) => r.name), ['house-rules']);
 assert.deepEqual(blank.perAi.opencode?.rows, []);
+// No AI can run here: the shared block still lists Ritemark's rows and the project's skills (review of #1394)
+const none = reachBlocks(reachTable({ ...data, byRuntime: {}, fromFiles: {} }, [...columns], { 'claude-code': 'not-installed', codex: 'not-installed', opencode: 'not-installed', gemini: 'getting' }));
+assert.deepEqual(none.shared.map((g) => [g.title, g.rows.map((r) => r.name)]), [['From Ritemark', ['Browser', 'Tasks']], ["This project's skills", ['cite-sources']]]);
 console.log('reachTable: ok');
