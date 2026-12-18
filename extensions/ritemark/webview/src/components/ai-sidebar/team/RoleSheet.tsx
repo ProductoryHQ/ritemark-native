@@ -121,7 +121,9 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
       </div>
       </PopoverAnchor>
       </Popover>
-      <p id="role-skills-help" className="mt-1 text-[11px] text-[var(--r-ink-muted)]">It looks at these first. Every AI can still use all of the folder's skills.</p>
+      {/* The open picker covers this line, all but under its rounded corners, where the line's first letter showed
+          through (the Experience lead, Sprint 198): it is hidden while the picker is open. */}
+      <p id="role-skills-help" className={`mt-1 text-[11px] text-[var(--r-ink-muted)]${open ? ' invisible' : ''}`}>It looks at these first. Every AI can still use all of the folder's skills.</p>
     </div>
   );
 });
