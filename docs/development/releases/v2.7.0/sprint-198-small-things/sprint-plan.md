@@ -108,3 +108,31 @@ The issue leaves the way open. Either VS Code's text search skips cloud-only fil
 - PR 8's code is merged, and its live check is done with Jarmo.
 - The proposed additions are merged if taken.
 - The release notes' lines are in `release-notes-lines.md`.
+
+## The Experience lead's answers (18 December 2026)
+
+**#1285 (PR 4): way (a).**
+- The Search view the person knows (regex, replace, include and exclude) stays, and it skips online-only files.
+- One quiet line at the top of the results, above the first file:
+  - "3 files are online-only and weren't searched. Download and search", with the last three words as the link;
+  - for one file: "1 file is online-only and wasn't searched.";
+  - ET: "3 faili on ainult pilves ja neid ei otsitud. Laadi alla ja otsi" / "1 fail on ainult pilves ja seda ei otsitud.".
+- The link downloads only those files, then runs the same search again. While it works, the line reads "Downloading 3 files…".
+- With no online-only files there is no line.
+- Check it with Windows OneDrive as well as macOS iCloud.
+- **Tier:** VS Code's text search runs in the shell (ripgrep), so this is a patch, shell-tier, High.
+
+**#1311 (PR 3):**
+- The row reads "{Role} replied in {document name}", e.g. "Checker replied in Handover proposal", with the file name without `.md`.
+- With no role, the AI's name ("Claude replied in …").
+- The comment is never quoted.
+- A long document name ends with "…" at the row's edge, with the full name in the tooltip.
+- Several replies in one document make one row.
+- ET: "{Role} vastas dokumendis {name}".
+
+**#1321 (the Agents team's):** stay quiet when the history was carried over.
+- Keep "Continuing with Gemini. Previous messages were included as context." only when the person switched the AI themselves.
+- When the history could not be carried over: "Gemini started over and doesn't see the earlier messages in this chat." / "Gemini alustas otsast ega näe selle vestluse varasemaid sõnumeid.".
+- Relayed on #1321.
+
+**Polish (PR 2):** screenshots to the Experience lead one issue at a time, at 400 px and full width, Light and Dark.
