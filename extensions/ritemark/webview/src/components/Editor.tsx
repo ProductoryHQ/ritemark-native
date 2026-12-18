@@ -866,12 +866,12 @@ export function Editor({
     }
   }, [showBlockMenu, setBlockMenuOpen])
 
-  const [signatureMount, setSignatureMount] = useState<HTMLSpanElement | null>(null)
+  const [signatureMount, setSignatureMount] = useState<HTMLDivElement | null>(null)
   const hasSignature = Boolean(signature)
   useEffect(() => {
     if (!editor || !hasSignature) return
-    const mount = document.createElement('span')
-    mount.style.marginInlineStart = '0.5rem'
+    const mount = document.createElement('div')
+    mount.className = 'signed-document-chip not-draggable'
     mount.contentEditable = 'false'
     const key = new PluginKey('signed-document-chip')
     editor.registerPlugin(new Plugin({
@@ -879,7 +879,7 @@ export function Editor({
       props: {
         decorations(state) {
           const first = state.doc.firstChild
-          const position = first?.type.name === 'heading' ? first.nodeSize - 1 : 0
+          const position = first?.type.name === 'heading' ? first.nodeSize : 0
           return DecorationSet.create(state.doc, [Decoration.widget(position, mount, { side: 1, key: 'signed-document-chip' })])
         },
       },
@@ -1017,6 +1017,21 @@ export function Editor({
           margin: 1em 0 0.5em 0 !important;
           color: var(--r-ink-strong) !important;
         }
+
+        /* The signature has its own line. Keep each heading's usual 0.5em
+           bottom gap below the chip, with 8px between the heading and chip. */
+        .wysiwyg-editor .ProseMirror > .signed-document-chip {
+          display: flex;
+          margin-bottom: 1rem;
+        }
+        .wysiwyg-editor .ProseMirror > :is(h1, h2, h3, h4, h5, h6):has(+ .signed-document-chip) {
+          margin-bottom: 8px !important;
+        }
+        .wysiwyg-editor .ProseMirror > h2 + .signed-document-chip { margin-bottom: 0.75rem; }
+        .wysiwyg-editor .ProseMirror > h3 + .signed-document-chip { margin-bottom: 0.625rem; }
+        .wysiwyg-editor .ProseMirror > h4 + .signed-document-chip { margin-bottom: 0.5625rem; }
+        .wysiwyg-editor .ProseMirror > h5 + .signed-document-chip { margin-bottom: 0.5rem; }
+        .wysiwyg-editor .ProseMirror > h6 + .signed-document-chip { margin-bottom: 0.4375rem; }
 
         .wysiwyg-editor .ProseMirror ul.tiptap-bullet-list {
           padding-left: 1.5em !important;

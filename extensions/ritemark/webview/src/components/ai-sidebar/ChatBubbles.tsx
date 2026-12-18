@@ -35,7 +35,7 @@ export function RoleFirstHeader({ children }: { children: ReactNode }) {
 
 // ── User Prompt ──
 
-export function PhoneBubbleLabel() {
+function PhoneBubbleLabel() {
   return <div className="mb-1 text-[10px] text-[var(--r-ink-muted)]">from your phone</div>;
 }
 
@@ -115,16 +115,14 @@ export function UserPromptBubble({ children, attachments, activeFilePath, active
 // ── AI Response ──
 
 interface AIResponseBubbleProps {
-  fromPhone?: true;
   content: string;
   className?: string;
 }
 
-export function AIResponseBubble({ content, className, fromPhone }: AIResponseBubbleProps) {
+export function AIResponseBubble({ content, className }: AIResponseBubbleProps) {
   if (!content) return null;
   return (
     <div style={chatFontStyle} data-ai-answer>
-      {fromPhone && <PhoneBubbleLabel />}
       <RenderedMarkdown content={content} className={className} />
     </div>
   );

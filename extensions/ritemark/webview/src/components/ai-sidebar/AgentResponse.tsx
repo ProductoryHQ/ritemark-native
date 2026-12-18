@@ -11,7 +11,7 @@ import { RenderedMarkdown } from './RenderedMarkdown';
 import { FilesSummary } from './FilesSummary';
 import { ThemeChangeActions } from './ThemeChangeActions';
 import { ActivityDetails } from './ActivityDetails';
-import { chatFontStyle, PhoneBubbleLabel } from './ChatBubbles';
+import { chatFontStyle } from './ChatBubbles';
 import { extractPlanDisplayText, planTurnNeedsApproval } from './planText';
 import { RuntimeNotice } from './RuntimeNotice';
 import { TurnFailureCard, useReadyAlternative } from './TurnFailureCard';
@@ -247,7 +247,6 @@ export function AgentResponse({ turn }: AgentResponseProps) {
   // Success result
   return (
     <div style={chatFontStyle} data-ai-answer>
-      {turn.fromPhone && <PhoneBubbleLabel />}
       {result.text && (
         <RenderedMarkdown content={result.text} />
       )}

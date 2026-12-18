@@ -222,7 +222,7 @@ export function CodexTurn({
 
       {/* Streaming text */}
       {turn.streamingText && !shouldHideStreamingBubble && (
-        <AIResponseBubble content={turn.streamingText} fromPhone={turn.fromPhone} />
+        <AIResponseBubble content={turn.streamingText} />
       )}
 
       {/* Approval dialog */}

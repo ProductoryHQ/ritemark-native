@@ -426,9 +426,10 @@ export function CallActions({
       if (!card.ask) return null
       const actions = (
         <div className={cn('tb-actions', stacked ? 'stack' : 'flex-wrap')}>
-          {card.ask.options.map((option, index) => (
-            <Tooltip key={option} label={card.draftApprovalLine && /^(approve|kinnita)$/i.test(option) ? card.draftApprovalLine : `Answer “${option}”. ${agent} continues right away`} className={cn(stacked && 'w-full')}>
+          {card.ask.options.map((option, index) => {
+            const button = (
               <Button
+                key={option}
                 type="button"
                 size="sm"
                 variant="outline"
@@ -437,8 +438,15 @@ export function CallActions({
               >
                 <span className="truncate">{option}</span>
               </Button>
-            </Tooltip>
-          ))}
+            )
+            // Tooltip exception (the Experience lead, 18 December 2026: one place for the words).
+            if (card.draftApprovalLine && /^(approve|kinnita)$/i.test(option)) return button
+            return (
+              <Tooltip key={option} label={`Answer “${option}”. ${agent} continues right away`} className={cn(stacked && 'w-full')}>
+                {button}
+              </Tooltip>
+            )
+          })}
           <Tooltip label="Answer in your own words" className={cn(stacked && 'w-full')}>
             <Button type="button" size="sm" variant="outline" className={cn(stacked && 'w-full tb-opt')} onClick={() => openNote(card.id, where, 'answer')}>
               <span className="truncate">Something else…</span>
