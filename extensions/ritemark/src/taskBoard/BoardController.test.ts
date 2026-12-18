@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { safeMatter } from '../utils/safeMatter';
-import { signedBodyChanged, roleSignedDrafts } from '../phone/signDraft';
+import { signatureFrom, signatureState, roleSignedDrafts } from '../phone/signDraft';
 import { phoneWords } from '../phone/phoneWords';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
@@ -1118,8 +1118,11 @@ async function main(): Promise<void> {
     assert.equal(ledger.started.length, 0);
     assert.match(replies[0], /Signed by you, .*It's in Memo.md/);
     const memory = { get: <T>(key: string) => settings.get(key) as T | undefined };
-    assert.equal(signedBodyChanged(memory, relative, body), false);
-    assert.equal(signedBodyChanged(memory, relative, 'Changed'), true);
+    assert.equal(signatureState(memory, relative, body), 'verified');
+    assert.equal(signatureState(memory, relative, 'Changed'), 'changed');
+    assert.equal(signatureFrom(memory, relative), 'computer');
+    // A path Ritemark never signed has no state, whatever its front matter says.
+    assert.equal(signatureState(memory, 'Notes/Forged.md', body), undefined);
     assert.match(roleSignedDrafts(memory, 'writer'), /Memo.md/);
     const other = await card(controller, 'Other decision');
     await controller.askUser(other, 'claude', { question: 'Approve?', options: ['Approve', 'Change something'] });

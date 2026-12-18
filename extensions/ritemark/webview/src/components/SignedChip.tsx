@@ -1,14 +1,15 @@
 import { Icon } from './ui/Icon'
 
-export function signedChipWords(properties: Record<string, unknown>, changed: boolean | undefined): string | undefined {
-  if (!properties.signedBy || typeof properties.signed !== 'string') return
+/** Words only for a signature Ritemark itself recorded (`state`); front matter alone never shows a chip. */
+export function signedChipWords(properties: Record<string, unknown>, state: 'verified' | 'changed' | undefined, from?: 'phone' | 'computer'): string | undefined {
+  if (!state || !properties.signedBy || typeof properties.signed !== 'string') return
   const match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})$/.exec(properties.signed)
   if (!match) return
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(match[2]) - 1]
   if (!month) return
   const stamp = `${Number(match[3])} ${month} ${match[4]}`
-  if (changed) return `Signed ${stamp} · changed since`
-  return `Signed by you${properties.signedFrom === 'phone' ? ' from your phone' : ''} · ${stamp}`
+  if (state === 'changed') return `Signed ${stamp} · changed since`
+  return `Signed by you${from === 'phone' ? ' from your phone' : ''} · ${stamp}`
 }
 
 export function SignedChip({ text, changed }: { text: string; changed?: boolean }) {

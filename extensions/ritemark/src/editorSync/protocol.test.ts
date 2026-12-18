@@ -74,23 +74,29 @@ test('validates host update payloads at runtime', () => {
   assert.equal(message.type, 'document:update');
 });
 
-test('a document carries the host signature comparison', () => {
-  const update = (signedBodyChanged: unknown) => parseDocumentHostMessage({
+test("a document carries Ritemark's own signature record, never just the file's front matter", () => {
+  const update = (signature: Record<string, unknown>) => parseDocumentHostMessage({
     type: 'document:update',
     ...identity,
     revision: 1, baseDiskHash: sha, modelHash: sha, payloadHash: sha, reason: 'open', attempt: 1,
     payload: {
       fileType: 'markdown', filename: 'Memo.md', content: '# Memo',
       properties: { signed: '2026-12-18 08:16', signedBy: 'you' }, hasProperties: true, imageMappings: {},
-      features: { voiceDictation: false, markdownExport: true }, signedBodyChanged,
+      features: { voiceDictation: false, markdownExport: true }, ...signature,
     },
   });
-  for (const changed of [true, false]) {
-    const message = update(changed);
+  for (const state of ['verified', 'changed'] as const) {
+    const message = update({ signatureState: state, signatureFrom: 'phone' });
     assert.ok(message.type === 'document:update' && message.payload.fileType === 'markdown');
-    assert.equal(message.payload.signedBodyChanged, changed);
+    assert.equal(message.payload.signatureState, state);
+    assert.equal(message.payload.signatureFrom, 'phone');
   }
-  assert.throws(() => update('true'), DocumentProtocolError);
+  const none = update({});
+  assert.ok(none.type === 'document:update' && none.payload.fileType === 'markdown');
+  assert.equal(none.payload.signatureState, undefined);
+  assert.throws(() => update({ signatureState: true }), DocumentProtocolError);
+  assert.throws(() => update({ signatureFrom: 'email' }), DocumentProtocolError);
+  assert.throws(() => update({ signedBodyChanged: false }), DocumentProtocolError);
 });
 
 test('a document carries the operating system\'s language for dictation (#486)', () => {

@@ -96,7 +96,8 @@ function App() {
   const [xlsxLoad, setXlsxLoad] = useState<{ id: number; pendingEdits: unknown[]; editable: boolean }>({ id: 0, pendingEdits: [], editable: true })
   const [workerSrc, setWorkerSrc] = useState<string | undefined>()
   const [workerSource, setWorkerSource] = useState<string | undefined>()
-  const [signatureChanged, setSignatureChanged] = useState<boolean | undefined>()
+  const [signatureState, setSignatureState] = useState<'verified' | 'changed' | undefined>()
+  const [signatureFrom, setSignatureFrom] = useState<'phone' | 'computer' | undefined>()
   const [properties, setProperties] = useState<DocumentProperties>({})
   const [_hasProperties, setHasProperties] = useState(false)
   const [isReady, setIsReady] = useState(false)
@@ -221,7 +222,8 @@ function App() {
       propertiesRef.current = payload.properties as DocumentProperties
       setProperties(payload.properties as DocumentProperties)
       setHasProperties(payload.hasProperties)
-      setSignatureChanged(payload.signedBodyChanged)
+      setSignatureState(payload.signatureState)
+      setSignatureFrom(payload.signatureFrom)
       setImageMappings(payload.imageMappings)
       setDictationSystemLanguage(payload.systemLanguage)
       setSendAtOnceFromHost(payload.commentSendAtOnce)
@@ -359,7 +361,8 @@ function App() {
           if (message.workerSource) setWorkerSource(message.workerSource as string)
           setProperties((message.properties as DocumentProperties) || {})
           setHasProperties(message.hasProperties as boolean || false)
-          setSignatureChanged(message.signedBodyChanged as boolean | undefined)
+          setSignatureState(message.signatureState as 'verified' | 'changed' | undefined)
+          setSignatureFrom(message.signatureFrom as 'phone' | 'computer' | undefined)
           setImageMappings((message.imageMappings as Record<string, string>) || {})
           setTableHandlesEnabled((message.features as Features | undefined)?.tableHandles !== false)
           setPictureEditorEnabled((message.features as Features | undefined)?.pictureEditor !== false)
@@ -588,7 +591,7 @@ function App() {
     setContent(newContent)
     // The Signed chip never claims a signature over text that changed (the Experience lead): the first body edit
     // after signing turns it to "changed since" at once; the host's own hash check takes over on the next render.
-    if (bodyChanged) setSignatureChanged(prev => (prev === false ? true : prev))
+    if (bodyChanged) setSignatureState(prev => (prev === 'verified' ? 'changed' : prev))
     if (changeProperties) {
       const nextProperties = changeProperties(propertiesRef.current)
       propertiesRef.current = nextProperties
@@ -1005,7 +1008,7 @@ function App() {
   const commentsSlot = features.commentCallouts !== false ? <CommentsMenuButton getEditor={() => editorRef.current} /> : undefined
 
   const contentsClick = headings.length >= 2 ? toggleInlineToc : undefined
-  const signatureText = signedChipWords(properties, signatureChanged)
+  const signatureText = signedChipWords(properties, signatureState, signatureFrom)
 
   // Default: Markdown editor
   return (
@@ -1098,7 +1101,7 @@ function App() {
             voiceDictation={features.voiceDictation}
             syncTarget={syncTarget}
             onExternalApplied={handleDocumentApplied}
-            signature={signatureText ? { text: signatureText, changed: signatureChanged } : undefined}
+            signature={signatureText ? { text: signatureText, changed: signatureState === 'changed' } : undefined}
             header={pageCard && boardSnapshot ? <CardHead card={pageCard} snapshot={boardSnapshot} /> : aboutNote !== 'hidden' ? (
               <AboutProjectNote
                 busy={aboutNote === 'adding'}

@@ -37,7 +37,7 @@ import {
 import { DocumentSyncCoordinator } from './editorSync/DocumentSyncCoordinator';
 import type { DocumentEditPayload, DocumentRenderPayload, DocumentSyncBootstrap } from './editorSync/protocol';
 import { canonicalMarkdownProjection } from './editorSync/state';
-import { signedBodyChanged } from './phone/signDraft';
+import { signatureFrom, signatureState } from './phone/signDraft';
 import { joinFrontMatter, splitFrontMatter, type DocumentProperties } from './editorSync/frontMatter';
 import { versionedWebviewAssetUri } from './views/webviewAssetUri';
 import { markdownImageFilePaths, pictureFileInside, sameMarkdownImageFile } from './utils/imagePaths';
@@ -407,9 +407,9 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
     // an external change and re-applied over the user's typing.
     const content = canonicalMarkdownProjection(parsed.content);
     const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath;
-    const signatureChanged = parsed.properties.signed && parsed.properties.signedBy && root
-      ? signedBodyChanged(this.context.workspaceState, path.relative(root, filePath).split(path.sep).join('/'), parsed.content)
-      : undefined;
+    const signedPath = root ? path.relative(root, filePath).split(path.sep).join('/') : undefined;
+    const signature = signedPath ? signatureState(this.context.workspaceState, signedPath, parsed.content) : undefined;
+    const signedFrom = signature && signedPath ? signatureFrom(this.context.workspaceState, signedPath) : undefined;
     const imageMappings = this.transformImagePaths(
       content,
       document.uri,
@@ -447,7 +447,7 @@ export class RitemarkEditorProvider implements vscode.CustomTextEditorProvider {
       content,
       properties: cardMode ? {} : parsed.properties,
       hasProperties: cardMode ? false : parsed.hasProperties,
-      ...(typeof signatureChanged === 'boolean' ? { signedBodyChanged: signatureChanged } : {}),
+      ...(signature ? { signatureState: signature, ...(signedFrom ? { signatureFrom: signedFrom } : {}) } : {}),
       imageMappings,
       features: {
         voiceDictation: isEnabled('voice-dictation'),
