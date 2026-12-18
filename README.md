@@ -23,7 +23,7 @@
   <a href="https://github.com/ProductoryHQ/ritemark-native/discussions">Discussions</a>
 </p>
 
-![Ritemark 2.5 with a shift handover brief open, and ChatGPT's answer beside it naming the three documents in the folder, with a microphone in the prompt box](docs/assets/readme/ritemark-2.5-chatgpt-answer.jpg)
+![Ritemark 2.6 with a handover proposal open: the Writer added a section on what the shift leads said and says in its chat what it added and what to check, with the team's three faces in the right rail](docs/assets/readme/ritemark-2.6-writer.jpg)
 
 ## What Ritemark is
 
@@ -31,13 +31,15 @@ Your notes, transcripts, sources and drafts sit in one folder. In Ritemark, Chat
 
 Your documents stay plain Markdown files on your computer, and you need no Ritemark account. Ritemark works with any ChatGPT account, Free included, or a paid Claude plan. It is free and open source, for Mac and Windows.
 
-## New in 2.5: Gemini on your own Google plan
+## New in 2.6: give work to a role
 
-You can now use Gemini in Ritemark, with the Google plan you already pay for, such as Google AI Pro. Sign in with your Google account, and Gemini works on your documents in chat, just like ChatGPT and Claude, and asks before it changes a file. You can also speak your question to the AI instead of typing it: your words appear in the prompt box, and your voice is turned into text on your own computer. 2.5 also names a new document after its first heading, shows the AI's mode in words (Asks first, Auto, Plans first) and tidies the prompt box. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
+You can now give work to a role: a named helper, like a Writer, with its own notes. Add a Writer, a Researcher or a Checker to your project, or make your own, then give it a task, type @Writer in a chat or @writer in a comment. The role reads its notes first and works in its own chat, and its instructions and notes are files in your folder. New projects also start with ready skills, such as writing on your client's Word template, turning a meeting transcript into a memo or getting a second opinion. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
 
 ## What you can do
 
 - **Your AI in your documents.** ChatGPT or Claude works directly in your files, on its own sheet beside the document. Speak your question instead of typing it, and your voice stays on your computer. With **Plans first**, it shows its plan and changes nothing until you approve.
+- **Roles you give work to.** Add a Writer, a Researcher or a Checker, and give it a task, a chat message or a comment. Each role keeps its own notes in your folder.
+- **Ready skills.** New projects start with skills for your client's Word and PowerPoint templates, meeting memos, returned Word files and second opinions.
 - **Projects with their own Home.** Each folder you work in is a project with its own Home: what waits for you, what changed last, and where to start.
 - **Slides.** Make a deck as you write a document, present it, and publish a page every participant can work through. Turn on **Update on every save**, and the page follows your deck.
 - **Task board.** Give a task to your AI, keep working, and review what comes back before you call it done.
