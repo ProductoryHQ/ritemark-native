@@ -3,7 +3,9 @@
  */
 
 import assert from 'assert';
-import { classifyClaudeInstallResult } from './installer';
+import { EventEmitter } from 'node:events';
+import { classifyClaudeInstallResult, logoutClaude, startClaudeLoginSubprocess } from './installer';
+import { UnsafeWindowsShellArgError } from '../utils/windowsShellLaunch';
 
 {
   const result = classifyClaudeInstallResult({
@@ -95,4 +97,48 @@ import { classifyClaudeInstallResult } from './installer';
   assert.strictEqual(result.error, 'installer exploded');
 }
 
-console.log('installer.test.ts passed');
+async function testWindowsAuthLaunches(): Promise<void> {
+  const childProcess = require('child_process') as { spawn: (...args: unknown[]) => unknown };
+  const realSpawn = childProcess.spawn;
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  const calls: unknown[][] = [];
+  childProcess.spawn = (...args) => {
+    calls.push(args);
+    const proc = new EventEmitter();
+    queueMicrotask(() => {
+      proc.emit('exit', 0);
+      proc.emit('close', 0);
+    });
+    return proc;
+  };
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  try {
+    const command = 'C:\\Users\\Ann Lee\\npm\\claude.cmd';
+    await new Promise<void>((resolve, reject) => {
+      startClaudeLoginSubprocess(command, { onComplete: resolve, onError: reject });
+    });
+    await logoutClaude(command);
+    const exe = 'C:\\Users\\Ann Lee\\claude.exe';
+    await logoutClaude(exe);
+
+    assert.deepStrictEqual(calls.map(([cmd, args, options]) => [
+      cmd, args, (options as { shell: boolean }).shell,
+    ]), [
+      [`"${command}"`, ['auth', 'login', '--claudeai'], true],
+      [`"${command}"`, ['auth', 'logout'], true],
+      [exe, ['auth', 'logout'], false],
+    ]);
+
+    const unsafe = 'C:\\Users\\Ann%Lee\\npm\\claude.cmd';
+    assert.throws(() => startClaudeLoginSubprocess(unsafe), UnsafeWindowsShellArgError);
+    await assert.rejects(logoutClaude(unsafe), UnsafeWindowsShellArgError);
+    assert.strictEqual(calls.length, 3, 'unsafe commands never spawn');
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+    childProcess.spawn = realSpawn;
+  }
+}
+
+testWindowsAuthLaunches()
+  .then(() => console.log('installer.test.ts passed'))
+  .catch(error => { console.error(error); process.exitCode = 1; });

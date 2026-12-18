@@ -38,9 +38,12 @@ Module._resolveFilename = function (request: string, ...rest: [unknown, boolean]
 };
 
 import assert from 'assert';
+import { EventEmitter } from 'node:events';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import type { ProcessResult } from '../utils/runProcess';
+import { UnsafeWindowsShellArgError } from '../utils/windowsShellLaunch';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { CodexManager } = require('./codexManager') as typeof import('./codexManager');
 
@@ -470,10 +473,50 @@ function testDisposeStopsTheTreeOnWindows() {
   console.log(`  Windows dispose: ${started.map((call) => `${call[0]} ${(call[1] as string[]).join(' ')}`).join('; ')}`);
 }
 
+async function testWindowsScriptLaunches() {
+  const childProcess = require('child_process') as { spawn: (...args: unknown[]) => unknown };
+  const realSpawn = childProcess.spawn;
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  const calls: unknown[][] = [];
+  childProcess.spawn = (...args) => {
+    calls.push(args);
+    const proc = new EventEmitter();
+    queueMicrotask(() => proc.emit('close', 0));
+    return proc;
+  };
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  try {
+    const manager = new CodexManager() as unknown as {
+      runResolvedBinary(command: string, args: string[]): Promise<ProcessResult>;
+      spawnResolvedBinary(command: string, args: string[]): unknown;
+    };
+    const command = 'C:\\Users\\Ann Lee\\npm\\codex.cmd';
+    const output = 'C:\\Users\\Ann Lee\\Temp\\ritemark-codex-protocol-test';
+    assert.strictEqual((await manager.runResolvedBinary(command, ['app-server', 'generate-ts', '--out', output])).status, 0);
+    manager.spawnResolvedBinary(command, ['app-server']);
+    assert.deepStrictEqual(calls.map(([cmd, args, options]) => [
+      cmd, args, (options as { shell: boolean }).shell,
+    ]), [
+      [`"${command}"`, ['app-server', 'generate-ts', '--out', `"${output}"`], true],
+      [`"${command}"`, ['app-server'], true],
+    ]);
+
+    const refused = await manager.runResolvedBinary(command, ['--out', output + '%']);
+    assert.strictEqual(refused.status, null);
+    assert.ok(refused.error instanceof UnsafeWindowsShellArgError);
+    assert.throws(() => manager.spawnResolvedBinary(command, ['"']), UnsafeWindowsShellArgError);
+    assert.strictEqual(calls.length, 2, 'unsafe arguments never spawn');
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+    childProcess.spawn = realSpawn;
+  }
+}
+
 async function main() {
   await testRuntimeSourcePolicy();
   await testProbesRunAsynchronously();
   testDisposeStopsTheTreeOnWindows();
+  await testWindowsScriptLaunches();
 }
 
 main()

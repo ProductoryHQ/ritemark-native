@@ -5,7 +5,7 @@ import type { ReadinessChange } from './readinessHub';
 
 export type SignInOutcome = 'ready' | 'stopped' | 'failed' | 'timed-out' | 'could-not-start';
 
-type ClaudeSetup = Pick<SetupStatus, 'runnable' | 'binaryPath' | 'authenticated'>;
+type ClaudeSetup = Pick<SetupStatus, 'runnable' | 'authCheckPath' | 'authenticated'>;
 type Phase = 'starting' | 'waiting';
 
 export interface RuntimeSignInDependencies {
@@ -185,11 +185,11 @@ export class RuntimeSignIn {
       if (ai === 'claude-code') {
         const status = await (options.claudeSetup ?? this.deps.claudeSetup)().catch(() => null);
         if (!current()) return;
-        if (!status?.runnable || !status.binaryPath) return toSettings();
+        if (!status?.runnable || !status.authCheckPath) return toSettings();
         if (status.authenticated && !options.switchAccount) return settle('ready');
         waiting();
         let launching = true;
-        const started = this.deps.beginClaude(status.binaryPath, {
+        const started = this.deps.beginClaude(status.authCheckPath, {
           replayUrl: !options.onClaudeUrl,
           onUrl: (url) => {
             if (!current()) return;

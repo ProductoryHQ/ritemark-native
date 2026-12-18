@@ -100,6 +100,20 @@ const {
 }
 
 {
+  const binaryPath = 'C:\\Users\\Ann Lee\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js';
+  const authCheckPath = 'C:\\Users\\Ann Lee\\npm\\claude.cmd';
+  const status = deriveClaudeSetupStatus({
+    binary: { installed: true, runnable: true, path: binaryPath, authCheckPath, diagnostics: [] },
+    authMethod: null,
+    loginInProgress: false,
+    pendingReload: false,
+    pendingReloadDiagnostics: [],
+  });
+  assert.strictEqual(status.binaryPath, binaryPath);
+  assert.strictEqual(status.authCheckPath, authCheckPath);
+}
+
+{
   const status = deriveClaudeSetupStatus({
     binary: {
       installed: true,
@@ -468,6 +482,7 @@ async function testSetupStatusProbe() {
       runnable: true,
       cliVersion: '2.1.999 (Claude Code)',
       binaryPath: claude,
+      authCheckPath: claude,
       authenticated: true,
       authMethod: 'claude-oauth',
       state: 'ready',
@@ -846,6 +861,7 @@ async function testWindowsColdStart() {
     clearSetupCache();
     const status = await captureWarnings(() => getSetupStatus());
     assert.strictEqual(status.result.binaryPath, claude, 'the fake Claude at its Windows install path ran');
+    assert.strictEqual(status.result.authCheckPath, claude, 'native Claude uses the same path for auth');
     assert.strictEqual(status.result.state, 'needs-auth', '#703: no usable answer and no key on Windows is signed out, not signed in');
     assert.strictEqual(status.result.authMethod, null);
     assert.ok(status.result.diagnostics.some((line) => line.startsWith("Claude's sign-in check gave no usable answer: no-json")));

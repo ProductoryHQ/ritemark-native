@@ -15,7 +15,7 @@ function fixture(overrides: Partial<RuntimeSignInDependencies> = {}) {
       listeners.add(listener);
       return { dispose: () => { listeners.delete(listener); } };
     },
-    claudeSetup: async () => ({ runnable: true, binaryPath: '/test/claude', authenticated: false }),
+    claudeSetup: async () => ({ runnable: true, authCheckPath: '/test/claude', authenticated: false }),
     beginClaude: (_path, callbacks) => {
       calls.claude += 1;
       claude = callbacks;
@@ -49,6 +49,27 @@ function fixture(overrides: Partial<RuntimeSignInDependencies> = {}) {
     },
   };
 }
+
+test('Claude sign-in uses the detected CLI rather than the SDK entry point', async () => {
+  const authCheckPath = 'C:\\Users\\Ann Lee\\npm\\claude.cmd';
+  const status = {
+    runnable: true, authenticated: false, authCheckPath,
+    binaryPath: 'C:\\Users\\Ann Lee\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js',
+  };
+  let launched: string | undefined;
+  const f = fixture({
+    claudeSetup: async () => status,
+    beginClaude: (path, callbacks) => {
+      launched = path;
+      callbacks.onComplete?.();
+      return 'started';
+    },
+  });
+  const attempt = f.signIn.start('claude-code')!;
+  await attempt.launched;
+  assert.equal(launched, authCheckPath);
+  assert.equal(await attempt.outcome, 'ready');
+});
 
 test('ChatGPT stays guarded through restart and settles only after its new readiness read', async () => {
   let answer!: (ready: boolean) => void;

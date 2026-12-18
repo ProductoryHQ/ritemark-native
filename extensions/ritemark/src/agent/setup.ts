@@ -18,6 +18,7 @@ import { getCurrentPlatform } from '../utils/platform';
 import { findBundledAgentRuntime, isBundledAgentRuntimePath, readAgentRuntimePreference, readBundledRuntimeVersion, type AgentRuntimePreference } from '../utils/bundledAgentRuntime';
 import { onClaudeStatusInvalidated } from './claudeStatusEvents';
 import { runProcess, type ProcessResult } from '../utils/runProcess';
+import { windowsShellLaunch, UnsafeWindowsShellArgError } from '../utils/windowsShellLaunch';
 import type {
   AgentEnvironmentStatus,
   ClaudeAuthMethod,
@@ -189,18 +190,10 @@ function isSupportedPlatform(platform: NodeJS.Platform): platform is SupportedPl
   return platform === 'darwin' || platform === 'win32';
 }
 
-function getSpawnCommand(binaryPath: string, platform = process.platform): { command: string; args: string[]; shell: boolean } {
-  // Windows cannot spawn a .cmd directly. These probes pass only fixed CLI arguments. Through the shell the path is
-  // quoted, so a folder with a space (C:\Users\Ann Lee\...) stays one word; Windows paths can't contain a quote.
-  if (platform === 'win32' && binaryPath.toLowerCase().endsWith('.cmd')) {
-    return { command: `"${binaryPath}"`, args: [], shell: true };
-  }
-  return { command: binaryPath, args: [], shell: false };
-}
-
 function runBinary(binaryPath: string, args: string[], timeout: number): Promise<ProcessResult> {
-  const launch = getSpawnCommand(binaryPath);
-  return runProcess(launch.command, [...launch.args, ...args], {
+  // The candidate comes from where/which, environment paths or the bundled runtime; probe arguments are fixed.
+  const launch = windowsShellLaunch(binaryPath, args);
+  return runProcess(launch.command, launch.args, {
     timeout,
     shell: launch.shell,
   });
@@ -437,7 +430,7 @@ async function inspectClaudeBinary(platform: NodeJS.Platform = getCurrentPlatfor
       }
     } catch (err) {
       const errCode = err instanceof Error && 'code' in err ? (err as NodeJS.ErrnoException).code : undefined;
-      if (errCode === 'ENOENT' || errCode === 'EINVAL') {
+      if (errCode === 'ENOENT' || errCode === 'EINVAL' || err instanceof UnsafeWindowsShellArgError) {
         isSpawnFailure = true;
       } else {
         error = err instanceof Error ? err.message : String(err);
@@ -649,6 +642,7 @@ export function deriveClaudeSetupStatus(input: ClaudeStatusInput): SetupStatus {
     runnable: input.binary.runnable,
     cliVersion: input.binary.version,
     binaryPath: input.binary.path,
+    authCheckPath: input.binary.authCheckPath,
     authenticated: input.authMethod !== null,
     authMethod: input.authMethod,
     state,
@@ -700,7 +694,7 @@ async function probeSetupStatus(epoch: number): Promise<SetupStatus> {
     claudePendingReloadDiagnostics = [];
   }
 
-  const authCheckPath = binary.authCheckPath ?? binary.path;
+  const authCheckPath = binary.authCheckPath;
   const auth = binary.runnable && authCheckPath ? await probeClaudeAuth(getCurrentPlatform(), authCheckPath) : null;
   return deriveClaudeSetupStatus({
     binary,
@@ -855,7 +849,6 @@ export async function getOnboardingStatus(options?: {
 }
 
 export const __testOnly = {
-  getSpawnCommand,
   deriveClaudeSetupStatus,
   recommendedEnvironmentAction,
   systemRuntimeToolsRequired,

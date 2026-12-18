@@ -310,6 +310,8 @@ export interface SetupStatus {
   runnable: boolean;
   cliVersion?: string;
   binaryPath?: string;
+  /** Detected runnable CLI for auth commands; binaryPath may be the SDK's extracted JS entry point. */
+  authCheckPath?: string;
   authenticated: boolean;
   authMethod: ClaudeAuthMethod;
   state: ClaudeSetupState;

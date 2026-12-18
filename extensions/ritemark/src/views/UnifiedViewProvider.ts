@@ -4307,7 +4307,7 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       claudeSetup: async () => {
         const status = await getSetupStatus({ refresh: true });
         const environmentStatus = await getAgentEnvironmentStatus({ setupStatus: status });
-        if (status.state === 'not-installed' || status.state === 'broken-install' || !status.binaryPath || !status.runnable) {
+        if (status.state === 'not-installed' || status.state === 'broken-install' || !status.authCheckPath || !status.runnable) {
           setupUnavailable = true;
           this._view?.webview.postMessage({
             type: 'agent-setup:error',

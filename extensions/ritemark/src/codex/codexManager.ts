@@ -26,6 +26,7 @@ import {
   readAgentRuntimePreference,
 } from '../utils/bundledAgentRuntime';
 import { runProcess, stopProcessTree, type ProcessResult } from '../utils/runProcess';
+import { windowsShellLaunch, UnsafeWindowsShellArgError } from '../utils/windowsShellLaunch';
 import { codexAppServerEnv } from './codexRetry';
 
 /**
@@ -873,12 +874,13 @@ export class CodexManager {
     args: string[],
     options: Parameters<typeof spawn>[2] = {}
   ): ChildProcess {
-    const isWindowsScript = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath);
+    // Resolved from where/which, environment paths or the bundled runtime. App-server arguments are fixed.
+    const launch = windowsShellLaunch(binaryPath, args);
     const env = this.buildSpawnEnv(binaryPath, options.env);
-    return spawn(binaryPath, args, {
+    return spawn(launch.command, launch.args, {
       ...options,
       env,
-      shell: options.shell ?? isWindowsScript,
+      shell: launch.shell,
     });
   }
 
@@ -891,12 +893,18 @@ export class CodexManager {
     args: string[],
     timeout?: number,
   ): Promise<ProcessResult> {
-    const isWindowsScript = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath);
-    return runProcess(binaryPath, args, {
-      timeout,
-      shell: isWindowsScript,
-      env: this.buildSpawnEnv(binaryPath),
-    });
+    try {
+      // Probe arguments are fixed or generated (the protocol output directory comes from mkdtemp).
+      const launch = windowsShellLaunch(binaryPath, args);
+      return runProcess(launch.command, launch.args, {
+        timeout,
+        shell: launch.shell,
+        env: this.buildSpawnEnv(binaryPath),
+      });
+    } catch (error) {
+      if (!(error instanceof UnsafeWindowsShellArgError)) throw error;
+      return Promise.resolve({ status: null, stdout: '', stderr: '', error });
+    }
   }
 
   /**
