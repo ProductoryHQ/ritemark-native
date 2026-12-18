@@ -286,7 +286,10 @@ These override the lines above where they differ.
 3. **Caps:**
    - 30 phone turns a day per role and 60 per project, outside the step caps.
    - When a cap is reached, the phone gets a clear reply.
-   - What a phone turn starts counts where it lands: `book_step` in the step caps, `message_role` in Sprint 193's caps.
+   - ~~What a phone turn starts counts where it lands: `book_step` in the step caps, `message_role` in Sprint 193's caps.~~ **Replaced 18 December 2026 (PR 3a review, #1369):**
+     - In the first slice a phone turn may call only `list_cards`, `read_card` and `ask_user`; every other tool of the board and roles groups refuses.
+     - So it books no step and messages no role. That reverses change 2c of the Agents team's plan review (#1365, issuecomment-7840840875); the Agents team agreed on 18 December.
+     - A later sprint that wants "remind me tomorrow" from the phone reopens this here first.
 4. **The inbox format:**
    - The Sprint 193 format is settled. The phone adds `via: telegram`, `update: <id>` (dedupe and trust) and `forwarded`.
    - If PR 3 lands before Sprint 193 PR 1, the writer is `src/roles/roleInbox.ts` `writeInboxMessage`, and the Agents team reviews it.

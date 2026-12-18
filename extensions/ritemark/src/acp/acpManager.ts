@@ -103,6 +103,7 @@ export interface AcpManagerConfig {
    * can route it to the right conversation.
    */
   onProgress: (progress: AgentProgress, sessionId: string) => void;
+  onFileWritten?: (file: string, sessionId: string) => void;
   /** Live ACP config changes can add/remove thought-level choices mid-session. */
   onThinkingEffortCapability?: (capability: ThinkingEffortCapability, sessionId: string) => void;
   /** Filesystem backend override (tests inject a fake). */
@@ -777,7 +778,7 @@ export class AcpManager {
           state.runningToolCalls.delete(update.toolCallId);
         }
         state.turn?.observer?.onToolRunning(state.runningToolCalls.size > 0);
-        state.turnChanges.note(update);
+        for (const file of state.turnChanges.note(update)) this.config.onFileWritten?.(file, sessionId);
         const start = update.sessionUpdate === 'tool_call';
         if (start) state.sawContentThisTurn = true;
         const previous = state.toolSteps.get(update.toolCallId);

@@ -13,6 +13,7 @@ import * as path from 'path';
 import type { UnifiedApprovalRequest } from '../runtime/AgentRuntime';
 
 export const DRAFTS_DIR = path.join('.ritemark', 'tasks', 'drafts');
+export const PHONE_DRAFTS_DIR = path.join('.agents', 'drafts');
 
 export type StepWriteRefusal = 'not-a-write' | 'no-path' | 'elsewhere' | 'link' | 'edited-by-person' | 'not-ritemarks' | 'moves-or-deletes';
 export type StepWriteVerdict = { allow: true } | { allow: false; reason: StepWriteRefusal };
@@ -24,10 +25,17 @@ export function draftPathFor(projectRoot: string, cardId: string): string | null
 }
 
 export function sha256OfFile(file: string): string | null {
+  let fd: number | undefined;
   try {
-    return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    if (!fs.lstatSync(file).isFile()) return null;
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.nlink > 1) return null;
+    return crypto.createHash('sha256').update(fs.readFileSync(fd)).digest('hex');
   } catch {
     return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
 }
 
@@ -45,6 +53,17 @@ function realTarget(projectRoot: string, p: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether two paths name the same file once links in their folders are resolved,
+ * ignoring letter case on Windows (a runtime may report `c:\\…` for `C:\\…`).
+ */
+export function sameRealFile(projectRoot: string, a: string, b: string): boolean {
+  const left = realTarget(projectRoot, a);
+  const right = realTarget(projectRoot, b);
+  if (!left || !right) return false;
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
 }
 
 /**
@@ -87,12 +106,13 @@ export function checkStepWrite(
 }
 
 /**
- * The folder the draft goes in, made if missing, or null when `.ritemark`, `tasks` or `drafts`
- * is a link or a file (never followed), so a draft can't be written through one.
+ * The step or phone drafts folder, made if missing, or null when any component below
+ * the project root is a link or a file (never followed).
  */
-export function ensureDraftsDir(projectRoot: string): string | null {
+export function ensureDraftsDir(projectRoot: string, kind: 'step' | 'phone' = 'step'): string | null {
+  const directory = kind === 'phone' ? PHONE_DRAFTS_DIR : DRAFTS_DIR;
   let p = fs.realpathSync(projectRoot);
-  for (const part of DRAFTS_DIR.split(path.sep)) {
+  for (const part of directory.split(path.sep)) {
     p = path.join(p, part);
     let st: fs.Stats | null = null;
     try {

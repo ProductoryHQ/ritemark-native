@@ -216,6 +216,19 @@ async function main(): Promise<void> {
     assert.deepEqual(items.map((item) => [item.conversationId, item.quoted === true]), [['first-message', true], ['named', false]]);
   }
 
+  // Sprint 194: a role's unread message it wrote unasked carries the role's name, for "<Role> wrote to you";
+  // a reply the person asked for, or a role that can't be read, carries none.
+  {
+    const names: Record<string, string> = { writer: 'Writer' };
+    const items = chatsWaiting([
+      chat('unasked', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T09:00:00.000Z', roleId: 'writer', lastReplyUnasked: true }),
+      chat('asked', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T08:50:00.000Z', roleId: 'writer' }),
+      chat('yes', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T08:55:00.000Z', roleId: 'writer', lastReplyUnasked: true, roleWaitsForYes: true }),
+      chat('gone', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T08:40:00.000Z', roleId: 'checker', lastReplyUnasked: true }),
+    ], scopeId, new Set(), new Set(), (id) => names[id]);
+    assert.deepEqual(items.map((item) => [item.conversationId, item.role ?? null, item.roleWaitsForYes ?? false]), [['unasked', 'Writer', false], ['yes', 'Writer', true], ['asked', null, false], ['gone', null, false]]);
+  }
+
   fs.rmSync(root, { recursive: true, force: true });
   console.log('projects/waiting: all assertions passed');
 }

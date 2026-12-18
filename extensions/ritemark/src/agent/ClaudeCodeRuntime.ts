@@ -193,6 +193,7 @@ export class ClaudeCodeSession implements RuntimeSession {
         activeFile: turn.activeFile,
         timeoutMinutes: turn.timeoutMinutes,
         onProgress: config.onProgress,
+        onFileWritten: config.onFileWritten,
         onPlanApproval: (request: AgentPlanApprovalRequest) => {
           const req: UnifiedApprovalRequest = {
             requestId: request.toolUseId,

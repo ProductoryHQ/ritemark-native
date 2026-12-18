@@ -125,7 +125,7 @@ const fakeBackend: AcpFsBackend = {
   writeFile: async () => {},
 };
 
-function makeManager(events: AgentProgress[], extraEnv?: Record<string, string>) {
+function makeManager(events: AgentProgress[], extraEnv?: Record<string, string>, onFileWritten?: (file: string, sessionId: string) => void) {
   const agentScript = writeAgentScript();
   return new AcpManager({
     binaryPath: process.execPath,
@@ -135,6 +135,7 @@ function makeManager(events: AgentProgress[], extraEnv?: Record<string, string>)
     requestPermission: async () => ({ outcome: { outcome: 'cancelled' } }),
     approveWrite: async () => true,
     onProgress: (p) => events.push(p),
+    onFileWritten,
     fsBackend: fakeBackend,
   });
 }
@@ -261,10 +262,12 @@ async function run() {
   // ── Sprint 155: the turn's changed files are its completed edits, never its reads ──
   {
     const events: AgentProgress[] = [];
-    const mgr = makeManager(events, { AGENT_EDITS: '1', AGENT_WS: '/ws' });
+    const written: Array<{ file: string; sessionId: string }> = [];
+    const mgr = makeManager(events, { AGENT_EDITS: '1', AGENT_WS: '/ws' }, (file, sessionId) => written.push({ file, sessionId }));
     const sid = await mgr.start();
     await mgr.prompt(sid, 'edit it');
     assert.deepStrictEqual(mgr.turnFilesModified(sid), ['/ws/Module 2.md', '/ws/New.md'], 'completed edits only: not the read, not the failed edit');
+    assert.deepStrictEqual(written, ['/ws/Module 2.md', '/ws/New.md'].map((file) => ({ file, sessionId: sid })));
     const steps = events.flatMap(({ step }) => step?.id === 'doc1' ? [step] : []);
     assert.equal(steps[1].path, 'Reference/Locked.docx');
     assert.equal(steps[2].warning, 'it has a password');

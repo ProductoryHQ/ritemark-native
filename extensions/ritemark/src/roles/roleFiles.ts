@@ -97,7 +97,7 @@ export function roleDir(projectRoot: string, id: string): string | null {
  * Sprint 194: a folder inside a role's folder (`steps`), with the same rules as `roleDir`:
  * null when the id isn't a role id, or any part that exists is a link or not a folder.
  */
-export function roleSubDir(projectRoot: string, id: string, sub: 'steps'): string | null {
+export function roleSubDir(projectRoot: string, id: string, sub: 'steps' | 'inbox'): string | null {
   if (!isRoleId(id)) return null;
   return safeUnderRealRoot(projectRoot, [...ROLES_DIR.split(path.sep), id, sub]);
 }

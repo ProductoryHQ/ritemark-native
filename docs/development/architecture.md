@@ -1423,7 +1423,7 @@ ritemarkTools.ts (one definition per tool, zod)
 ```
 
 - **Names are a contract.** The browser tools keep their v1.13.0 names and schemas (tested against the old adapter's copy); #658 added `page_id` to each and reworded the descriptions to say which page they act in. Before Sprint 130 they existed three times (Claude zod, Codex JSON, adapter JSON) and the copies had drifted; `browserMcpServer.ts`, `codexBrowserTools.ts` and `BrowserToolsInjector.ts` are gone.
-- **Approval.** Browser and board tools never ask, in any autonomy mode. Sprint 162 PR 5: `set_deck_theme` writes documents, so in Ask mode it asks on the unified approval card first, as the runtime's own file writes do. OpenCode's `session/request_permission` for `ritemark_board_*` (and its `doom_loop` on a board tool) is allowed by `AcpRuntime`; documents still change only through each runtime's own gated file tools.
+- **Approval.** Browser and board tools never ask, in any autonomy mode. Sprint 162 PR 5: `set_deck_theme` writes documents, so in Ask mode it asks on the unified approval card first, as the runtime's own file writes do. OpenCode's `session/request_permission` for an exact board tool name `ritemark_board_<tool>` (and its `doom_loop` on one) is allowed by `AcpRuntime`, never for a command or a change, whatever its title (#1378, as Gemini's `isAgyBoardTool`); documents still change only through each runtime's own gated file tools.
 - **Adding a tool** is a definition in the registry and a test; no runtime file changes.
 
 ## Roles and reach (Sprint 186)

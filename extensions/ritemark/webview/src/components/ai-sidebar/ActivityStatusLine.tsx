@@ -107,6 +107,17 @@ export function ActivityStatusLine({ closesLiveStep = false, doneActions }: { cl
     return null;
   }
 
+  // Sprint 194 (the Experience lead, 16 December 2026): a message a role wrote unasked has no "Done" under it, because
+  // the person asked for nothing; its thumbs stay.
+  const unasked = state === 'done' && last?.origin === 'role-first';
+  if (unasked) {
+    return doneActions ? (
+      <div className="flex min-h-6 items-center gap-1.5 px-1 text-[12px]" data-activity-state="done" data-unasked>
+        {doneActions}
+      </div>
+    ) : null;
+  }
+
   const title = state === 'done' && waitedSeconds && waitedSeconds > 1
     ? `+${Math.round(waitedSeconds)}s waiting for you`
     : undefined;

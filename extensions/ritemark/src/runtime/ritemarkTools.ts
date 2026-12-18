@@ -794,13 +794,20 @@ function readOnlyInStepRun(list: RitemarkTool[]): RitemarkTool[] {
       const result = await tool.run(args, context);
       const run = context.browserPage?.stepRun;
       if (run && !result.isError) run.asked = String(args.question ?? '').replace(/\s+/g, ' ').trim();
+      const phone = context.browserPage?.phoneRun;
+      if (phone && !result.isError) phone.asked = {
+        text: String(args.question ?? '').replace(/\s+/g, ' ').trim(),
+        ...(Array.isArray(args.options) ? { options: (args.options as string[]).map((option) => option.replace(/\s+/g, ' ').trim()).filter(Boolean) } : {}),
+      };
       return result;
     },
   } : STEP_RUN_BOARD_TOOLS.has(tool.name) ? tool : {
     ...tool,
     run: (args, context) => context.browserPage?.stepRun
       ? Promise.resolve({ text: 'A booked step only reads cards and writes its own draft; Ritemark records the result.', isError: true })
-      : tool.run(args, context),
+      : context.browserPage?.phoneRun
+        ? Promise.resolve({ text: 'A phone turn only reads cards and writes its own draft.', isError: true })
+        : tool.run(args, context),
   });
 }
 
@@ -829,11 +836,7 @@ export function createRolesToolGroup(
   board: () => BoardController | null,
   now: () => Date = () => new Date(),
 ): RitemarkToolGroup {
-  return {
-    id: 'roles',
-    server: 'ritemark_roles',
-    codexPrefix: 'ritemark_roles_',
-    tools: [{
+  const roleTools: RitemarkTool[] = [{
       name: 'book_step',
       description:
         "Book your own next step: a time to come back to this work on your own, such as \"on Friday, check whether Northwind replied\". When the time comes you wake with your notes, first decide whether it still matters, and if it does, draft the follow-up into the card's draft for the person to review. You never send anything. At most 7 days ahead, and one open step per card.",
@@ -902,7 +905,19 @@ export function createRolesToolGroup(
         run.dropped = String(args.why).replace(/\s+/g, ' ').trim();
         return { text: 'Dropped. Stop here; do not write a draft.' };
       },
-    }],
+    }];
+  return {
+    id: 'roles',
+    server: 'ritemark_roles',
+    codexPrefix: 'ritemark_roles_',
+    // Phone turns need no roles tools: book_step schedules future writes and drop_step belongs to booked steps.
+    // The board group still offers list_cards, read_card and ask_user for reading and asking the person.
+    tools: roleTools.map((tool) => ({
+      ...tool,
+      run: (args, context) => context.browserPage?.phoneRun
+        ? Promise.resolve({ text: 'A phone turn cannot book or drop steps.', isError: true })
+        : tool.run(args, context),
+    })),
   };
 }
 

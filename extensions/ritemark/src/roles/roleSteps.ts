@@ -184,6 +184,17 @@ export function saveStep(projectRoot: string, step: RoleStep): void {
   }
 }
 
+/**
+ * The person's Drop in the Toolbox (spec R9.2): an open step is kept as a file, marked dropped, so it never runs.
+ * False when there is no such open step.
+ */
+export function dropStep(projectRoot: string, roleId: string, stepId: string, now: Date = new Date()): boolean {
+  const step = listRoleSteps(projectRoot, roleId).find((s) => s.id === stepId);
+  if (!step || step.status !== 'booked' || step.extra.ran) return false;
+  saveStep(projectRoot, { ...step, status: 'dropped', extra: { ...step.extra, dropped: localIso(now), note: 'dropped by you' } });
+  return true;
+}
+
 export interface BookStepInput {
   roleId: string;
   when: string;
