@@ -726,6 +726,55 @@ async function main(): Promise<void> {
       assert.equal(scheduledStepRows([due], new Map(), friday, () => undefined)[0].line, 'Due now');
     }
 
+    // ── PR 4b: a permission named like a Ritemark tool is still refused in a step (review of #1377) ──
+    {
+      const pt = project('opencode-tool');
+      bookStep(pt, { roleId: 'writer', when: '2026-12-18T08:00', what: 'Tidy', by: 'claude-code' }, { now: wednesday });
+      const [toolStep] = listRoleSteps(pt, 'writer');
+      const seenTool = { approved: [] as string[], refused: [] as string[], recorded: [] as string[] };
+      const deps = fakeDeps([{ req: { requestId: 'r', agentId: 'opencode', kind: 'shell-command', command: 'ritemark_roles_drop_step' } }], seenTool);
+      deps.groups = () => [{ id: 'roles', server: 'ritemark_roles', codexPrefix: 'ritemark_roles_', tools: [{ name: 'drop_step' }] }] as never;
+      await runStep(pt, toolStep, { late: false }, deps);
+      assert.equal(seenTool.approved.length, 0, 'a title can be chosen for a shell call, so a name alone allows nothing');
+    }
+
+    // ── PR 4b: the lines a card shows about its roles' steps ──
+    {
+      const { cardStepLines } = await import('../roles/cardStepLines');
+      const { localIso } = await import('../roles/roleSteps');
+      // Local times, so the words don't depend on the machine's zone (CI runs in UTC).
+      const at = (day: number, hour = 9) => localIso(new Date(2026, 11, day, hour, 0));
+      const step = (fields: Record<string, unknown>) => ({ id: 's', roleId: 'writer', when: at(19), what: 'Check whether Northwind replied', card: 'abc123', status: 'booked', booked: '', by: 'claude-code', extra: {}, ...fields }) as import('../roles/roleSteps').RoleStep;
+      const name = (id: string) => (id === 'writer' ? 'Writer' : undefined);
+      assert.deepEqual(cardStepLines([step({})], friday, name), [
+        { cardId: 'abc123', roleId: 'writer', kind: 'booked', text: 'Writer comes back tomorrow at 9:00: Check whether Northwind replied' },
+      ]);
+      // The spec's words when the person's edit stopped the write (R4.2).
+      assert.deepEqual(cardStepLines([step({ status: 'done', extra: { ran: 'x', note: 'edited-by-person' } })], friday, name).map((l) => [l.kind, l.text]),
+        [['edited', 'You edited the draft; Writer left it alone.']]);
+      // A run that started and never finished: interrupted, booked or late.
+      for (const status of ['booked', 'late']) {
+        assert.deepEqual(cardStepLines([step({ status, extra: { ran: 'x' } })], friday, name).map((l) => [l.kind, l.text]),
+          [['interrupted', 'Writer didn\'t finish "Check whether Northwind replied": Ritemark closed while it was working. Ask Writer to try again.']]);
+      }
+      // A plain done or dropped step, or a step with no card, says nothing.
+      assert.deepEqual(cardStepLines([step({ status: 'done', extra: { ran: 'x' } }), step({ status: 'dropped' }), step({ card: undefined })], friday, name), []);
+      // One of each kind per card, the open step first, and the newest finished one.
+      const lines = cardStepLines([
+        step({ id: 'a', when: at(16), status: 'done', extra: { ran: 'x', note: 'edited-by-person' } }),
+        step({ id: 'b', when: at(17), status: 'done', extra: { ran: 'x', note: 'edited-by-person' } }),
+        step({ id: 'c', when: at(20) }),
+        step({ id: 'd', roleId: 'gone', when: at(21), card: 'zzz999' }),
+      ], friday, name);
+      assert.deepEqual(lines.map((l) => [l.cardId, l.kind]), [['zzz999', 'booked'], ['abc123', 'booked'], ['abc123', 'edited']]);
+      // A later step that ran cleanly settles it: the older "edited" line goes (review of #1377, nit 3).
+      assert.deepEqual(cardStepLines([
+        step({ id: 'a', when: at(16), status: 'done', extra: { ran: 'x', note: 'edited-by-person' } }),
+        step({ id: 'b', when: at(17), status: 'done', extra: { ran: 'x' } }),
+      ], friday, name), []);
+      assert.equal(lines[0].text.startsWith('gone comes back'), true, 'an unreadable role is named by its id');
+    }
+
     // Role folders are never cron agents.
     assert.equal(isUnderRoles('/p', '/p/.agents/roles/writer/steps/x.md'), true);
     assert.equal(isUnderRoles('/p', '/p/.agents/digest.md'), false);

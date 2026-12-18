@@ -117,7 +117,13 @@ export function chatsWaiting(
   // Questions and approvals first, longest waiting first, since they hold work up; then unread replies, newest first
   // (the Experience lead, 19 October).
   const asks = items.filter((item) => item.kind !== 'reply').sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
-  const replies = items.filter((item) => item.kind === 'reply').sort((a, b) => (a.since > b.since ? -1 : a.since < b.since ? 1 : 0));
+  // Sprint 194 (the Experience lead, 18 December 2026): replies that came the same minute put a role's message waiting
+  // for a yes first, as Home shows the same "just now" for all of them.
+  const minute = (since: string) => since.slice(0, 16);
+  const replies = items.filter((item) => item.kind === 'reply').sort((a, b) =>
+    (minute(a.since) > minute(b.since) ? -1 : minute(a.since) < minute(b.since) ? 1 : 0)
+    || Number(b.roleWaitsForYes === true) - Number(a.roleWaitsForYes === true)
+    || (a.since > b.since ? -1 : a.since < b.since ? 1 : 0));
   return [...asks, ...replies];
 }
 

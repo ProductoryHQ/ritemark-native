@@ -727,9 +727,11 @@ export function activate(context: vscode.ExtensionContext) {
     const roleStepsWatcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(workspacePath, '.agents/roles/*/steps/*.md')
     );
-    roleStepsWatcher.onDidCreate(refreshLib);
-    roleStepsWatcher.onDidChange(refreshLib);
-    roleStepsWatcher.onDidDelete(refreshLib);
+    // Sprint 194 PR 4b: a card shows its roles' step lines too
+    const refreshSteps = () => { refreshLib(); taskBoard?.controller?.scheduleRefresh(); };
+    roleStepsWatcher.onDidCreate(refreshSteps);
+    roleStepsWatcher.onDidChange(refreshSteps);
+    roleStepsWatcher.onDidDelete(refreshSteps);
     context.subscriptions.push(roleStepsWatcher);
   }
 

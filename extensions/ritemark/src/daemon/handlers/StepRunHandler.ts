@@ -213,6 +213,8 @@ export async function runUnattendedTurn(input: UnattendedTurnInput): Promise<Una
     return true;
   };
   if (page.phoneRun) page.phoneRun.spend = spend;
+  // OpenCode's tool calls come through the injector's socket, not the counted groups: they spend here too (PR 4b).
+  if (page.stepRun) page.stepRun.spend = spend;
   const abort = () => { void session?.cancel().catch(() => undefined); };
   input.signal?.addEventListener('abort', abort, { once: true });
   let runtime: AgentRuntime | undefined;
@@ -273,6 +275,8 @@ export async function runUnattendedTurn(input: UnattendedTurnInput): Promise<Una
           },
         } : {}),
         onApprovalRequest: (req: UnifiedApprovalRequest) => {
+          // Not allowed here by name (review of #1377): for OpenCode the name is the tool call's title, which the AI
+          // can choose for a shell call too. Telling an MCP call from a shell call needs the ACP request itself (PR 5).
           // After drop_step nothing more is written (review of #1340, nit 7).
           const verdict = !input.signal?.aborted && spend() && !page.stepRun?.dropped && draftFolderSafe()
             ? checkStepWrite(req, { projectRoot: workspace, draft: draft ?? path.join(workspace, '\0no-draft'), ...(expectedHash ? { expectedHash } : {}) })
