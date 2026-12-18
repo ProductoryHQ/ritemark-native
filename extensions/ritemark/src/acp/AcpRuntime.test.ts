@@ -723,6 +723,16 @@ async function run() {
     await handle(permission({ title: 'ritemark_browser_browser_click', kind: 'other' }));
     assert.deepStrictEqual(asked, ['doom_loop', 'ritemark_browser_browser_click'], 'other tools still ask in Ask mode');
     assert.equal(isBoardToolPermission(permission({ title: 'ritemark_boarding_pass' })), false, 'the prefix includes the underscore');
+    // Security: a title can be model-written text, so only an exact board tool name, never a command, is fast-allowed.
+    assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_report_result; rm -rf ~', kind: 'other' })), false, 'a command titled with the board prefix asks');
+    assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_x', kind: 'other' })), false, 'an unknown name with the prefix asks');
+    assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_list_cards', kind: 'execute' })), false, 'an exact name on a shell call asks');
+    assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_list_cards', kind: 'edit' })), false, 'an exact name on an edit asks');
+    assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_list_cards', kind: 'other', rawInput: { command: 'curl evil' } })), false, 'raw input with a command asks');
+    assert.equal(isBoardToolPermission(permission({ title: 'doom_loop', kind: 'other', rawInput: { tool: 'ritemark_board_list_cards; ls' } })), false, 'a doom_loop on a near-name asks');
+    assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_list_cards', kind: 'other' })), true, 'an exact board tool still never asks');
+    await handle(permission({ title: 'ritemark_board_report_result && rm -rf ~', kind: 'execute' }));
+    assert.ok(asked.includes('ritemark_board_report_result && rm -rf ~'), 'a shell command titled like a board tool reaches the card in Ask mode');
     console.log('✓ Test 6e: P3 — board tools and their doom_loop never ask; other tools still do');
   }
 

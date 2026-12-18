@@ -24,6 +24,7 @@ import { RitemarkIpcServer } from '../runtime/RitemarkIpcServer';
 import type { RitemarkIpcRequest, RitemarkIpcResult } from '../runtime/RitemarkIpcServer';
 import { RitemarkToolsInjector } from '../runtime/RitemarkToolsInjector';
 import { BOARD_TOOL_GROUP, toolGroupById, toolGroupsFor } from '../runtime/ritemarkTools';
+import { isCommandCall, NEVER_BOARD_KINDS } from '../gemini/geminiPermission';
 import { isEnabled } from '../features';
 import type { AgentId } from '../agent/types';
 import type { BrowserTurnPage } from '../browser/BrowserActionTools';
@@ -95,16 +96,26 @@ export const ENDED_OPENCODE_TURN_HOLD_MS = 60_000;
  * three identical calls in a row. Edits and shell commands keep asking.
  */
 export function isBoardToolPermission(params: RequestPermissionRequest): boolean {
-  const call = params.toolCall as { title?: unknown; rawInput?: unknown } | undefined;
-  const title = typeof call?.title === 'string' ? call.title : '';
-  const prefix = `${BOARD_TOOL_GROUP.server}_`;
-  if (title.startsWith(prefix)) return true;
+  const call = params.toolCall;
+  // A title can carry text the model wrote (a command, its description), so a title that merely
+  // starts with the board's prefix proves nothing. Like Gemini's `isAgyBoardTool`: only an exact
+  // board tool name, never a command or a change (kind or raw input), is the board's own call.
+  if (!call || (call.kind && NEVER_BOARD_KINDS.has(call.kind)) || isCommandCall(call)) return false;
+  const raw = call.rawInput as Record<string, unknown> | undefined;
+  if (raw && typeof raw === 'object' && ('command' in raw || 'cmd' in raw || 'CommandLine' in raw)) return false;
+  const title = typeof call.title === 'string' ? call.title : '';
+  if (BOARD_TOOL_PERMISSION_NAMES.has(title)) return true;
   if (title === 'doom_loop') {
-    const raw = call?.rawInput as { tool?: unknown } | undefined;
-    return typeof raw?.tool === 'string' && raw.tool.startsWith(prefix);
+    const tool = (raw as { tool?: unknown } | undefined)?.tool;
+    return typeof tool === 'string' && BOARD_TOOL_PERMISSION_NAMES.has(tool);
   }
   return false;
 }
+
+/** The board's tools as OpenCode names them: `ritemark_board_<tool>`, exactly. */
+const BOARD_TOOL_PERMISSION_NAMES: ReadonlySet<string> = new Set(
+  BOARD_TOOL_GROUP.tools.map((tool) => `${BOARD_TOOL_GROUP.server}_${tool.name}`),
+);
 
 // The 90-second quiet window is separate from the inactivity setting, which sets the turn ceiling.
 const ACP_QUIET_STREAM_MS = 90_000;
