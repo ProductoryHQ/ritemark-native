@@ -191,10 +191,10 @@ test('caps, failures and queued results', async t => {
   const f = await fixture(t);
   f.result({ kind: 'cap-reached' });
   await f.submit(update(1, { text: 'Hi' }));
-  assert.match(f.latest().text, /today's limit/);
+  assert.match(f.latest().text, /my limit for today/);
   f.result({ kind: 'failed' });
   await f.submit(update(2, { text: 'Hi' }));
-  assert.equal(f.latest().text, "I couldn't answer this time.");
+  assert.equal(f.latest().text, "Something went wrong and I couldn't answer. Send it again, or ask me in Ritemark on your computer.");
   f.result({ kind: 'busy-queued' });
   const count = f.messages().length;
   await f.submit(update(3, { text: 'Hi' }));
@@ -219,7 +219,7 @@ test('decode and Whisper failures save OGG with the appropriate words', async t 
   const f = await fixture(t, { platform: 'win32', decoder: () => ({ VoiceNoteTooLongError, oggOpusToWav16k: async () => { throw new VoiceNoteDecodeError(); } }) });
   await f.submit(update(1, { voice }, 'et'));
   assert.equal(fs.readFileSync(path.join(f.workspace, 'Notes/Voice note 2026-12-18 08.16.ogg'), 'utf8'), 'audio or photo bytes');
-  assert.equal(f.latest().text, 'Salvestasin su häälsõnumi, aga Windowsis ma seda veel tekstiks teha ei oska.');
+  assert.match(f.latest().text, /^Salvestasin su häälsõnumi faili Notes\/Voice note .*\.ogg, aga Windowsis ma seda veel tekstiks teha ei oska\.$/);
   const mac = await fixture(t, { platform: 'darwin', transcribe: async () => ({ success: false, text: '' }) });
   await mac.submit(update(1, { voice }));
   assert.match(mac.latest().text, /couldn't type it out/);

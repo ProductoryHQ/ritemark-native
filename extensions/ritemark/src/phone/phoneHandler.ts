@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { MAX_FILE_BYTES, TelegramFileTooLargeError, type BotApi, type TelegramAttachment, type TelegramMessage, type TelegramUpdate, type InlineKeyboard } from './botApi';
 import type { PhoneBotRecord } from './phoneBots';
@@ -94,7 +95,7 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
     const sentKey = `ritemark.phone.helloSent.${bot.botId}`;
     if (signal.aborted || deps.memory.get<boolean>(sentKey)) return;
     const et = deps.memory.get<boolean>(localeKey(bot)) ?? false;
-    await api.sendMessage(bot.ownerId, phoneWords(et).hello(deps.roleName(bot.roleId)), undefined, signal);
+    await api.sendMessage(bot.ownerId, phoneWords(et).hello(undefined, deps.roleName(bot.roleId), path.basename(deps.workspace)), undefined, signal);
     await deps.memory.update(sentKey, true);
   }
 
@@ -205,7 +206,7 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
         await signDraft(draft, 'phone');
         signed = words.signed(phoneTime(date), draft.path);
       } catch {
-        line = words.signFailed;
+        line = words.signFailed(draft.path);
       }
     }
     let edited = false;
@@ -215,7 +216,10 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
         edited = true;
       }
       if (signed) await api.sendMessage(bot.ownerId, signed, undefined, signal);
-      else if (valid && !draft) {
+      else if (valid && choice.selected === words.changed) {
+        // The Experience lead: after Change something, the next message asks what to change.
+        await api.sendMessage(bot.ownerId, words.whatToChange, undefined, signal);
+      } else if (valid && !draft) {
         await turn(bot, api, {
           updateId: update.update_id, text: `I chose: ${choice.value}`, forwarded: false,
           receivedAt: update.message ? update.message.date * 1000 : date,
@@ -246,7 +250,7 @@ export function createPhoneHandler(deps: PhoneHandlerDeps) {
         signal.throwIfAborted();
         if (decoder && error instanceof decoder.VoiceNoteTooLongError) return { text: 'Voice note longer than 10 minutes.', reply: words.tooLong };
         saved = savePhoneFile(deps.workspace, 'Notes', `${name}.ogg`, bytes);
-        return { text: `Voice note saved as ${saved}.`, reply: words.voiceFailed((deps.platform ?? process.platform) === 'win32') };
+        return { text: `Voice note saved as ${saved}.`, reply: words.voiceFailed((deps.platform ?? process.platform) === 'win32', saved) };
       }
       signal.throwIfAborted();
       saved = savePhoneFile(deps.workspace, 'Notes', `${name}.md`, text);
