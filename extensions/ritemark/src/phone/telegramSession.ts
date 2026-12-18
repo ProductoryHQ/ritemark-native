@@ -44,7 +44,7 @@ export function startQrLogin(client: TelegramClient, callbacks: {
   /** Cancels a pending QR log-in, e.g. when the person closes setup. */
   signal?: AbortSignal;
 }) {
-  return client.signInQr({
+  const login = client.signInQr({
     onUrlUpdated: callbacks.onQr,
     password: async () => {
       const { hint } = await client.call({ _: 'account.getPassword' });
@@ -52,6 +52,17 @@ export function startQrLogin(client: TelegramClient, callbacks: {
     },
     invalidPasswordCallback: () => { callbacks.onInvalidPassword?.(); },
     abortSignal: callbacks.signal ? AbortSignal.any([client.stopSignal, callbacks.signal]) : client.stopSignal,
+  });
+  const signal = callbacks.signal;
+  if (!signal) return login;
+  // mtcute calls onUrlUpdated before it starts waiting, so an abort at that moment
+  // would be lost until the QR expires. Reject on the caller's signal ourselves.
+  login.catch(() => undefined);
+  return new Promise<Awaited<typeof login>>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new Error('QR log-in cancelled.'));
+    if (signal.aborted) return onAbort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    login.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
   });
 }
 
