@@ -1,3 +1,4 @@
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FailureFeedbackLink } from './FailureFeedbackLink';
 import { Button } from '../ui/button';
 import { Icon, type PhosphorIconName } from '../ui/Icon';
@@ -59,6 +60,9 @@ export function RuntimeNotice({
     error: { icon: 'warning-circle' as const, background: 'var(--r-error-soft)', color: 'var(--r-error)' },
   }[tone];
   const hasActions = Boolean(primaryAction || secondaryAction);
+  const { rowRef, stacked } = useStackedWhenCramped(
+    [feedback, secondaryAction?.label, secondaryAction?.icon, primaryAction?.label, primaryAction?.icon].join('|'),
+  );
 
   return (
     <div
@@ -99,46 +103,120 @@ export function RuntimeNotice({
             </div>
           )}
           {(hasActions || feedback) && (
-            <div className={`flex w-full flex-wrap items-center gap-1 ${statusLabel ? 'mt-1' : ''}`}>
-              {feedback && (
-                <div className="mr-2">
-                  <FailureFeedbackLink title={title} line={message} />
-                </div>
-              )}
-              {hasActions && <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-1">
-                {secondaryAction && (
-                  <Tooltip label={secondaryAction.tooltip}>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={secondaryAction.variant === 'ghost' ? 'ghost' : 'secondary'}
-                      onClick={secondaryAction.onAction}
-                      disabled={secondaryAction.disabled}
-                    >
-                      {secondaryAction.icon && <Icon name={secondaryAction.icon} size={12} tone="inherit" />}
-                      {secondaryAction.label}
-                    </Button>
-                  </Tooltip>
-                )}
-                {primaryAction && (
-                  <Tooltip label={primaryAction.tooltip}>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={primaryAction.variant ?? 'default'}
-                      onClick={primaryAction.onAction}
-                      disabled={primaryAction.disabled}
-                    >
-                      {primaryAction.icon && <Icon name={primaryAction.icon} size={12} tone="inherit" />}
-                      {primaryAction.label}
-                    </Button>
-                  </Tooltip>
-                )}
-              </div>}
-            </div>
+            <RuntimeNoticeActions
+              ref={rowRef}
+              stacked={stacked}
+              title={title}
+              message={message}
+              feedback={feedback}
+              primaryAction={primaryAction}
+              secondaryAction={secondaryAction}
+              className={statusLabel ? 'mt-1' : ''}
+            />
           )}
         </div>
       )}
     </div>
   );
 }
+
+/**
+ * Whether the footer's actions stack: they do when they don't fit on one line (the Experience lead, 18 December 2026).
+ * Measured on one line, before paint: a row wider than its footer stacks and remembers the width it needed, and
+ * unstacks once the footer is that wide again. New actions are measured afresh.
+ */
+const useLayoutEffectInPage = typeof document === 'undefined' ? useEffect : useLayoutEffect;
+
+function useStackedWhenCramped(actionsKey: string) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const needed = useRef<number | null>(null);
+  const [stacked, setStacked] = useState(false);
+
+  useLayoutEffectInPage(() => {
+    needed.current = null;
+    setStacked(false);
+  }, [actionsKey]);
+
+  useLayoutEffectInPage(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const fit = () => {
+      if (!stacked) {
+        if (row.scrollWidth > row.clientWidth + 1) {
+          needed.current = row.scrollWidth;
+          setStacked(true);
+        }
+      } else if (needed.current !== null && needed.current <= row.clientWidth) {
+        setStacked(false);
+      }
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [stacked, actionsKey]);
+
+  return { rowRef, stacked };
+}
+
+interface RuntimeNoticeActionsProps {
+  /** One line: Tell us about this at the left, then the secondary and primary actions at the right. Stacked: the
+   * actions the footer's full width, primary first, and Tell us about this last, at the left. */
+  stacked: boolean;
+  title: string;
+  message: string;
+  feedback: boolean;
+  primaryAction?: RuntimeNoticeAction;
+  secondaryAction?: RuntimeNoticeAction;
+  className?: string;
+}
+
+function NoticeButton({ action, kind, wide }: { action: RuntimeNoticeAction; kind: 'primary' | 'secondary'; wide: boolean }) {
+  const variant = kind === 'primary'
+    ? action.variant ?? 'default'
+    : action.variant === 'ghost' ? 'ghost' : 'secondary';
+  return (
+    <Tooltip label={action.tooltip} className={wide ? 'w-full' : 'shrink-0'}>
+      <Button
+        type="button"
+        size="sm"
+        variant={variant}
+        className={wide ? 'w-full' : undefined}
+        onClick={action.onAction}
+        disabled={action.disabled}
+      >
+        {action.icon && <Icon name={action.icon} size={12} tone="inherit" />}
+        {action.label}
+      </Button>
+    </Tooltip>
+  );
+}
+
+/** The notice footer's actions, on one line or stacked; the shared rule for every notice (exported for its tests). */
+export const RuntimeNoticeActions = forwardRef<HTMLDivElement, RuntimeNoticeActionsProps>(function RuntimeNoticeActions(
+  { stacked, title, message, feedback, primaryAction, secondaryAction, className = '' },
+  ref,
+) {
+  const feedbackLink = feedback ? <FailureFeedbackLink title={title} line={message} /> : null;
+  if (stacked) {
+    return (
+      <div ref={ref} data-notice-actions="stacked" className={`flex w-full flex-col items-stretch gap-1 ${className}`}>
+        {primaryAction && <NoticeButton action={primaryAction} kind="primary" wide />}
+        {secondaryAction && <NoticeButton action={secondaryAction} kind="secondary" wide />}
+        {feedbackLink && <div className="self-start">{feedbackLink}</div>}
+      </div>
+    );
+  }
+  return (
+    <div ref={ref} data-notice-actions="line" className={`flex w-full flex-nowrap items-center gap-1 ${className}`}>
+      {feedbackLink && <div className="mr-2 shrink-0">{feedbackLink}</div>}
+      {(primaryAction || secondaryAction) && (
+        <div className="ml-auto flex shrink-0 flex-nowrap justify-end gap-1">
+          {secondaryAction && <NoticeButton action={secondaryAction} kind="secondary" wide={false} />}
+          {primaryAction && <NoticeButton action={primaryAction} kind="primary" wide={false} />}
+        </div>
+      )}
+    </div>
+  );
+});
