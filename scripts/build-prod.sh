@@ -104,13 +104,14 @@ echo "Building the webview and extension bundles..."
   npm run build
 )
 ./scripts/check-webview-bundles.sh extensions/ritemark/media
-# Sprint 119: a release compile must carry the Google OAuth client (from the
+# Sprints 119/195: a release compile must carry Google OAuth and Telegram identity (from the
 # environment or ~/.config/ritemark/release.env); esbuild refuses without it.
 # shellcheck source=scripts/google-oauth-release-env.sh
 source "$PROJECT_DIR/scripts/google-oauth-release-env.sh"
 ritemark_load_google_oauth_env
 (cd extensions/ritemark && npm run compile)
 node "$PROJECT_DIR/scripts/check-google-oauth-build.mjs" extensions/ritemark/out/extension.js
+node "$PROJECT_DIR/scripts/check-telegram-app-build.mjs" extensions/ritemark/out/phone/phoneHost.js
 
 echo "Applying the canonical VS Code patch stack..."
 ./scripts/apply-patches.sh

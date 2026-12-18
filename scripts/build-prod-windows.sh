@@ -144,13 +144,14 @@ npm ci --legacy-peer-deps
 )
 "$ROOT_DIR/scripts/check-webview-bundles.sh" media
 rm -rf webview/node_modules
-# Sprint 119: a release compile must carry the Google OAuth client (from the
+# Sprints 119/195: a release compile must carry Google OAuth and Telegram identity (from the
 # environment or ~/.config/ritemark/release.env); esbuild refuses without it.
 # shellcheck source=scripts/google-oauth-release-env.sh
 source "$ROOT_DIR/scripts/google-oauth-release-env.sh"
 ritemark_load_google_oauth_env
 npm run compile
 node "$ROOT_DIR/scripts/check-google-oauth-build.mjs" out/extension.js
+node "$ROOT_DIR/scripts/check-telegram-app-build.mjs" out/phone/phoneHost.js
 echo -e "${GREEN}  Extension compiled${NC}"
 echo ""
 

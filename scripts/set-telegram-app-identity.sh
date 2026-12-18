@@ -1,0 +1,50 @@
+#!/bin/bash
+# Set the local release identity, optionally also the repository secrets.
+set +x
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/google-oauth-release-env.sh"
+
+printf 'Telegram api_id: '
+IFS= read -rs api_id
+printf '\nTelegram api_hash: '
+IFS= read -rs api_hash
+printf '\n'
+ritemark_check_telegram_identity "$api_id" "$api_hash"
+
+file="${RITEMARK_RELEASE_ENV:-$HOME/.config/ritemark/release.env}"
+umask 077
+mkdir -p "$(dirname "$file")"
+temp="$(mktemp "${file}.XXXXXX")"
+trap 'rm -f "$temp"' EXIT
+
+# Preserve every other line without executing the file or printing its contents.
+if [ -f "$file" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      RITEMARK_TELEGRAM_API_ID=*|RITEMARK_TELEGRAM_API_HASH=*) ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done < "$file" > "$temp"
+fi
+printf 'RITEMARK_TELEGRAM_API_ID=%s\nRITEMARK_TELEGRAM_API_HASH=%s\n' "$api_id" "$api_hash" >> "$temp"
+chmod 600 "$temp"
+mv -f "$temp" "$file"
+echo "Telegram app identity saved for local builds."
+
+printf 'Update the Telegram secrets for ProductoryHQ/ritemark-native too? [y/N] '
+IFS= read -r confirm || confirm=''
+case "$confirm" in
+  y|Y|yes|YES)
+    if ! printf '%s' "$api_id" | gh secret set RITEMARK_TELEGRAM_API_ID --repo ProductoryHQ/ritemark-native >/dev/null 2>&1; then
+      echo "Could not set RITEMARK_TELEGRAM_API_ID in GitHub." >&2
+      exit 1
+    fi
+    if ! printf '%s' "$api_hash" | gh secret set RITEMARK_TELEGRAM_API_HASH --repo ProductoryHQ/ritemark-native >/dev/null 2>&1; then
+      echo "Could not set RITEMARK_TELEGRAM_API_HASH in GitHub." >&2
+      exit 1
+    fi
+    echo "Telegram repository secrets updated."
+    ;;
+esac

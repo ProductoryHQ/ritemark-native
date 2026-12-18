@@ -309,10 +309,16 @@ jobs:
           RITEMARK_GOOGLE_CLIENT_ID: ${{ secrets.RITEMARK_GOOGLE_CLIENT_ID }}
           RITEMARK_GOOGLE_CLIENT_SECRET: ${{ secrets.RITEMARK_GOOGLE_CLIENT_SECRET }}
           RITEMARK_REQUIRE_GOOGLE_OAUTH: '1'
+          RITEMARK_TELEGRAM_API_ID: ${{ secrets.RITEMARK_TELEGRAM_API_ID }}
+          RITEMARK_TELEGRAM_API_HASH: ${{ secrets.RITEMARK_TELEGRAM_API_HASH }}
+          RITEMARK_REQUIRE_TELEGRAM_APP: '1'
         run: |
           npm run compile
           if [ -f ../../../scripts/check-google-oauth-build.mjs ]; then
             node ../../../scripts/check-google-oauth-build.mjs out/extension.js
+          fi
+          if [ -f ../../../scripts/check-telegram-app-build.mjs ]; then
+            node ../../../scripts/check-telegram-app-build.mjs out/phone/phoneHost.js
           fi
 
       - name: Preserve dependency-backed workbench font

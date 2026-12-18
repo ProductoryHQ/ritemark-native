@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { buildSync } from 'esbuild';
+import { resolveTelegramApp } from './telegramApp';
+
+const extensionRoot = path.resolve(__dirname, '../..');
+const scripts = path.resolve(extensionRoot, '../../scripts');
+const apiId = '12345';
+const apiHash = '0'.repeat(32);
+const identityEnv = {
+  RITEMARK_TELEGRAM_API_ID: apiId,
+  RITEMARK_TELEGRAM_API_HASH: apiHash,
+};
+// Never use the machine's release configuration or CI credentials in a test.
+const env = {
+  PATH: process.env.PATH,
+  HOME: process.env.HOME,
+  SystemRoot: process.env.SystemRoot,
+  RITEMARK_GOOGLE_CLIENT_ID: 'fake.apps.googleusercontent.com',
+  RITEMARK_GOOGLE_CLIENT_SECRET: 'fake-google-client-secret',
+};
+
+function assertHidden(output: string, values = [apiId, apiHash]) {
+  for (const value of [...values, 'fake-google-client-secret', 'file-google-secret']) {
+    assert.ok(!output.includes(value), 'Identity leaked into output');
+  }
+}
+
+function fixture(run: (dir: string) => void) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'telegram-app-'));
+  try {
+    run(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('source runs resolve a valid identity and reject missing or malformed values', () => {
+  assert.deepEqual(resolveTelegramApp(identityEnv), { apiId: 12345, apiHash });
+  assert.equal(resolveTelegramApp({}), null);
+  assert.equal(resolveTelegramApp({ ...identityEnv, RITEMARK_TELEGRAM_API_ID: '12x345' }), null);
+  assert.equal(resolveTelegramApp({ ...identityEnv, RITEMARK_TELEGRAM_API_HASH: 'A'.repeat(32) }), null);
+});
+
+test('release esbuild refuses missing or malformed identity without logging values', () => {
+  const cases = [
+    { id: '', hash: apiHash, variable: 'RITEMARK_TELEGRAM_API_ID' },
+    { id: 'fake-id', hash: apiHash, variable: 'RITEMARK_TELEGRAM_API_ID' },
+    { id: apiId, hash: '', variable: 'RITEMARK_TELEGRAM_API_HASH' },
+    { id: apiId, hash: 'A'.repeat(32), variable: 'RITEMARK_TELEGRAM_API_HASH' },
+    { id: apiId, hash: apiHash + '0', variable: 'RITEMARK_TELEGRAM_API_HASH' },
+  ];
+  for (const { id, hash, variable } of cases) {
+    const result = spawnSync(process.execPath, ['esbuild.config.mjs'], {
+      cwd: extensionRoot, encoding: 'utf8',
+      env: {
+        ...env,
+        RITEMARK_REQUIRE_TELEGRAM_APP: '1',
+        RITEMARK_TELEGRAM_API_ID: id,
+        RITEMARK_TELEGRAM_API_HASH: hash,
+      },
+    });
+    const output = result.stdout + result.stderr;
+    assert.equal(result.status, 1, output);
+    assert.match(output, /release build refused/);
+    assert.ok(output.includes(variable));
+    assertHidden(output, [id, hash].filter(Boolean));
+  }
+});
+
+test('bundle check reads the real esbuild output and refuses absent, malformed or stale identity', () => {
+  fixture(dir => {
+    let bundle = path.join(dir, 'phoneHost.js');
+    const check = (expected = {}) => {
+      const result = spawnSync(process.execPath, [path.join(scripts, 'check-telegram-app-build.mjs'), bundle], {
+        encoding: 'utf8', env: { ...env, ...expected },
+      });
+      assertHidden(result.stdout + result.stderr, [apiId, apiHash, 'A'.repeat(32), '54321']);
+      return result.status;
+    };
+    const compile = (id: string, hash: string, entry = 'telegramApp') => {
+      buildSync({
+        entryPoints: [path.join(extensionRoot, 'src/phone', entry + '.ts')],
+        outfile: bundle, bundle: true, format: 'cjs', platform: 'node', target: 'node20',
+        external: ['ogg-opus-decoder', 'codec-parser'],
+        define: {
+          __RITEMARK_TELEGRAM_API_ID__: JSON.stringify(id),
+          __RITEMARK_TELEGRAM_API_HASH__: JSON.stringify(hash),
+          __RITEMARK_TELEGRAM_WASM__: '""',
+        },
+      });
+    };
+    assert.equal(check(), 2);
+    fs.writeFileSync(bundle, 'const unrelated = { apiId: "12345", apiHash: "' + apiHash + '" };');
+    assert.equal(check(), 1);
+    compile('', '');
+    assert.equal(check(), 1);
+    // Empty defines stay empty even when the source environment has credentials.
+    assert.equal(require(bundle).resolveTelegramApp(identityEnv), null);
+    compile(apiId, 'A'.repeat(32));
+    assert.equal(check(), 1);
+    compile('fake-id', apiHash);
+    assert.equal(check(), 1);
+    // Load the valid fixture under its own name to avoid the dev bundle's module cache.
+    bundle = path.join(dir, 'configured.js');
+    compile(apiId, apiHash);
+    assert.equal(check(), 0);
+    assert.equal(check(identityEnv), 0);
+    assert.equal(check({ ...identityEnv, RITEMARK_TELEGRAM_API_ID: '54321' }), 1);
+    assert.equal(check({ ...identityEnv, RITEMARK_TELEGRAM_API_HASH: '1'.repeat(32) }), 1);
+    assert.deepEqual(require(bundle).resolveTelegramApp({}), { apiId: 12345, apiHash });
+    delete require.cache[bundle];
+    // The production entry point must carry the same literal even after bundling.
+    bundle = path.join(dir, 'phone-host-entry.js');
+    compile(apiId, apiHash, 'phoneHost');
+    assert.equal(check(identityEnv), 0);
+  });
+});
+
+test('release environment loader uses environment first and parses only the named keys', () => {
+  fixture(dir => {
+    const file = path.join(dir, 'release.env');
+    fs.writeFileSync(file, [
+      'RITEMARK_GOOGLE_CLIENT_ID=file.apps.googleusercontent.com',
+      'RITEMARK_GOOGLE_CLIENT_SECRET=file-google-secret',
+      'RITEMARK_TELEGRAM_API_ID=  "12345"  ',
+      `RITEMARK_TELEGRAM_API_HASH= '${apiHash}' `,
+      'UNRELATED=$(echo SHOULD_NOT_RUN)',
+    ].join('\r\n'));
+    const load = (overrides = {}, assertions = '') => spawnSync('bash', [
+      '-c',
+      `set -e; source "$1"; ritemark_load_google_oauth_env; ${assertions}`,
+      'bash', path.join(scripts, 'google-oauth-release-env.sh').replace(/\\/g, '/'),
+    ], {
+      encoding: 'utf8',
+      env: { ...env, RITEMARK_RELEASE_ENV: file.replace(/\\/g, '/'), ...overrides },
+    });
+    const success = load(
+      { EXPECTED_HASH: apiHash, RITEMARK_GOOGLE_CLIENT_SECRET: '' },
+      '[[ "$RITEMARK_TELEGRAM_API_ID" == 12345 && "$RITEMARK_TELEGRAM_API_HASH" == "$EXPECTED_HASH" && "$RITEMARK_REQUIRE_TELEGRAM_APP" == 1 && "$RITEMARK_REQUIRE_GOOGLE_OAUTH" == 1 && "$RITEMARK_GOOGLE_CLIENT_ID" == fake.apps.googleusercontent.com && "$RITEMARK_GOOGLE_CLIENT_SECRET" == file-google-secret && -z "${UNRELATED:-}" ]]',
+    );
+    assert.equal(success.status, 0, success.stdout + success.stderr);
+    assertHidden(success.stdout + success.stderr);
+    const override = load({ RITEMARK_TELEGRAM_API_ID: '54321' }, '[[ "$RITEMARK_TELEGRAM_API_ID" == 54321 ]]');
+    assert.equal(override.status, 0);
+    assertHidden(override.stdout + override.stderr, ['54321', apiHash]);
+    for (const [variable, value] of [
+      ['RITEMARK_TELEGRAM_API_ID', 'invalid-id'],
+      ['RITEMARK_TELEGRAM_API_HASH', 'A'.repeat(32)],
+    ]) {
+      const result = load({ [variable]: value });
+      assert.equal(result.status, 1);
+      assert.ok(result.stderr.includes(variable));
+      assertHidden(result.stdout + result.stderr, [value, apiId, apiHash]);
+    }
+    fs.unlinkSync(file);
+    const missing = load();
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /RITEMARK_TELEGRAM_API_ID/);
+  });
+});
+
+test('local setup replaces only the two identity lines, keeps the file private and rejects invalid input', () => {
+  fixture(dir => {
+    const file = path.join(dir, 'release.env');
+    const before = 'RITEMARK_GOOGLE_CLIENT_ID=fake.apps.googleusercontent.com\n# Keep this comment\nRITEMARK_TELEGRAM_API_ID=54321\nRITEMARK_TELEGRAM_API_HASH=' + '1'.repeat(32) + '\n';
+    fs.writeFileSync(file, before);
+    const setup = (id: string, hash: string) => spawnSync('bash', [
+      path.join(scripts, 'set-telegram-app-identity.sh').replace(/\\/g, '/'),
+    ], {
+      input: `${id}\n${hash}\nn\n`, encoding: 'utf8',
+      env: { ...env, RITEMARK_RELEASE_ENV: file.replace(/\\/g, '/') },
+    });
+    const invalid = setup(apiId, 'A'.repeat(32));
+    assert.equal(invalid.status, 1);
+    assertHidden(invalid.stdout + invalid.stderr, [apiId, 'A'.repeat(32)]);
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+    const valid = setup(apiId, apiHash);
+    assert.equal(valid.status, 0, valid.stdout + valid.stderr);
+    assertHidden(valid.stdout + valid.stderr);
+    assert.equal(fs.readFileSync(file, 'utf8'), `RITEMARK_GOOGLE_CLIENT_ID=fake.apps.googleusercontent.com\n# Keep this comment\nRITEMARK_TELEGRAM_API_ID=${apiId}\nRITEMARK_TELEGRAM_API_HASH=${apiHash}\n`);
+    if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  });
+});
+
+test('confirmed setup sends each GitHub secret on stdin and suppresses command output', () => {
+  fixture(dir => {
+    const file = path.join(dir, 'release.env');
+    const calls = path.join(dir, 'calls');
+    // This stand-in never contacts GitHub. It fails if the helper adds a value
+    // to the argument list, and records the variable names only.
+    const stub = `gh() {
+  [[ "$#" == 5 && "$1" == secret && "$2" == set && "$4" == --repo && "$5" == ProductoryHQ/ritemark-native ]] || return 1
+  local value
+  value="$(cat)"
+  case "$3" in
+    RITEMARK_TELEGRAM_API_ID) [[ "$value" == ${apiId} ]] || return 1 ;;
+    RITEMARK_TELEGRAM_API_HASH) [[ "$value" == ${apiHash} ]] || return 1 ;;
+    *) return 1 ;;
+  esac
+  printf '%s\\n' "$3" >> "$TEST_CALLS"
+  printf '%s\\n' "$value" >&2
+}
+source "$1"`;
+    const result = spawnSync('bash', [
+      '-c', stub, 'bash',
+      path.join(scripts, 'set-telegram-app-identity.sh').replace(/\\/g, '/'),
+    ], {
+      input: `${apiId}\n${apiHash}\ny\n`, encoding: 'utf8',
+      env: {
+        ...env,
+        RITEMARK_RELEASE_ENV: file.replace(/\\/g, '/'),
+        TEST_CALLS: calls.replace(/\\/g, '/'),
+      },
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assertHidden(result.stdout + result.stderr);
+    assert.equal(fs.readFileSync(calls, 'utf8'), 'RITEMARK_TELEGRAM_API_ID\nRITEMARK_TELEGRAM_API_HASH\n');
+  });
+});

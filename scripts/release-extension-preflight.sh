@@ -79,6 +79,7 @@ SHELL_TIER_PATHS=(
   "scripts/build-prod.sh"
   "scripts/build-prod-windows.sh"
   "scripts/google-oauth-release-env.sh"
+  "scripts/check-telegram-app-build.mjs"
   "scripts/build-provenance.mjs"
   "scripts/tree-sha256.mjs"
   "scripts/stage-extension-for-shell-build.sh"

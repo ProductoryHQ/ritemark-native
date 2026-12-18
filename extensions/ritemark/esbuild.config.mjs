@@ -67,6 +67,17 @@ export function googleOAuthProblem({ clientId, clientSecret }) {
   return null;
 }
 
+// Sprint 195: Ritemark's own Telegram application identity.
+export function telegramIdentityProblem({ apiId, apiHash }) {
+  if (!apiId) return 'RITEMARK_TELEGRAM_API_ID is not set';
+  if (!/^[0-9]+$/.test(apiId)) return 'RITEMARK_TELEGRAM_API_ID must contain only digits';
+  if (!apiHash) return 'RITEMARK_TELEGRAM_API_HASH is not set';
+  if (!/^[0-9a-f]{32}$/.test(apiHash)) {
+    return 'RITEMARK_TELEGRAM_API_HASH must contain 32 lowercase hexadecimal characters';
+  }
+  return null;
+}
+
 /** @type {import('esbuild').BuildOptions} */
 const options = {
   entryPoints: {
@@ -118,6 +129,22 @@ const isEntryPoint =
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isEntryPoint) {
+  const telegramIdentity = {
+    apiId: process.env.RITEMARK_TELEGRAM_API_ID ?? '',
+    apiHash: process.env.RITEMARK_TELEGRAM_API_HASH ?? '',
+  };
+  if (process.env.RITEMARK_REQUIRE_TELEGRAM_APP === '1') {
+    const problem = telegramIdentityProblem(telegramIdentity);
+    if (problem) {
+      console.error(`[esbuild] release build refused: ${problem}.`);
+      console.error('[esbuild] Set it in CI secrets, or in ~/.config/ritemark/release.env for a local release build.');
+      process.exit(1);
+    }
+    console.log('[esbuild] Telegram app identity configured for this release build');
+  }
+  options.define.__RITEMARK_TELEGRAM_API_ID__ = JSON.stringify(telegramIdentity.apiId);
+  options.define.__RITEMARK_TELEGRAM_API_HASH__ = JSON.stringify(telegramIdentity.apiHash);
+
   // mtcute's web crypto normally fetches a sibling .wasm URL, which Node cannot
   // fetch from disk. Embed the portable (non-SIMD) binary in the host instead.
   options.define.__RITEMARK_TELEGRAM_WASM__ = JSON.stringify(readFileSync(
