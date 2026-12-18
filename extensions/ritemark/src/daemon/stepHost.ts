@@ -14,7 +14,7 @@ import { RitemarkToolsInjector } from '../runtime/RitemarkToolsInjector';
 import { BOARD_TOOL_GROUP, ROLES_TOOL_GROUP, boardToolsAvailable, currentBoardController } from '../runtime/ritemarkTools';
 import { ACTOR_OF_RUNTIME } from '../taskBoard/cardTypes';
 import type { DaemonResultStore } from './DaemonResultStore';
-import { runStep, stepRuntime, type StepRunReport } from './handlers/StepRunHandler';
+import { runStep, stepRuntime, type StepRunReport, type StepRunDeps, type PhoneRunDeps } from './handlers/StepRunHandler';
 import { pendingItems, rolesWithPending, roleMessagePoster, setPendingItems, settleWritesFirst, writesFirstRuntime, type WritesFirstItem } from '../roles/writesFirst';
 import { StepScheduler } from './StepScheduler';
 
@@ -28,7 +28,7 @@ const CATALOG: Record<AgentId, 'anthropic' | 'codex' | 'opencode' | null> = {
   gemini: null,
 };
 
-export function createStepScheduler(options: {
+interface StepHostOptions {
   workspace: string;
   store: DaemonResultStore;
   /** Where writes first remembers the day each role last wrote (workspace state). */
@@ -36,12 +36,14 @@ export function createStepScheduler(options: {
   consentGranted(): boolean;
   enabled(): boolean;
   onRunsChanged(): void;
-}): StepScheduler {
-  const injector = new RitemarkToolsInjector();
+}
+
+export function createStepScheduler(options: StepHostOptions): StepScheduler {
   const runsOn = (roleId: string) => {
     const entry = readRole(options.workspace, roleId);
     return entry.ok ? entry.role.runsOn : undefined;
   };
+  const deps = createStepRunDeps();
   return new StepScheduler({
     workspace: options.workspace,
     consentGranted: options.consentGranted,
@@ -96,39 +98,62 @@ export function createStepScheduler(options: {
         }
       }
     },
-    run: (step, runOptions) => runStep(options.workspace, step, runOptions, {
-      createRuntime,
-      role: (workspace, roleId) => {
-        const turn = roleTurnFor(workspace, roleId);
-        if (!turn.ok) return { ok: false, reason: turn.reason };
-        return { ok: true, name: turn.name, context: turn.context, runsOn: runsOn(roleId) };
-      },
-      select: (runtime, roleRunsOn) => {
-        const provider = CATALOG[runtime];
-        const defaultModel = () => runtime === 'claude-code'
-          ? modelCatalog.getDefault('anthropic', 'claude-code')
-          : runtime === 'codex' ? modelCatalog.getDefault('codex', 'codex') : null;
-        return roleTaskSelection(runtime, roleRunsOn, {
-          findModel: (id) => (provider ? modelCatalog.getModel(provider, id)?.id : id),
-          defaultModel,
-          preferredModel: defaultModel,
-        });
-      },
-      groups: () => [...(boardToolsAvailable() ? [BOARD_TOOL_GROUP] : []), ROLES_TOOL_GROUP],
-      injector,
-      recordDraft: async (cardId, draftRelPath, runtime, line) => {
-        const board = currentBoardController();
-        if (!board) return;
-        const { cards } = await board.snapshot();
-        const card = cards.find((c) => c.id === cardId);
-        if (!card) return;
-        const actor = ACTOR_OF_RUNTIME[runtime];
-        const files = card.files.map((f) => f.path);
-        if (!files.includes(draftRelPath)) await board.update(cardId, { files: [...files, draftRelPath] }, actor);
-        await board.reportResult(cardId, actor, { summary: line });
-      },
-    }),
+    run: (step, runOptions) => runStep(options.workspace, step, runOptions, deps),
   });
+}
+
+/** The runtime, role context and tools shared with phone turns. */
+export function createStepRunDeps(): StepRunDeps {
+  const injector = new RitemarkToolsInjector();
+  return {
+    createRuntime,
+    role: (workspace, roleId) => {
+      const turn = roleTurnFor(workspace, roleId);
+      if (!turn.ok) return { ok: false, reason: turn.reason };
+      const entry = readRole(workspace, roleId);
+      return { ok: true, name: turn.name, context: turn.context, runsOn: entry.ok ? entry.role.runsOn : undefined };
+    },
+    select: (runtime, roleRunsOn) => {
+      const provider = CATALOG[runtime];
+      const defaultModel = () => runtime === 'claude-code'
+        ? modelCatalog.getDefault('anthropic', 'claude-code')
+        : runtime === 'codex' ? modelCatalog.getDefault('codex', 'codex') : null;
+      return roleTaskSelection(runtime, roleRunsOn, {
+        findModel: (id) => (provider ? modelCatalog.getModel(provider, id)?.id : id),
+        defaultModel,
+        preferredModel: defaultModel,
+      });
+    },
+    groups: () => [...(boardToolsAvailable() ? [BOARD_TOOL_GROUP] : []), ROLES_TOOL_GROUP],
+    injector,
+    recordDraft: async (cardId, draftRelPath, runtime, line) => {
+      const board = currentBoardController();
+      if (!board) return;
+      const { cards } = await board.snapshot();
+      const card = cards.find((c) => c.id === cardId);
+      if (!card) return;
+      const actor = ACTOR_OF_RUNTIME[runtime];
+      const files = card.files.map((f) => f.path);
+      if (!files.includes(draftRelPath)) await board.update(cardId, { files: [...files, draftRelPath] }, actor);
+      await board.reportResult(cardId, actor, { summary: line });
+    },
+  };
+}
+
+/** PR 3b supplies the owner's delivery callback. Phone runs never enter the step scheduler's afterPass. */
+export function createPhoneRunDeps(
+  options: Pick<StepHostOptions, 'store' | 'memory' | 'onRunsChanged'>,
+  onQueuedResult: PhoneRunDeps['onQueuedResult'],
+): PhoneRunDeps {
+  return {
+    ...createStepRunDeps(),
+    memory: options.memory,
+    onQueuedResult,
+    recordRun: async (result) => {
+      await options.store.append(result);
+      options.onRunsChanged();
+    },
+  };
 }
 
 /** No role.md where the role was: it was removed from the team (a linked folder counts as gone too). */

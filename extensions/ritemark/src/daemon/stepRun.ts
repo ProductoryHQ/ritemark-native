@@ -64,3 +64,40 @@ export function stepPrompt(input: { what: string; booked: string; cardId?: strin
 export function draftedLine(roleName: string, bookedDayWords: string): string {
   return `${roleName} drafted the follow-up · booked ${bookedDayWords}`;
 }
+
+export const PHONE_CAP_PER_ROLE = 30;
+export const PHONE_CAP_PER_PROJECT = 60;
+
+export function phoneTaskId(roleId: string, updateId: number): string {
+  return `phone:${roleId}:${updateId}`;
+}
+
+export function phoneDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Workspace state keeps phone starts (including interrupted ones) outside step history and caps. */
+export interface PhoneRunMemory {
+  get<T>(key: string): T | undefined;
+  update(key: string, value: unknown): Promise<void> | Thenable<void>;
+}
+
+const PHONE_CAP_KEY = 'ritemark.phone.turns';
+const reservations = new Map<string, Promise<unknown>>();
+
+/** Serialize reservations for different roles of the same project, before any runtime starts. */
+export async function reservePhoneTurn(workspace: string, roleId: string, now: Date, memory: PhoneRunMemory): Promise<boolean> {
+  const previous = reservations.get(workspace) ?? Promise.resolve();
+  const reservation = previous.catch(() => undefined).then(async () => {
+    const day = phoneDay(now);
+    const saved = memory.get<{ day: string; roles: Record<string, number> }>(PHONE_CAP_KEY);
+    const roles = saved?.day === day ? saved.roles : {};
+    const count = Object.prototype.hasOwnProperty.call(roles, roleId) ? roles[roleId] : 0;
+    if (count >= PHONE_CAP_PER_ROLE || Object.values(roles).reduce((total, n) => total + n, 0) >= PHONE_CAP_PER_PROJECT) return false;
+    await memory.update(PHONE_CAP_KEY, { day, roles: { ...roles, [roleId]: count + 1 } });
+    return true;
+  });
+  reservations.set(workspace, reservation);
+  try { return await reservation; }
+  finally { if (reservations.get(workspace) === reservation) reservations.delete(workspace); }
+}

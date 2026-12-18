@@ -120,7 +120,13 @@ export class RitemarkToolsInjector {
     if (browserPage?.stepRun && !STEP_RUN_GROUPS.has(group.id)) {
       return request.op === 'list' ? { tools: [] } : { text: 'A booked step can only read the board and write its draft.', isError: true };
     }
+    if (browserPage?.phoneRun && !STEP_RUN_GROUPS.has(group.id)) {
+      return request.op === 'list' ? { tools: [] } : { text: 'A phone turn can only read the board and write its draft.', isError: true };
+    }
     if (request.op === 'list') return { tools: group.tools.map(mcpToolDefinition) };
+    if (browserPage?.phoneRun?.spend && !browserPage.phoneRun.spend()) {
+      return { text: 'This phone turn has used its tool turns. Stop now.', isError: true };
+    }
     const tool = group.tools.find((item) => item.name === request.tool);
     if (!tool) return { text: `Unknown tool: ${String(request.tool)}`, isError: true };
     const result = await runTool(tool, request.params, { runtimeId, ...(browserPage ? { browserPage } : {}) });

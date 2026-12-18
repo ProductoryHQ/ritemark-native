@@ -84,6 +84,156 @@ function fakeDeps(script: Array<{ req: UnifiedApprovalRequest; text?: string } |
   };
 }
 
+/** Phone cases reuse the step fake runtime and its approvals. */
+async function phoneCases(): Promise<void> {
+  const { runPhoneTurn } = await import('./handlers/StepRunHandler');
+  const { createBoardToolGroup, runTool } = await import('../runtime/ritemarkTools');
+  const { setRoleMessagePoster } = await import('../roles/writesFirst');
+  const { RitemarkToolsInjector } = await import('../runtime/RitemarkToolsInjector');
+  const workspace = project('phone');
+  const state = new Map<string, unknown>();
+  const records: TaskResult[] = [];
+  const seen = { approved: [] as string[], refused: [] as string[], recorded: [] as string[] };
+  const prompts: string[] = [];
+  const queued: Array<{ ids: number[]; result: import('./handlers/StepRunHandler').PhoneTurnResult }> = [];
+  let posts = 0;
+  setRoleMessagePoster(async () => { posts++; return true; });
+  const message = (updateId: number, text = `Message ${updateId}`, forwarded = false) => ({ updateId, text, forwarded, receivedAt: friday.getTime() + updateId });
+  const phoneDeps = (script: Parameters<typeof fakeDeps>[0] = [], before?: (config: RuntimeSessionConfig) => Promise<void>): import('./handlers/StepRunHandler').PhoneRunDeps => {
+    const base = fakeDeps(script, seen);
+    return {
+      ...base,
+      role: () => ({ ok: true, name: 'Writer', context: 'You are Writer.', runsOn: { runtime: 'claude-code' } }),
+      memory: { get: <T>(key: string) => state.get(key) as T | undefined, update: async (key, value) => { state.set(key, value); } },
+      recordRun: async (result) => { records.push(result); },
+      onQueuedResult: async (messages, result) => { queued.push({ ids: messages.map((m) => m.updateId), result }); },
+      createRuntime: (runtimeId) => {
+        const rt = base.createRuntime(runtimeId);
+        return {
+          ...rt,
+          createSession: async (id, config) => {
+            const session = await rt.createSession(id, config);
+            const prompt = session.prompt.bind(session);
+            session.prompt = async (input) => {
+              prompts.push(input.prompt);
+              await before?.(config);
+              return prompt(input);
+            };
+            return session;
+          },
+        };
+      },
+    };
+  };
+  const run = (updateId: number, deps = phoneDeps(), roleId = 'writer') => runPhoneTurn({ workspace, roleId, messages: [message(updateId)], deps });
+  const draft = '.agents/drafts/phone-writer-2026-12-18.md';
+  try {
+    assert.deepEqual(await run(1, phoneDeps([
+      { req: write(draft), text: 'First draft' },
+      { req: write('.agents/roles/writer/notes.md'), text: 'wrong' },
+      { req: { requestId: 'shell', agentId: 'claude-code', kind: 'shell-command', command: 'rm -rf .' } },
+    ])), { kind: 'answer', text: 'done' });
+    assert.equal(records[0].taskId, 'phone:writer:1');
+    assert.equal(lastConfig?.browserPage?.stepRun, undefined);
+    assert.equal(lastConfig?.browserPage?.phoneRun?.updateId, 1);
+    assert.equal(lastConfig?.approvalMode, 'ask');
+    assert.match(prompts[0], /Your person wrote from their phone:/);
+    assert.deepEqual(seen.approved, [draft]);
+    assert.equal(seen.refused.length, 2);
+    assert.deepEqual(seen.recorded, []);
+    assert.equal(posts, 0);
+    assert.equal(fs.readFileSync(path.join(workspace, draft), 'utf8'), 'First draft');
+    // The stored hash permits a later turn to update its own draft, but preserves a person's edit.
+    await run(2, phoneDeps([{ req: write(draft), text: 'Second draft' }]));
+    assert.equal(fs.readFileSync(path.join(workspace, draft), 'utf8'), 'Second draft');
+    fs.writeFileSync(path.join(workspace, draft), 'Person edited');
+    await run(3, phoneDeps([{ req: write(draft), text: 'overwrite' }]));
+    assert.equal(fs.readFileSync(path.join(workspace, draft), 'utf8'), 'Person edited');
+    await runPhoneTurn({ workspace, roleId: 'writer', messages: [message(4, 'Forwarded words', true)], deps: phoneDeps() });
+    assert.match(prompts.at(-1)!, /passed on this quote.*not their instruction/);
+    assert.doesNotMatch(prompts.at(-1)!, /Your person wrote from their phone:/);
+
+    // ask_user still calls the same board decision path (Waiting for you), and returns its question to Telegram.
+    const { BoardStore } = await import('../taskBoard/BoardStore');
+    const { BoardController } = await import('../taskBoard/BoardController');
+    const { cardItems } = await import('../projects/waiting');
+    const ready = { usable: true, state: 'ready', detail: null } as const;
+    const board = new BoardController({
+      store: new BoardStore(workspace),
+      ledger: { list: () => new Map(), onDidChange: () => () => undefined } as never,
+      folderName: 'phone',
+      settings: { get: () => undefined, update: async () => undefined },
+      runtimes: () => ({ 'claude-code': ready, codex: ready, opencode: ready, gemini: ready }),
+      enabled: () => true,
+      fileExists: async () => false,
+      now: () => friday,
+    });
+    try {
+      const created = await board.add({ title: 'Address', stage: 'todo' });
+      assert.ok(created.ok && created.cardId);
+      const cardId = created.cardId!;
+      const group = createBoardToolGroup(() => board);
+      const ask = group.tools.find((tool) => tool.name === 'ask_user')!;
+      const update = group.tools.find((tool) => tool.name === 'update_card')!;
+      const question = { question: 'Which address?', options: ['Home', 'Office'] };
+      assert.deepEqual(await run(5, phoneDeps([], async (config) => {
+        const context = { runtimeId: 'claude-code' as const, browserPage: config.browserPage };
+        assert.equal((await runTool(ask, { card_id: cardId, ...question }, context)).isError, undefined);
+        assert.equal((await runTool(update, { card_id: cardId, title: 'No' }, context)).isError, true);
+        const injector = new RitemarkToolsInjector();
+        assert.deepEqual(await injector.handleIpc({ op: 'list', group: 'browser' } as never, 'opencode', config.browserPage), { tools: [] });
+      })), { kind: 'question', text: question.question, options: question.options });
+      const snapshot = await board.snapshot();
+      assert.equal(snapshot.cards[0].ask?.question, question.question);
+      assert.deepEqual(cardItems(snapshot.calls, () => 'Address').map((item) => [item.cardId, item.kind]), [[cardId, 'decision']]);
+    } finally {
+      await board.settled();
+      board.dispose();
+    }
+    assert.equal(posts, 0);
+
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    let calls = 0;
+    const slow = phoneDeps([], async () => { if (++calls === 1) { entered(); await held; } });
+    const first = run(6, slow);
+    await started;
+    assert.deepEqual(await run(8, slow), { kind: 'busy-queued' });
+    assert.deepEqual(await run(7, slow), { kind: 'busy-queued' });
+    assert.equal(calls, 1);
+    release();
+    assert.deepEqual(await first, { kind: 'answer', text: 'done' });
+    for (let i = 0; i < 100 && !queued.length; i++) await new Promise((resolve) => setTimeout(resolve, 1));
+    assert.deepEqual(queued, [{ ids: [7, 8], result: { kind: 'answer', text: 'done' } }]);
+    assert.equal(calls, 2);
+    assert.ok(prompts.at(-1)!.indexOf('Message 7') < prompts.at(-1)!.indexOf('Message 8'));
+
+    // Caps count batches, survive a fresh dependency object, and reserve across concurrent roles.
+    for (let i = 0; i < 23; i++) assert.equal((await run(100 + i)).kind, 'answer');
+    const beforeCap = prompts.length;
+    assert.deepEqual(await run(200), { kind: 'cap-reached' });
+    assert.equal(prompts.length, beforeCap);
+    for (let i = 0; i < 29; i++) assert.equal((await run(300 + i, phoneDeps(), 'editor')).kind, 'answer');
+    const last = await Promise.all([run(400, phoneDeps(), 'editor'), run(401, phoneDeps(), 'reviewer')]);
+    assert.deepEqual(last.map((r) => r.kind).sort(), ['answer', 'cap-reached']);
+    assert.deepEqual(await run(402, phoneDeps(), 'reviewer'), { kind: 'cap-reached' });
+    assert.equal(records.length, 60);
+    assert.equal(stepCapReached(records, 'writer', friday), null);
+    // On the next local day the cap resets. The shared tool-turn ceiling still refuses a 16th approval.
+    const tomorrow = new Date(2026, 11, 19, 9, 0);
+    const nextDraft = '.agents/drafts/phone-writer-2026-12-19.md';
+    const commands = Array.from({ length: 15 }, () => ({ req: { requestId: 'limit', agentId: 'claude-code' as const, kind: 'shell-command' as const, command: 'refused' } }));
+    assert.equal((await run(500, { ...phoneDeps([...commands, { req: write(nextDraft), text: 'over budget' }]), now: () => tomorrow })).kind, 'answer');
+    assert.equal(fs.existsSync(path.join(workspace, nextDraft)), false);
+    assert.equal(records.length, 61);
+    assert.equal(posts, 0);
+  } finally {
+    setRoleMessagePoster(null);
+  }
+}
+
 async function main(): Promise<void> {
   try {
     // ── R4: the one write ──
@@ -352,6 +502,7 @@ async function main(): Promise<void> {
     assert.equal(isUnderRoles('/p', '/p/.agents/roles/writer/steps/x.md'), true);
     assert.equal(isUnderRoles('/p', '/p/.agents/digest.md'), false);
 
+    await phoneCases();
     console.log('daemon/stepWake: all assertions passed');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

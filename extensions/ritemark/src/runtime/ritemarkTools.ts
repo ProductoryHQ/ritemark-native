@@ -794,13 +794,20 @@ function readOnlyInStepRun(list: RitemarkTool[]): RitemarkTool[] {
       const result = await tool.run(args, context);
       const run = context.browserPage?.stepRun;
       if (run && !result.isError) run.asked = String(args.question ?? '').replace(/\s+/g, ' ').trim();
+      const phone = context.browserPage?.phoneRun;
+      if (phone && !result.isError) phone.asked = {
+        text: String(args.question ?? '').replace(/\s+/g, ' ').trim(),
+        ...(Array.isArray(args.options) ? { options: (args.options as string[]).map((option) => option.replace(/\s+/g, ' ').trim()).filter(Boolean) } : {}),
+      };
       return result;
     },
   } : STEP_RUN_BOARD_TOOLS.has(tool.name) ? tool : {
     ...tool,
     run: (args, context) => context.browserPage?.stepRun
       ? Promise.resolve({ text: 'A booked step only reads cards and writes its own draft; Ritemark records the result.', isError: true })
-      : tool.run(args, context),
+      : context.browserPage?.phoneRun
+        ? Promise.resolve({ text: 'A phone turn only reads cards and writes its own draft.', isError: true })
+        : tool.run(args, context),
   });
 }
 
