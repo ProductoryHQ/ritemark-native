@@ -59,6 +59,7 @@ assert.match(narrow, /data-reach-shared[^>]*><h4[^>]*>Every AI here can use<\/h4
 assert.equal(narrow.split('>Browser<').length - 1, 1, 'Browser is listed once')
 assert.equal(narrow.split('>cite-sources<').length - 1, 1, 'the project skill is listed once')
 assert.ok(!narrow.includes('data-reach-mark'), 'no ✓ or — in the blocks')
+assert.ok(!narrow.includes('data-reach-key'), 'no key for marks the blocks don’t draw (review 2 of #1394)')
 const block = (id: string) => narrow.slice(narrow.indexOf(`data-reach-block="${id}"`), (narrow.indexOf('<section', narrow.indexOf(`data-reach-block="${id}"`)) + 1 || narrow.length + 1) - 1)
 assert.ok(block('codex').includes('>Gmail<') && block('codex').includes('Plugin in your ChatGPT account'), 'ChatGPT’s block lists its own')
 assert.ok(!block('claude-code').includes('>Gmail<'), 'only its own')

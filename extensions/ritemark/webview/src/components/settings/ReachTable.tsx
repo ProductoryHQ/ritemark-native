@@ -220,10 +220,12 @@ export function ReachTable({ data, columns, states, onOpenFile, initialWidth = 0
           })}
         </div>
       )}
-      {/* What a blank and a — mean, on one line (the Experience lead, #1394) */}
-      <p data-reach-key className="mb-0 mt-2 text-[12px] text-[var(--r-ink-muted)]">
-        {columns.some((id) => model.feet[id]?.unknown) ? "A blank means Ritemark can't tell yet. " : ''}— means it doesn't have it. Ritemark never signs in for you.
-      </p>
+      {/* What a blank and a — mean, on one line (the Experience lead, #1394); only the table draws marks (review 2) */}
+      {layout === 'table' && (
+        <p data-reach-key className="mb-0 mt-2 text-[12px] text-[var(--r-ink-muted)]">
+          {columns.some((id) => model.feet[id]?.unknown) ? "A blank means Ritemark can't tell yet. " : ''}— means it doesn't have it. Ritemark never signs in for you.
+        </p>
+      )}
       {columns.some((id) => age(id)) && (
         <p className="mb-0 mt-2 text-[12px] text-[var(--r-ink-muted)]">
           {columns.flatMap((id) => { const words = age(id); return words ? [`${AGENTS[id].label}: ${words}.`] : [] }).join(' ')}
