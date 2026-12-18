@@ -172,6 +172,8 @@
   --r-done-chip: var(--ritemark-surface-soft);
   --r-hairline: var(--ritemark-hairline);
   --r-hairline-strong: var(--ritemark-hairline-strong);
+  --r-popover-ring: var(--r-hairline);
+  --r-popover-shadow: 0 16px 34px -10px rgba(30, 27, 75, 0.28);
   --r-ink-strong: var(--ritemark-ink-strong);
   --r-ink-body: var(--ritemark-ink-body);
   --r-deck-warning: var(--ritemark-deck-warning);
@@ -271,6 +273,8 @@ body[data-vscode-theme-kind='vscode-dark'],
   --r-done-chip: var(--ritemark-dark-surface-muted);
   --r-hairline: var(--ritemark-dark-hairline);
   --r-hairline-strong: var(--ritemark-dark-hairline-strong);
+  --r-popover-ring: rgba(165, 180, 252, 0.4);
+  --r-popover-shadow: 0 18px 40px -8px rgba(0, 0, 0, 0.7);
   --r-ink-strong: var(--ritemark-dark-ink-strong);
   --r-ink-body: var(--ritemark-dark-ink-body);
   --r-deck-warning: var(--ritemark-dark-deck-warning);

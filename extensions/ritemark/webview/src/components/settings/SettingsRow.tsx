@@ -33,13 +33,13 @@ export function SettingsRow({
   mark?: ReactNode
 }) {
   return (
-    <div id={id} data-settings-row={row} className={cn('flex scroll-mt-6 items-center gap-3.5 border-t border-hairline py-3.5', className)}>
+    <div id={id} data-settings-row={row} className={cn('flex scroll-mt-6 items-center gap-3.5 border-t border-hairline py-3.5 max-[360px]:flex-wrap', className)}>
       {mark}
-      <div className="grid min-w-0 flex-1">
+      <div className="grid min-w-0 flex-1 grid-cols-1 break-words">
         <div className="text-[14px] font-semibold leading-5 text-ink-strong">{name}</div>
         {line ? <div className="text-[13px] leading-[18px] text-ink-muted">{line}</div> : null}
       </div>
-      {children ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">{children}</div> : null}
+      {children ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 max-[360px]:basis-full">{children}</div> : null}
     </div>
   )
 }

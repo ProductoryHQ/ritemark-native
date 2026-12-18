@@ -29,8 +29,8 @@ const PopoverContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        // Ritemark's popup card (the deck slide's Settings since Sprint 157): a hairline ring and a soft indigo shadow.
-        'z-[70] rounded-xl bg-surface p-3 font-ui text-ink-strong outline-none shadow-[0_0_0_1px_var(--r-hairline),0_16px_34px_-10px_rgba(30,27,75,.28)]',
+        // Ritemark's popup card: a ring and shadow that distinguish it from the surface beneath it in both themes.
+        'z-[70] rounded-xl bg-surface p-3 font-ui text-ink-strong outline-none shadow-[shadow:0_0_0_1px_var(--r-popover-ring),var(--r-popover-shadow)]',
         className,
       )}
       {...props}

@@ -89,7 +89,7 @@ const RoleSkills = memo(function RoleSkills({ selected, onToggle, dialogRef }: {
             aria-label="Choose from this folder's skills"
             align="start"
             collisionPadding={8}
-            className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] flex-col gap-1 p-1.5 shadow-[0_0_0_1px_var(--r-hairline-strong),0_16px_34px_-8px_rgba(0,0,0,.45)] [.vscode-dark_&]:shadow-[0_0_0_1px_rgba(165,180,252,.4),0_18px_40px_-8px_rgba(0,0,0,.7)]"
+            className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] flex-col gap-1 p-1.5"
           >
             {skills.length > 7 && (
               <Input aria-label="Search skills" placeholder="Search skills" value={search} onChange={(event) => setSearch(event.target.value)}

@@ -88,6 +88,11 @@ const rows = (markup: string): Set<string> =>
 assert.deepEqual(SETTINGS_SECTIONS.map((section) => section.name), ['AI accounts', 'Appearance', 'Sharing', 'Usage data', 'Updates', 'Advanced'])
 assert.equal(FIRST_SECTION, 'ai-accounts')
 const accounts = draw('ai-accounts')
+// #1304: narrow Settings put the action group on a new line, and the copy can wrap within its column.
+const settingsRowSource = readFileSync(join(HERE, 'SettingsRow.tsx'), 'utf8')
+assert.match(settingsRowSource, /max-\[360px\]:flex-wrap/)
+assert.match(settingsRowSource, /grid-cols-1 break-words/)
+assert.match(settingsRowSource, /max-\[360px\]:basis-full/)
 for (const section of SETTINGS_SECTIONS) assert.ok(accounts.includes(`data-settings-section="${section.id}"`), `${section.name} is in the list`)
 assert.match(accounts, /aria-orientation="vertical"/, 'the list is the shared Tabs, vertical')
 assert.match(accounts, /<h2[^>]*>AI accounts<\/h2>/)
