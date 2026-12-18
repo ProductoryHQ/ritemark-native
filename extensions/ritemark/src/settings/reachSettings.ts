@@ -119,7 +119,7 @@ export function reachSettings(workspacePath: string | undefined, options: ReachS
   return {
     type: 'settings:reach',
     ritemarkTools: options.ritemarkTools,
-    projectSkills: listProjectSkills(workspacePath),
+    projectSkills: listProjectSkills(workspacePath, { allSkills: true }),
     byRuntime: lastReachByRuntime(),
     eachAiOwn: eachAiOwnRows(workspacePath, options.homePath),
     revealLabel: options.revealLabel,

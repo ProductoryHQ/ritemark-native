@@ -648,7 +648,7 @@ export class AcpRuntime implements AgentRuntime {
     this._sessionsByAcpId.set(acpSessionId, session);
     // Sprint 186 R9: a command list the session sent while it was being set up
     const early = manager.availableCommands?.(acpSessionId);
-    if (early) config.onReach?.(acpReach(early, listProjectSkillNames(config.workspacePath)));
+    if (early) config.onReach?.(acpReach(early, listProjectSkillNames(config.workspacePath, { allSkills: true })));
     config.onThinkingEffortCapability?.(manager.getThinkingEffortCapability(acpSessionId));
     const compatibility = config.continuation?.compatibility;
     if (compatibility) {
@@ -792,7 +792,7 @@ export class AcpRuntime implements AgentRuntime {
     this._sessionsByAcpId.set(nextId, session);
     // Sprint 186 R9: the new session's own command list, if it sent one while restarting
     const early = manager.availableCommands?.(nextId);
-    if (early) session.config.onReach?.(acpReach(early, listProjectSkillNames(manager.workspaceRoot)));
+    if (early) session.config.onReach?.(acpReach(early, listProjectSkillNames(manager.workspaceRoot, { allSkills: true })));
   }
 
   /** Sprint 186 R9: an ACP session's commands go to the chat that session belongs to, and no other. */
@@ -801,7 +801,7 @@ export class AcpRuntime implements AgentRuntime {
     acpSessionId: string,
     workspacePath: string | undefined,
   ): void {
-    this._sessionsByAcpId.get(acpSessionId)?.config.onReach?.(acpReach(commands, listProjectSkillNames(workspacePath)));
+    this._sessionsByAcpId.get(acpSessionId)?.config.onReach?.(acpReach(commands, listProjectSkillNames(workspacePath, { allSkills: true })));
   }
 
   private _stopIpcServer(): void {

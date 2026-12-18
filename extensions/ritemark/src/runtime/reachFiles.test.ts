@@ -8,7 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { aiHomes, claudeFolderSkills, codexReachFromFiles, geminiReachFromFiles, geminiConfigFile, mcpConfigServers, opencodeConfigFile, parseCodexConfig, pluginLabel, reachConfigFile } from './reachFiles';
 import { reachSettings } from '../settings/reachSettings';
-import { listProjectSkills } from '../agent/discovery';
+import { listProjectClaudeNames, listProjectSkillNames, listProjectSkills } from '../agent/discovery';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-reach-files-'));
 const write = (rel: string, text: string) => {
@@ -100,7 +100,15 @@ assert.deepEqual(claudeFolderSkills(homes).sort(), ['house-rules', 'pakkumise-te
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-reach-proj-'));
 fs.mkdirSync(path.join(proj, '.agents/skills/quiet'), { recursive: true });
 fs.writeFileSync(path.join(proj, '.agents/skills/quiet/SKILL.md'), '---\nname: quiet\ndescription: Quiet\nuser-invocable: false\n---\nBody\n');
-assert.deepEqual(listProjectSkills(proj), []);
+assert.deepEqual(listProjectSkills(proj), [], 'other callers keep skipping it');
+// The reach's calls keep it: .agents/skills and .claude/skills (review of #1394, round 2)
+assert.deepEqual(listProjectSkills(proj, { allSkills: true }).map((s) => s.name), ['quiet']);
+assert.deepEqual(listProjectSkillNames(proj, { allSkills: true }), ['quiet']);
+fs.mkdirSync(path.join(proj, '.claude/skills/house-rules'), { recursive: true });
+fs.writeFileSync(path.join(proj, '.claude/skills/house-rules/SKILL.md'), '---\nname: house-rules\ndescription: House\nuser-invocable: false\n---\nBody\n');
+assert.deepEqual(listProjectClaudeNames(proj), [], 'other callers keep skipping it');
+assert.deepEqual(listProjectClaudeNames(proj, { allSkills: true }), ['house-rules']);
+assert.deepEqual(reachSettings(proj, { ritemarkTools: [], revealLabel: 'x', aiHomes: homes }).projectSkills.map((s) => s.name), ['quiet'], 'Settings’ project skills include it');
 fs.rmSync(proj, { recursive: true, force: true });
 assert.equal(opencodeConfigFile(homes, undefined), path.join(home, '.config/opencode/opencode.json'));
 assert.equal(geminiConfigFile(homes), path.join(home, '.gemini/config/mcp_config.json'));
