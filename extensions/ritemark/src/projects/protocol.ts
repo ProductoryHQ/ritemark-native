@@ -24,7 +24,7 @@ export interface HomeWaitingItem {
   id: string;
   source: 'card' | 'chat';
   kind: HomeWaitingKind;
-  /** The card's or the chat's title, drawn as text. */
+  /** The card's or chat's title, or the document's name for a comment reply, drawn as text. */
   title: string;
   /** What the AI asks, when it is known (a chat's question), drawn as text. */
   detail: string | null;
@@ -36,8 +36,10 @@ export interface HomeWaitingItem {
   colorSlot: number | null;
   /** The chat's title is its first message, so Home quotes it: Claude replied to “…”. */
   quoted?: boolean;
-  /** Sprint 194: a role wrote unasked, so Home says "<Role> wrote to you", the chat header's words. */
+  /** The role that wrote unasked or answered a document comment. */
   role?: string;
+  /** A reply to a document comment, with the document name in title. */
+  commentReply?: true;
   /** Sprint 194: that message waits for a yes, so its icon is red; otherwise the accent (the history dot's colours). */
   roleWaitsForYes?: boolean;
 }

@@ -178,15 +178,22 @@ function Waiting({ state, now }: { state: HomeState; now: number }) {
                 <span className="rh-wait-icon">
                   {/* Sprint 194 (the Experience lead, 18 December 2026): a role's unasked message is in the role's
                       colours, as on the history dot: red while it waits for a yes, the accent when only unread */}
-                  {item.role
+                  {item.role && !item.commentReply
                     ? <span data-role-wait={item.roleWaitsForYes ? 'yes' : 'unread'} style={{ color: item.roleWaitsForYes ? 'var(--r-error)' : 'var(--r-accent)' }}><Icon name="chat-circle" size={16} tone="inherit" /></span>
                     : item.source === 'chat' && item.kind === 'reply' && item.colorSlot !== null
                     ? <ConversationBubbleIcon identityColorSlot={item.colorSlot} size={16} />
                     : <Icon name={waitingIcon(item)} size={16} tone="inherit" />}
                 </span>
                 <div className="rh-wait-copy">
-                  <div className="rh-wait-title" id={`rh-wait-title-${item.id}`}>
-                    {content.quote === undefined
+                  <div className={`rh-wait-title${content.documentName !== undefined ? ' rh-comment-reply' : ''}`} id={`rh-wait-title-${item.id}`}>
+                    {content.documentName !== undefined
+                      ? <>
+                          <span className="shrink-0">{`${content.text}\u00a0`}</span>
+                          <Tooltip label={<span className="break-all">{content.documentName}</span>} asChild>
+                            <span className="min-w-0 truncate">{content.documentName}</span>
+                          </Tooltip>
+                        </>
+                      : content.quote === undefined
                       ? questionDetail || content.text
                       : <><span>{`${content.text} “`}</span><span className="rh-quote">{content.quote}</span><span>”</span></>}
                   </div>

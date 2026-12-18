@@ -217,7 +217,7 @@ export function quoteWords(message: string, limit = QUOTE_LIMIT): string {
  * message is quoted, the quote cut inside its marks (`quote`): Claude replied
  * to “In one sentence…” (the Experience lead, 19 October).
  */
-export function waitingWords(item: HomeWaitingItem): { text: string; quote?: string; tag: string | null } {
+export function waitingWords(item: HomeWaitingItem): { text: string; quote?: string; documentName?: string; tag: string | null } {
   const ai = item.ai ?? 'The AI'
   if (item.source === 'chat') {
     const named = (lead: string) => (item.quoted ? { text: lead, quote: quoteWords(item.title) } : { text: `${lead} ${item.title}` })
@@ -231,6 +231,7 @@ export function waitingWords(item: HomeWaitingItem): { text: string; quote?: str
       case 'plan-review':
         return { ...named(`${ai}’s plan waits for you in`), tag: null }
       default:
+        if (item.commentReply) return { text: `${item.role ?? ai} replied in`, documentName: item.title, tag: null }
         // Sprint 194 (the Experience lead, 16 December 2026): a role's unasked message isn't a reply
         if (item.role) return { text: `${item.role} wrote to you`, tag: null }
         return item.quoted ? { text: `${ai} replied to`, quote: quoteWords(item.title), tag: null } : { text: `${ai} replied in ${item.title}`, tag: null }

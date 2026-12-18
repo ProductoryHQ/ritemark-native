@@ -192,6 +192,7 @@
   white-space: nowrap;
   font: 600 15px/20px var(--ritemark-ui-font-family);
 }
+.rh-wait-title.rh-comment-reply { display: flex; text-overflow: clip; }
 .rh-wait-meta {
   margin-top: 2px;
   font: 400 13px/18px var(--ritemark-ui-font-family);
