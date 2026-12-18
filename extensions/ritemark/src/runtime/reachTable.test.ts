@@ -38,7 +38,7 @@ const model = reachTable(data, [...columns], { 'claude-code': 'ready', codex: 'r
 assert.deepEqual(model.groups.map((g) => g.title), ['From Ritemark', "This project's skills", "Each AI's own"]);
 const ritemark = model.groups[0].rows;
 assert.deepEqual(ritemark.map((r) => [r.name, r.source]), [['Browser', 'Opens and reads web pages'], ['Tasks', "The project's task board"]], 'one row per tool group');
-assert.deepEqual(ritemark[0].has, { 'claude-code': true, codex: true, opencode: true, gemini: false }, 'every AI gets Ritemark’s; one not on this computer gets nothing');
+assert.deepEqual(ritemark[0].has, { 'claude-code': true, codex: true, opencode: true, gemini: null }, 'every AI gets Ritemark’s; one that can’t run is blank, not —');
 
 const project = model.groups[1].rows;
 assert.deepEqual(project.map((r) => [r.name, r.source]), [['cite-sources', '.agents/skills in this folder']]);
@@ -53,8 +53,8 @@ assert.equal(own.simplify.source, 'Skill that comes with Claude', 'not in the fo
 assert.equal(own.outline.source, 'Skill from the docs-kit plugin');
 assert.equal(own['koosoleku-memo'].source, 'Skill in your ChatGPT folder');
 assert.equal(own.figma.source, 'Connector in your Claude settings · Connector in your ChatGPT settings', 'one row, both sources');
-assert.deepEqual(own.figma.has, { 'claude-code': true, codex: true, opencode: null, gemini: false });
-assert.deepEqual(own.Notion.has, { 'claude-code': true, codex: false, opencode: null, gemini: false }, '— where known, nothing where not');
+assert.deepEqual(own.figma.has, { 'claude-code': true, codex: true, opencode: null, gemini: null });
+assert.deepEqual(own.Notion.has, { 'claude-code': true, codex: false, opencode: null, gemini: null }, '— where known, nothing where not');
 assert.ok(!model.groups[2].rows.some((r) => r.name.startsWith('ritemark')), 'Ritemark’s own server is never an AI’s own');
 
 // The columns say what they can't show
@@ -63,7 +63,13 @@ assert.equal(model.feet['claude-code']?.extras, 2, 'its commands are counted, no
 assert.equal(model.feet.gemini?.note, 'Not on this computer');
 assert.equal(model.feet.opencode?.note, 'Needs an API key');
 assert.equal(model.feet.opencode?.unknown, true);
-assert.equal(model.feet.gemini?.unknown, false, 'not on this computer: known to have nothing');
+assert.equal(model.feet.gemini?.unknown, true, 'not on this computer: not known');
+// Gemini's agent being fetched or refused: its own words, and blank cells (review of #1394)
+for (const [state, note] of [['getting', 'Getting…'], ['cant-start', "Can't start"]] as const) {
+  const m = reachTable(data, ['gemini'], { gemini: state });
+  assert.equal(m.feet.gemini?.note, note);
+  assert.equal(m.groups[0].rows[0].has.gemini, null, `${state}: Ritemark’s tools blank, not —`);
+}
 assert.deepEqual(model.feet.opencode?.manage, { kind: 'file', label: 'Open its file' });
 assert.deepEqual(model.feet.gemini?.manage, { kind: 'file', label: 'Open its file', fallback: { label: 'Manage in Gemini', url: 'https://antigravity.google/docs/cli/plugins' } }, 'Gemini opens its file; the docs only without one');
 assert.equal(model.feet.codex?.manage.kind === 'link' && model.feet.codex.manage.label, 'Manage in ChatGPT');

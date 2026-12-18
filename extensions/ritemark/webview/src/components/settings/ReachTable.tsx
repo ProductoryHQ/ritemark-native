@@ -36,6 +36,9 @@ export function reachColumnStates(
     : codexAuth.binaryBroken ? 'broken'
     : chatgptRow(codexAuth, codexSigningIn).ready ? 'ready' : 'signed-out'
   const geminiState: ReachColumnState = !gemini ? 'checking'
+    // Each install state as AI accounts' row says it (review of #1394): fetched, refused or failed its check, missing
+    : gemini.install.state === 'getting' ? 'getting'
+    : gemini.install.state === 'refused' || gemini.install.state === 'check-failed' ? 'cant-start'
     : gemini.install.state !== 'installed' ? 'not-installed'
     : geminiRow(gemini).checking ? 'checking'
     : geminiRow(gemini).ready ? 'ready' : 'signed-out'
@@ -201,7 +204,7 @@ export function ReachTable({ data, columns, states, onOpenFile, initialWidth = 0
       )}
       {/* What a blank and a — mean, on one line (the Experience lead, #1394) */}
       <p data-reach-key className="mb-0 mt-2 text-[12px] text-[var(--r-ink-muted)]">
-        {columns.some((id) => model.feet[id]?.unknown) ? "A blank means Ritemark can't read that AI's own yet. " : ''}— means it doesn't have it. Ritemark never signs in for you.
+        {columns.some((id) => model.feet[id]?.unknown) ? "A blank means Ritemark can't tell yet. " : ''}— means it doesn't have it. Ritemark never signs in for you.
       </p>
       {columns.some((id) => age(id)) && (
         <p className="mb-0 mt-2 text-[12px] text-[var(--r-ink-muted)]">

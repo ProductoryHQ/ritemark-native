@@ -45,7 +45,7 @@ assert.match(withFile, /data-reach-manage="gemini"[\s\S]*Open its file/)
 assert.ok(!withFile.includes('Manage in Gemini'), 'the docs link only without a file')
 void opened
 // One line says what a blank and a — mean
-assert.match(wide, /data-reach-key[^>]*>A blank means Ritemark can&#x27;t read that AI&#x27;s own yet\. — means it doesn&#x27;t have it\./)
+assert.match(wide, /data-reach-key[^>]*>A blank means Ritemark can&#x27;t tell yet\. — means it doesn&#x27;t have it\./)
 assert.match(withFile, /data-reach-key[^>]*>— means it doesn&#x27;t have it\./, 'no blank: only the —')
 
 const narrow = draw(400)
@@ -57,11 +57,13 @@ for (const words of ['Manage in Claude ↗', 'Manage in ChatGPT ↗', 'Manage in
 assert.ok(!/overflow-x-auto|overflow-x-scroll/.test(narrow))
 
 // ✓ in ink and — muted; nothing green
-for (const markup of [wide, narrow]) {
+const wideGeminiReady = renderToStaticMarkup(createElement(ReachTable, { data, columns: [...columns], states: { ...states, gemini: 'ready' }, initialWidth: 520 }))
+for (const markup of [wideGeminiReady]) {
   assert.ok(markup.includes('data-reach-mark="yes"') && markup.includes('data-reach-mark="no"'))
   assert.ok(/data-reach-mark="yes"[^>]*text-\[var\(--r-ink-strong\)\]/.test(markup), 'the ✓ is drawn in ink')
   assert.ok(!/success|green|emerald/i.test(markup), 'no green anywhere in the table')
 }
+assert.ok(!/success|green|emerald/i.test(narrow), 'no green in the blocks')
 
 // Column states from AI accounts' rows
 const settings = {
@@ -74,6 +76,12 @@ assert.deepEqual(got, { 'claude-code': 'not-installed', codex: 'not-installed', 
 const ready = reachColumnStates({ ...(settings as object), componentStatus: { claudeCode: { state: 'ready' } }, openaiKeyConfigured: true } as never, { enabled: true, authenticated: true } as never, false,
   { install: { state: 'missing', message: '' }, sign: { state: 'signed-out' } } as never, {})
 assert.deepEqual(ready, { 'claude-code': 'ready', codex: 'ready', gemini: 'not-installed', opencode: 'ready' })
+// Gemini's install states, as its AI accounts row (review of #1394)
+const geminiState = (install: object) => reachColumnStates(settings, { enabled: true } as never, false, { install, sign: { state: 'signed-out' } } as never, {}).gemini
+assert.equal(geminiState({ state: 'getting' }), 'getting')
+assert.equal(geminiState({ state: 'check-failed', message: '' }), 'cant-start')
+assert.equal(geminiState({ state: 'refused', message: '', source: 'path', path: '/x' }), 'cant-start')
+assert.equal(geminiState({ state: 'missing', message: '' }), 'not-installed')
 // The agents list under the table is "Each AI's agents", with its per-AI subheading (the Experience lead, #1394)
 const { ReachSection } = await import('./ReachSection')
 const section = renderToStaticMarkup(createElement(ReachSection, {

@@ -18,7 +18,10 @@ export interface ReachTableData {
 }
 
 /** A column's AI as AI accounts sees it: on this computer and signed in, or not (and why). */
-export type ReachColumnState = 'ready' | 'checking' | 'signed-out' | 'needs-key' | 'broken' | 'not-installed';
+export type ReachColumnState = 'ready' | 'checking' | 'signed-out' | 'needs-key' | 'broken' | 'not-installed' | 'getting' | 'cant-start';
+
+/** An AI that can't run here (not on this computer, being fetched, or refused): Ritemark can't tell what it would use. */
+const CANT_RUN: ReadonlySet<ReachColumnState> = new Set(['not-installed', 'getting', 'cant-start']);
 
 export type ReachGroupId = 'ritemark' | 'project' | 'own';
 
@@ -136,6 +139,9 @@ export function ownItems(data: ReachTableData, runtimeId: AgentId): ReachItem[] 
 /** The column's note: the AI's state first, then whether its own list is known yet. */
 export function columnNote(runtimeId: AgentId, state: ReachColumnState, known: boolean): string | undefined {
   if (state === 'not-installed') return 'Not on this computer';
+  // AI accounts' words for Gemini's agent being fetched or refused (the Experience lead, #1288)
+  if (state === 'getting') return 'Getting…';
+  if (state === 'cant-start') return "Can't start";
   if (state === 'signed-out') return 'Not signed in';
   if (state === 'needs-key') return 'Needs an API key';
   if (state === 'broken') return 'Not working now';
@@ -146,8 +152,9 @@ export function columnNote(runtimeId: AgentId, state: ReachColumnState, known: b
 
 /** The table, from the host's data and each column's state (pure, tested). */
 export function reachTable(data: ReachTableData, columns: AgentId[], states: Partial<Record<AgentId, ReachColumnState>>): ReachTableModel {
-  const usable = (id: AgentId) => states[id] !== 'not-installed';
-  const every = (value: boolean) => Object.fromEntries(columns.map((id) => [id, usable(id) ? value : false])) as Partial<Record<AgentId, boolean>>;
+  // A column whose AI can't run is blank everywhere, never — (review of #1394): what it would use isn't known
+  const usable = (id: AgentId) => !CANT_RUN.has(states[id] ?? 'ready');
+  const every = (value: boolean) => Object.fromEntries(columns.map((id) => [id, usable(id) ? value : null])) as Partial<Record<AgentId, boolean | null>>;
 
   // From Ritemark: one row per tool group this window offers, for every AI (RitemarkToolsInjector gives all four)
   const groupsSeen = [...new Set(data.ritemarkTools.map((tool) => tool.group))];
@@ -167,7 +174,7 @@ export function reachTable(data: ReachTableData, columns: AgentId[], states: Par
 
   for (const id of columns) {
     const items = usable(id) ? ownItems(data, id) : null;
-    feet[id] = { note: columnNote(id, states[id] ?? 'ready', items !== null), unknown: usable(id) && items === null, extras: 0, manage: MANAGE[id] };
+    feet[id] = { note: columnNote(id, states[id] ?? 'ready', items !== null), unknown: items === null, extras: 0, manage: MANAGE[id] };
     for (const item of items ?? []) {
       if (item.origin === 'project') {
         const key = `project:${item.name.toLowerCase()}`;
@@ -199,7 +206,7 @@ export function reachTable(data: ReachTableData, columns: AgentId[], states: Par
   const fill = (rows: ReachTableRow[], knownFor: (id: AgentId) => boolean) => {
     for (const row of rows) for (const id of columns) if (row.has[id] === undefined) row.has[id] = knownFor(id) ? false : null;
   };
-  const known = (id: AgentId) => usable(id) ? ownItems(data, id) !== null : true;
+  const known = (id: AgentId) => usable(id) && ownItems(data, id) !== null;
   fill(project, known);
   const ownRows = [...own.values()]
     .sort((a, b) => a.name.localeCompare(b.name))
