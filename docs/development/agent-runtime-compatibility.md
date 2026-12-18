@@ -10,6 +10,35 @@ Ritemark now depends on these Claude Code behaviours (Phase 0 on 2.1.289 / SDK 0
 - `perTaskStopAffordance: true` makes `interrupt()` spare background tasks; `Query.stopTask` stops one (`status: 'stopped'`).
 - `session_state_changed` is emitted only with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS` (not used).
 
+## v2.7.0 (Sprint 198) — Claude Code 2.1.352 / SDK 0.3.352, Codex 0.179.0, OpenCode 1.19.6 — 2026-12-18
+
+**Change:**
+- Claude Code `2.1.337` → `2.1.352`, with Claude Agent SDK `0.3.337` → `0.3.352` in lockstep;
+- Codex `0.174.0` → `0.179.0`; its package still carries ripgrep `16.0.0`.
+
+OpenCode `1.19.6` (still npm `latest`), OpenCode's ripgrep `15.1.0` and the ACP SDK `1.4.0` are unchanged. The Codex package layout is unchanged: the same members on every target. The ACP SDK 2.x move is assessed in `releases/v2.7.0/sprint-198-small-things/research/acp-sdk-2.md`: not contained, proposed for 2.8.
+
+**Why:** Sprint 198 PR 1 (#1308): each is npm `latest`, or the latest Codex GitHub release (`rust-v0.179.0`, 17 December), on 18 December. Currency, not a fix: `check:anthropic-models` was OK at 2.1.337.
+- **Claude Agent SDK** (changelog 0.3.338–0.3.352), what touches Ritemark's host:
+  - 0.3.352 fixes `result` holding only the last text block of the final reply, and resumed sessions losing their earlier conversation.
+  - 0.3.347 (marked breaking) and 0.3.340: in `acceptEdits`, Bash commands with `$`, brackets, comments, assignments, newlines or non-ASCII letters, and `mv`, now go to `canUseTool`. Ritemark's Auto is `acceptEdits` with the rest allowed in `canUseTool`, so Auto still doesn't ask; Ask is `default` and already asked.
+  - 0.3.340 deprecates the MCP SDK v1 peer (`createSdkMcpServer` keeps its arguments). Ritemark already declares `@modelcontextprotocol/sdk` (a stub), as the note asks.
+  - 0.3.345 deprecates leaving `settingsDelivery` unset; it matters only to a host passing inline `settings` or `sandbox`, which Ritemark's runner doesn't.
+- **Codex** (0.175.0–0.179.0): additive app-server changes (spending limits, on-demand history loading, isolated dynamic tools on `thread/start`). 0.176.0 sends approval requests to the person by default instead of automatic review (openai/codex#66480); Ritemark sets no `approvals_reviewer`. 0.179.0 asks again before a sandboxed command is retried outside the sandbox (#67933). The same signing identifiers.
+
+| Check | Result |
+|---|---|
+| Manifest rows (darwin-arm64, darwin-x64, win32-x64) | pass. Six rows moved (three Codex, three Claude), every value measured by script from the published artifacts. Each Codex archive matched GitHub's asset digest and holds exactly the listed members; each Claude npm integrity matched the registry's `dist.integrity`. `fetch-agent-runtimes.sh --all-platforms` gives PASS for all twelve rows, and so does `--verify-only --all-platforms`. |
+| Lockstep pins | pass. `validate-agent-runtime-manifest.mjs` approves `2.1.352` / `0.3.352`, `0.179.0` (Codex's ripgrep `16.0.0`) and `1.19.6`; its tests, `fetch-agent-runtimes.test.mjs`, `list-agent-runtime-files.test.mjs` and `verify-codex-methods.test.mjs` pass (28/28). |
+| SDK type surface | pass. `npx tsc --noEmit -p .` and `npm run compile` are clean against 0.3.352; `anthropicCatalogCheck.test.ts` (pin at 2.1.352), `AgentRunner.test.ts`, `CodexRuntime.test.ts`, `AcpRuntime.test.ts` (Test 6e included), `acpManager.test.ts` and `reach.test.ts` pass. |
+| `check:anthropic-models` | OK: catalog v8208; Opus 5.5 (2.1.280+), Sonnet 5.5, Fable 5.2 (2.1.290+), Haiku 5.5. |
+| Sprint 127 probes (`model-picker-probe.mjs`, with and without `modelPicker`; `request-capture.mjs --model claude-opus-5-5`; isolated, a dummy key against a local capture server) | pass. `supportedModels()` lists default and `opus` → `claude-opus-5-5`, `fable` → `claude-fable-5-2`, `sonnet` → `claude-sonnet-5-5`, `haiku` → `claude-haiku-5-5`; the picker setting doesn't change the rows. The captured request names `claude-opus-5-5` with effort `medium` and `max_tokens` 128000. |
+| `verify-agent-runtimes.sh --versions` on darwin-arm64 | pass. Claude Code 2.1.352, OpenCode 1.19.6, OpenCode's ripgrep 15.1.0, `codex-app-server` 0.179.0; the code-mode host starts; the exec-server reports 0.179.0; app-server answers every Ritemark JSON-RPC method. The 22 method and notification names `src/codex/` uses are all in 0.179.0's binary (`strings`). The Windows sandbox helpers are win32-only: SKIP. OpenCode's behavioural gate was not re-run: OpenCode didn't move. |
+| Codex code signature | `codesign -dv` on 0.179.0 (darwin-arm64, darwin-x64): `codex-app-server`, `codex-exec-server` and `codex-code-mode-host` keep their identifiers, `TeamIdentifier=2DC432GLL2`. |
+| Sprint 128 background probes | **not proven here.** They need a Claude sign-in: to run in the RC by Jarmo. |
+| Authenticated turns (Claude, Codex), and Codex's approval cards after #66480 | **not proven here.** No sign-in was used: to run in the RC by Jarmo. |
+| Native execution (darwin-x64, win32-x64) | **not proven here.** PR CI (Agent Runtime Matrix) and the candidate's builds. |
+
 ## v2.5.0 — Claude Code 2.1.337 / SDK 0.3.337, Codex 0.174.0, OpenCode 1.19.6 — 2026-12-05
 
 **Change:**
