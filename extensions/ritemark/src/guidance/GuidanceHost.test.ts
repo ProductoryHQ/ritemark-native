@@ -831,33 +831,76 @@ async function main(t: TestContext): Promise<void> {
     const source = (root: string, over: { foundBy?: 'opened' | 'recent' | null; chatIndex?: unknown[] } = {}) => async () => ({
       folderUri: `file://${root}`, foundBy: over.foundBy === undefined ? 'opened' as const : over.foundBy, chatIndex: (over.chatIndex ?? []) as never, handoffs: [],
     });
-    const lastSent = async () => { await flush(); mock.timers.tick(0); await flush(); return sent.at(-1); };
+    // Advance the mock scheduler, then await the actual push, including its file reads.
+    const observePush = (host: InstanceType<typeof GuidanceHost>) =>
+      mock.method(host as unknown as { pushPlace(...args: unknown[]): Promise<void> }, 'pushPlace');
+    const startPush = (push: ReturnType<typeof observePush>) => {
+      const before = push.mock.callCount();
+      mock.timers.tick(0);
+      assert.equal(push.mock.callCount(), before + 1, 'a new place push starts');
+      return push.mock.calls[before].result;
+    };
+    const lastSent = async (push: ReturnType<typeof observePush>) => {
+      const before = sent.length;
+      await startPush(push);
+      assert.equal(sent.length, before + 1, 'a new place is sent');
+      return sent.at(-1);
+    };
 
     const filesHost = placeHost(withFiles);
+    const filesPush = observePush(filesHost);
     filesHost.setReadySource(source(withFiles));
-    assert.deepEqual(await lastSent(), { kind: 'files', text: READY_REQUEST_TEXT.files, cursor: READY_REQUEST_TEXT.files.length },
+    assert.deepEqual(await lastSent(filesPush), { kind: 'files', text: READY_REQUEST_TEXT.files, cursor: READY_REQUEST_TEXT.files.length },
       'a folder with files: the card\'s own request, whatever is open');
     filesHost.setReadySource(source(withFiles, { foundBy: 'recent' }));
-    assert.equal(await lastSent(), null, 'a project met before Ritemark opened it has no ready request');
+    assert.equal(await lastSent(filesPush), null, 'a project met before Ritemark opened it has no ready request');
+
+    // #1386: a superseded source must never put the ready request back, even while the next push is scheduled.
+    for (const newerFirst of [false, true]) {
+      let markStarted!: () => void;
+      const started = new Promise<void>((resolve) => { markStarted = resolve; });
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      filesHost.setReadySource(async () => {
+        markStarted();
+        await held;
+        return source(withFiles)();
+      });
+      const older = startPush(filesPush);
+      await started;
+      filesHost.setReadySource(source(withFiles, { foundBy: 'recent' }));
+      if (newerFirst) assert.equal(await lastSent(filesPush), null);
+      const before = sent.length;
+      release();
+      await older;
+      assert.equal(sent.length, before, 'a superseded source sends nothing');
+      if (!newerFirst) assert.equal(await lastSent(filesPush), null);
+    }
+
     const scopeId = resolveProjectScope({ folderUris: [`file://${withFiles}`] }).scopeId;
     filesHost.setReadySource(source(withFiles, { chatIndex: [{ conversationId: 'own', scopeId, title: 'x', lastActivityAt: '', lifecycle: { state: 'idle' } }] }));
-    assert.equal(await lastSent(), null, 'a chat of the person\'s own ends it');
+    assert.equal(await lastSent(filesPush), null, 'a chat of the person\'s own ends it');
     await placeStore.updateProject(normalizeProjectUri(`file://${withFiles}`), (record) => ({ ...record, gone: 'hidden' }));
     filesHost.setReadySource(source(withFiles));
-    assert.equal(await lastSent(), null, 'hidden on Home: gone here too');
+    assert.equal(await lastSent(filesPush), null, 'hidden on Home: gone here too');
     filesHost.dispose();
+    filesPush.mock.restore();
 
     const emptyHost = placeHost(empty);
+    const emptyPush = observePush(emptyHost);
     emptyHost.setReadySource(source(empty));
-    assert.deepEqual(await lastSent(), { kind: 'empty', text: READY_REQUEST_TEXT.empty, cursor: READY_REQUEST_CURSOR_EMPTY },
+    assert.deepEqual(await lastSent(emptyPush), { kind: 'empty', text: READY_REQUEST_TEXT.empty, cursor: READY_REQUEST_CURSOR_EMPTY },
       'an empty project: the two lines, the cursor after "This project is for "');
     emptyHost.dispose();
     // Review: a source passed after dispose (opened.then) reads and posts nothing
     const before = sent.length;
+    const pushesBefore = emptyPush.mock.callCount();
     emptyHost.setReadySource(source(empty));
     emptyHost.refreshPlace();
-    await lastSent();
+    mock.timers.tick(150);
+    assert.equal(emptyPush.mock.callCount(), pushesBefore, 'a disposed host starts no push');
     assert.equal(sent.length, before, 'a disposed host posts no place');
+    emptyPush.mock.restore();
     fs.rmSync(withFiles, { recursive: true, force: true });
     fs.rmSync(empty, { recursive: true, force: true });
   }

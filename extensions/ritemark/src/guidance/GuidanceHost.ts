@@ -629,10 +629,12 @@ export class GuidanceHost implements vscode.Disposable {
   }
 
   private schedulePlace(delay = 150): void {
+    // Invalidate an in-flight read immediately, even while the next push is waiting to start.
+    const generation = ++this.placeGeneration;
     if (this.placeTimer) clearTimeout(this.placeTimer);
     this.placeTimer = setTimeout(() => {
       this.placeTimer = undefined;
-      void this.pushPlace();
+      void this.pushPlace(generation);
     }, delay);
   }
 
@@ -659,10 +661,9 @@ export class GuidanceHost implements vscode.Disposable {
     return { viewType: 'other', fileName: tab.label };
   }
 
-  private async pushPlace(): Promise<void> {
+  private async pushPlace(generation: number): Promise<void> {
     const folder = this.deps.folder;
     if (!folder || this.disposed) return;
-    const generation = ++this.placeGeneration;
     const root = folder.uri.fsPath;
     const [sample, sampleProject, listed, hasAbout] = await Promise.all([
       sampleCardWaits(root),

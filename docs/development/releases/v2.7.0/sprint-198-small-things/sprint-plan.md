@@ -11,6 +11,35 @@
 
 Everything else is extension-tier.
 
+## Where it stands (18 December 2026)
+
+**Merged:**
+- the plan #1381;
+- PR 1 runtimes #1384;
+- PR 2a polish #1382;
+- PR 2b frame menus #1390;
+- PR 2c menu edges #1385;
+- PR 3 Home names the role #1383;
+- PR 4 search skips online-only files #1395;
+- PR 5 Homebrew Gemini #1388;
+- PR 6 no "Agents" after an upgrade #1392;
+- PR 7 the reach table, #1241 step 1, #1394;
+- #1346 and #1345's listeners #1387;
+- #1354 #1356.
+
+**Still open:**
+- **PR 8 (#541, #703):** starts after 1 January, with Jarmo's key and Windows PC.
+- **#1345:** the real-pointer check is on the 2.7 RC checklist, using the MacBook's trackpad. CDP input showed that the webview gets no event on a one-jump exit. If a real pointer also leaves the tooltip open, the fix is the Experience lead's workbench patch.
+- **#1373:** waits for Jarmo.
+- **ACP SDK 2.x:** moved to the 2.8 row (`research/acp-sdk-2.md`).
+- **#1321:** the Agents team's.
+
+**Taken into 198 (Chief of Staff, 18 December 2026: fixes found in this release's testing, the row's own kind; the roadmap row is updated):**
+- #1386, first: a flaky guidance test, which costs every merge a rerun;
+- #1389 and #1391: Gemini's Get and failure lines;
+- #1393: Agents in a moved place;
+- #1396: search edges.
+
 ## Goal
 
 The fixes 2.6's testing found, and the bundled AIs brought up to date, each as a small PR that can land on its own.
