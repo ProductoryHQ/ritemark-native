@@ -34,8 +34,8 @@ Everything else is extension-tier.
 - **ACP SDK 2.x:** moved to the 2.8 row (`research/acp-sdk-2.md`).
 - **#1321:** the Agents team's.
 
-**Filed follow-ups:**
-- #1386: a flaky guidance test;
+**Taken into 198 (Chief of Staff, 18 December 2026: fixes found in this release's testing, the row's own kind; the roadmap row is updated):**
+- #1386, first: a flaky guidance test, which costs every merge a rerun;
 - #1389 and #1391: Gemini's Get and failure lines;
 - #1393: Agents in a moved place;
 - #1396: search edges.
