@@ -62,25 +62,31 @@ function Mark({ has, ai }: { has: boolean | null | undefined; ai: string }) {
 }
 
 /** Under each column: where that AI manages its own, and the commands it has that aren't rows. */
-function Manage({ id, foot, fileFound, onOpenFile, short = false }: { id: AgentId; foot: ReachColumnFoot; fileFound: boolean; onOpenFile?: () => void; short?: boolean }) {
+function Manage({ id, foot, fileFound, onOpenFile, short = false }: { id: AgentId; foot: ReachColumnFoot; fileFound: boolean; onOpenFile?: (ai: AgentId) => void; short?: boolean }) {
   const name = AGENTS[id].label
   const manage = foot.manage
+  const link = (label: string, url: string) => (
+    // Under a table column the heading names the AI, so it reads "Manage ↗" (the column is about 84 px)
+    <ExternalLink url={url} tip={`Opens ${name}'s own page, where you add and turn off its skills and connectors`} className="whitespace-nowrap text-[12px]">
+      {short ? <span aria-label={label}>Manage ↗</span> : `${label} ↗`}
+    </ExternalLink>
+  )
+  let control: ReactNode
+  if (manage.kind === 'link') control = link(manage.label, manage.url)
+  else if (fileFound) {
+    control = (
+      <Tooltip label={`Opens ${name}'s settings file in Ritemark, where its own servers are`}>
+        <Button type="button" variant="link" size="sm" onClick={() => onOpenFile?.(id)} className="h-auto whitespace-nowrap p-0 text-[12px]">
+          {manage.label}
+        </Button>
+      </Tooltip>
+    )
+  } else if (manage.fallback) control = link(manage.fallback.label, manage.fallback.url)
+  // No file and nowhere else to go: plain words, not a faded link (the Experience lead, #1394). Ritemark never makes one.
+  else control = <span data-reach-no-file className="whitespace-nowrap text-[12px] text-[var(--r-ink-muted)]">No file yet</span>
   return (
     <div className={`flex flex-col gap-0.5 ${short ? 'items-center' : 'items-start'}`} data-reach-manage={id}>
-      {manage.kind === 'link' ? (
-        // Under a table column the heading names the AI, so it reads "Manage ↗" (the column is about 84 px)
-        <ExternalLink url={manage.url} tip={`Opens ${name}'s own page, where you add and turn off its skills and connectors`} className="whitespace-nowrap text-[12px]">
-          {short ? <span aria-label={manage.label}>Manage ↗</span> : `${manage.label} ↗`}
-        </ExternalLink>
-      ) : (
-        <Tooltip label={fileFound ? `Opens ${name}'s settings file, where its own servers and commands are` : `${name} has no settings file yet. Ritemark doesn't make one.`}>
-          <span className="inline-flex">
-            <Button type="button" variant="link" size="sm" disabled={!fileFound} onClick={onOpenFile} className="h-auto whitespace-nowrap p-0 text-[12px]">
-              {manage.label}
-            </Button>
-          </span>
-        </Tooltip>
-      )}
+      {control}
       {foot.extras > 0 && <span data-reach-extras className="whitespace-nowrap text-[11px] text-[var(--r-ink-muted)]">and {foot.extras} command{foot.extras === 1 ? '' : 's'}</span>}
     </div>
   )
@@ -90,11 +96,12 @@ function Note({ children }: { children: ReactNode }) {
   return <span data-reach-note className="block text-[11px] font-normal leading-[14px] text-[var(--r-ink-muted)]">{children}</span>
 }
 
-export function ReachTable({ data, columns, states, onOpenOpenCodeFile, initialWidth = 0 }: {
-  data: ReachTableData & { opencodeFileFound?: boolean }
+export function ReachTable({ data, columns, states, onOpenFile, initialWidth = 0 }: {
+  data: ReachTableData & { opencodeFileFound?: boolean; geminiFileFound?: boolean }
   columns: AgentId[]
   states: Partial<Record<AgentId, ReachColumnState>>
-  onOpenOpenCodeFile?: () => void
+  /** "Open its file" under OpenCode's or Gemini's column: the host finds the file by the AI. */
+  onOpenFile?: (ai: AgentId) => void
   /** The width before it is measured (a test draws it at a width). */
   initialWidth?: number
 }) {
@@ -109,6 +116,7 @@ export function ReachTable({ data, columns, states, onOpenOpenCodeFile, initialW
     return () => observer.disconnect()
   }, [])
   const model: ReachTableModel = reachTable(data, columns, states)
+  const fileFound = (id: AgentId) => Boolean(id === 'opencode' ? data.opencodeFileFound : id === 'gemini' ? data.geminiFileFound : false)
   const layout = reachLayout(width, columns.length)
   const age = (id: AgentId) => {
     const reported = data.byRuntime[id]
@@ -159,7 +167,7 @@ export function ReachTable({ data, columns, states, onOpenOpenCodeFile, initialW
               <td className="py-2 pr-3" />
               {columns.map((id) => (
                 <td key={id} className="px-1 py-2 text-center align-top">
-                  <div className="flex justify-center"><Manage short id={id} foot={model.feet[id]!} fileFound={Boolean(data.opencodeFileFound)} onOpenFile={onOpenOpenCodeFile} /></div>
+                  <div className="flex justify-center"><Manage short id={id} foot={model.feet[id]!} fileFound={fileFound(id)} onOpenFile={onOpenFile} /></div>
                 </td>
               ))}
             </tr>
@@ -186,14 +194,15 @@ export function ReachTable({ data, columns, states, onOpenOpenCodeFile, initialW
                   ))}
                 </div>
               ))}
-              <div className="mt-2"><Manage id={id} foot={model.feet[id]!} fileFound={Boolean(data.opencodeFileFound)} onOpenFile={onOpenOpenCodeFile} /></div>
+              <div className="mt-2"><Manage id={id} foot={model.feet[id]!} fileFound={fileFound(id)} onOpenFile={onOpenFile} /></div>
             </section>
           ))}
         </div>
       )}
-      {columns.some((id) => model.feet[id]?.unknown) && (
-        <p data-reach-blank-note className="mb-0 mt-2 text-[12px] text-[var(--r-ink-muted)]">A blank means Ritemark can't read that AI's own yet. It never signs in for you.</p>
-      )}
+      {/* What a blank and a — mean, on one line (the Experience lead, #1394) */}
+      <p data-reach-key className="mb-0 mt-2 text-[12px] text-[var(--r-ink-muted)]">
+        {columns.some((id) => model.feet[id]?.unknown) ? "A blank means Ritemark can't read that AI's own yet. " : ''}— means it doesn't have it. Ritemark never signs in for you.
+      </p>
       {columns.some((id) => age(id)) && (
         <p className="mb-0 mt-2 text-[12px] text-[var(--r-ink-muted)]">
           {columns.flatMap((id) => { const words = age(id); return words ? [`${AGENTS[id].label}: ${words}.`] : [] }).join(' ')}

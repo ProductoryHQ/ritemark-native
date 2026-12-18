@@ -44,7 +44,8 @@ export interface ReachColumnFoot {
   note?: string;
   /** What it also offers that the table doesn't list as rows: its own commands and agents. */
   extras: number;
-  manage: { kind: 'link'; label: string; url: string } | { kind: 'file'; label: string };
+  /** A file kind opens the AI's own settings file; `fallback` is shown when it has none (else "No file yet"). */
+  manage: { kind: 'link'; label: string; url: string } | { kind: 'file'; label: string; fallback?: { label: string; url: string } };
 }
 
 export interface ReachTableModel {
@@ -75,7 +76,8 @@ const RITEMARK_ROWS: Record<string, { name: string; source: string }> = {
 export const MANAGE: Record<AgentId, ReachColumnFoot['manage']> = {
   'claude-code': { kind: 'link', label: 'Manage in Claude', url: 'https://claude.ai/settings/connectors' },
   codex: { kind: 'link', label: 'Manage in ChatGPT', url: 'https://chatgpt.com/#settings/Connectors' },
-  gemini: { kind: 'link', label: 'Manage in Gemini', url: 'https://antigravity.google/docs/cli/plugins' },
+  // Gemini's own settings file, like OpenCode's; its customization docs only when it has none (the Experience lead, #1394)
+  gemini: { kind: 'file', label: 'Open its file', fallback: { label: 'Manage in Gemini', url: 'https://antigravity.google/docs/cli/plugins' } },
   opencode: { kind: 'file', label: 'Open its file' },
 };
 

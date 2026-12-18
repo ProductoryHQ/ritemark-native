@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { discoverAgents, discoverCommands, listProjectSkills, validateAgentFrontmatter } from '../agent/discovery';
 import { lastReachByRuntime, type ReachItem } from '../runtime/reach';
-import { aiHomes, claudeFolderSkills, codexReachFromFiles, geminiReachFromFiles, opencodeConfigFile, type AiHomes } from '../runtime/reachFiles';
+import { aiHomes, claudeFolderSkills, codexReachFromFiles, geminiConfigFile, geminiReachFromFiles, opencodeConfigFile, type AiHomes } from '../runtime/reachFiles';
 import type { AgentColor } from '../agent/iconPack';
 import type { AgentId } from '../agent/types';
 
@@ -47,6 +47,8 @@ export interface ReachSettingsV1 {
   claudeFolderSkills?: string[];
   /** Whether OpenCode has a settings file to open (the host finds it again on the click; the path never comes back). */
   opencodeFileFound?: boolean;
+  /** Whether Gemini has its settings file (`~/.gemini/config/mcp_config.json`) to open, found the same way. */
+  geminiFileFound?: boolean;
 }
 
 export interface ReachSettingsOptions {
@@ -126,9 +128,10 @@ export function reachSettings(workspacePath: string | undefined, options: ReachS
 }
 
 /** Sprint 198 PR 7: the AIs' own files, read only. */
-function aiFiles(homes: AiHomes, workspacePath: string | undefined): Pick<ReachSettingsV1, 'fromFiles' | 'claudeFolderSkills' | 'opencodeFileFound'> {
+function aiFiles(homes: AiHomes, workspacePath: string | undefined): Pick<ReachSettingsV1, 'fromFiles' | 'claudeFolderSkills' | 'opencodeFileFound' | 'geminiFileFound'> {
   return {
     opencodeFileFound: Boolean(opencodeConfigFile(homes, workspacePath)),
+    geminiFileFound: Boolean(geminiConfigFile(homes)),
     fromFiles: { codex: codexReachFromFiles(homes), gemini: geminiReachFromFiles(homes) },
     claudeFolderSkills: claudeFolderSkills(homes),
   };

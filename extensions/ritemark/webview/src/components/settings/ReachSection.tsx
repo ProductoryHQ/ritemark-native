@@ -73,13 +73,13 @@ function rowTooltip(row: EachAiOwnRowV1): string {
 /** How long a row made in the Toolbox flashes (the Experience lead: about 1.5 s). */
 export const ROW_FLASH_MS = 1500
 
-export function ReachSection({ data, shown, states = {}, onOpenOpenCodeFile, highlight, onHighlightDone, onAction }: {
+export function ReachSection({ data, shown, states = {}, onOpenFile, highlight, onHighlightDone, onAction }: {
   data: ReachSettingsV1 | null
   shown: { gemini: boolean; opencode: boolean }
   /** Sprint 198 PR 7: each column's AI as AI accounts sees it (on this computer, signed in). */
   states?: Partial<Record<AgentId, ReachColumnState>>
-  /** OpenCode's "Open its file". */
-  onOpenOpenCodeFile?: () => void
+  /** "Open its file" under OpenCode's or Gemini's column. */
+  onOpenFile?: (ai: AgentId) => void
   /** A row to scroll to and flash: an agent or command just made in the Toolbox. */
   highlight?: { filePath: string; at: number } | null
   /** Called once the flash ends, so coming back to AI accounts doesn't flash the row again (review of #1267). */
@@ -108,7 +108,7 @@ export function ReachSection({ data, shown, states = {}, onOpenOpenCodeFile, hig
   return (
     <>
       <SettingsGroup>What each AI can use</SettingsGroup>
-      <ReachTable data={data} columns={columns} states={states} onOpenOpenCodeFile={onOpenOpenCodeFile} />
+      <ReachTable data={data} columns={columns} states={states} onOpenFile={onOpenFile} />
 
       {/* The agents list under the table (the Experience lead on #1394: the table's group keeps "Each AI's own") */}
       <SettingsGroup>Each AI's agents</SettingsGroup>

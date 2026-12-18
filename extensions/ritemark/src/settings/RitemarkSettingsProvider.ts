@@ -6,7 +6,7 @@
  */
 
 import { reachSettings, type ReachSettingsV1 } from './reachSettings';
-import { aiHomes, opencodeConfigFile } from '../runtime/reachFiles';
+import { aiHomes, reachConfigFile } from '../runtime/reachFiles';
 import { toolGroupsFor } from '../runtime/ritemarkTools';
 import { onReachRecorded } from '../runtime/reach';
 import { revealInOsLabel } from '../views/AgentLibraryViewProvider';
@@ -578,9 +578,10 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
         emitClaudeStatusInvalidated('status-refresh');
         break;
 
-      case 'reach:openOpenCodeFile': {
-        // Sprint 198 PR 7 (#1241): "Open its file" under OpenCode's column; the path is found here, never sent in
-        const file = opencodeConfigFile(aiHomes(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
+      case 'reach:openFile': {
+        // Sprint 198 PR 7 (#1241): "Open its file" under OpenCode's or Gemini's column; the page names only the AI,
+        // and the path is found here, never sent in
+        const file = reachConfigFile((message as { ai?: unknown }).ai, aiHomes(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
         if (file) await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
         break;
       }

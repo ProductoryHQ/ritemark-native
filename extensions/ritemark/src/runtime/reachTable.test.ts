@@ -65,6 +65,7 @@ assert.equal(model.feet.opencode?.note, 'Needs an API key');
 assert.equal(model.feet.opencode?.unknown, true);
 assert.equal(model.feet.gemini?.unknown, false, 'not on this computer: known to have nothing');
 assert.deepEqual(model.feet.opencode?.manage, { kind: 'file', label: 'Open its file' });
+assert.deepEqual(model.feet.gemini?.manage, { kind: 'file', label: 'Open its file', fallback: { label: 'Manage in Gemini', url: 'https://antigravity.google/docs/cli/plugins' } }, 'Gemini opens its file; the docs only without one');
 assert.equal(model.feet.codex?.manage.kind === 'link' && model.feet.codex.manage.label, 'Manage in ChatGPT');
 assert.equal(columnNote('codex', 'signed-out', true), 'Not signed in');
 assert.equal(columnNote('claude-code', 'ready', false), 'Known after a chat with Claude');

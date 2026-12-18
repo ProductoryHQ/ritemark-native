@@ -191,3 +191,19 @@ export function opencodeConfigFile(homes: AiHomes, workspacePath: string | undef
   ];
   return candidates.find((file) => { try { return fs.statSync(file).isFile(); } catch { return false; } });
 }
+
+/**
+ * Gemini's settings file, for its column's "Open its file" (the Experience lead on #1394): agy's
+ * `~/.gemini/config/mcp_config.json`. Undefined when there is none; Ritemark never makes one.
+ */
+export function geminiConfigFile(homes: AiHomes): string | undefined {
+  const file = path.join(homes.home, '.gemini', 'config', 'mcp_config.json');
+  try { return fs.statSync(file).isFile() ? file : undefined; } catch { return undefined; }
+}
+
+/** The file "Open its file" opens for an AI, found here on the host; never a path from the page. */
+export function reachConfigFile(ai: unknown, homes: AiHomes, workspacePath: string | undefined): string | undefined {
+  if (ai === 'opencode') return opencodeConfigFile(homes, workspacePath);
+  if (ai === 'gemini') return geminiConfigFile(homes);
+  return undefined;
+}

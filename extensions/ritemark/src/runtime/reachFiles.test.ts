@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { aiHomes, claudeFolderSkills, codexReachFromFiles, geminiReachFromFiles, mcpConfigServers, opencodeConfigFile, parseCodexConfig, pluginLabel } from './reachFiles';
+import { aiHomes, claudeFolderSkills, codexReachFromFiles, geminiReachFromFiles, geminiConfigFile, mcpConfigServers, opencodeConfigFile, parseCodexConfig, pluginLabel, reachConfigFile } from './reachFiles';
 import { reachSettings } from '../settings/reachSettings';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-reach-files-'));
@@ -90,6 +90,11 @@ assert.deepEqual(gemini.map((item) => [item.kind, item.name, item.place, item.pl
 ]);
 assert.deepEqual(claudeFolderSkills(homes), ['pakkumise-tegija']);
 assert.equal(opencodeConfigFile(homes, undefined), path.join(home, '.config/opencode/opencode.json'));
+assert.equal(geminiConfigFile(homes), path.join(home, '.gemini/config/mcp_config.json'));
+// "Open its file": the host picks the file by the AI's name; anything else the page sends opens nothing
+assert.equal(reachConfigFile('gemini', homes, undefined), path.join(home, '.gemini/config/mcp_config.json'));
+assert.equal(reachConfigFile('opencode', homes, undefined), path.join(home, '.config/opencode/opencode.json'));
+for (const bad of ['claude-code', 'codex', '/etc/passwd', path.join(home, '.codex/config.toml'), undefined, { ai: 'gemini' }]) assert.equal(reachConfigFile(bad, homes, undefined), undefined);
 
 // Bad input reads as nothing
 assert.deepEqual(mcpConfigServers('not json'), []);
@@ -102,6 +107,7 @@ assert.equal(data.fromFiles?.codex?.length, 6);
 assert.equal(data.fromFiles?.gemini?.length, 4);
 assert.deepEqual(data.claudeFolderSkills, ['pakkumise-tegija']);
 assert.equal(data.opencodeFileFound, true);
+assert.equal(data.geminiFileFound, true);
 assert.deepEqual(snapshot(), before, 'read only: no file written, made or touched');
 
 // An AI that isn't there: nothing, no error, nothing made
@@ -111,6 +117,8 @@ assert.deepEqual(codexReachFromFiles(none), []);
 assert.deepEqual(geminiReachFromFiles(none), []);
 assert.deepEqual(claudeFolderSkills(none), []);
 assert.equal(opencodeConfigFile(none, undefined), undefined);
+assert.equal(geminiConfigFile(none), undefined);
+assert.equal(reachSettings(undefined, { ritemarkTools: [], revealLabel: 'x', aiHomes: none }).geminiFileFound, false);
 assert.deepEqual(fs.readdirSync(empty), [], 'no folder made for a missing AI');
 
 fs.rmSync(home, { recursive: true, force: true });
