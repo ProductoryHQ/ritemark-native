@@ -116,7 +116,7 @@ export function PhoneSetupBody({ name, step, qrAvailable, onQr, onPaste, onKey, 
     <div className="flex flex-col gap-3 text-pretty text-[13px] leading-relaxed text-[var(--r-ink-body)]">
       {step.kind === 'consent' && <>
         <ul className="m-0 list-none space-y-3 p-0">
-          {(qrAvailable ? lines : lines.slice(2)).map(line => <li key={line} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 shrink-0 text-[var(--r-success)]" /> <span>{line}</span></li>)}
+          {(qrAvailable ? lines : lines.slice(2)).map(line => <li key={line} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 shrink-0 text-[var(--r-ink-body)]" /> <span>{line}</span></li>)}
         </ul>
         <p className="m-0 text-[12px] text-[var(--r-ink-muted)]">Ritemark uses the Telegram API.</p>
         <StepFooter>
