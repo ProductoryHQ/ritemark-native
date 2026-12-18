@@ -43,6 +43,8 @@ export interface ReachTableGroup {
 export interface ReachColumnFoot {
   /** Its own list is not known (null cells): the table says what a blank means. */
   unknown?: boolean;
+  /** It can run here (not missing, being fetched or refused): only these count for "Every AI here can use". */
+  canRun?: boolean;
   /**
    * Its own list comes only from a signed-in start and it is signed out: what to do to see it (the Experience lead,
    * #1394). An AI whose list Ritemark reads from its files (ChatGPT) never gets it.
@@ -187,7 +189,7 @@ export function reachTable(data: ReachTableData, columns: AgentId[], states: Par
   for (const id of columns) {
     const items = usable(id) ? ownItems(data, id) : null;
     feet[id] = {
-      note: columnNote(id, states[id] ?? 'ready', items !== null), unknown: items === null, extras: 0, manage: MANAGE[id],
+      note: columnNote(id, states[id] ?? 'ready', items !== null), unknown: items === null, canRun: usable(id), extras: 0, manage: MANAGE[id],
       ...(states[id] === 'signed-out' && items === null ? { signIn: `Sign in to see ${label(id)}'s own skills and connectors.` } : {}),
     };
     for (const item of items ?? []) {
@@ -256,7 +258,10 @@ export interface ReachBlocks {
 export const SHARED_TITLE = 'Every AI here can use';
 
 export function reachBlocks(model: ReachTableModel): ReachBlocks {
-  const everyone = (row: ReachTableRow) => model.columns.every((id) => row.has[id] !== false);
+  // Only what every AI that can run here positively has (✓); a blank is not a ✓ (review of #1394, round 2). An AI that
+  // can't run here (not on this computer, being fetched, refused) isn't "here", so it doesn't split the shared rows.
+  const here = model.columns.filter((id) => model.feet[id]?.canRun !== false);
+  const everyone = (row: ReachTableRow) => here.length > 0 && here.every((id) => row.has[id] === true);
   const shared = model.groups
     .filter((group) => group.id !== 'own')
     .map((group) => ({ ...group, rows: group.rows.filter(everyone) }))

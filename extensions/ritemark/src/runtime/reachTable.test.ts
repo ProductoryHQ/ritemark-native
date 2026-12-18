@@ -119,4 +119,9 @@ const signedOut = reachTable({ ...data, byRuntime: {} }, ['claude-code', 'codex'
 assert.equal(signedOut.feet['claude-code']?.signIn, "Sign in to see Claude's own skills and connectors.");
 assert.equal(signedOut.feet.codex?.signIn, undefined, 'ChatGPT’s list comes from its files');
 assert.equal(reachTable(data, ['claude-code'], { 'claude-code': 'signed-out' }).feet['claude-code']?.signIn, undefined, 'a list it already gave needs no sign-in line');
+// A blank is not a ✓: a .claude project skill only Claude reported (OpenCode unknown, blank) goes to Claude's block
+const blank = reachBlocks(reachTable({ ...data, projectSkills: [], fromFiles: {}, byRuntime: { 'claude-code': { items: [{ kind: 'skill', name: 'house-rules', origin: 'project' }], at: 1 } } }, ['claude-code', 'opencode'], { 'claude-code': 'ready', opencode: 'ready' }));
+assert.deepEqual(blank.shared.map((g) => g.id), ['ritemark'], 'not shared');
+assert.deepEqual(blank.perAi['claude-code']?.rows.map((r) => r.name), ['house-rules']);
+assert.deepEqual(blank.perAi.opencode?.rows, []);
 console.log('reachTable: ok');
