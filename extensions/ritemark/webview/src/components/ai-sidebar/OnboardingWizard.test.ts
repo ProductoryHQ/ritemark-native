@@ -371,7 +371,7 @@ for (const ended of ['failed', 'timed-out', 'could-not-start'] as const) {
 
 // #1288: a refused Gemini installation still reads Installed and shows the reason and recovery action.
 {
-  const detail = "Ritemark doesn't recognize the Homebrew launcher for Google's agent. Choose Get Google's agent in Settings."
+  const detail = "Ritemark can't check the Gemini that Homebrew installed, so it will not start it."
   const { root, recorded } = render({ ...base, claudeCliInstalled: true, codexCliInstalled: true }, {}, {
     geminiAvailability: { state: 'broken', usable: false, detail },
   })

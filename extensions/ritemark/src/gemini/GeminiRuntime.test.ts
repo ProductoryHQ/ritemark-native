@@ -244,7 +244,7 @@ async function readiness(): Promise<void> {
   });
   const refusedReadiness = await refused.readiness();
   assert.equal(refusedReadiness.state, 'broken');
-  assert.match(refusedReadiness.detail ?? '', /Get Google's agent/);
+  assert.match(refusedReadiness.detail ?? '', /the Gemini that Homebrew installed/);
   assert.equal((await refused.getStatus()).authState, 'error');
   refused.dispose();
   assert.deepEqual(readinessOfGemini({ state: 'failed', message: 'why' }), { state: 'error', usable: false, detail: 'why', how: null });

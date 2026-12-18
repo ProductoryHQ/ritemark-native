@@ -110,7 +110,7 @@ void (async () => {
       setResolution({ location: null, refused: { path: '/opt/homebrew/bin/agy', reason } });
       const install = await s.install();
       assert.equal(install.state, 'refused');
-      assert.ok(install.state === 'refused' && install.getAgent && install.message.includes("Get Google's agent"));
+      assert.ok(install.state === 'refused' && install.getAgent && install.message.includes('Homebrew installed'));
     }
   }
 

@@ -238,7 +238,9 @@ export function checkAgyHandshake(init: InitializeResponse): AgyHandshakeCheck {
 
 /** The plain sentence a rejected agent gets (spec R2). */
 export function agyIncompatibleMessage(check: Exclude<AgyHandshakeCheck, { ok: true }>): string {
-  if (check.reason === 'unrecognized-wrapper') return "Ritemark doesn't recognize the Homebrew launcher for Google's agent. Choose Get Google's agent in Settings.";
+  // The Experience lead's words (18 December 2026). The surfaces with a Get Google's agent button give the action; the
+  // runtime notice, which has none, adds its own line.
+  if (check.reason === 'unrecognized-wrapper') return "Ritemark can't check the Gemini that Homebrew installed, so it will not start it.";
   if (check.reason === 'signature') return "This copy of Google's agent does not carry Google's signature, so Ritemark will not start it.";
   if (check.reason === 'not-runnable') return "Google's agent could not be started.";
   if (check.reason === 'no-answer') return "Google's agent did not answer when Ritemark started it.";
@@ -248,8 +250,8 @@ export function agyIncompatibleMessage(check: Exclude<AgyHandshakeCheck, { ok: t
 
 /** A refused Homebrew copy can be replaced by a separate checked download. */
 export function agyHomebrewRefusalMessage(reason: AgyRejectReason): string {
-  if (reason === 'unrecognized-wrapper') return agyIncompatibleMessage({ ok: false, reason });
-  return `${agyIncompatibleMessage({ ok: false, reason })} Choose Get Google's agent in Settings.`;
+  if (reason === 'signature') return "The Gemini that Homebrew installed does not carry Google's signature, so Ritemark will not start it.";
+  return agyIncompatibleMessage({ ok: false, reason });
 }
 
 const PROBE_TIMEOUT_MS = 30_000;

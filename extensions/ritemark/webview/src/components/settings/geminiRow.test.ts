@@ -35,7 +35,7 @@ assert.equal(failedCheck.action?.label, 'Try again')
 const badPath = geminiRow(status({ state: 'checking' }, { state: 'missing', message: "Google's agent isn't at the path set in Settings.", settingPath: '/opt/agy' }))
 assert.equal(badPath.line, "Google's agent isn't at the path set in Settings.")
 assert.equal(badPath.action?.kind, 'check-again')
-const refusedMessage = "Ritemark doesn't recognize the Homebrew launcher for Google's agent. Choose Get Google's agent in Settings."
+const refusedMessage = "Ritemark can't check the Gemini that Homebrew installed, so it will not start it."
 const refused = geminiRow(status({ state: 'refused', message: refusedMessage }, { state: 'refused', message: refusedMessage, source: 'path', path: '/opt/homebrew/bin/agy', getAgent: true }))
 assert.equal(refused.line, refusedMessage)
 assert.equal(refused.action?.kind, 'get-agent')
