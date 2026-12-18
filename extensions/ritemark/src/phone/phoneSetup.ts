@@ -1,0 +1,264 @@
+import { randomInt } from 'node:crypto';
+import type { RawUpdateInfo, tl } from '@mtcute/web';
+import { BotApi, BotApiError } from './botApi';
+import { loadPhoneHost, type PhoneHost } from './loadPhoneHost';
+import type { PhoneBots, PhoneBotRecord } from './phoneBots';
+import type { createPhoneBridge } from './phoneBridge';
+
+type Session = ReturnType<PhoneHost['createTelegramSession']>;
+type RoleKey = Pick<PhoneBotRecord, 'workspaceId' | 'roleId'>;
+type SetupTarget = RoleKey & { roleName: string; folderName: string; signal: AbortSignal };
+type ConnectedBot = Pick<PhoneBotRecord, 'botUsername' | 'botId' | 'ownerId'>;
+
+export interface PhoneSetupDeps {
+  bots: PhoneBots;
+  baseUrl?: string;
+  bridge?: Pick<ReturnType<typeof createPhoneBridge>, 'stopBot'>;
+}
+
+export interface QrSetupDeps extends PhoneSetupDeps {
+  extensionPath: string;
+  apiId: number;
+  apiHash: string;
+  /** Offline tests provide the same host interface with a scripted transport. */
+  loadPhoneHost?: (extensionPath: string) => Pick<PhoneHost, 'createTelegramSession' | 'startQrLogin' | 'endSession'>;
+}
+
+export type BotFatherStopReason = 'limit' | 'too-many-attempts' | 'name-taken' | 'unknown';
+
+export class BotFatherStopped extends Error {
+  constructor(readonly reason: BotFatherStopReason) {
+    super('BotFather stopped setup.');
+    this.name = 'BotFatherStopped';
+  }
+}
+
+export type SetupFailure =
+  | { ok: false; error: 'botfather-stopped'; reason: BotFatherStopReason }
+  | { ok: false; error: 'cancelled' | 'invalid-token' | 'key-refused' | 'other-computer' | 'telegram-error' | 'storage-error' };
+
+/**
+ * `nextOffset` (pasted-key path only) is the update offset just past the owner's
+ * confirming message. The caller saves it as the poller's offset, so that message
+ * is not answered again as a phone message after the hello.
+ */
+export type PhoneSetupResult = SetupFailure | ({ ok: true; privacyPolicySet: boolean; nextOffset?: number } & ConnectedBot);
+export type TurnOffResult = { ok: true } | { ok: false; error: 'storage-error' };
+
+export type QrSetupOptions = SetupTarget & Pick<Parameters<PhoneHost['startQrLogin']>[1], 'onQr' | 'password' | 'onInvalidPassword'>;
+export type PastedKeySetupOptions = SetupTarget & {
+  token: string;
+  onWaitingForMessage(): void;
+  confirmOwner(person: { firstName: string; username?: string }): boolean | Promise<boolean>;
+};
+
+const TOKEN_SHAPE = /(?<![A-Za-z0-9_-])\d+:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/;
+const PRIVACY_URL = 'https://ritemark.app/en/privacy#telegram';
+const REPLY_TIMEOUT_MS = 30_000;
+
+/** Race operations that may be waiting on Telegram or on a UI callback. */
+async function untilAborted<T>(signal: AbortSignal, run: () => T | Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  let onAbort!: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new Error('Setup cancelled.'));
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([aborted, Promise.resolve().then(() => {
+      signal.throwIfAborted();
+      return run();
+    })]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
+/** Register before sending so even a reply arriving before the send RPC returns is seen. */
+async function exchange(client: Session, peer: tl.RawInputPeerUser, text: string, signal: AbortSignal): Promise<string> {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(REPLY_TIMEOUT_MS)]);
+  const received: tl.RawMessage[] = [];
+  let sentId: number | undefined;
+  let resolveReply!: (text: string) => void;
+  const reply = new Promise<string>(resolve => { resolveReply = resolve; });
+  const check = () => {
+    const next = received.find(message => sentId !== undefined && message.id > sentId);
+    if (next) resolveReply(next.message);
+  };
+  const onUpdate = ({ update }: RawUpdateInfo) => {
+    if (update._ !== 'updateNewMessage') return;
+    const message = update.message;
+    if (message._ !== 'message' || message.out || message.peerId._ !== 'peerUser' || message.peerId.userId !== peer.userId) return;
+    received.push(message);
+    check();
+  };
+  client.onRawUpdate.add(onUpdate);
+  try {
+    return await untilAborted(deadline, async () => {
+      const sent = await client.sendText(peer, text, { abortSignal: deadline, disableWebPreview: true });
+      sentId = sent.id;
+      check();
+      return reply;
+    });
+  } finally {
+    client.onRawUpdate.remove(onUpdate);
+  }
+}
+
+function stopReason(reply: string): BotFatherStopReason | undefined {
+  if (/too many (?:attempts|requests)|try again later|flood/i.test(reply)) return 'too-many-attempts';
+  if (/\b20\s+bots?\b|\bbot\s+limit\b|\btoo many bots\b|\bmaximum number of bots\b/i.test(reply)) return 'limit';
+  if (/\btaken\b|\boccupied\b|\binvalid\b|\bnot available\b|\balready (?:in use|used)\b/i.test(reply)) return 'name-taken';
+}
+
+function usernameFor(roleName: string, tried: Set<string>): string {
+  const slug = roleName.normalize('NFKD').replace(/[^A-Za-z0-9]/g, '').replace(/^\d+/, '').slice(0, 24) || 'Role';
+  let digits = randomInt(10_000);
+  let username = `${slug}${String(digits).padStart(4, '0')}_bot`;
+  while (tried.has(username)) {
+    digits = (digits + 1) % 10_000;
+    username = `${slug}${String(digits).padStart(4, '0')}_bot`;
+  }
+  tried.add(username);
+  return username;
+}
+
+async function setPrivacyPolicy(send: (text: string) => Promise<string>, username: string, signal: AbortSignal): Promise<boolean> {
+  const refused = (reply: string) => !!stopReason(reply)
+    || /\berror\b|\bfailed\b|\bcan't\b|\bcannot\b|\bunable\b|\bnot (?:found|allowed|set|saved|updated|successful)\b/i.test(reply);
+  try {
+    if (refused(await send('/setprivacypolicy'))) return false;
+    if (refused(await send(`@${username}`))) return false;
+    const reply = await send(PRIVACY_URL);
+    return !refused(reply) && /\bsuccess(?:fully)?\b|\bupdated\b|\bsaved\b|\bset\b|\bdone\b/i.test(reply);
+  } catch {
+    signal.throwIfAborted();
+    return false;
+  }
+}
+
+async function createBot(client: Session, roleName: string, signal: AbortSignal) {
+  try {
+    const peer = await untilAborted(AbortSignal.any([signal, AbortSignal.timeout(REPLY_TIMEOUT_MS)]), () => client.resolvePeer('@BotFather'));
+    if (peer._ !== 'inputPeerUser') throw new BotFatherStopped('unknown');
+    const send = (text: string) => exchange(client, peer, text, signal);
+    for (const text of ['/newbot', roleName]) {
+      const reason = stopReason(await send(text));
+      if (reason) throw new BotFatherStopped(reason);
+    }
+    const tried = new Set<string>();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const username = usernameFor(roleName, tried);
+      const reply = await send(username);
+      const token = reply.match(TOKEN_SHAPE)?.[0];
+      if (token) {
+        const privacyPolicySet = await setPrivacyPolicy(send, username, signal);
+        return { token, privacyPolicySet };
+      }
+      const reason = stopReason(reply) ?? 'unknown';
+      if (reason !== 'name-taken') throw new BotFatherStopped(reason);
+    }
+    throw new BotFatherStopped('name-taken');
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof BotFatherStopped) throw error;
+    throw new BotFatherStopped('unknown');
+  }
+}
+
+function failure(error: unknown, signal: AbortSignal): SetupFailure {
+  if (signal.aborted) return { ok: false, error: 'cancelled' };
+  if (error instanceof BotFatherStopped) return { ok: false, error: 'botfather-stopped', reason: error.reason };
+  if (error instanceof BotApiError) {
+    if (error.error_code === 401) return { ok: false, error: 'key-refused' };
+    if (error.error_code === 409) return { ok: false, error: 'other-computer' };
+  }
+  return { ok: false, error: 'telegram-error' };
+}
+
+async function configure(api: BotApi, options: SetupTarget): Promise<Pick<ConnectedBot, 'botUsername' | 'botId'>> {
+  const { signal, roleName, folderName } = options;
+  signal.throwIfAborted();
+  const me = await api.getMe(signal);
+  if (!me.is_bot || !me.username || !/^[A-Za-z0-9_]{1,32}$/.test(me.username) || !Number.isSafeInteger(me.id) || me.id <= 0) {
+    throw new Error('Invalid bot identity.');
+  }
+  const description = `${roleName}, a role in your Ritemark folder ${folderName}. Answers while Ritemark is open on your computer.`;
+  if (!await api.setMyDescription(description, signal)) throw new Error('Could not set bot description.');
+  if (!await api.setMySettings({ can_join_groups: false }, signal)) throw new Error('Could not set bot settings.');
+  return { botUsername: me.username, botId: me.id };
+}
+
+async function save(deps: PhoneSetupDeps, options: SetupTarget, bot: ConnectedBot, token: string, privacyPolicySet: boolean): Promise<PhoneSetupResult> {
+  const { workspaceId, roleId, signal } = options;
+  signal.throwIfAborted();
+  try {
+    await deps.bots.save({ workspaceId, roleId, ...bot }, token);
+  } catch {
+    return { ok: false, error: 'storage-error' };
+  }
+  return { ok: true, ...bot, privacyPolicySet };
+}
+
+export async function setupWithQr(deps: QrSetupDeps, options: QrSetupOptions): Promise<PhoneSetupResult> {
+  const { signal } = options;
+  try {
+    signal.throwIfAborted();
+    const host = (deps.loadPhoneHost ?? loadPhoneHost)(deps.extensionPath);
+    const client = host.createTelegramSession({ apiId: deps.apiId, apiHash: deps.apiHash });
+    let ownerId: number;
+    let created: Awaited<ReturnType<typeof createBot>>;
+    try {
+      const user = await host.startQrLogin(client, options);
+      ownerId = user.id;
+      created = await createBot(client, options.roleName, signal);
+    } finally {
+      await host.endSession(client);
+    }
+    const bot = await configure(new BotApi(created.token, deps.baseUrl), options);
+    return await save(deps, options, { ...bot, ownerId }, created.token, created.privacyPolicySet);
+  } catch (error) {
+    return failure(error, signal);
+  }
+}
+
+export async function setupWithPastedKey(deps: PhoneSetupDeps, options: PastedKeySetupOptions): Promise<PhoneSetupResult> {
+  const { token, signal, onWaitingForMessage, confirmOwner } = options;
+  if (token.match(TOKEN_SHAPE)?.[0] !== token) return { ok: false, error: 'invalid-token' };
+  try {
+    const api = new BotApi(token, deps.baseUrl);
+    const bot = await configure(api, options);
+    let offset = 0;
+    onWaitingForMessage();
+    for (;;) {
+      signal.throwIfAborted();
+      const updates = await api.getUpdates(offset, signal);
+      for (const update of updates) {
+        signal.throwIfAborted();
+        if (!Number.isSafeInteger(update.update_id) || update.update_id < offset) continue;
+        offset = update.update_id + 1;
+        const message = update.message;
+        const from = message?.from;
+        if (!from || from.is_bot || !Number.isSafeInteger(from.id) || from.id <= 0
+          || message?.chat.type !== 'private' || message.chat.id !== from.id) continue;
+        if (await untilAborted(signal, () => confirmOwner({ firstName: from.first_name, username: from.username }))) {
+          const saved = await save(deps, options, { ...bot, ownerId: from.id }, token, false);
+          return saved.ok ? { ...saved, nextOffset: offset } : saved;
+        }
+        onWaitingForMessage();
+      }
+    }
+  } catch (error) {
+    return failure(error, signal);
+  }
+}
+
+export async function turnOff(deps: PhoneSetupDeps, { workspaceId, roleId }: RoleKey): Promise<TurnOffResult> {
+  try {
+    await deps.bridge?.stopBot(workspaceId, roleId);
+    await deps.bots.remove(workspaceId, roleId);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'storage-error' };
+  }
+}
