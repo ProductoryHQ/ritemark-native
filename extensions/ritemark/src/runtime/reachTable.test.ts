@@ -111,4 +111,7 @@ const kinds = reachTable({ ...data, projectSkills: [], fromFiles: {}, byRuntime:
 ], at: 1 } } }, ['claude-code'], { 'claude-code': 'ready' });
 assert.deepEqual(kinds.groups[1].rows.map((r) => r.name), ['house-style'], 'a .claude/commands file is no project skill');
 assert.equal(kinds.feet['claude-code']?.extras, 2, 'two commands, no agents');
+// A Claude plugin's MCP server: `plugin:<plugin>:<server>` (review of #1394)
+assert.deepEqual(ownEntry('claude-code', { kind: 'connector', name: 'plugin:docs-kit:drive', origin: 'ai-own' }), { kind: 'connector', name: 'drive', source: 'Connector from the docs-kit plugin' });
+assert.equal(ownEntry('claude-code', { kind: 'connector', name: 'figma', origin: 'ai-own' })?.source, 'Connector in your Claude settings');
 console.log('reachTable: ok');

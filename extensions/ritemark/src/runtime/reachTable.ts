@@ -107,6 +107,13 @@ export function ownEntry(runtimeId: AgentId, item: ReachItem, claudeFolder: Read
     if (item.kind === 'connector' && name.startsWith(CLAUDE_ACCOUNT_PREFIX)) {
       name = name.slice(CLAUDE_ACCOUNT_PREFIX.length).trim() || name;
       place = 'account';
+    } else if (item.kind === 'connector' && /^plugin:[^:]+:./.test(name)) {
+      // A plugin's MCP server: `plugin:<plugin>:<server>` (Claude Agent SDK sdk.d.ts, "scoped plugin:<plugin>:<server>
+      // names"; review of #1394)
+      const [, from, ...server] = name.split(':');
+      plugin = from;
+      name = server.join(':');
+      place = 'plugin';
     } else if (item.kind === 'connector') {
       place = 'settings';
     } else if (name.includes(':')) {
