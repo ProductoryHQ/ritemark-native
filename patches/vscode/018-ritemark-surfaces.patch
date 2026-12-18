@@ -270,8 +270,9 @@ by desktop.contribution.ts. Only the window `place` opens is marked (the first t
 window; unmarked again if the part fails), so the main window and every other auxiliary window keep their frame. A
 presentation's window is titled by its page alone (the deck's name), never with the project's. The extension checks the
 commands exist; without them Present says it needs a newer Ritemark (a dev build uses VS Code's own commands).
-The frame's menus (Sprint 198, the Experience lead): the +'s menu, and the folded tabs' menu with it, hangs 6 under its
-button as More's menu does under its place (#1309); in More, Transcribe has Phosphor's waveform (its picture in the
+The frame's menus (Sprint 198, the Experience lead): a menu sits 6 under its button unless its top would land within 3
+of a frame line, then 4 clear below that line: More's at 6, the +'s and the folded tabs' 4 below the desk's top line
+(#1309, unchanged at 10 from the button); in More, Transcribe has Phosphor's waveform (its picture in the
 places row is drawn by a rule scoped to the row), and every row's icon is 14 wide, so every name starts at one x
 (compositeBarActions.ts, ritemarkSurfaces.css; #1310).
 diff --git a/src/vs/base/browser/ui/dialog/dialog.ts b/src/vs/base/browser/ui/dialog/dialog.ts
@@ -1079,10 +1080,10 @@ index 72cb1c1..a8b8807 100644
  
 diff --git a/src/vs/workbench/browser/media/ritemarkSurfaces.css b/src/vs/workbench/browser/media/ritemarkSurfaces.css
 new file mode 100644
-index 00000000000..8f9bf8729ef
+index 00000000000..ed4f74f3192
 --- /dev/null
 +++ b/src/vs/workbench/browser/media/ritemarkSurfaces.css
-@@ -0,0 +1,2211 @@
+@@ -0,0 +1,2212 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -2074,18 +2075,19 @@ index 00000000000..8f9bf8729ef
 +/* Their menus, in the kit's menu (kit/ritemark.css: .menu, .menu.kinds): the menus' sheet (menu.ts), a small heading,
 +   then the rows (R12). What floats keeps 4 clear of any line it runs beside or lies across, and a menu that lands on a
 +   control covers it whole, corners included, or keeps 4 clear of it (2.1.0's join pass, the Experience lead's rulings
-+   at 04eba74 and 0d0c1b8): the menu hangs 6 under its button, as More's menu does under its place (the Experience
-+   lead, #1309, replacing the 10 that kept it 4 below the desk's top line), so its top edge (its 1 hairline) lies on the
-+   desk just under that line (the line at 44, the menu's edge at 45); the folded tabs' menu shares it. Its right edge
-+   is 8 in from the desk's (ritemarkNewTab.ts places it from the desk), so it covers the document bar's Share whole
-+   and its corner keeps 4 rows and 7 columns clear of the desk's. Its width is a whole pixel, so the menu
-+   placed from its right edge is crisp */
++   at 04eba74 and 0d0c1b8). A menu sits 6 under its button, unless its top would land within 3 of a frame line; then
++   it sits 4 clear below that line (the Experience lead, #1309, PR #1390: at 6 the desk's top line and the menu's
++   hairline read as one doubled line). More's menu keeps its 6; this one would land at 45, 1 under the desk's top line
++   at 44, so its top edge (its 1 hairline) lies 4 below that line, on the desk, at 49; the folded tabs' menu shares
++   it. Its right edge is 8 in from the desk's (ritemarkNewTab.ts places it from the desk), so it covers the document
++   bar's Share whole and its corner keeps 4 rows and 7 columns clear of the desk's. Its width is a whole pixel, so the
++   menu placed from its right edge is crisp */
 +.monaco-workbench .ritemark-new-tab-menu {
 +	position: relative;
 +	left: -1px; /* the hairline (1, outside the box) ends where the menu is placed, 8 in from the desk's edge */
 +	min-width: 248px;
 +	width: calc-size(max-content, round(up, size, 1px));
-+	margin-top: 6px; /* from the button's foot (40), as More's menu (#1309): the menu's edge at 45 */
++	margin-top: 10px; /* from the button's foot (40): the desk's top line at 44, 4 clear (45 to 48), the menu's edge at 49 */
 +	padding: 6px;
 +	box-sizing: border-box;
 +	border-radius: 10px;
