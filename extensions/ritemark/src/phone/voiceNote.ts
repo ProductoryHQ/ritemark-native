@@ -1,4 +1,4 @@
-import { OggOpusDecoder } from 'ogg-opus-decoder';
+import type { OggOpusDecoder as OggOpusDecoderType } from 'ogg-opus-decoder';
 import { wavHeader } from '../speech/recording/recordingPaths';
 
 export class VoiceNoteDecodeError extends Error {
@@ -57,10 +57,31 @@ export function downmixToMono(channelData: Float32Array[], samplesDecoded: numbe
   return mono;
 }
 
+type DecoderModule = { OggOpusDecoder: typeof OggOpusDecoderType };
+let decoderModule: Promise<DecoderModule> | undefined;
+
+/**
+ * `ogg-opus-decoder` (MIT) and its `codec-parser` (LGPL-3.0-or-later) are ESM only and
+ * stay out of the bundle (esbuild.config.mjs `external`): codec-parser ships unmodified
+ * as its own replaceable module in node_modules, as mathml2omml does (Sprint 138).
+ * `new Function` keeps the bundler from turning the import into a `require`.
+ */
+function loadDecoder(): Promise<DecoderModule> {
+  if (!decoderModule) {
+    const dynamicImport = new Function('specifier', 'return import(specifier)') as (
+      specifier: string,
+    ) => Promise<DecoderModule>;
+    decoderModule = dynamicImport('ogg-opus-decoder');
+    decoderModule.catch(() => { decoderModule = undefined; });
+  }
+  return decoderModule;
+}
+
 /** Decode in memory to the 16 kHz, mono, signed 16-bit PCM format used by Whisper. */
 export async function oggOpusToWav16k(buffer: Buffer): Promise<Buffer> {
   try {
-    // Never pass speechQualityEnhancement: its ML decoder is left out of the bundle (esbuild.config.mjs).
+    const { OggOpusDecoder } = await loadDecoder();
+    // Never pass speechQualityEnhancement: it would load the 4 MB machine-learning decoder.
     const decoder = new OggOpusDecoder();
     try {
       await decoder.ready;

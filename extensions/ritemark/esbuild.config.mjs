@@ -39,6 +39,11 @@ export const external = [
   // so it ships unmodified as its own replaceable module, never inlined; ESM
   // only, loaded through `new Function` like the agent SDKs (mathToWord.ts).
   'mathml2omml',
+  // Sprint 195: the phone's voice-note decoder. ogg-opus-decoder (MIT) depends on
+  // codec-parser, LGPL-3.0-or-later, so both stay out of the bundle and ship
+  // unmodified in node_modules; ESM only, loaded through `new Function` (voiceNote.ts).
+  'ogg-opus-decoder',
+  'codec-parser',
 ];
 
 // Sprint 119: Google's installed-app OAuth client, read from the environment.
@@ -76,24 +81,11 @@ const options = {
     // `ignore`, marked and papaparse are inlined, so an extension release carries them
     // (audit A2: pdf.js's legacy build bundles into CJS and runs with no canvas package).
     'search/searchWorker': 'src/search/worker/searchWorker.ts',
-    // Sprint 195: the phone's Telegram client and voice-note decoder (about 2.4 MB).
+    // Sprint 195: the phone's Telegram client (about 2.3 MB) and the voice-note code.
     // Loaded only when a phone bot is set up or a voice note arrives
     // (src/phone/loadPhoneHost.ts), so it never weighs on startup.
     'phone/phoneHost': 'src/phone/phoneHost.ts',
   },
-  plugins: [{
-    // ogg-opus-decoder imports its 4 MB machine-learning decoder only when
-    // speechQualityEnhancement is on. Ritemark never turns it on (voiceNote.ts),
-    // so the import is answered with a module that says so instead of bundled.
-    name: 'no-opus-ml',
-    setup(build) {
-      build.onResolve({ filter: /^@wasm-audio-decoders\/opus-ml$/ }, () => ({ path: 'opus-ml', namespace: 'no-opus-ml' }));
-      build.onLoad({ filter: /.*/, namespace: 'no-opus-ml' }, () => ({
-        contents: "throw new Error('Ritemark does not bundle the Opus ML decoder.');",
-        loader: 'js',
-      }));
-    },
-  }],
   outdir: 'out',
   bundle: true,
   platform: 'node',

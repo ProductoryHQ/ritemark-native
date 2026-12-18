@@ -100,6 +100,22 @@ link above. Ritemark's own code, including the wrapper that calls it
 mathml2omml includes an XML parser and stringifier based on
 [html-parse-stringify](https://github.com/henrikjoreteg/html-parse-stringify) (MIT).
 
+## codec-parser
+
+The phone's voice notes (Sprint 195) are decoded on the computer by
+[ogg-opus-decoder](https://github.com/eshaz/wasm-audio-decoders) 1.7.5 (MIT), which reads the
+Ogg container with [codec-parser](https://github.com/eshaz/codec-parser) 2.5.0 by Ethan Halsall.
+
+codec-parser is distributed under the **GNU Lesser General Public License, version 3
+or later** (LGPL-3.0-or-later). Ritemark ships it **unmodified, as its own module**
+(`extensions/ritemark/node_modules/codec-parser/`), loaded at run time by ogg-opus-decoder
+and kept out of Ritemark's own bundle (both are esbuild externals), so it can be replaced
+with a compatible version (LGPL-3.0 §4(d)(1)). Its licence text is beside it
+(`node_modules/codec-parser/LICENSE`), and the GNU GPL version 3 that the LGPL
+incorporates is in `extensions/ritemark/licenses/GPL-3.0.txt`. Its source is at the
+link above. Ritemark's own code, including the wrapper that calls it
+(`src/phone/voiceNote.ts`), stays under Ritemark's licence.
+
 ## numfmt
 
 The Excel preview formats numbers and dates with [numfmt](https://github.com/borgar/numfmt) 4.1.3 by Borgar Þorsteinsson
