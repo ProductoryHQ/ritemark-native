@@ -117,7 +117,7 @@ function GeminiAccountRow({ status, onGemini, onDetails }: { status: GeminiSetti
   const row = geminiRow(status)
   const action = row.action
   return (
-    <SettingsRow row="G1 G2 G3 G4 G5 G6 G7" mark={<Mark><Icon name="google-logo" size={16} /></Mark>}
+    <SettingsRow row="G1 G2 G3 G4 G5 G6 G7" id="settings-section-gemini" mark={<Mark><Icon name="google-logo" size={16} /></Mark>}
         name="Gemini"
         line={row.checking ? <WaitingMark label="Checking Gemini" /> : row.note ? <>{row.line}<span className="block">{row.note}</span></> : row.line}
       >

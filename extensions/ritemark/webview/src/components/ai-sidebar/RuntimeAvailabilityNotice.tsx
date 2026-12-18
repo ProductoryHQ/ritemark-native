@@ -143,7 +143,7 @@ export function RuntimeAvailabilityNotice({
     }
   } else if (runtimeId === 'gemini' && (availability.state === 'broken' || availability.state === 'not-installed')) {
     const words = geminiAgentSettingsWords(availability.getAgent);
-    recoveryAction = { label: words.label, icon: 'gear', tooltip: words.tip, onAction: () => vscode.postMessage({ type: 'turn-failure/gemini-sign-in' }) };
+    recoveryAction = { label: words.label, icon: words.icon, tooltip: words.tip, onAction: () => vscode.postMessage({ type: 'turn-failure/gemini-sign-in' }) };
   } else if (availability.state !== 'auth-in-progress') {
     recoveryAction = { label: 'Open AI Settings', icon: 'gear', tooltip: 'Opens Ritemark Settings for this AI.', onAction: openAgentSettings };
   }

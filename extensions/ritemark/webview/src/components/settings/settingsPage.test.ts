@@ -353,7 +353,7 @@ assert.match(whenText(Date.now()), /^today at /)
 // I61: today's five names land on the new places, each on a row the page draws (and Web pages', Sprint 149 PR 4)
 // Sprint 180 PR 5: Gemini's signed-out card's way in lands on AI accounts and starts Gemini's sign-in (no anchor)
 assert.deepEqual(Object.keys(LEGACY_SECTION_LANDINGS).sort(), ['gemini-sign-in', 'google-ai-key', 'google-docs', 'openai-api-key', 'opencode-setup', 'transcription', 'usage-data', 'web-pages'])
-assert.deepEqual(LEGACY_SECTION_LANDINGS['gemini-sign-in'], { section: 'ai-accounts', signIn: 'gemini' })
+assert.deepEqual(LEGACY_SECTION_LANDINGS['gemini-sign-in'], { section: 'ai-accounts', anchor: 'settings-section-gemini', signIn: 'gemini' })
 for (const [name, landing] of Object.entries(LEGACY_SECTION_LANDINGS)) {
   if (!landing.anchor) continue
   // A key's way in opens the API keys sheet at its row
@@ -365,7 +365,8 @@ for (const [name, landing] of Object.entries(LEGACY_SECTION_LANDINGS)) {
       message: null,
     },
   })
-  const where = landing.keyRow ? keysSheet() : draw(landing.section, name === 'web-pages' ? signedOutWithAPage : payload())
+  // Gemini's way in lands on its row, which shows when Gemini is placed
+  const where = landing.keyRow ? keysSheet() : draw(landing.section, name === 'web-pages' ? signedOutWithAPage : name === 'gemini-sign-in' ? payload({ geminiShown: true }) : payload())
   assert.ok(where.includes(`id="${landing.anchor}"`), `${name} lands on #${landing.anchor} in ${landing.keyRow ? 'the API keys sheet' : landing.section}`)
 }
 assert.match(readFileSync(join(HERE, 'RitemarkSettings.tsx'), 'utf8'), /if \(landing\.keyRow\) \{[\s\S]*?setKeys\(\{ open: true, focus: landing\.keyRow/)

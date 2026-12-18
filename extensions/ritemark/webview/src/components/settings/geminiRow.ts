@@ -62,7 +62,7 @@ export function geminiRow(status: GeminiSettingsStatus | null): GeminiRowState {
 
   if (install.state === 'getting') return { ...base, line: `Needs Google's agent. ${GEMINI_PLAN_LINE}`, action: { kind: 'getting', label: "Getting Google's agent…" } }
   if (install.state === 'check-failed') {
-    return { ...base, line: install.message, action: { kind: 'retry-get', label: 'Try again', tip: "Downloads Google's agent again, and checks it" } }
+    return { ...base, line: install.withTryAgain ?? install.message, action: { kind: 'retry-get', label: 'Try again', tip: "Downloads Google's agent again, and checks it" } }
   }
   if (install.state === 'missing') {
     // A path set in Settings that leads nowhere says so; Ritemark doesn't quietly use another copy

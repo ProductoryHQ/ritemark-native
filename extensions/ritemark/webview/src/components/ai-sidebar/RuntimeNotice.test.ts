@@ -33,7 +33,7 @@ const { TurnFailureCard } = await import('./TurnFailureCard')
 const { Icon } = await import('../ui/Icon')
 
 /** An icon's drawing, to tell `check` from `check-circle` in the notice's markup. */
-const drawing = (name: 'check' | 'check-circle' | 'warning' | 'info' | 'gear') => parse(renderToStaticMarkup(createElement(Icon, { name, size: 14, tone: 'inherit' }))).querySelector('svg')!.innerHTML
+const drawing = (name: 'check' | 'check-circle' | 'warning' | 'info' | 'gear' | 'download') => parse(renderToStaticMarkup(createElement(Icon, { name, size: 14, tone: 'inherit' }))).querySelector('svg')!.innerHTML
 
 /** The notice's icon chip: the first span holding an svg. */
 function chipOf(markup: string) {
@@ -150,7 +150,8 @@ for (const state of ['broken', 'not-installed'] as const) {
     const label = getAgent ? "Get Google's agent" : 'Open Gemini settings'
     const action = parse(markup).querySelectorAll('button').find(button => button.text === label)
     assert.ok(action, label)
-    assert.equal(action.querySelector('svg')?.innerHTML, drawing('gear'))
+    // The Experience lead (18 December 2026): Get Google's agent has the download icon, Open Gemini settings the gear
+    assert.equal(action.querySelector('svg')?.innerHTML, drawing(getAgent ? 'download' : 'gear'))
     assert.ok(!markup.includes('--r-success'))
     assert.ok(!parse(markup).querySelectorAll('button').some(button => button.text === (getAgent ? 'Open Gemini settings' : "Get Google's agent")))
   }

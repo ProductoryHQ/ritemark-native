@@ -119,7 +119,7 @@ void (async () => {
     const { s, f, emitted, setResolution } = setup({ download: async () => { throw new Error('no network'); } });
     setResolution({ location: null, refused: { path: '/opt/homebrew/bin/agy', reason: 'unrecognized-wrapper' } });
     await s.getAgent();
-    const failure = { state: 'check-failed', message: "Google's agent couldn't be downloaded. Check your connection and try again." };
+    const failure = { state: 'check-failed', message: "Google's agent couldn't be downloaded. Check your connection and try again.", withTryAgain: "Google's agent couldn't be downloaded. Check your connection." };
     assert.deepEqual(emitted[emitted.length - 1].install, failure, 'a failed download is shown before the refusal');
     assert.deepEqual((await s.status()).install, failure, 'ordinary status reads keep the failure');
     assert.deepEqual((await s.refresh(false)).install, failure, 'opening Settings keeps the failure');
@@ -175,7 +175,7 @@ void (async () => {
   {
     const { s, setResolution } = setup({ fetchManifest: async () => { throw new Error('offline'); } });
     setResolution({ location: null });
-    assert.deepEqual((await s.getAgent()).install, { state: 'check-failed', message: "Google's agent couldn't be downloaded. Check your connection and try again." });
+    assert.deepEqual((await s.getAgent()).install, { state: 'check-failed', message: "Google's agent couldn't be downloaded. Check your connection and try again.", withTryAgain: "Google's agent couldn't be downloaded. Check your connection." });
     setResolution({ location: { path: '/usr/local/bin/agy', source: 'path' } });
     assert.equal((await s.status()).install.state, 'installed');
     setResolution({ location: null });

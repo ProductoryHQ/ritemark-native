@@ -21,7 +21,11 @@ export type GeminiAgentSource = 'setting' | 'path' | 'known-location' | 'downloa
 export type GeminiInstall =
   | { state: 'missing'; message: string; settingPath?: string }
   | { state: 'getting'; received?: number; total?: number | null }
-  | { state: 'check-failed'; message: string }
+  /**
+   * A failed Get. `message` is the whole sentence, for a place with no button; `withTryAgain`, when set, is the shorter
+   * one a place shows beside its Try again (the Experience lead, 18 December 2026).
+   */
+  | { state: 'check-failed'; message: string; withTryAgain?: string }
   | { state: 'refused'; message: string; source: GeminiAgentSource; path: string; getAgent?: true }
   | { state: 'installed'; source: GeminiAgentSource; path: string; version: string; update?: string; updateFailed?: 'download' | 'check' };
 

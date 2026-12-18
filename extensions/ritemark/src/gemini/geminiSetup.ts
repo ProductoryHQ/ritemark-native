@@ -195,12 +195,15 @@ export class GeminiSetup {
     } catch (error) {
       this._getting = null;
       this._updateFailed = updateFailureOf(error);
-      // #1389: the download line is for the Experience lead to review.
+      // #1389 (the Experience lead, 18 December 2026): beside a Try again button the download line stops at "Check
+      // your connection."; a place with no button keeps the whole sentence. The check line stays as it was.
       if (resolutionKey !== undefined) {
-        const message = this._updateFailed === 'download'
-          ? "Google's agent couldn't be downloaded. Check your connection and try again."
-          : "Google's agent didn't pass Ritemark's check, so it wasn't installed.";
-        this._lastFailure = { resolutionKey, install: { state: 'check-failed', message } };
+        this._lastFailure = {
+          resolutionKey,
+          install: this._updateFailed === 'download'
+            ? { state: 'check-failed', message: "Google's agent couldn't be downloaded. Check your connection and try again.", withTryAgain: "Google's agent couldn't be downloaded. Check your connection." }
+            : { state: 'check-failed', message: "Google's agent didn't pass Ritemark's check, so it wasn't installed." },
+        };
       }
     }
     return this.publish();
