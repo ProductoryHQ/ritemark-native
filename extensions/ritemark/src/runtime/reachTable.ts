@@ -177,6 +177,10 @@ export function reachTable(data: ReachTableData, columns: AgentId[], states: Par
     feet[id] = { note: columnNote(id, states[id] ?? 'ready', items !== null), unknown: items === null, extras: 0, manage: MANAGE[id] };
     for (const item of items ?? []) {
       if (item.origin === 'project') {
+        // Only skills are project skill rows (review of #1394): a project command (`.claude/commands`) is counted as a
+        // command, as the AI's own are; an agent is left out
+        if (item.kind === 'command') feet[id]!.extras += 1;
+        if (item.kind !== 'skill') continue;
         const key = `project:${item.name.toLowerCase()}`;
         if (projectKeys.has(key)) continue;
         let row = project.find((r) => r.key === key);
@@ -190,8 +194,8 @@ export function reachTable(data: ReachTableData, columns: AgentId[], states: Par
       if (item.origin !== 'ai-own') continue;
       const entry = ownEntry(id, item, claudeFolder);
       if (!entry) {
-        // Its own commands and agents aren't rows; the column counts them
-        if (item.kind === 'command' || item.kind === 'agent') feet[id]!.extras += 1;
+        // Its own commands aren't rows; the column counts them ("and N commands"). Agents are left out.
+        if (item.kind === 'command') feet[id]!.extras += 1;
         continue;
       }
       const key = `${entry.kind}:${entry.name.toLowerCase()}`;

@@ -101,4 +101,14 @@ assert.deepEqual(sharedSkill.shared.map((g) => [g.title, g.rows.map((r) => r.nam
 assert.deepEqual(blocks.perAi.codex?.rows.map((r) => r.name), ['figma', 'Gmail', 'koosoleku-memo']);
 assert.equal(blocks.perAi.gemini?.empty, true, 'known and nothing: “none found”');
 assert.equal(blocks.perAi.opencode?.empty, false, 'not known yet: no “none found”');
+// Only skills are project skill rows; project commands count as commands; agents are left out (review of #1394)
+const kinds = reachTable({ ...data, projectSkills: [], fromFiles: {}, byRuntime: { 'claude-code': { items: [
+  { kind: 'command', name: 'release', origin: 'project' },
+  { kind: 'skill', name: 'house-style', origin: 'project' },
+  { kind: 'agent', name: 'reviewer', origin: 'project' },
+  { kind: 'agent', name: 'Explore', origin: 'ai-own' },
+  { kind: 'command', name: 'compact', origin: 'ai-own' },
+], at: 1 } } }, ['claude-code'], { 'claude-code': 'ready' });
+assert.deepEqual(kinds.groups[1].rows.map((r) => r.name), ['house-style'], 'a .claude/commands file is no project skill');
+assert.equal(kinds.feet['claude-code']?.extras, 2, 'two commands, no agents');
 console.log('reachTable: ok');
