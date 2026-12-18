@@ -1097,7 +1097,10 @@ export class CodexRuntime implements AgentRuntime {
       if (!session || !config) return;
       const itemType = params.item?.type;
       // Sprint 155: a patch that applied changed its files; a command never counts.
-      for (const file of changedFilesOfCodexItem(params.item)) session._turnFilesModified.add(file);
+      for (const file of changedFilesOfCodexItem(params.item)) {
+        session._turnFilesModified.add(file);
+        config.onFileWritten?.(file);
+      }
       // Sprint 194 (review of #1340): the patch's approval is over, so its paths are no longer needed.
       if (itemType === 'fileChange' && params.item.id) session._fileChangeItems.delete(params.item.id);
       // Pictures with ChatGPT: what the image tool made (its saved file), or why it made none.

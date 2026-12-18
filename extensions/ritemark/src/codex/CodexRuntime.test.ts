@@ -399,7 +399,8 @@ async function run() {
     const at = (name: string) => path.join(ws, name);
     const { runtime, mock } = makeRuntime(['thread-a']);
     let completed: { status: string; filesModified?: string[] } | null = null;
-    await openTurn(runtime, 'conv-a', { ...dummyConfig, workspacePath: ws, onCodexComplete: (result) => { completed = result; } });
+    const written: string[] = [];
+    await openTurn(runtime, 'conv-a', { ...dummyConfig, workspacePath: ws, onFileWritten: (file) => written.push(file), onCodexComplete: (result) => { completed = result; } });
     mock.emit('turn/started', { threadId: 'thread-a', turn: { id: 'turn-f' } });
     // Read with a command: never a change.
     mock.emit('item/completed', { threadId: 'thread-a', item: { type: 'commandExecution', id: 'c1', command: `cat "${at('Module 2.md')}"`, status: 'completed', commandActions: [{ type: 'read', path: at('Module 2.md') }] } });
@@ -410,8 +411,10 @@ async function run() {
       { path: at('old.md'), kind: { type: 'update', move_path: at('new.md') }, diff: '@@' },
       { path: at('added.md'), kind: { type: 'add' }, diff: '+x' },
     ] } });
+    assert.deepStrictEqual(written, [at('Module 2.md'), at('new.md'), at('added.md')]);
     // A declined patch, and one outside the workspace.
     mock.emit('item/completed', { threadId: 'thread-a', item: { type: 'fileChange', id: 'f2', status: 'declined', changes: [{ path: at('declined.md'), kind: { type: 'add' }, diff: '' }] } });
+    assert.equal(written.length, 3, 'declined patch emits no write callback');
     mock.emit('item/completed', { threadId: 'thread-a', item: { type: 'fileChange', id: 'f3', status: 'completed', changes: [{ path: path.join(os.tmpdir(), 'ritemark-155-elsewhere', 'elsewhere.md'), kind: { type: 'add' }, diff: '' }] } });
     mock.emit('turn/completed', { threadId: 'thread-a', turn: { id: 'turn-f', status: 'completed', error: null } });
     assert.deepStrictEqual(

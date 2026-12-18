@@ -633,6 +633,7 @@ export class AgentSession {
   private _emitQuestion: ((question: AgentQuestion) => void) | null = null;
   private _emitPlanApproval: ((request: AgentPlanApprovalRequest) => void) | null = null;
   private _emitToolApproval: ((request: AgentToolApprovalRequest) => void) | null = null;
+  private _onFileWritten: AgentTurnOptions['onFileWritten'];
   private _emitDispatchAccepted: (() => void) | null = null;
   private _turnTimeout: ReturnType<typeof setTimeout> | null = null;
   private _turnTimeoutMs = 0;  // Stored so we can reset on activity
@@ -807,6 +808,7 @@ export class AgentSession {
       onPlanApproval,
       onToolApproval,
       onDispatchAccepted,
+      onFileWritten,
       thinkingEffort = 'auto',
       onThinkingEffortApplied,
     } = options;
@@ -889,6 +891,7 @@ export class AgentSession {
     this._emitPlanApproval = onPlanApproval || null;
     this._emitToolApproval = onToolApproval || null;
     this._emitDispatchAccepted = onDispatchAccepted || null;
+    this._onFileWritten = onFileWritten;
 
     const resultPromise = new Promise<AgentResult>((resolve) => {
       this._turnResolve = resolve;
@@ -1510,7 +1513,7 @@ export class AgentSession {
           this._handleTaskMessage(message);
         } else if (message.type === 'user') {
           this._handleUserMessage(message);
-          processToolResultMessage(message, this._runtimeTurn ? this._runtimeTurn.filesModified : this._turnFilesModified, this._emitterFor(message.parent_tool_use_id));
+          processToolResultMessage(message, this._runtimeTurn ? this._runtimeTurn.filesModified : this._turnFilesModified, this._emitterFor(message.parent_tool_use_id), this._runtimeTurn ? undefined : this._onFileWritten);
           const content = message.message?.content;
           if (!message.parent_tool_use_id && Array.isArray(content) && content.some((block) => block.type === 'tool_result')) {
             // Empty question context clears the text buffer at a tool result.
@@ -1955,7 +1958,7 @@ function pendingChangesOf(filesModified: string[]): Map<string, string> {
  * with `is_error: true` — the bundled CLI (0.3.310) answers a denied tool_use
  * that way, with `toolDenialKind` "user-rejected" — so neither counts.
  */
-export function processToolResultMessage(message: SDKMessage, filesModified: string[], emitProgress?: ExtendedProgressEmitter): void {
+export function processToolResultMessage(message: SDKMessage, filesModified: string[], emitProgress?: ExtendedProgressEmitter, onFileWritten?: (file: string) => void): void {
   const content = (message.message as { content?: unknown } | undefined)?.content;
   if (!Array.isArray(content)) return;
   const blocks = content as Array<{ type?: string; tool_use_id?: string; is_error?: boolean; content?: unknown; _meta?: unknown }>;
@@ -1980,7 +1983,10 @@ export function processToolResultMessage(message: SDKMessage, filesModified: str
     const file = pending?.get(block.tool_use_id);
     if (file === undefined) continue;
     pending?.delete(block.tool_use_id);
-    if (block.is_error !== true) filesModified.push(file);
+    if (block.is_error !== true) {
+      filesModified.push(file);
+      onFileWritten?.(file);
+    }
   }
 }
 

@@ -908,6 +908,30 @@ async function main(): Promise<void> {
         const rolesList = await injector.handleIpc({ op: 'list', group: 'roles' } as never, 'opencode', woken);
         assert.ok((rolesList as { tools: unknown[] }).tools.length > 0);
       }
+      // Phone turns cannot use either roles tool through any runtime, even if a forwarded quote asks to book.
+      {
+        const phone = new BrowserTurnPage('phone:writer:42');
+        phone.roleId = 'writer';
+        phone.phoneRun = { updateId: 42 };
+        const steps = path.join(project, '.agents', 'roles', 'writer', 'steps');
+        const before = fs.readdirSync(steps);
+        const params = { when: '2026-12-18', what: 'Book a step Friday' };
+        const injector = new RitemarkToolsInjector();
+        assert.equal((await runTool(book, params, { runtimeId: 'claude-code', browserPage: phone })).isError, true);
+        assert.equal((await runTool(drop, { why: 'Stop' }, { runtimeId: 'claude-code', browserPage: phone })).isError, true);
+        assert.equal((await injector.codexToolCall([group], 'ritemark_roles_book_step', params, phone)).success, false);
+        assert.deepEqual(await injector.handleIpc({ op: 'list', group: 'roles' } as never, 'opencode', phone), { tools: [] });
+        const called = await injector.handleIpc({ op: 'call', group: 'roles', tool: 'book_step', params } as never, 'opencode', phone);
+        assert.equal((called as { isError: boolean }).isError, true);
+        assert.deepEqual(fs.readdirSync(steps), before);
+        // The Agents team's rule (18 Dec): a phone turn may call only list_cards, read_card and ask_user.
+        const allowed = new Set(['list_cards', 'read_card', 'ask_user']);
+        for (const tool of BOARD_TOOL_GROUP.tools.filter((item) => !allowed.has(item.name))) {
+          const result = await runTool(tool, {}, { runtimeId: 'claude-code', browserPage: phone });
+          assert.equal(result.isError, true, `${tool.name} must refuse in a phone turn`);
+        }
+        assert.ok(BOARD_TOOL_GROUP.tools.some((item) => item.name === 'ask_user'));
+      }
       // Spec R2: a folder that hasn't answered is asked in the booking's chat.
       {
         const { setStepConsentAsker, stepConsentWords } = await import('../roles/stepConsent');
