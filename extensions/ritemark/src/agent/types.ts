@@ -453,6 +453,8 @@ export interface AgentTurnOptions {
   onPlanApproval?: (request: AgentPlanApprovalRequest) => void;
   /** Emitted in 'ask' mode before a Write/Edit/Bash tool executes. */
   onToolApproval?: (request: AgentToolApprovalRequest) => void;
+  /** A file write completed successfully. */
+  onFileWritten?: (file: string) => void;
   /** First positive SDK signal after this turn enters the provider stream. */
   onDispatchAccepted?: () => void;
   /** Immutable Composer effort captured when this turn was accepted. */

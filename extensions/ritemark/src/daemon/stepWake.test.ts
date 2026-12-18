@@ -48,16 +48,19 @@ let lastConfig: RuntimeSessionConfig | undefined;
 function fakeDeps(script: Array<{ req: UnifiedApprovalRequest; text?: string } | { drop: string }>, seen: { approved: string[]; refused: string[]; recorded: string[] }): StepRunDeps {
   return {
     createRuntime: () => ({
+      readiness: async () => ({ usable: true, state: 'ready', detail: null, how: 'plan' }),
       createSession: async (_id: string, config: RuntimeSessionConfig) => {
         lastConfig = config;
         const pending = new Map<string, { file?: string; text?: string }>();
         const session = {
           prompt: async () => {
+            config.onDispatchAccepted?.();
             for (const [i, item] of script.entries()) {
               if ('drop' in item) { config.browserPage!.stepRun!.dropped = item.drop; continue; }
               const id = `r${i}`;
               pending.set(id, { file: item.req.filePath ?? item.req.filePaths?.[0], text: item.text });
               config.onApprovalRequest({ ...item.req, requestId: id });
+              await new Promise<void>((resolve) => setImmediate(resolve));
             }
             config.onComplete?.({ text: 'done' } as never);
           },
@@ -65,7 +68,10 @@ function fakeDeps(script: Array<{ req: UnifiedApprovalRequest; text?: string } |
             const p = pending.get(id)!;
             if (approved) {
               seen.approved.push(p.file ?? '');
-              if (p.file && p.text !== undefined) fs.writeFileSync(path.isAbsolute(p.file) ? p.file : path.join(config.workspacePath!, p.file), p.text);
+              if (p.file && p.text !== undefined) {
+                fs.writeFileSync(path.isAbsolute(p.file) ? p.file : path.join(config.workspacePath!, p.file), p.text);
+                config.onFileWritten?.(p.file);
+              }
             } else seen.refused.push(p.file ?? '');
           },
           cancel: async () => undefined,
@@ -87,7 +93,7 @@ function fakeDeps(script: Array<{ req: UnifiedApprovalRequest; text?: string } |
 /** Phone cases reuse the step fake runtime and its approvals. */
 async function phoneCases(): Promise<void> {
   const { runPhoneTurn } = await import('./handlers/StepRunHandler');
-  const { createBoardToolGroup, runTool } = await import('../runtime/ritemarkTools');
+  const { createBoardToolGroup, createRolesToolGroup, runTool } = await import('../runtime/ritemarkTools');
   const { setRoleMessagePoster } = await import('../roles/writesFirst');
   const { RitemarkToolsInjector } = await import('../runtime/RitemarkToolsInjector');
   const workspace = project('phone');
@@ -104,7 +110,7 @@ async function phoneCases(): Promise<void> {
     return {
       ...base,
       role: () => ({ ok: true, name: 'Writer', context: 'You are Writer.', runsOn: { runtime: 'claude-code' } }),
-      memory: { get: <T>(key: string) => state.get(key) as T | undefined, update: async (key, value) => { state.set(key, value); } },
+      memory: { get: <T>(key: string, fallback?: T) => (state.get(key) ?? fallback) as T | undefined, update: async (key, value) => { state.set(key, value); } },
       recordRun: async (result) => { records.push(result); },
       onQueuedResult: async (messages, result) => { queued.push({ ids: messages.map((m) => m.updateId), result }); },
       createRuntime: (runtimeId) => {
@@ -128,6 +134,63 @@ async function phoneCases(): Promise<void> {
   const run = (updateId: number, deps = phoneDeps(), roleId = 'writer') => runPhoneTurn({ workspace, roleId, messages: [message(updateId)], deps });
   const draft = '.agents/drafts/phone-writer-2026-12-18.md';
   try {
+    // The production phone recorder leaves scheduled-agent consent and Toolbox history alone.
+    const { createPhoneRunDeps } = await import('./stepHost');
+    const { DaemonResultStore } = await import('./DaemonResultStore');
+    const { getConsentState } = await import('./workspaceConsent');
+    const memory = phoneDeps().memory;
+    const store = new DaemonResultStore(memory as never);
+    const production = createPhoneRunDeps({ memory, store, onRunsChanged: () => assert.fail('Phone run changed scheduled history') }, async () => undefined);
+    assert.equal(getConsentState(memory, store), 'undecided');
+    assert.deepEqual(await run(0, { ...phoneDeps([{ req: write('elsewhere.md'), text: 'blocked' }]), recordRun: production.recordRun }), { kind: 'answer', text: 'done' });
+    assert.equal(getConsentState(memory, store), 'undecided');
+    assert.deepEqual(store.getAllRuns(), []);
+    assert.deepEqual(await store.getAll('phone:writer:0'), []);
+    assert.deepEqual(state.get('ritemark.phone.runs'), [{ taskId: 'phone:writer:0', role: 'writer', startedAt: friday.toISOString(), finishedAt: friday.toISOString(), outcome: 'blocked' }]);
+    // The bounded metadata history never stores a refused target or message.
+    for (let i = 1; i <= 50; i++) await production.recordRun({ taskId: `phone:writer:${i}`, runId: 'id', startedAt: friday.toISOString(), finishedAt: friday.toISOString(), durationMs: 0, outcome: 'blocked', blockedAction: { kind: 'file-write', target: 'private' } });
+    assert.equal((state.get('ritemark.phone.runs') as unknown[]).length, 50);
+    assert.doesNotMatch(JSON.stringify(state.get('ritemark.phone.runs')), /private|phone:writer:0/);
+    state.clear();
+    seen.refused.length = 0;
+    prompts.length = 0;
+
+    // Missing roles, missing runtimes, signed-out runtimes and failed startup never consume a turn.
+    const base = phoneDeps();
+    const unusable = { ...base, createRuntime: (runtimeId: import('../agent/types').AgentId) => ({ ...base.createRuntime(runtimeId), readiness: async () => ({ usable: false, state: 'needs-auth' as const, detail: null, how: null }), createSession: async () => assert.fail('Signed out') }) };
+    const broken = { ...base, createRuntime: (runtimeId: import('../agent/types').AgentId) => ({ ...base.createRuntime(runtimeId), createSession: async () => { throw new Error('Cannot start'); } }) };
+    assert.equal((await run(0, { ...base, role: () => ({ ok: false, reason: 'gone' }) })).kind, 'failed');
+    assert.equal((await run(0, { ...base, role: () => ({ ok: true, name: 'Writer', context: '' }) })).kind, 'failed');
+    assert.equal((await run(0, unusable)).kind, 'failed');
+    assert.equal((await run(0, broken)).kind, 'failed');
+    assert.equal(prompts.length, 0);
+    assert.equal((state.get('ritemark.phone.turns') as { roles: Record<string, number> }).roles.writer, 0);
+    records.length = 0;
+
+    // Codex returns from prompt before its completion callback. Keep the phone runtime alive until then.
+    let disposed = false;
+    const codex = {
+      ...phoneDeps(),
+      role: () => ({ ok: true as const, name: 'Writer', context: '', runsOn: { runtime: 'codex' as const } }),
+      createRuntime: () => ({
+        ...base.createRuntime('codex'),
+        createSession: async (_id: string, config: RuntimeSessionConfig) => ({
+          prompt: async () => {
+            config.onDispatchAccepted?.();
+            setImmediate(() => {
+              assert.equal(disposed, false);
+              config.onCodexComplete?.({ status: 'completed', lastAgentMessage: 'Codex answer' });
+            });
+          },
+        } as never),
+        dispose: () => { disposed = true; },
+      }),
+    };
+    assert.deepEqual(await run(0, codex), { kind: 'answer', text: 'Codex answer' });
+    assert.equal(disposed, true);
+    state.clear();
+    records.length = 0;
+
     assert.deepEqual(await run(1, phoneDeps([
       { req: write(draft), text: 'First draft' },
       { req: write('.agents/roles/writer/notes.md'), text: 'wrong' },
@@ -144,8 +207,30 @@ async function phoneCases(): Promise<void> {
     assert.equal(posts, 0);
     assert.equal(fs.readFileSync(path.join(workspace, draft), 'utf8'), 'First draft');
     // The stored hash permits a later turn to update its own draft, but preserves a person's edit.
-    await run(2, phoneDeps([{ req: write(draft), text: 'Second draft' }]));
-    assert.equal(fs.readFileSync(path.join(workspace, draft), 'utf8'), 'Second draft');
+    const hashKey = 'ritemark.phone.draftHash.writer.2026-12-18';
+    const editing = phoneDeps([{ req: write(draft), text: 'Second draft' }, { req: write(draft), text: 'Third draft' }]);
+    const checkpoints: string[] = [];
+    const updateMemory = editing.memory.update;
+    editing.memory.update = async (key, value) => {
+      if (key === hashKey) checkpoints.push(String(value));
+      await updateMemory(key, value);
+    };
+    const editingRuntime = editing.createRuntime;
+    editing.createRuntime = (id) => {
+      const runtime = editingRuntime(id);
+      return { ...runtime, createSession: async (runId, config) => {
+        const complete = config.onComplete;
+        config.onComplete = (result) => {
+          assert.equal(state.get(hashKey), sha256OfFile(path.join(workspace, draft)), 'hash already saved before turn completes');
+          complete?.(result);
+        };
+        return runtime.createSession(runId, config);
+      } };
+    };
+    assert.deepEqual(await run(2, editing), { kind: 'answer', text: 'done' });
+    assert.equal(fs.readFileSync(path.join(workspace, draft), 'utf8'), 'Third draft');
+    assert.equal(checkpoints.length, 2, 'each successful write is checkpointed');
+    assert.notEqual(checkpoints[0], checkpoints[1]);
     fs.writeFileSync(path.join(workspace, draft), 'Person edited');
     await run(3, phoneDeps([{ req: write(draft), text: 'overwrite' }]));
     assert.equal(fs.readFileSync(path.join(workspace, draft), 'utf8'), 'Person edited');
@@ -178,6 +263,10 @@ async function phoneCases(): Promise<void> {
       const question = { question: 'Which address?', options: ['Home', 'Office'] };
       assert.deepEqual(await run(5, phoneDeps([], async (config) => {
         const context = { runtimeId: 'claude-code' as const, browserPage: config.browserPage };
+        const roles = createRolesToolGroup(() => ({ workspacePath: () => workspace, consent: () => 'granted' }), () => board, () => friday);
+        const book = roles.tools.find((tool) => tool.name === 'book_step')!;
+        assert.equal((await runTool(book, { when: '2026-12-19', what: 'Book a step Friday' }, context)).isError, true);
+        assert.deepEqual(listRoleSteps(workspace, 'writer'), []);
         assert.equal((await runTool(ask, { card_id: cardId, ...question }, context)).isError, undefined);
         assert.equal((await runTool(update, { card_id: cardId, title: 'No' }, context)).isError, true);
         const injector = new RitemarkToolsInjector();

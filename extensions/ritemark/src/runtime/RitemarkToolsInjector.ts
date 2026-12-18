@@ -120,7 +120,7 @@ export class RitemarkToolsInjector {
     if (browserPage?.stepRun && !STEP_RUN_GROUPS.has(group.id)) {
       return request.op === 'list' ? { tools: [] } : { text: 'A booked step can only read the board and write its draft.', isError: true };
     }
-    if (browserPage?.phoneRun && !STEP_RUN_GROUPS.has(group.id)) {
+    if (browserPage?.phoneRun && group.id !== 'board') {
       return request.op === 'list' ? { tools: [] } : { text: 'A phone turn can only read the board and write its draft.', isError: true };
     }
     if (request.op === 'list') return { tools: group.tools.map(mcpToolDefinition) };

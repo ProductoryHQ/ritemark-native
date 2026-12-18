@@ -85,10 +85,17 @@ export interface PhoneRunMemory {
 const PHONE_CAP_KEY = 'ritemark.phone.turns';
 const reservations = new Map<string, Promise<unknown>>();
 
+async function withPhoneReservation<T>(workspace: string, operation: () => Promise<T>): Promise<T> {
+  const previous = reservations.get(workspace) ?? Promise.resolve();
+  const reservation = previous.catch(() => undefined).then(operation);
+  reservations.set(workspace, reservation);
+  try { return await reservation; }
+  finally { if (reservations.get(workspace) === reservation) reservations.delete(workspace); }
+}
+
 /** Serialize reservations for different roles of the same project, before any runtime starts. */
 export async function reservePhoneTurn(workspace: string, roleId: string, now: Date, memory: PhoneRunMemory): Promise<boolean> {
-  const previous = reservations.get(workspace) ?? Promise.resolve();
-  const reservation = previous.catch(() => undefined).then(async () => {
+  return withPhoneReservation(workspace, async () => {
     const day = phoneDay(now);
     const saved = memory.get<{ day: string; roles: Record<string, number> }>(PHONE_CAP_KEY);
     const roles = saved?.day === day ? saved.roles : {};
@@ -97,7 +104,31 @@ export async function reservePhoneTurn(workspace: string, roleId: string, now: D
     await memory.update(PHONE_CAP_KEY, { day, roles: { ...roles, [roleId]: count + 1 } });
     return true;
   });
-  reservations.set(workspace, reservation);
-  try { return await reservation; }
-  finally { if (reservations.get(workspace) === reservation) reservations.delete(workspace); }
+}
+
+/** Return a reservation when the AI could not start, without changing a later day's caps. */
+export async function releasePhoneTurn(workspace: string, roleId: string, now: Date, memory: PhoneRunMemory): Promise<void> {
+  await withPhoneReservation(workspace, async () => {
+    const saved = memory.get<{ day: string; roles: Record<string, number> }>(PHONE_CAP_KEY);
+    if (saved?.day !== phoneDay(now) || !saved.roles[roleId]) return;
+    await memory.update(PHONE_CAP_KEY, { day: saved.day, roles: { ...saved.roles, [roleId]: saved.roles[roleId] - 1 } });
+  });
+}
+
+const PHONE_RUNS_KEY = 'ritemark.phone.runs';
+type PhoneRunRecord = Pick<TaskResult, 'taskId' | 'startedAt' | 'finishedAt' | 'outcome'> & { role: string };
+const phoneRunWrites = new WeakMap<PhoneRunMemory, Promise<void>>();
+
+/** Phone history contains metadata only and never grants scheduled-agent consent. */
+export async function recordPhoneRun(memory: PhoneRunMemory, result: TaskResult): Promise<void> {
+  const { taskId, startedAt, finishedAt, outcome } = result;
+  const role = taskId.split(':')[1];
+  const previous = phoneRunWrites.get(memory) ?? Promise.resolve();
+  const write = previous.catch(() => undefined).then(async () => {
+    const runs = memory.get<PhoneRunRecord[]>(PHONE_RUNS_KEY) ?? [];
+    await memory.update(PHONE_RUNS_KEY, [{ taskId, role, startedAt, finishedAt, outcome }, ...runs].slice(0, 50));
+  });
+  phoneRunWrites.set(memory, write);
+  try { await write; }
+  finally { if (phoneRunWrites.get(memory) === write) phoneRunWrites.delete(memory); }
 }

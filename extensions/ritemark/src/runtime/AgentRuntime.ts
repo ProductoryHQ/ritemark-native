@@ -180,6 +180,8 @@ export interface RuntimeSessionConfig {
    */
   planFirst?: boolean;
   onProgress: (p: AgentProgress) => void;
+  /** A file write completed successfully, before the next model turn. */
+  onFileWritten?: (file: string) => void;
   onApprovalRequest: (req: UnifiedApprovalRequest) => void;
   /**
    * Sprint 128 (Claude Code only): conversation-scoped reports that outlive a

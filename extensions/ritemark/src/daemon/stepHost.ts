@@ -17,6 +17,7 @@ import type { DaemonResultStore } from './DaemonResultStore';
 import { runStep, stepRuntime, type StepRunReport, type StepRunDeps, type PhoneRunDeps } from './handlers/StepRunHandler';
 import { pendingItems, rolesWithPending, roleMessagePoster, setPendingItems, settleWritesFirst, writesFirstRuntime, type WritesFirstItem } from '../roles/writesFirst';
 import { StepScheduler } from './StepScheduler';
+import { recordPhoneRun } from './stepRun';
 
 /** workspaceState: the local day each role last wrote first (Sprint 194 R7). */
 const WRITES_FIRST_KEY = 'ritemark.writesFirst.lastPosted';
@@ -140,7 +141,7 @@ export function createStepRunDeps(): StepRunDeps {
   };
 }
 
-/** PR 3b supplies the owner's delivery callback. Phone runs never enter the step scheduler's afterPass. */
+/** PR 3b supplies the owner's delivery callback. Phone runs stay outside scheduled history and afterPass. */
 export function createPhoneRunDeps(
   options: Pick<StepHostOptions, 'store' | 'memory' | 'onRunsChanged'>,
   onQueuedResult: PhoneRunDeps['onQueuedResult'],
@@ -149,10 +150,7 @@ export function createPhoneRunDeps(
     ...createStepRunDeps(),
     memory: options.memory,
     onQueuedResult,
-    recordRun: async (result) => {
-      await options.store.append(result);
-      options.onRunsChanged();
-    },
+    recordRun: (result) => recordPhoneRun(options.memory, result),
   };
 }
 
