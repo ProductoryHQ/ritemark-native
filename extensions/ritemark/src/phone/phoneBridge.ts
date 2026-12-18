@@ -46,6 +46,8 @@ export function createPhoneBridge(deps: PhoneBridgeDeps) {
       poller.start();
     }
   })();
+  // Callers may never await `ready`; a failure must not become an unhandled rejection.
+  ready.catch(() => undefined);
 
   return {
     ready,

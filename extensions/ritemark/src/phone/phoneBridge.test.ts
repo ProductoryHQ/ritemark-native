@@ -214,6 +214,17 @@ test('SecretStorage round trip, folder isolation, replace and remove', async () 
   assert.equal(await secrets.get('unrelated'), 'leave alone');
 });
 
+test('one damaged saved bot does not hide the others', async () => {
+  const secrets = new MemorySecrets();
+  const bots = new PhoneBots(secrets);
+  const otherRole = { ...record, roleId: 'checker', botId: 99 };
+  await bots.save(record, fixtureKey);
+  await bots.save(otherRole, fixtureKey);
+  const damaged = [...secrets.values.keys()].find(name => name.endsWith('.checker'))!;
+  await secrets.store(damaged, 'not json');
+  assert.deepEqual(await bots.list(record.workspaceId), [{ ...record, token: fixtureKey }]);
+});
+
 test('only private owner messages and callbacks are handled; offset survives restart', async t => {
   const { api, calls } = await fakeApi(t, ({ body, response }) => {
     if (body.offset === 0) ok(response, [

@@ -21,6 +21,12 @@ function exists(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === 'EEXIST';
 }
 
+/** On Windows a lock file being deleted while its holder's fd is still open answers EPERM, not EEXIST. */
+function busy(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === 'EEXIST' || (process.platform === 'win32' && code === 'EPERM');
+}
+
 function stat(file: string): fs.Stats | undefined {
   try {
     return fs.statSync(file);
@@ -79,14 +85,14 @@ export class PhoneLock {
     try {
       fd = fs.openSync(file, 'wx', 0o600);
     } catch (error) {
-      if (!exists(error)) throw error;
+      if (!busy(error)) throw error;
       const seen = stat(file);
       if (!seen || Date.now() - seen.mtimeMs < STALE_MS) return undefined;
       removeLock(file, seen, true);
       try {
         fd = fs.openSync(file, 'wx', 0o600);
       } catch (error) {
-        if (exists(error)) return undefined;
+        if (busy(error)) return undefined;
         throw error;
       }
     }

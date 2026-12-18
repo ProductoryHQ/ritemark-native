@@ -75,7 +75,8 @@ export class PhoneBots {
       if (!name.startsWith(folderPrefix)) continue;
       const roleId = name.slice(folderPrefix.length);
       if (!isRoleId(roleId)) continue;
-      const bot = await this.load(workspaceId, roleId);
+      // One damaged entry must not stop every other role's bot.
+      const bot = await this.load(workspaceId, roleId).catch(() => undefined);
       if (bot) bots.push(bot);
     }
     return bots;

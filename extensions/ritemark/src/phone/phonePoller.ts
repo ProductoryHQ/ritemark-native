@@ -126,7 +126,7 @@ export class PhonePoller {
           }
           if (error.error_code === 429 && error.retry_after !== undefined) {
             this.report('retrying');
-            await this.wait(error.retry_after * 1000, signal);
+            await this.wait(Math.max(1, error.retry_after) * 1000, signal);
             continue;
           }
         }
