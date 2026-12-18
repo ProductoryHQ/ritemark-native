@@ -21,15 +21,44 @@ const filter = Array.from({ length: 2 * FILTER_RADIUS + 1 }, (_, index) => {
 const filterSum = filter.reduce((sum, coefficient) => sum + coefficient, 0);
 const coefficients = filter.map(coefficient => coefficient / filterSum);
 
+/**
+ * The longest voice note typed out. Telegram allows hours; a 10-minute note decodes
+ * to about 115 MB of 48 kHz samples and keeps the work on the extension host bounded.
+ */
+export const MAX_VOICE_NOTE_SECONDS = 600;
+/** Opus voice notes run at roughly 16–32 kbit/s, so 10 minutes stays under 3 MB. */
+export const MAX_VOICE_NOTE_BYTES = 4 * 1024 * 1024;
+
+export class VoiceNoteTooLongError extends Error {
+  constructor() {
+    super('The voice note is longer than Ritemark types out.');
+    this.name = 'VoiceNoteTooLongError';
+  }
+}
+
 export function resample48kTo16k(samples: Float32Array): Float32Array {
   const output = new Float32Array(Math.ceil(samples.length / 3));
-  for (let i = 0; i < output.length; i++) {
+  resampleRange(samples, output, 0, output.length);
+  return output;
+}
+
+function resampleRange(samples: Float32Array, output: Float32Array, from: number, to: number): void {
+  for (let i = from; i < to; i++) {
     let sample = 0;
     for (let tap = 0; tap < coefficients.length; tap++) {
       const index = Math.max(0, Math.min(samples.length - 1, i * 3 + tap - FILTER_RADIUS));
       sample += samples[index] * coefficients[tap];
     }
     output[i] = sample;
+  }
+}
+
+/** The same filter, one second of output at a time, so the extension host keeps answering. */
+async function resample48kTo16kYielding(samples: Float32Array): Promise<Float32Array> {
+  const output = new Float32Array(Math.ceil(samples.length / 3));
+  for (let from = 0; from < output.length; from += 16_000) {
+    resampleRange(samples, output, from, Math.min(output.length, from + 16_000));
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
   return output;
 }
@@ -77,21 +106,32 @@ function loadDecoder(): Promise<DecoderModule> {
   return decoderModule;
 }
 
-/** Decode in memory to the 16 kHz, mono, signed 16-bit PCM format used by Whisper. */
-export async function oggOpusToWav16k(buffer: Buffer): Promise<Buffer> {
+/**
+ * Decode in memory to the 16 kHz, mono, signed 16-bit PCM format used by Whisper.
+ * `durationSeconds` is Telegram's own `voice.duration`, checked before any decoding.
+ * A note over the limits throws `VoiceNoteTooLongError`, a note that doesn't decode
+ * `VoiceNoteDecodeError`. A decoder that can't be loaded throws its own error, so a
+ * packaging fault is never reported as a bad voice note.
+ */
+export async function oggOpusToWav16k(buffer: Buffer, durationSeconds?: number): Promise<Buffer> {
+  if (buffer.length > MAX_VOICE_NOTE_BYTES || (durationSeconds ?? 0) > MAX_VOICE_NOTE_SECONDS) {
+    throw new VoiceNoteTooLongError();
+  }
+  const { OggOpusDecoder } = await loadDecoder();
   try {
-    const { OggOpusDecoder } = await loadDecoder();
     // Never pass speechQualityEnhancement: it would load the 4 MB machine-learning decoder.
     const decoder = new OggOpusDecoder();
     try {
       await decoder.ready;
       const { channelData, samplesDecoded, sampleRate, errors } = await decoder.decodeFile(buffer);
       if (sampleRate !== 48000 || errors.length) throw new VoiceNoteDecodeError();
-      return pcmToWav16k(resample48kTo16k(downmixToMono(channelData, samplesDecoded)));
+      if (samplesDecoded > MAX_VOICE_NOTE_SECONDS * 48000) throw new VoiceNoteTooLongError();
+      return pcmToWav16k(await resample48kTo16kYielding(downmixToMono(channelData, samplesDecoded)));
     } finally {
       decoder.free();
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof VoiceNoteTooLongError) throw error;
     throw new VoiceNoteDecodeError();
   }
 }

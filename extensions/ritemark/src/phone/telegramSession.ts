@@ -39,6 +39,10 @@ export function createTelegramSession(options: {
 export function startQrLogin(client: TelegramClient, callbacks: {
   onQr(url: string, expires: Date): void;
   password(hint: string): string | Promise<string>;
+  /** Called when Telegram refused the last password, before `password` is asked again. */
+  onInvalidPassword?(): void;
+  /** Cancels a pending QR log-in, e.g. when the person closes setup. */
+  signal?: AbortSignal;
 }) {
   return client.signInQr({
     onUrlUpdated: callbacks.onQr,
@@ -46,8 +50,8 @@ export function startQrLogin(client: TelegramClient, callbacks: {
       const { hint } = await client.call({ _: 'account.getPassword' });
       return callbacks.password(hint ?? '');
     },
-    invalidPasswordCallback: () => {},
-    abortSignal: client.stopSignal,
+    invalidPasswordCallback: () => { callbacks.onInvalidPassword?.(); },
+    abortSignal: callbacks.signal ? AbortSignal.any([client.stopSignal, callbacks.signal]) : client.stopSignal,
   });
 }
 

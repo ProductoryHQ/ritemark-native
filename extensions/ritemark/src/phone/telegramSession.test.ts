@@ -76,6 +76,7 @@ test('SESSION_PASSWORD_NEEDED requests the password with its hint and checks it'
   const self = { _: 'user', id: 42 } as tl.RawUser;
   const hints: string[] = [];
   let attempts = 0;
+  let invalid = 0;
   base.call = (async (request: tl.RpcMethod) => {
     switch (request._) {
       case 'auth.exportLoginToken': throw new tl.RpcError(401, 'SESSION_PASSWORD_NEEDED');
@@ -97,8 +98,10 @@ test('SESSION_PASSWORD_NEEDED requests the password with its hint and checks it'
     const user = await startQrLogin(client, {
       onQr: () => assert.fail('Unexpected QR refresh'),
       password: async hint => { hints.push(hint); return 'fake password'; },
+      onInvalidPassword: () => { invalid++; },
     });
     assert.equal(user.id, self.id);
+    assert.equal(invalid, 1);
     assert.deepEqual(hints, ['fake hint', 'fake hint']);
     assert.equal(attempts, 2);
   } finally {
@@ -141,4 +144,28 @@ test('a stalled logout still destroys and clears the memory session', async t =>
   assert.ok(logoutCalled);
   assert.ok(base.destroyed);
   assert.equal(await storage.authKeys.get(2), null);
+});
+
+test('the caller can cancel a pending QR log-in', async () => {
+  const { client, base } = offlineSession();
+  const expires = Math.floor(Date.now() / 1000) + 60;
+  base.call = (async (request: tl.RpcMethod) => {
+    switch (request._) {
+      case 'auth.exportLoginToken': return { _: 'auth.loginToken', expires, token: new Uint8Array([1]) };
+      case 'auth.logOut': return { _: 'auth.loggedOut' };
+      default: return { _: 'boolTrue' };
+    }
+  }) as typeof base.call;
+  base.notifyLoggedOut = async () => {};
+  const controller = new AbortController();
+  try {
+    const login = startQrLogin(client, {
+      onQr: () => { controller.abort(); },
+      password: () => assert.fail('Unexpected password request'),
+      signal: controller.signal,
+    });
+    await assert.rejects(login);
+  } finally {
+    await endSession(client);
+  }
 });

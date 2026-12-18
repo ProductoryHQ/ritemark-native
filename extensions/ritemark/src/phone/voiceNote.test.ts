@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { downmixToMono, oggOpusToWav16k, pcmToWav16k, resample48kTo16k, VoiceNoteDecodeError } from './voiceNote';
+import { downmixToMono, MAX_VOICE_NOTE_BYTES, MAX_VOICE_NOTE_SECONDS, oggOpusToWav16k, pcmToWav16k, resample48kTo16k, VoiceNoteDecodeError, VoiceNoteTooLongError } from './voiceNote';
 
 function tone(hz: number): Float32Array {
   return Float32Array.from({ length: 48_000 }, (_, i) => Math.sin(2 * Math.PI * hz * i / 48_000));
@@ -68,4 +68,11 @@ test('decodes the locally generated 1 s 440 Hz Opus fixture into Whisper-ready W
 test('invalid input produces a typed decode error', async () => {
   await assert.rejects(oggOpusToWav16k(Buffer.alloc(0)), VoiceNoteDecodeError);
   await assert.rejects(oggOpusToWav16k(Buffer.from('not OGG/Opus')), VoiceNoteDecodeError);
+});
+
+test('a voice note over the limits is refused before any decoding', async () => {
+  const fixture = readFileSync(path.join(__dirname, 'tone-440hz.ogg'));
+  await assert.rejects(oggOpusToWav16k(fixture, MAX_VOICE_NOTE_SECONDS + 1), VoiceNoteTooLongError);
+  await assert.rejects(oggOpusToWav16k(Buffer.alloc(MAX_VOICE_NOTE_BYTES + 1)), VoiceNoteTooLongError);
+  assert.equal((await oggOpusToWav16k(fixture, 1)).length, 44 + 32_000);
 });

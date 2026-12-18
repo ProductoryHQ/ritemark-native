@@ -306,7 +306,8 @@ if [[ -d "$EXT_PATH" ]]; then
   # The LGPL incorporates the GPL's terms; its text ships beside the extension (branding/ATTRIBUTION.md).
   check_file_size "$EXT_PATH/licenses/GPL-3.0.txt" 30000 "GPL-3.0 text, for mathml2omml's and codec-parser's LGPL (licenses/)"
   # Sprint 195: the voice-note decoder and its LGPL Ogg parser ship unmodified as their own modules.
-  check_file_size "$EXT_PATH/node_modules/ogg-opus-decoder/index.js" 200 "ogg-opus-decoder (phone voice notes)"
+  check_file_size "$EXT_PATH/node_modules/ogg-opus-decoder/src/OggOpusDecoder.js" 5000 "ogg-opus-decoder (phone voice notes)"
+  check_file_size "$EXT_PATH/node_modules/opus-decoder/dist/opus-decoder.min.js" 50000 "opus-decoder (phone voice notes)"
   check_file_size "$EXT_PATH/node_modules/codec-parser/index.js" 2000 "codec-parser (phone voice notes)"
   check_file_size "$EXT_PATH/node_modules/codec-parser/LICENSE" 5000 "codec-parser licence (LGPL-3.0)"
 fi
