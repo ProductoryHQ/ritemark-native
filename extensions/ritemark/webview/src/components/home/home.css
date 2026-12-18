@@ -154,7 +154,7 @@
 }
 .rh-calm > svg { flex: none; }
 
-.rh-waiting-list { display: grid; gap: 8px; margin-top: 14px; }
+.rh-waiting-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
 .rh-waiting-list:empty { display: none; }
 .rh-wait-card {
   position: relative;
@@ -185,6 +185,9 @@
   background: var(--rh-state-fill);
   color: var(--rh-state-ink);
 }
+/* A role's face in place of the tile: a circle with nothing behind it, filling the tile's box at every size. */
+.rh-wait-icon.rh-wait-face { background: none; border-radius: 50%; }
+.rh-wait-face > span { width: 100% !important; height: 100% !important; }
 .rh-wait-copy { flex: 1; min-width: 0; }
 .rh-wait-title {
   overflow: hidden;
@@ -192,6 +195,7 @@
   white-space: nowrap;
   font: 600 15px/20px var(--ritemark-ui-font-family);
 }
+.rh-wait-title.rh-comment-reply { display: flex; text-overflow: clip; }
 .rh-wait-meta {
   margin-top: 2px;
   font: 400 13px/18px var(--ritemark-ui-font-family);

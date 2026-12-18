@@ -273,6 +273,38 @@ const replied = render(home({ waiting: { count: 1, items: [{ id: 'chat:c-9', sou
 assert.match(replied, /class="rh-wait-icon"><span class="inline-flex shrink-0 [^"]*" style="color:[^"]+">/)
 assert.match(replied, />Claude replied in Plan Module 5</)
 
+// #1311: a comment reply names its role and full document, with only the document clipped at the row edge.
+const documentName = 'Handover proposal with a very long name covering all the interviews and recommendations'
+const commentReply = { id: 'chat:comment', source: 'chat', kind: 'reply', title: documentName, detail: null, ai: 'Claude', since: ago(2), colorSlot: 1, commentReply: true } as const
+for (const role of ['Checker', undefined]) {
+  const row = parse(render(home({ waiting: { count: 1, items: [{ ...commentReply, role }] } }))).querySelector('.rh-wait-title')!
+  assert.equal(words(row), `${role ?? 'Claude'} replied in ${documentName}`)
+  assert.ok(row.classList.contains('rh-comment-reply'))
+  const name = row.querySelector('.truncate')!
+  assert.equal(name.text, documentName)
+  assert.equal(name.getAttribute('data-state'), 'closed', 'the document itself triggers the shared tooltip')
+  assert.equal(name.getAttribute('title'), undefined)
+  assert.equal(row.querySelectorAll('.truncate').length, 1)
+}
+// Sprint 198 (the Experience lead): a role's comment reply shows the role's face in place of the tile, the same in
+// every chat; without a role the chat's bubble stays.
+{
+  const faced = parse(render(home({ waiting: { count: 2, items: [
+    { ...commentReply, id: 'chat:a', role: 'Checker', face: 'checker', colorSlot: 1 },
+    { ...commentReply, id: 'chat:b', role: 'Checker', face: 'checker', colorSlot: 5 },
+    { ...commentReply, id: 'chat:c', colorSlot: 2 },
+  ] } })))
+  const icons = faced.querySelectorAll('.rh-wait-icon')
+  assert.deepEqual(icons.map((icon) => icon.classList.contains('rh-wait-face')), [true, true, false])
+  assert.equal(icons[0].toString(), icons[1].toString(), 'two Checker rows draw the same face whatever their chats\' colours')
+  assert.match(icons[0].toString(), /<img src="data:image\/svg\+xml/)
+  assert.equal(icons[2].querySelector('img'), null, 'a reply with no role keeps its icon')
+  const css = readFileSync(new URL('./home.css', import.meta.url), 'utf8')
+  assert.match(css, /\.rh-wait-icon\.rh-wait-face \{ background: none; border-radius: 50%; \}/)
+}
+const homePageSource = readFileSync(new URL('./HomePage.tsx', import.meta.url), 'utf8')
+assert.match(homePageSource, /<Tooltip label=\{<span className="\[overflow-wrap:anywhere\]">\{content\.documentName\}<\/span>\} asChild>\s*<span className="min-w-0 truncate">\{content\.documentName\}<\/span>/)
+
 // Sprint 194 (the Experience lead, 16 December 2026): a role's unasked message is "<Role> wrote to you", the chat
 // header's words; a real reply in a role's chat stays "<AI> replied in …"
 const wrote = render(home({ waiting: { count: 1, items: [{ id: 'chat:c-11', source: 'chat', kind: 'reply', title: 'Northwind', detail: null, ai: 'Claude', since: ago(1), colorSlot: 3, role: 'Writer' }] }, others: [] }))
@@ -499,3 +531,6 @@ assert.deepEqual(note.querySelectorAll('button').map(words), ['Open System Setti
 assert.equal(note.querySelectorAll('.rh-guide-go > span[data-state="closed"] > button').length, 2, 'both note actions use Tooltip triggers')
 
 console.log('home: all assertions passed')
+
+// #1311 screen check: the list's one column may shrink below its longest title, so a long document name ends with "…"
+assert.match(readFileSync(new URL('./home.css', import.meta.url), 'utf8'), /\.rh-waiting-list \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/)

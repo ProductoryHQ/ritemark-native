@@ -22,7 +22,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { normalizeProjectUri, resolveProjectScope } from '../conversations/projectScope';
-import { hasUnreadReply } from '../conversations/types';
+import { decodeConversationRecordV1, hasUnreadReply, isConversationIdLike } from '../conversations/types';
+import { conversationStoreDir } from '../conversations/ConversationStore';
+import { commentTaskStoreDir } from '../commentTasks/CommentTaskStore';
+import { decodeCommentTaskRecordV1, isCommentTaskId, type CommentTaskIndexEntryV1 } from '../commentTasks/types';
 import { liveTurnOwnerIds, turnOwnersDir } from '../conversations/turnOwners';
 import { callsOf } from '../taskBoard/BoardController';
 import { BoardStore } from '../taskBoard/BoardStore';
@@ -36,7 +39,7 @@ export type ChatWaitKind = 'approval' | 'question' | 'plan-review' | 'reply';
 
 export type WaitingItem =
   | { source: 'card'; kind: CallKind; cardId: string; title: string; since: string }
-  | { source: 'chat'; kind: ChatWaitKind; conversationId: string; title: string; since: string; runtimeId: string | null; colorSlot: number | null; quoted?: boolean; role?: string; roleWaitsForYes?: boolean };
+  | { source: 'chat'; kind: ChatWaitKind; conversationId: string; title: string; since: string; runtimeId: string | null; colorSlot: number | null; quoted?: boolean; role?: string; roleWaitsForYes?: boolean; commentReply?: true; face?: string };
 
 export interface ProjectWaiting {
   /** The board's calls; undefined when the board can't be read, 0 with no board. */
@@ -243,6 +246,78 @@ export class WaitingReader {
     }
   }
 
+  /** Match unread replies to their durable comment hand-off, by turn (a chat can also have ordinary replies). */
+  private async commentReplies(
+    chats: Extract<WaitingItem, { source: 'chat' }>[], scopeId: string, roleName: (id: string) => string | undefined,
+    roleFace: (id: string) => string | undefined = () => undefined,
+  ): Promise<Extract<WaitingItem, { source: 'chat' }>[]> {
+    const replies = new Set(chats.filter((item) => item.kind === 'reply').map((item) => item.conversationId));
+    if (!replies.size) return chats;
+    const tasksDir = commentTaskStoreDir(this.options.globalStoragePath);
+    const conversationsDir = conversationStoreDir(this.options.globalStoragePath);
+    const tasks = new Map<string, CommentTaskIndexEntryV1[]>();
+    try {
+      const index = JSON.parse(await fs.promises.readFile(path.join(tasksDir, 'index.json'), 'utf8'));
+      if (!Array.isArray(index?.entries)) return chats;
+      for (const entry of index.entries as CommentTaskIndexEntryV1[]) {
+        if (!entry || entry.scopeId !== scopeId || !replies.has(entry.conversationId)
+          || typeof entry.taskId !== 'string' || !isCommentTaskId(entry.taskId)) continue;
+        const entries = tasks.get(entry.conversationId) ?? [];
+        entries.push(entry);
+        tasks.set(entry.conversationId, entries);
+      }
+    } catch {
+      return chats;
+    }
+    // The existing reply order is newest first. Keep the newest reply for each document URI, including its open-chat target.
+    const documents = new Set<string>();
+    const items: typeof chats = [];
+    for (const item of chats) {
+      const candidates = item.kind === 'reply' ? tasks.get(item.conversationId) : undefined;
+      const comment = candidates && await this.readCommentReply(item, candidates, scopeId, conversationsDir, tasksDir);
+      if (!comment) {
+        items.push(item);
+        continue;
+      }
+      if (documents.has(comment.document)) continue;
+      documents.add(comment.document);
+      const role = comment.roleId ? roleName(comment.roleId) : undefined;
+      // Sprint 198 (the Experience lead): the row names the role, so it shows the role's face, the same in every chat.
+      const face = role && comment.roleId ? roleFace(comment.roleId) : undefined;
+      items.push({ source: 'chat', kind: 'reply', conversationId: item.conversationId, title: comment.title, since: item.since,
+        runtimeId: comment.runtimeId, colorSlot: item.colorSlot, commentReply: true, ...(role ? { role, ...(face ? { face } : {}) } : {}) });
+    }
+    return items;
+  }
+
+  private async readCommentReply(
+    item: Extract<WaitingItem, { source: 'chat' }>, candidates: CommentTaskIndexEntryV1[], scopeId: string,
+    conversationsDir: string, tasksDir: string,
+  ) {
+    if (!isConversationIdLike(item.conversationId)) return undefined;
+    try {
+      const record = decodeConversationRecordV1(JSON.parse(await fs.promises.readFile(path.join(conversationsDir, 'records', `${item.conversationId}.json`), 'utf8')));
+      if (record.scopeId !== scopeId || record.conversationId !== item.conversationId) return undefined;
+      const reply = [...record.events].reverse().find((event) => event.occurredAt === item.since
+        && ((event.kind === 'assistant-message' && (event.terminalStatus === 'completed' || event.terminalStatus === 'failed'))
+          || (event.kind === 'boundary' && event.boundaryKind === 'failed')));
+      if (!reply) return undefined;
+      const candidate = candidates.find((entry) => entry.conversationTurnId === reply.turnId);
+      if (!candidate) return undefined;
+      const task = decodeCommentTaskRecordV1(JSON.parse(await fs.promises.readFile(path.join(tasksDir, 'records', `${candidate.taskId}.json`), 'utf8')));
+      if (task.source.scopeId !== scopeId || task.destination.conversationId !== item.conversationId || task.turn.conversationTurnId !== reply.turnId) return undefined;
+      return {
+        document: normalizeProjectUri(task.source.documentUri),
+        title: decodeURIComponent(path.posix.basename(new URL(task.source.documentUri).pathname)).replace(/\.md$/i, ''),
+        roleId: task.assignment.roleId,
+        runtimeId: reply.runtimeId,
+      };
+    } catch {
+      // A missing or unreadable hand-off leaves the existing unread chat item intact.
+      return undefined;
+    }
+  }
+
   /**
    * What waits in one project. `folderUri` is the folder's `uri.toString()`,
    * `folderPath` its `fsPath`. The open project passes its live board.
@@ -272,11 +347,15 @@ export class WaitingReader {
         }
       }
     }
+    const scopeId = resolveProjectScope({ folderUris: [folderUri] }).scopeId;
+    const roleOf = (roleId: string) => {
+      const entry = readRole(folderPath, roleId);
+      return entry.ok ? entry.role : undefined;
+    };
+    const roleName = (roleId: string) => roleOf(roleId)?.name;
+    const roleFace = (roleId: string) => roleOf(roleId)?.face || undefined;
     const chats = chatIndex
-      ? chatsWaiting(chatIndex, resolveProjectScope({ folderUris: [folderUri] }).scopeId, owners, cardConversations, (roleId) => {
-        const entry = readRole(folderPath, roleId);
-        return entry.ok ? entry.role.name : undefined;
-      })
+      ? await this.commentReplies(chatsWaiting(chatIndex, scopeId, owners, cardConversations, roleName), scopeId, roleName, roleFace)
       : undefined;
     return summarize(tasks, chats);
   }

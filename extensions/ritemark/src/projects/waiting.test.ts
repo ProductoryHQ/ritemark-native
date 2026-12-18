@@ -9,6 +9,13 @@ import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { resolveProjectScope } from '../conversations/projectScope';
+import { conversationStoreDir } from '../conversations/ConversationStore';
+import { summarizeConversationRecord, type ConversationRecordV1 } from '../conversations/types';
+import { commentTaskStoreDir } from '../commentTasks/CommentTaskStore';
+import { summarizeCommentTask, type CommentTaskRecordV1 } from '../commentTasks/types';
+import { saveRole } from '../roles/roleFiles';
+import { STARTERS } from '../roles/starters';
+import { waitingItems } from './homeState';
 import { serializeCard, type Card } from '../taskBoard/cardFile';
 import { cardTaskStoreDir, type CardHandoffRecordV1 } from '../taskBoard/CardTaskStore';
 import { chatsWaiting, hasUnreadReply, WaitingReader, type ChatIndexEntry } from './waiting';
@@ -238,6 +245,71 @@ async function main(): Promise<void> {
       chat('older', { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T08:59:00.000Z', roleId: 'checker', lastReplyUnasked: true, roleWaitsForYes: true }),
     ], scopeId, new Set(), new Set(), (id) => id);
     assert.deepEqual(items.map((item) => item.conversationId), ['writer', 'researcher', 'older']);
+  }
+
+  // #1311: use the assignment and document of the actual unread turn, including existing on-disk records.
+  {
+    saveRole(folderPath, { ...STARTERS.checker, extra: {} });
+    const scope = resolveProjectScope({ folderUris: [folderUri] });
+    const tasks: CommentTaskRecordV1[] = [];
+    const conversations: ConversationRecordV1[] = [];
+    const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const start = '2026-10-19T08:00:00.000Z';
+    const reply = (n: number, file: string, roleId?: string, followup = false) => {
+      const conversationId = uuid(n);
+      const turnId = `turn-${n}`;
+      const at = `2026-10-19T09:0${n}:00.000Z`;
+      const title = 'Is this line backed by the';
+      const base = { turnId, runtimeId: 'claude-code' as const };
+      const conversation: ConversationRecordV1 = {
+        schemaVersion: 1, conversationId, scopeId, scope: scope.descriptor, title, createdAt: start, lastActivityAt: at,
+        identityColorSlot: 0, revision: 1, bindingGeneration: 0, lifecycle: { state: 'idle' }, runtimeSummary: ['claude-code'],
+        composerPreferences: { thinkingEffortByRuntime: {} }, readAt: start, ...(roleId ? { roleId } : {}),
+        events: [
+          { ...base, kind: 'user-message', eventId: 'ask', sequence: 0, occurredAt: start, text: title, mode: null, attachments: [] },
+          { ...base, kind: 'assistant-message', eventId: 'answer', sequence: 1, occurredAt: at, content: 'Yes', terminalStatus: 'completed' },
+        ],
+      };
+      if (followup) {
+        conversation.lastActivityAt = '2026-10-19T10:00:00.000Z';
+        conversation.events.push({ ...base, turnId: 'other-turn', kind: 'assistant-message', eventId: 'other-answer', sequence: 2,
+          occurredAt: conversation.lastActivityAt, content: 'Another reply', terminalStatus: 'completed' });
+      }
+      const sha256 = '0'.repeat(64);
+      const task: CommentTaskRecordV1 = {
+        schemaVersion: 1, taskId: uuid(100 + n), bindingGeneration: 1, requestId: `request-${n}`, createdAt: start, updatedAt: at,
+        source: { documentUri: pathToFileURL(path.join(folderPath, file)).toString(), scopeId, scope: scope.descriptor,
+          displayPath: file, documentVersion: 1, contentSha256: sha256 },
+        comments: [{ commentId: `c-note${n}-x`, kind: 'mark', note: title, instruction: title }],
+        assignment: { alias: 'claude', runtimeId: 'claude-code', surface: 'rail', ...(roleId ? { roleId } : {}) },
+        runtime: { modelId: null, approvalMode: 'auto', planFirst: false, thinkingEffort: 'auto' },
+        destination: { conversationId, bindingGeneration: 0, titleSnapshot: title, created: true },
+        turn: { conversationTurnId: turnId }, prompt: { text: title, sha256 },
+        lifecycle: { state: 'completed', since: at, terminalEventId: 'answer', summary: 'Yes' }, history: [],
+      };
+      conversations.push(conversation);
+      tasks.push(task);
+    };
+    reply(1, 'Proposals/Handover proposal.md', 'checker');
+    reply(2, 'Proposals/Handover proposal.md', 'checker');
+    reply(3, 'Other/Handover proposal.md'); // same basename, different document
+    reply(4, 'Interview notes.md', 'checker', true); // later ordinary reply in the same chat
+    reply(5, 'Review.MD', 'deleted-role');
+    const conversationsDir = conversationStoreDir(globalStoragePath);
+    const tasksDir = commentTaskStoreDir(globalStoragePath);
+    for (const record of conversations) writeJson(path.join(conversationsDir, 'records'), `${record.conversationId}.json`, record);
+    for (const task of tasks) writeJson(path.join(tasksDir, 'records'), `${task.taskId}.json`, task);
+    writeIndex(conversations.map((record) => summarizeConversationRecord(record, record.lastActivityAt)));
+    writeJson(tasksDir, 'index.json', { schemaVersion: 1, entries: tasks.map(summarizeCommentTask) });
+    const result = await reader.read(folderUri, folderPath, { calls: [], titleOf: () => '', conversationIds: new Set() });
+    assert.equal(result.total, 4, 'one row and count per document with unread replies, plus the ordinary chat');
+    // Sprint 198: a role's comment reply carries the role's face; no role (or a deleted one) carries none.
+    assert.deepEqual(waitingItems(result).map(({ id, title, role, ai, commentReply, quoted, face }) => [id, title, role, ai, commentReply, quoted, face]), [
+      [`chat:${uuid(4)}`, 'Is this line backed by the', undefined, 'Claude', undefined, true, undefined],
+      [`chat:${uuid(5)}`, 'Review', undefined, 'Claude', true, undefined, undefined],
+      [`chat:${uuid(3)}`, 'Handover proposal', undefined, 'Claude', true, undefined, undefined],
+      [`chat:${uuid(2)}`, 'Handover proposal', 'Checker', 'Claude', true, undefined, STARTERS.checker.face],
+    ]);
   }
 
   fs.rmSync(root, { recursive: true, force: true });
