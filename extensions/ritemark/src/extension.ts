@@ -72,7 +72,7 @@ import { registerPageCommands } from './browser/pageCommands';
 import { BrowserHistoryStore } from './browser/BrowserHistoryStore';
 import { BrowserNavigationRecorder, DID_NAVIGATE_COMMAND } from './browser/browserNavigationRecorder';
 import { BrowserPanelProvider } from './browser/BrowserPanelProvider';
-import { initDaemon } from './daemon/index';
+import { initDaemon, stopPhoneService } from './daemon/index';
 import { findReplacedTextTab, findStuckMarkdownTabs } from './utils/stickyTabHealer';
 import { applyFirstRunThemeSettings } from './firstRunThemeSettings';
 import { openControlCatalogueIfAsked } from './views/ControlCataloguePanel';
@@ -1206,6 +1206,7 @@ export function activate(context: vscode.ExtensionContext) {
 export async function deactivate() {
   // First and synchronous: a project switch's notes for the next window, now that this window is really going (#623).
   projectsHost?.switcher.writePendingNotes();
+  await stopPhoneService();
   await transcribeView?.prepareForShutdown();
   await unifiedViewProvider?.prepareForShutdown();
   await shutdownAnalytics();

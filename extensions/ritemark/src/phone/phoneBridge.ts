@@ -10,6 +10,7 @@ export interface PhoneBridgeDeps {
   workspaceState: Pick<Memento, 'get' | 'update'>;
   globalStoragePath: string;
   onUpdate(bot: PhoneBotRecord, update: TelegramUpdate, api: BotApi, signal: AbortSignal): Promise<void>;
+  onStart?(bot: PhoneBotRecord, api: BotApi, signal: AbortSignal): Promise<void>;
   baseUrl?: string;
 }
 
@@ -27,7 +28,15 @@ export function phoneBridgeFor(workspaceId: string) {
   return bridges.get(workspaceId);
 }
 
-/** Start the saved bots for a single folder. Activation and role turns are supplied by later PRs. */
+const registered = new Set<(workspaceId: string) => void>();
+
+/** Called when a folder's bridge is (re)created, e.g. after a new bot is saved, so setup can follow its states. */
+export function onDidRegisterPhoneBridge(listener: (workspaceId: string) => void): { dispose(): void } {
+  registered.add(listener);
+  return { dispose: () => { registered.delete(listener); } };
+}
+
+/** Start the saved bots for a single folder; the daemon's phone service creates it (PR 3b), and setup (PR 4b) uses the same pollers. */
 export function createPhoneBridge(deps: PhoneBridgeDeps) {
   const listeners = new Set<(event: PhoneStateChange) => void>();
   const pollers = new Map<string, PhonePoller>();
@@ -44,6 +53,8 @@ export function createPhoneBridge(deps: PhoneBridgeDeps) {
       api,
       memento: deps.workspaceState,
       acquireLock: botId => locks.acquireLock(botId),
+      // PR 3b: the hello, sent once by the window that holds the bot's lease.
+      onStart: signal => deps.onStart?.(bot, api, signal) ?? Promise.resolve(),
       onUpdate: (update, signal) => deps.onUpdate(bot, update, api, signal),
       onStateChange: state => {
         states.set(bot.roleId, state);
@@ -97,5 +108,8 @@ export function createPhoneBridge(deps: PhoneBridgeDeps) {
     },
   };
   bridges.set(deps.workspaceId, bridge);
+  for (const listener of registered) {
+    try { listener(deps.workspaceId); } catch { /* A listener cannot stop the bridge. */ }
+  }
   return bridge;
 }

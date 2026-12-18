@@ -1,6 +1,6 @@
 import type { Memento } from 'vscode';
 import type { PhoneBots } from './phoneBots';
-import { phoneBridgeFor } from './phoneBridge';
+import { onDidRegisterPhoneBridge, phoneBridgeFor } from './phoneBridge';
 import { setupWithQr, setupWithPastedKey, turnOff, type PhoneSetupResult } from './phoneSetup';
 import { telegramAppIdentity } from './telegramApp';
 import type { PhoneMessage, PhoneRequest, PhoneSetupStep, RolePhoneState } from './phoneProtocol';
@@ -64,7 +64,21 @@ export class PhoneSetupHost {
   private subscribedBridge: ReturnType<typeof phoneBridgeFor>;
   private disposed = false;
 
-  constructor(private readonly deps: Deps) {}
+  private registration: { dispose(): void } | undefined;
+
+  constructor(private readonly deps: Deps) {
+    // PR 3b: the daemon re-creates the folder's bridge when a bot is saved; follow the new one at once,
+    // so 'other computer' and 'stopped working' reach the card without waiting for its next message.
+    if (!deps.bridge) {
+      this.registration = onDidRegisterPhoneBridge(workspaceId => {
+        if (workspaceId !== this.deps.workspaceId || this.disposed) return;
+        this.bridge();
+        for (const target of this.watched.values()) {
+          if (!this.attempts.has(target.roleId)) void this.sendState(target);
+        }
+      });
+    }
+  }
 
   private bridge() {
     const bridge = (this.deps.bridge ?? phoneBridgeFor)(this.deps.workspaceId);
@@ -199,7 +213,8 @@ export class PhoneSetupHost {
         return;
       }
       // A replacement may have a paused poller. Stop it before changing the offset.
-      await bridge?.stopBot(workspaceId, roleId);
+      // Read the bridge again: saving the bot may have re-created it (review of #1376).
+      await this.bridge()?.stopBot(workspaceId, roleId);
       if (result.nextOffset !== undefined) {
         try {
           await workspaceState.update(`ritemark.phone.offset.${result.botId}`, result.nextOffset);
@@ -222,6 +237,7 @@ export class PhoneSetupHost {
   dispose() {
     this.disposed = true;
     this.bridgeSubscription?.dispose();
+    this.registration?.dispose();
     for (const attempt of this.attempts.values()) attempt.controller.abort();
     this.watched.clear();
   }

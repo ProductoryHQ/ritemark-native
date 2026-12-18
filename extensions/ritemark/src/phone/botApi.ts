@@ -4,6 +4,7 @@ export interface TelegramUser {
   is_bot: boolean;
   first_name: string;
   username?: string;
+  language_code?: string;
 }
 
 export interface TelegramChat {
@@ -59,7 +60,14 @@ type ApiResponse<T> =
   | { ok: true; result: T }
   | { ok: false; error_code: number; parameters?: { retry_after?: number } };
 
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+export class TelegramFileTooLargeError extends Error {
+  constructor() {
+    super('Telegram file is larger than 20 MB.');
+    this.name = 'TelegramFileTooLargeError';
+  }
+}
 
 export class BotApi {
   readonly #token: string;
@@ -75,8 +83,9 @@ export class BotApi {
     try {
       response = await fetch(`${this.baseUrl}/bot${this.#token}/${method}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params),
+        ...(params instanceof FormData ? { body: params } : {
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params),
+        }),
         signal: AbortSignal.any([AbortSignal.timeout(65_000), ...(signal ? [signal] : [])]),
         redirect: 'error',
       });
@@ -113,9 +122,30 @@ export class BotApi {
     }, signal);
   }
 
+  /**
+   * Tell Telegram every update below `offset` is handled, so no poller sees it again.
+   * A getUpdates call with that offset and no wait confirms them on Telegram's side.
+   */
+  async confirmUpdates(offset: number, signal?: AbortSignal): Promise<void> {
+    await this.request('getUpdates', { offset, timeout: 0, limit: 1, allowed_updates: ['message', 'callback_query'] }, signal);
+  }
+
   sendMessage(chatId: number, text: string, keyboard?: InlineKeyboard, signal?: AbortSignal): Promise<TelegramMessage> {
     return this.request('sendMessage', {
       chat_id: chatId, text, ...(keyboard ? { reply_markup: { inline_keyboard: keyboard } } : {}),
+    }, signal);
+  }
+
+  sendDocument(chatId: number, filename: string, bytes: Buffer, signal?: AbortSignal): Promise<TelegramMessage> {
+    const form = new FormData();
+    form.set('chat_id', String(chatId));
+    form.set('document', new Blob([Uint8Array.from(bytes)], { type: 'text/markdown' }), filename);
+    return this.request('sendDocument', form, signal);
+  }
+
+  editMessageText(chatId: number, messageId: number, text: string, signal?: AbortSignal): Promise<TelegramMessage> {
+    return this.request('editMessageText', {
+      chat_id: chatId, message_id: messageId, text, reply_markup: { inline_keyboard: [] },
     }, signal);
   }
 
@@ -164,7 +194,7 @@ export class BotApi {
       // Do not propagate a transport error containing the download URL.
       throw new Error('Telegram file download failed.');
     }
-    throw new Error('Telegram file is larger than 20 MB.');
+    throw new TelegramFileTooLargeError();
   }
 
   setMySettings(settings: { can_join_groups: boolean }, signal?: AbortSignal): Promise<boolean> {

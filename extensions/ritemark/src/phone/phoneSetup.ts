@@ -280,6 +280,9 @@ export async function setupWithPastedKey(deps: PhoneSetupDeps, options: PastedKe
           || message?.chat.type !== 'private' || message.chat.id !== from.id) continue;
         if (await untilAborted(signal, () => confirmOwner({ firstName: from.first_name, username: from.username }))) {
           const bot = { ...identity, ownerId: from.id };
+          // Before the record is saved (which re-creates the folder's bridge and starts a poller), Telegram
+          // itself forgets the setup messages, so no poller can answer them as phone messages (review of #1376).
+          await api.confirmUpdates(offset, signal);
           if (!await save(deps, options, bot, token)) return { ok: false, error: 'storage-error' };
           const finished = await finish(api, options);
           return { ok: true, ...bot, privacyPolicySet: false, finished, nextOffset: offset };
