@@ -1057,7 +1057,7 @@ async function run() {
       ]);
       assert.ok(JSON.stringify(requests.at(-1)?.params) === JSON.stringify({ type: 'apiKey', apiKey: key }));
       assert.strictEqual(JSON.stringify(requests).split(key).length, 2);
-      assert.deepStrictEqual(args, ['-c', 'cli_auth_credentials_store="ephemeral"']);
+      assert.deepStrictEqual(args, ['-c', 'cli_auth_credentials_store=ephemeral']);
       await notify(null);
       assert.strictEqual(disposals, 0);
       assert.ok(!reasons.includes('login-finished'));

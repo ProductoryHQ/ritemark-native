@@ -852,7 +852,8 @@ export class CodexManager {
   private buildAppServerArgs(launchMode: CodexLaunchMode | null): string[] {
     const args = launchMode === 'codex-app-server' ? [] : ['app-server'];
     if (this.config.isolatedTestHome) {
-      args.push('-c', 'cli_auth_credentials_store="ephemeral"');
+      // Bare value: Codex reads a -c value that isn't TOML as a string, and a quote can't pass a Windows .cmd shell launch
+      args.push('-c', 'cli_auth_credentials_store=ephemeral');
     }
     return args;
   }
