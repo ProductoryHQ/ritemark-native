@@ -14,6 +14,7 @@ const {
   systemRuntimeToolsRequired,
   parseClaudeAuthStatusJson,
   checkClaudeAuthStatus,
+  checkWindowsCredentialFile,
   describeUnusableAuthCheck,
 } = __testOnly;
 
@@ -185,6 +186,10 @@ const {
     ['no CLI answer + saved key + ANTHROPIC_API_KEY: the saved key', { platform: 'win32', cli: unusable, keySaved: true, envApiKey: true }, 'api-key'],
     ['no CLI answer on macOS: the Keychain item', { platform: 'darwin', cli: unusable, keychainSignedIn: true }, 'claude-oauth'],
     ['#703: no CLI answer on Windows, no key: signed out (cmdkey no longer counts)', { platform: 'win32', cli: unusable, keychainSignedIn: true }, null],
+    ['#703: no CLI answer on Windows, credentials file present', { platform: 'win32', cli: unusable, windowsCredentialsPresent: true }, 'claude-oauth'],
+    ['#703: no CLI answer + saved key on Windows: the credentials file (a plan) before the key, as on macOS', { platform: 'win32', cli: unusable, windowsCredentialsPresent: true, keySaved: true }, 'claude-oauth'],
+    ['CLI signed out on Windows, fallback file does not count', { platform: 'win32', cli: said(null), windowsCredentialsPresent: true }, null],
+    ['Windows credentials file is not a macOS fallback', { platform: 'darwin', cli: unusable, windowsCredentialsPresent: true }, null],
     ['no CLI answer, ANTHROPIC_API_KEY in the environment', { platform: 'win32', cli: unusable, envApiKey: true }, 'api-key'],
     ['no CLI answer on macOS, no Keychain item, ANTHROPIC_API_KEY', { platform: 'darwin', cli: unusable, keychainSignedIn: false, envApiKey: true }, 'api-key'],
     ['no CLI answer and nothing else', { platform: 'darwin', cli: unusable, keychainSignedIn: false }, null],
@@ -198,6 +203,39 @@ const {
     describeUnusableAuthCheck({ reason: 'timeout', status: null, elapsedMs: 5004, stdoutBytes: 0, stderrBytes: 12 }),
     "Claude's sign-in check gave no usable answer: timeout (exit none, 5004 ms, stdout 0 bytes, stderr 12 bytes).",
   );
+}
+
+async function testWindowsCredentialFile() {
+  const home = '/fake/home';
+  const customDir = '/fake/config';
+  const signedIn = '{"claudeAiOauth":{"accessToken":"placeholder"}}';
+  for (const [contents, expected] of [
+    [signedIn, true],
+    ['', false],
+    ['{}', false],
+    ['null', false],
+    ['{"claudeAiOauth":null}', false],
+    ['{"claudeAiOauth":{"refreshToken":"placeholder"}}', false],
+    ['{"accessToken":"placeholder"}', false],
+    ['{"claudeAiOauth":{"accessToken":', false],
+    ['{"claudeAiOauth":{"accessToken":null}}', false],
+    ['{"claudeAiOauth":{"accessToken":""}}', false],
+    ['{"claudeAiOauth":{"accessToken":"  "}}', false],
+  ] as const) {
+    assert.strictEqual(await checkWindowsCredentialFile(home, '', async (file) => {
+      assert.strictEqual(file, join(home, '.claude', '.credentials.json'));
+      return contents;
+    }), expected);
+  }
+  assert.strictEqual(await checkWindowsCredentialFile(home, customDir, async (file) => {
+    assert.strictEqual(file, join(customDir, '.credentials.json'));
+    return signedIn;
+  }), true);
+  // Missing or unreadable files cannot establish sign-in.
+  assert.strictEqual(await checkWindowsCredentialFile(home, customDir, async () => {
+    throw new Error('Missing or unreadable');
+  }), false);
+  console.log('Windows credentials file tests passed');
 }
 
 // Git and Node.js are asked for only with a system-installed runtime on Windows:
@@ -632,6 +670,8 @@ async function testSetupStatusProbe() {
     // Each probe asks again: a key removed since reads as none.
     registerAnthropicKeyReader(async () => undefined);
     assert.strictEqual((await getSetupStatus()).state, 'needs-auth');
+    registerAnthropicKeyReader(async () => '   ');
+    assert.strictEqual((await getSetupStatus()).state, 'needs-auth');
     registerAnthropicKeyReader(async () => PLACEHOLDER_KEY);
 
     // A Claude.ai sign-in still wins over the saved key, and the diagnostics say so from this probe's own answer.
@@ -844,9 +884,10 @@ async function testWindowsColdStart() {
     LOCALAPPDATA: process.env.LOCALAPPDATA,
     APPDATA: process.env.APPDATA,
     USERPROFILE: process.env.USERPROFILE,
+    CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
     ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
   };
-  const restore = (name: 'PATH' | 'LOCALAPPDATA' | 'APPDATA' | 'USERPROFILE' | 'ANTHROPIC_API_KEY') => {
+  const restore = (name: 'PATH' | 'LOCALAPPDATA' | 'APPDATA' | 'USERPROFILE' | 'CLAUDE_CONFIG_DIR' | 'ANTHROPIC_API_KEY') => {
     if (saved[name] === undefined) delete process.env[name];
     else process.env[name] = saved[name];
   };
@@ -855,6 +896,7 @@ async function testWindowsColdStart() {
   process.env.LOCALAPPDATA = dir;
   process.env.APPDATA = dir;
   process.env.USERPROFILE = dir;
+  process.env.CLAUDE_CONFIG_DIR = dir;
   process.env.RITEMARK_FAKE_CLAUDE = dir;
   delete process.env.ANTHROPIC_API_KEY;
   try {
@@ -867,12 +909,36 @@ async function testWindowsColdStart() {
     assert.ok(status.result.diagnostics.some((line) => line.startsWith("Claude's sign-in check gave no usable answer: no-json")));
     assert.strictEqual(readFileSync(join(dir, 'cmdkey-calls'), 'utf-8'), '', 'cmdkey is no longer asked');
 
-    // A key saved in Ritemark still makes it ready.
+    // Local OAuth evidence is used only when the CLI gives no usable answer; like the Keychain, it outranks a saved key.
+    const credentialsFile = join(dir, '.credentials.json');
+    writeFileSync(credentialsFile, '{"claudeAiOauth":{"accessToken":"placeholder-oauth"}}');
+    clearSetupCache();
+    const fromFile = await captureWarnings(() => getSetupStatus());
+    assert.strictEqual(fromFile.result.state, 'ready');
+    assert.strictEqual(fromFile.result.authMethod, 'claude-oauth');
+    const fileLine = 'Claude counts as signed in from its Windows credentials file, since its own check gave no usable answer.';
+    assert.ok(fromFile.result.diagnostics.includes(fileLine));
+    assert.ok(fromFile.warnings.includes(`[ritemark] ${fileLine}`));
+    assert.ok(!JSON.stringify(fromFile).includes('placeholder-oauth'));
+
+    writeFileSync(join(dir, 'auth'), '{"loggedIn":false}');
+    clearSetupCache();
+    assert.strictEqual((await getSetupStatus()).state, 'needs-auth');
+
+    // A key saved in Ritemark makes it ready even when the CLI explicitly says signed out.
     registerAnthropicKeyReader(async () => PLACEHOLDER_KEY);
+    assert.strictEqual((await getSetupStatus()).authMethod, 'api-key');
+    // No usable CLI answer, a key saved and the credentials file: the sign-in (a plan) before the key, as on macOS.
+    writeFileSync(join(dir, 'auth'), 'Welcome to Claude Code');
+    clearSetupCache();
+    assert.strictEqual((await captureWarnings(() => getSetupStatus())).result.authMethod, 'claude-oauth');
+    // Without the credentials file, the saved key.
+    rmSync(credentialsFile);
+    clearSetupCache();
     assert.strictEqual((await captureWarnings(() => getSetupStatus())).result.authMethod, 'api-key');
   } finally {
     Object.defineProperty(process, 'platform', { value: saved.platform, configurable: true });
-    for (const name of ['PATH', 'LOCALAPPDATA', 'APPDATA', 'USERPROFILE', 'ANTHROPIC_API_KEY'] as const) restore(name);
+    for (const name of ['PATH', 'LOCALAPPDATA', 'APPDATA', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'ANTHROPIC_API_KEY'] as const) restore(name);
     delete process.env.RITEMARK_FAKE_CLAUDE;
     registerAnthropicKeyReader(null);
     clearSetupCache();
@@ -882,6 +948,7 @@ async function testWindowsColdStart() {
 }
 
 async function main() {
+  await testWindowsCredentialFile();
   await testOnboardingStatus();
   await testSetupStatusProbe();
   await testAuthCheckReasons();

@@ -12,6 +12,7 @@
  */
 
 import { existsSync, readFileSync } from 'fs';
+import { readFile } from 'fs/promises';
 import { join, dirname } from 'path';
 import { homedir } from 'os';
 import { getCurrentPlatform } from '../utils/platform';
@@ -109,7 +110,7 @@ interface SavedKeyAnswer {
 async function readAnthropicKeySaved(): Promise<SavedKeyAnswer> {
   if (!anthropicKeyReader) return { saved: false };
   try {
-    return { saved: Boolean(await anthropicKeyReader()) };
+    return { saved: Boolean((await anthropicKeyReader())?.trim()) };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.warn(`[ritemark] Claude check: the saved Anthropic key could not be read, so it counts as none (${detail})`);
@@ -180,8 +181,10 @@ export interface ClaudeAuthEvidence {
   cli: ClaudeAuthCheck;
   /** An Anthropic key is saved in Ritemark (the key reader's answer). */
   keySaved: boolean;
-  /** macOS: Claude Code's Keychain item exists. Read only when the decision needs it (`needsKeychainCheck`). */
+  /** macOS: Claude Code's Keychain item exists. */
   keychainSignedIn?: boolean;
+  /** Windows: Claude Code's credentials file contains an OAuth access token field. */
+  windowsCredentialsPresent?: boolean;
   /** `ANTHROPIC_API_KEY` is set in the extension host's environment. */
   envApiKey: boolean;
 }
@@ -469,6 +472,29 @@ async function checkKeychainAuth(): Promise<boolean> {
   }
 }
 
+/** Replaced in tests (`setWindowsCredentialCheck`) so a test never reads the developer's own credentials file. */
+let windowsCredentialCheck: () => Promise<boolean> = () => checkWindowsCredentialFile();
+
+/** Local evidence only: Claude Code on Windows stores OAuth credentials in its config directory. */
+async function checkWindowsCredentialFile(
+  home = homedir(),
+  configDir = process.env.CLAUDE_CONFIG_DIR,
+  readCredentials: (file: string) => Promise<string> = (file) => readFile(file, 'utf8'),
+): Promise<boolean> {
+  try {
+    const file = join(configDir?.trim() || join(home, '.claude'), '.credentials.json');
+    const credentials = JSON.parse(await readCredentials(file));
+    const oauth: unknown = credentials?.claudeAiOauth;
+    // Check only field presence. Never access the token value or log file contents or parse errors.
+    if (typeof oauth !== 'object' || oauth === null) return false;
+    // A null or empty token is no sign-in (#1403 review); the value itself is only tested, never kept or logged
+    const token: unknown = (oauth as Record<string, unknown>).accessToken;
+    return typeof token === 'string' && token.trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function parseClaudeAuthStatusJson(output: string): ClaudeAuthMethod | undefined {
   try {
     const status = JSON.parse(output) as ClaudeAuthStatusJson;
@@ -539,10 +565,11 @@ function describeUnusableAuthCheck(unusable: ClaudeAuthCheckUnusable): string {
  * 1. The CLI says signed in: its own method. A Claude.ai sign-in still wins over a saved key.
  * 2. The CLI says signed out: a key saved in Ritemark makes it `api-key` (#541); else signed out.
  * 3. The CLI gave no usable answer (the reason is logged):
- *    - on macOS, Claude Code's Keychain item counts as a Claude.ai sign-in, ahead of a saved key, so a person with a
- *      plan isn't billed on their API key without being told (the Development manager, 16 November). On Windows
- *      nothing does: cmdkey's listing names its filter in its header, so it read as signed in on every PC (#703);
- *    - then a key saved in Ritemark: `api-key`;
+ *    - on macOS, Claude Code's Keychain item, and on Windows its OAuth credentials file (#703; cmdkey's listing named
+ *      its filter in its header, so it read as signed in on every PC), count as a Claude.ai sign-in, ahead of a saved
+ *      key, so a person with a plan isn't billed on their API key without being told (the Development manager,
+ *      16 November). This is local evidence only, since the CLI did not confirm the sign-in;
+ *    - then a key saved in Ritemark: `api-key` (#541);
  *    - then `ANTHROPIC_API_KEY` in the environment, the weakest signal; else signed out.
  */
 export function detectClaudeAuthMethod(evidence: ClaudeAuthEvidence): ClaudeAuthMethod {
@@ -550,7 +577,8 @@ export function detectClaudeAuthMethod(evidence: ClaudeAuthEvidence): ClaudeAuth
     if (evidence.cli.method !== null) return evidence.cli.method;
     return evidence.keySaved ? 'api-key' : null;
   }
-  if (evidence.platform === 'darwin' && evidence.keychainSignedIn) {
+  if ((evidence.platform === 'darwin' && evidence.keychainSignedIn)
+    || (evidence.platform === 'win32' && evidence.windowsCredentialsPresent)) {
     return 'claude-oauth';
   }
   if (evidence.keySaved) {
@@ -560,11 +588,6 @@ export function detectClaudeAuthMethod(evidence: ClaudeAuthEvidence): ClaudeAuth
     return 'api-key';
   }
   return null;
-}
-
-/** The decision reads the Keychain only on macOS, after an unusable CLI answer. */
-function needsKeychainCheck(platform: NodeJS.Platform, cli: ClaudeAuthCheck): boolean {
-  return platform === 'darwin' && !('method' in cli);
 }
 
 interface ClaudeAuthProbe {
@@ -583,16 +606,25 @@ async function probeClaudeAuth(platform: NodeJS.Platform, binaryPath: string): P
     diagnostics.push(line);
   }
 
-  const keychainSignedIn = needsKeychainCheck(platform, cli) ? await keychainCheck() : undefined;
+  // Only after an unusable CLI answer; a local sign-in outranks a saved key, so it is read whether or not one is saved
+  const needsLocalCheck = !('method' in cli);
+  const keychainSignedIn = needsLocalCheck && platform === 'darwin' ? await keychainCheck() : undefined;
+  const windowsCredentialsPresent = needsLocalCheck && platform === 'win32' ? await windowsCredentialCheck() : undefined;
   const authMethod = detectClaudeAuthMethod({
     platform,
     cli,
     keySaved: key.saved,
     keychainSignedIn,
+    windowsCredentialsPresent,
     envApiKey: Boolean(process.env.ANTHROPIC_API_KEY),
   });
   if (keychainSignedIn && authMethod === 'claude-oauth') {
     const line = 'Claude counts as signed in from its macOS Keychain item, since its own check gave no usable answer.';
+    console.warn(`[ritemark] ${line}`);
+    diagnostics.push(line);
+  }
+  if (windowsCredentialsPresent && authMethod === 'claude-oauth') {
+    const line = 'Claude counts as signed in from its Windows credentials file, since its own check gave no usable answer.';
     console.warn(`[ritemark] ${line}`);
     diagnostics.push(line);
   }
@@ -854,8 +886,13 @@ export const __testOnly = {
   systemRuntimeToolsRequired,
   parseClaudeAuthStatusJson,
   checkClaudeAuthStatus,
+  checkWindowsCredentialFile,
   describeUnusableAuthCheck,
   /** Replace the macOS Keychain check; `null` restores the real one. */
+  /** Replace the Windows credentials-file check; `null` restores the real one. */
+  setWindowsCredentialCheck(check: (() => Promise<boolean>) | null): void {
+    windowsCredentialCheck = check ?? (() => checkWindowsCredentialFile());
+  },
   setKeychainCheck(check: (() => Promise<boolean>) | null): void {
     keychainCheck = check ?? checkKeychainAuth;
     invalidateStatus();
