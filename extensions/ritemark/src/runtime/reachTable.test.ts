@@ -114,4 +114,9 @@ assert.equal(kinds.feet['claude-code']?.extras, 2, 'two commands, no agents');
 // A Claude plugin's MCP server: `plugin:<plugin>:<server>` (review of #1394)
 assert.deepEqual(ownEntry('claude-code', { kind: 'connector', name: 'plugin:docs-kit:drive', origin: 'ai-own' }), { kind: 'connector', name: 'drive', source: 'Connector from the docs-kit plugin' });
 assert.equal(ownEntry('claude-code', { kind: 'connector', name: 'figma', origin: 'ai-own' })?.source, 'Connector in your Claude settings');
+// Signed out with its list unknown: how to see it; a list read from files (ChatGPT) never gets the line (#1394)
+const signedOut = reachTable({ ...data, byRuntime: {} }, ['claude-code', 'codex'], { 'claude-code': 'signed-out', codex: 'signed-out' });
+assert.equal(signedOut.feet['claude-code']?.signIn, "Sign in to see Claude's own skills and connectors.");
+assert.equal(signedOut.feet.codex?.signIn, undefined, 'ChatGPT’s list comes from its files');
+assert.equal(reachTable(data, ['claude-code'], { 'claude-code': 'signed-out' }).feet['claude-code']?.signIn, undefined, 'a list it already gave needs no sign-in line');
 console.log('reachTable: ok');

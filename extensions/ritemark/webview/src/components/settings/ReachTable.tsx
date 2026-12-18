@@ -163,6 +163,10 @@ export function ReachTable({ data, columns, states, onOpenFile, initialWidth = 0
               {group.rows.length === 0 && (
                 <tr><td colSpan={columns.length + 1} className="pb-2 text-[12px] text-[var(--r-ink-muted)]">{group.id === 'project' ? 'No skills in .agents/skills here yet.' : 'No skills or connectors of their own found yet.'}</td></tr>
               )}
+              {/* An AI signed out whose own list only a signed-in start gives: say how to see it (the Experience lead, #1394) */}
+              {group.id === 'own' && columns.filter((id) => model.feet[id]?.signIn).map((id) => (
+                <tr key={`sign-in:${id}`}><td colSpan={columns.length + 1} data-reach-sign-in={id} className="pb-1 text-[12px] text-[var(--r-ink-muted)]">{model.feet[id]!.signIn}</td></tr>
+              ))}
               {group.rows.map((row) => (
                 <tr key={row.key} data-reach-row={row.key} className="border-t border-[var(--r-hairline)]">
                   <th scope="row" className="py-1.5 pr-3 text-left align-middle font-normal">
@@ -207,6 +211,7 @@ export function ReachTable({ data, columns, states, onOpenFile, initialWidth = 0
               <section key={id} data-reach-block={id} className="rounded-md border border-[var(--r-hairline)] px-3 py-2">
                 <h4 className="m-0 text-[13px] font-semibold text-[var(--r-ink-strong)]">{AGENTS[id].label}</h4>
                 {block?.note && <Note>{block.note}</Note>}
+                {model.feet[id]?.signIn && <div data-reach-sign-in={id} className="pt-0.5 text-[12px] text-[var(--r-ink-muted)]">{model.feet[id]!.signIn}</div>}
                 {block?.rows.map((row) => <Row key={row.key} row={row} />)}
                 {block?.empty && <div data-reach-empty className="pt-1 text-[12px] text-[var(--r-ink-muted)]">No skills or connectors of its own found yet.</div>}
                 <div className="mt-2"><Manage id={id} foot={model.feet[id]!} fileFound={fileFound(id)} onOpenFile={onOpenFile} /></div>

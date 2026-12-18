@@ -104,4 +104,11 @@ const section = renderToStaticMarkup(createElement(ReachSection, {
 assert.match(section, /<h3[^>]*>Each AI&#x27;s agents<\/h3>/)
 assert.ok(!/<h3[^>]*>Each AI&#x27;s own<\/h3>/.test(section), 'the table’s group keeps “Each AI’s own”; the list no longer does')
 assert.ok(section.includes('>Claude</div>'), 'its per-AI subheading stays')
+// Claude signed out, its list unknown: the sign-in line in its block and under the table's own rows; ChatGPT keeps
+// "none found" (its list comes from its files) (the Experience lead, #1394)
+const signInLine = "Sign in to see Claude&#x27;s own skills and connectors."
+assert.match(narrow, new RegExp(`data-reach-block="claude-code"[^]*?Not signed in</span><div data-reach-sign-in="claude-code"[^>]*>${signInLine}`))
+assert.ok(wide.includes(`data-reach-sign-in="claude-code"`) && wide.includes(signInLine), 'in the full table too')
+const chatgptOut = renderToStaticMarkup(createElement(ReachTable, { data: { ...data, fromFiles: { codex: [] } }, columns: ['codex'], states: { codex: 'signed-out' }, initialWidth: 400 }))
+assert.ok(!chatgptOut.includes('data-reach-sign-in') && chatgptOut.includes('No skills or connectors of its own found yet.'), 'ChatGPT signed out: none found, no sign-in line')
 console.log('reachTable (webview): ok')

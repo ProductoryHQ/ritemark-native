@@ -43,6 +43,11 @@ export interface ReachTableGroup {
 export interface ReachColumnFoot {
   /** Its own list is not known (null cells): the table says what a blank means. */
   unknown?: boolean;
+  /**
+   * Its own list comes only from a signed-in start and it is signed out: what to do to see it (the Experience lead,
+   * #1394). An AI whose list Ritemark reads from its files (ChatGPT) never gets it.
+   */
+  signIn?: string;
   /** Said in the column, under its name, when the AI can't be read or isn't ready. */
   note?: string;
   /** What it also offers that the table doesn't list as rows: its own commands and agents. */
@@ -181,7 +186,10 @@ export function reachTable(data: ReachTableData, columns: AgentId[], states: Par
 
   for (const id of columns) {
     const items = usable(id) ? ownItems(data, id) : null;
-    feet[id] = { note: columnNote(id, states[id] ?? 'ready', items !== null), unknown: items === null, extras: 0, manage: MANAGE[id] };
+    feet[id] = {
+      note: columnNote(id, states[id] ?? 'ready', items !== null), unknown: items === null, extras: 0, manage: MANAGE[id],
+      ...(states[id] === 'signed-out' && items === null ? { signIn: `Sign in to see ${label(id)}'s own skills and connectors.` } : {}),
+    };
     for (const item of items ?? []) {
       if (item.origin === 'project') {
         // Only skills are project skill rows (review of #1394): a project command (`.claude/commands`) is counted as a
