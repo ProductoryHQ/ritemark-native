@@ -86,15 +86,17 @@ test('unterminated angle destinations do not cause quadratic scanning', () => {
   scanCpuTime(large);
   const smallSamples = [];
   const largeSamples = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 9; i++) {
     smallSamples.push(scanCpuTime(small));
     largeSamples.push(scanCpuTime(large));
   }
-  const smallMedian = smallSamples.sort((a, b) => a - b)[2];
-  const largeMedian = largeSamples.sort((a, b) => a - b)[2];
+  const smallMedian = smallSamples.sort((a, b) => a - b)[4];
+  const largeMedian = largeSamples.sort((a, b) => a - b)[4];
 
-  // Rescanning the remaining line for each '<' costs about 100x on 10x the input.
-  assert.ok(largeMedian < smallMedian * 40,
+  // A linear scan measures 10-20x on 10x the input; rescanning the remaining line for each '<'
+  // measures about 100x. 60x keeps a wide margin on both sides.
+  assert.ok(smallMedian > 0, 'the small scan used no measurable CPU time');
+  assert.ok(largeMedian < smallMedian * 60,
     `10x input used ${(largeMedian / smallMedian).toFixed(1)}x CPU time (${smallMedian} µs vs ${largeMedian} µs)`);
 });
 
