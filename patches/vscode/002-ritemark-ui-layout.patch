@@ -74,6 +74,12 @@ Sprint 159, PR 1 and #924: a place may carry a boolean `setting` and its `settin
   supplies the default for the fresh profile's seed and for the cached row before the extension registers.
   Application and user settings take precedence there and when layout.ts decides whether to restore the place.
   The extension's views keep the row in sync live through `config.<setting>`. Test: ritemarkFrame.test.ts.
+Sprint 198, PR 6 (#1318): a profile upgraded from 2.5 has the Toolbox place cached under its 2.5 name, "Agents" with
+  the robot icon, and drew it until the extension registered the place (136 ms on 2.6.0 RC1). ritemarkSeedPlaces now
+  also rewrites a cached placeholder (workbench.activity.placeholderViewlets) of a renamed place that still carries
+  its old name (RITEMARK_RENAMED_PLACES: ritemark-agent-library, "Agents") to the manifest's title and icon, for
+  every profile, before the row is made; every other entry and field stays, and a rewritten entry no longer
+  matches, so it runs once. Test: ritemarkFrame.test.ts (#1318).
 diff --git a/src/vs/workbench/api/browser/viewsExtensionPoint.ts b/src/vs/workbench/api/browser/viewsExtensionPoint.ts
 index 833787070f3..e4fa4a207e5 100644
 --- a/src/vs/workbench/api/browser/viewsExtensionPoint.ts
@@ -1478,10 +1484,10 @@ index bfc8839cc65..745739c61f4 100644
  		};
 diff --git a/src/vs/workbench/browser/ritemarkFrame.ts b/src/vs/workbench/browser/ritemarkFrame.ts
 new file mode 100644
-index 00000000000..ba85fa02b25
+index 00000000000..f0eb2251144
 --- /dev/null
 +++ b/src/vs/workbench/browser/ritemarkFrame.ts
-@@ -0,0 +1,542 @@
+@@ -0,0 +1,584 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -1837,10 +1843,11 @@ index 00000000000..ba85fa02b25
 + */
 +export function ritemarkSeedPlaces(storageService: IStorageService, pinnedKey: string, placeholderKey: string, frame = ritemarkFrame): void {
 +	const places = frame.places.filter(entry => entry.order !== undefined);
++	const extension = ritemarkBuiltinExtensionLocation(frame);
++	ritemarkRenameCachedPlaces(storageService, placeholderKey, frame, extension);
 +	if (!places.length || storageService.get(pinnedKey, StorageScope.PROFILE) !== undefined) {
 +		return;
 +	}
-+	const extension = ritemarkBuiltinExtensionLocation(frame);
 +	storageService.store(pinnedKey, JSON.stringify(places.map(entry => ({ id: entry.id, pinned: true, visible: !entry.setting || entry.settingDefault === true, order: entry.order }))), StorageScope.PROFILE, StorageTarget.USER);
 +	storageService.store(placeholderKey, JSON.stringify(places.map(entry => ({
 +		id: entry.id,
@@ -1850,6 +1857,47 @@ index 00000000000..ba85fa02b25
 +			? { isBuiltin: false, views: [{ when: `config.${entry.setting}` }] } // shown only while its setting is on
 +			: { isBuiltin: true, views: [{}] }), // shown while its views register, a moment after its container (paneCompositeBar.ts, shouldBeHidden)
 +	}))), StorageScope.PROFILE, StorageTarget.MACHINE);
++}
++
++/** A place's name in an older Ritemark, as its profile cached it: the place's id and that old name. */
++const RITEMARK_RENAMED_PLACES: ReadonlyMap<string, string> = new Map([
++	['workbench.view.extension.ritemark-agent-library', 'Agents'], // 2.5's name (robot icon); Toolbox since 2.6 (#1318)
++]);
++
++/**
++ * Sprint 198 (#1318): a profile upgraded from 2.5 has a renamed place cached under its old name and icon, and VS Code
++ * drew that placeholder until the extension registered the place (2.5's "Agents" for 136 ms before Toolbox). Only a
++ * cached entry for a renamed place that still carries the old name is rewritten, to the manifest's title and icon;
++ * every other entry and field stays as the person has it, and a rewritten entry no longer matches, so it runs once.
++ */
++function ritemarkRenameCachedPlaces(storageService: IStorageService, placeholderKey: string, frame: IRitemarkFrame, extension: URI | undefined): void {
++	const raw = storageService.get(placeholderKey, StorageScope.PROFILE);
++	if (!raw) {
++		return;
++	}
++	let cached: unknown;
++	try {
++		cached = JSON.parse(raw);
++	} catch {
++		return;
++	}
++	if (!Array.isArray(cached)) {
++		return;
++	}
++	let renamed = false;
++	const rewritten = cached.map(entry => {
++		const oldName = entry && typeof entry === 'object' ? RITEMARK_RENAMED_PLACES.get(entry.id) : undefined;
++		const place = oldName !== undefined && entry.name === oldName ? frame.places.find(candidate => candidate.id === entry.id) : undefined;
++		if (!place || place.title === oldName) {
++			return entry;
++		}
++		renamed = true;
++		const { themeIcon: _themeIcon, ...rest } = entry;
++		return { ...rest, name: place.title, iconUrl: extension && place.icon ? joinPath(extension, place.icon).toJSON() : entry.iconUrl };
++	});
++	if (renamed) {
++		storageService.store(placeholderKey, JSON.stringify(rewritten), StorageScope.PROFILE, StorageTarget.MACHINE);
++	}
 +}
 +
 +// --- The desk of a project opened for the first time (R3) --------------------------------------------------------
@@ -2706,10 +2754,10 @@ index ef3388a877f..873b2dbf292 100644
  
 diff --git a/src/vs/workbench/test/browser/ritemarkFrame.test.ts b/src/vs/workbench/test/browser/ritemarkFrame.test.ts
 new file mode 100644
-index 00000000000..34d7c84fbd7
+index 00000000000..f6aaafb27c2
 --- /dev/null
 +++ b/src/vs/workbench/test/browser/ritemarkFrame.test.ts
-@@ -0,0 +1,272 @@
+@@ -0,0 +1,313 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -2822,6 +2870,47 @@ index 00000000000..34d7c84fbd7
 +				{ id: 'workbench.view.extension.ritemark-slide-library', name: 'Slide library', icon: 'media/slide-library-icon.svg', isBuiltin: false, views: [{ when: 'config.ritemark.features.decks' }] },
 +			],
 +			storedLeftAlone: ['[{"id":"workbench.view.search","pinned":true,"visible":true}]', undefined],
++		});
++	});
++
++	test('#1318: a profile upgraded from 2.5 gets Toolbox for its cached "Agents" placeholder, once, and nothing else changes', () => {
++		const id = 'workbench.view.extension.ritemark-agent-library';
++		const frame = readRitemarkFrame({ ...manifest, places: [...manifest.places, { id, title: 'Toolbox', order: 0.7, icon: 'media/toolbox-icon.svg' }] });
++		const pinned = '[{"id":"workbench.view.search","pinned":true,"visible":true}]';
++		const others = [
++			{ id: 'workbench.view.extension.ritemark-home', name: 'Home', iconUrl: { scheme: 'file', path: '/old/ritemark/media/home-icon.svg' }, isBuiltin: true, views: [{}] },
++			{ id: 'workbench.view.search', name: 'Agents', themeIcon: { id: 'search' }, isBuiltin: true },
++		];
++		const old = { id, name: 'Agents', iconUrl: { scheme: 'file', path: '/old/ritemark/media/agent-library-icon.svg' }, isBuiltin: false, views: [{ when: 'x' }] };
++
++		const upgraded = store.add(new TestStorageService());
++		upgraded.store('pinned', pinned, StorageScope.PROFILE, 0);
++		upgraded.store('placeholders', JSON.stringify([others[0], old, others[1]]), StorageScope.PROFILE, 1);
++		ritemarkSeedPlaces(upgraded, 'pinned', 'placeholders', frame);
++		const once = upgraded.get('placeholders', StorageScope.PROFILE);
++		ritemarkSeedPlaces(upgraded, 'pinned', 'placeholders', frame);
++		const rewritten = JSON.parse(once ?? '[]');
++
++		const current = store.add(new TestStorageService());
++		const toolbox = JSON.stringify([{ ...old, name: 'Toolbox' }]);
++		current.store('placeholders', toolbox, StorageScope.PROFILE, 1);
++		current.store('pinned', pinned, StorageScope.PROFILE, 0);
++		ritemarkSeedPlaces(current, 'pinned', 'placeholders', frame);
++
++		assert.deepStrictEqual({
++			rewritten: rewritten.map((entry: { iconUrl?: { path: string } }) => ({ ...entry, iconUrl: entry.iconUrl?.path.match(/\/ritemark\/(media\/.*)$/)?.[1] })),
++			idempotent: upgraded.get('placeholders', StorageScope.PROFILE) === once,
++			pinnedKept: upgraded.get('pinned', StorageScope.PROFILE),
++			currentLeftAlone: current.get('placeholders', StorageScope.PROFILE),
++		}, {
++			rewritten: [
++				{ ...others[0], iconUrl: 'media/home-icon.svg' },
++				{ id, name: 'Toolbox', iconUrl: 'media/toolbox-icon.svg', isBuiltin: false, views: [{ when: 'x' }] },
++				{ ...others[1], iconUrl: undefined },
++			],
++			idempotent: true,
++			pinnedKept: pinned,
++			currentLeftAlone: toolbox,
 +		});
 +	});
 +

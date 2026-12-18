@@ -1180,7 +1180,7 @@ export class AgentSession {
     if (!this._onReach) return;
     try {
       const ritemarkServers = Object.keys(this._mcpServers ?? {});
-      const projectNames = listProjectClaudeNames(this._workspacePath);
+      const projectNames = listProjectClaudeNames(this._workspacePath, { allSkills: true });
       const initLike = init as ClaudeInitLike;
       this._onReach(claudeReach(initLike, null, ritemarkServers, projectNames));
       const qs = this._queryStream as { supportedCommands?: () => Promise<ClaudeCommandLike[]> } | undefined;

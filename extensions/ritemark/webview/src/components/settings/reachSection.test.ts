@@ -2,20 +2,10 @@
  * Sprint 186 R9 (PR 5b): "What each AI can use" and "Each AI's own". Run (from webview/): npx tsx src/components/settings/reachSection.test.ts
  */
 import assert from 'node:assert/strict';
-import { ageWords, filterEachAiOwn, reachCells, reachColumns } from './ReachSection';
+import { ageWords, filterEachAiOwn, reachColumns } from './ReachSection';
 import type { EachAiOwnRowV1 } from '../../../../src/settings/reachSettings';
 
-const data = {
-  type: 'settings:reach' as const,
-  ritemarkTools: Array.from({ length: 9 }, (_, i) => ({ group: 'board', name: `t${i}`, description: '' })),
-  projectSkills: [{ name: 'cite-sources', description: 'Cite' }],
-  byRuntime: { opencode: { items: [{ kind: 'command' as const, name: 'init', origin: 'ai-own' as const }, { kind: 'skill' as const, name: 'cite-sources', origin: 'project' as const }], at: 1 } },
-  eachAiOwn: [],
-  revealLabel: 'Reveal in Finder',
-};
-assert.deepEqual(reachCells(data, 'opencode'), { ritemark: 9, project: 1, own: 1 }, 'its own tools only, not the project’s it also reported');
-assert.deepEqual(reachCells(data, 'claude-code'), { ritemark: 9, project: 1, own: null }, 'not known yet');
-assert.deepEqual(reachCells(data, 'codex'), { ritemark: 9, project: 1, own: null }, 'ChatGPT: never read, managed in ChatGPT');
+// The per-item table is tested in src/runtime/reachTable.test.ts and in reachTable.test.ts beside this file.
 
 // Columns: the model menu's order, without an AI Settings hides (review of #1266)
 assert.deepEqual(reachColumns({ gemini: true, opencode: true }), ['claude-code', 'codex', 'opencode', 'gemini']);
