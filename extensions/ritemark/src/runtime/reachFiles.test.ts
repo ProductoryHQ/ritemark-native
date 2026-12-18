@@ -8,6 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { aiHomes, claudeFolderSkills, codexReachFromFiles, geminiReachFromFiles, geminiConfigFile, mcpConfigServers, opencodeConfigFile, parseCodexConfig, pluginLabel, reachConfigFile } from './reachFiles';
 import { reachSettings } from '../settings/reachSettings';
+import { listProjectSkills } from '../agent/discovery';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-reach-files-'));
 const write = (rel: string, text: string) => {
@@ -44,6 +45,9 @@ skill('.gemini/config', 'eesti-keeletoimetus', 'Edits Estonian');
 skill('.gemini/config/plugins/docs-kit', 'outline', 'Outlines');
 write('.gemini/config/plugins/docs-kit/mcp_config.json', JSON.stringify({ mcpServers: { drive: { command: 'npx' } } }));
 skill('.claude', 'pakkumise-tegija', 'Makes an offer');
+// Not offered as a /command, but still a skill the AI uses (review of #1394)
+write('.claude/skills/house-rules/SKILL.md', '---\nname: house-rules\ndescription: Applies the house rules\nuser-invocable: false\n---\nBody\n');
+write('.codex/skills/background/SKILL.md', '---\nname: background\ndescription: Background\nuser-invocable: false\n---\nBody\n');
 write('.config/opencode/opencode.json', '{}');
 
 // Everything under the home, with its bytes and time, to prove nothing was written
@@ -76,6 +80,7 @@ assert.deepEqual(codex.map((item) => [item.kind, item.name, item.place, item.plu
   ['connector', 'cloudflare-docs', 'settings', undefined],
   ['connector', 'Gmail', 'account', 'gmail'],
   ['connector', 'Outlook Email', 'account', 'outlook-email'],
+  ['skill', 'background', 'folder', undefined],
   ['skill', 'koosoleku-memo', 'folder', undefined],
   ['skill', 'cite-sources', 'folder', undefined],
 ]);
@@ -88,7 +93,13 @@ assert.deepEqual(gemini.map((item) => [item.kind, item.name, item.place, item.pl
   ['skill', 'outline', 'plugin', 'docs-kit'],
   ['connector', 'drive', 'plugin', 'docs-kit'],
 ]);
-assert.deepEqual(claudeFolderSkills(homes), ['pakkumise-tegija']);
+assert.deepEqual(claudeFolderSkills(homes).sort(), ['house-rules', 'pakkumise-tegija'], 'a skill that is no /command is still its own');
+// Other callers keep skipping it: the project's skill list (discovery's own behaviour) is unchanged
+const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-reach-proj-'));
+fs.mkdirSync(path.join(proj, '.agents/skills/quiet'), { recursive: true });
+fs.writeFileSync(path.join(proj, '.agents/skills/quiet/SKILL.md'), '---\nname: quiet\ndescription: Quiet\nuser-invocable: false\n---\nBody\n');
+assert.deepEqual(listProjectSkills(proj), []);
+fs.rmSync(proj, { recursive: true, force: true });
 assert.equal(opencodeConfigFile(homes, undefined), path.join(home, '.config/opencode/opencode.json'));
 assert.equal(geminiConfigFile(homes), path.join(home, '.gemini/config/mcp_config.json'));
 // "Open its file": the host picks the file by the AI's name; anything else the page sends opens nothing
@@ -103,9 +114,9 @@ assert.deepEqual(mcpConfigServers(JSON.stringify({ mcpServers: { ['x'.repeat(80)
 
 // Settings' message carries it, and reading it all wrote nothing
 const data = reachSettings(undefined, { ritemarkTools: [], revealLabel: 'Reveal in Finder', aiHomes: homes });
-assert.equal(data.fromFiles?.codex?.length, 6);
+assert.equal(data.fromFiles?.codex?.length, 7);
 assert.equal(data.fromFiles?.gemini?.length, 4);
-assert.deepEqual(data.claudeFolderSkills, ['pakkumise-tegija']);
+assert.deepEqual(data.claudeFolderSkills?.sort(), ['house-rules', 'pakkumise-tegija']);
 assert.equal(data.opencodeFileFound, true);
 assert.equal(data.geminiFileFound, true);
 assert.deepEqual(snapshot(), before, 'read only: no file written, made or touched');

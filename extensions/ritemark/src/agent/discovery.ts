@@ -374,7 +374,8 @@ export function listProjectSkills(workspaceRoot: string | undefined): Array<{ na
  */
 export function listSkillsInRoot(root: string): Array<{ name: string; description: string }> {
   try {
-    return discoverCommandsInRoot(root, 'user', 'codex')
+    // Every skill the AI can use, `user-invocable: false` too; other callers keep skipping those
+    return discoverCommandsInRoot(root, 'user', 'codex', { allSkills: true })
       .filter((command) => command.source === 'skills')
       .map((command) => ({ name: command.id, description: command.description }));
   } catch {
@@ -407,7 +408,9 @@ export function listFolderSkills(workspaceRoot: string | undefined): Array<{ nam
 function discoverCommandsInRoot(
   claudeRoot: string,
   scope: ItemScope,
-  framework: 'claude' | 'codex' = 'claude'
+  framework: 'claude' | 'codex' = 'claude',
+  /** Keep skills marked `user-invocable: false` (the reach: an AI can still use them; review of #1394). */
+  options: { allSkills?: boolean } = {}
 ): DiscoveredCommand[] {
   const commands: DiscoveredCommand[] = [];
 
@@ -473,7 +476,7 @@ function discoverCommandsInRoot(
           const fm = parseFrontmatter(content);
           const id = fmStr(fm, 'name') || dir;
 
-          if (fm['user-invocable'] === false || fmStr(fm, 'user-invocable') === 'false') continue;
+          if (!options.allSkills && (fm['user-invocable'] === false || fmStr(fm, 'user-invocable') === 'false')) continue;
 
           const displayName = resolveDisplayName(fm, dir);
           const description = fmStr(fm, 'description') || extractFirstLine(content);
