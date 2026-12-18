@@ -272,9 +272,10 @@ presentation's window is titled by its page alone (the deck's name), never with 
 commands exist; without them Present says it needs a newer Ritemark (a dev build uses VS Code's own commands).
 The frame's menus (Sprint 198, the Experience lead): a menu sits 6 under its button unless its top would land within 3
 of a frame line, then 4 clear below that line: More's at 6, the +'s and the folded tabs' 4 below the desk's top line
-(#1309, unchanged at 10 from the button); in More, Transcribe has Phosphor's waveform (its picture in the
-places row is drawn by a rule scoped to the row), and every row's icon is 14 wide, so every name starts at one x
-(compositeBarActions.ts, ritemarkSurfaces.css; #1310).
+(#1309, unchanged at 10 from the button). In More, a place an extension draws with its own picture (Transcribe,
+Browser, Toolbox, the Slide library…) shows that same SVG, as a mask in the icon's colour (the places row draws it
+with a rule scoped to the row, which the menu is outside), and every row's icon is 14 wide, so every name starts at
+one x (compositeBarActions.ts, ritemarkMenu.ts and its test, ritemarkSurfaces.css; #1310).
 diff --git a/src/vs/base/browser/ui/dialog/dialog.ts b/src/vs/base/browser/ui/dialog/dialog.ts
 index 34d22b5d162..32d6dc9d6f8 100644
 --- a/src/vs/base/browser/ui/dialog/dialog.ts
@@ -1080,10 +1081,10 @@ index 72cb1c1..a8b8807 100644
  
 diff --git a/src/vs/workbench/browser/media/ritemarkSurfaces.css b/src/vs/workbench/browser/media/ritemarkSurfaces.css
 new file mode 100644
-index 00000000000..ed4f74f3192
+index 00000000000..62b20caed8b
 --- /dev/null
 +++ b/src/vs/workbench/browser/media/ritemarkSurfaces.css
-@@ -0,0 +1,2212 @@
+@@ -0,0 +1,2221 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -2314,6 +2315,15 @@ index 00000000000..ed4f74f3192
 +	color: var(--vscode-descriptionForeground);
 +}
 +
++/* A place an extension draws with its own picture (an SVG): the same picture as in the places row, as a mask in the
++   icon's colour, 14 square (#1310) */
++.monaco-workbench .ritemark-menu-icon.ritemark-menu-picture {
++	height: 14px;
++	background-color: currentColor;
++	mask: var(--ritemark-menu-picture) no-repeat 50% 50% / 14px 14px;
++	-webkit-mask: var(--ritemark-menu-picture) no-repeat 50% 50% / 14px 14px;
++}
++
 +.monaco-workbench .ritemark-menu-text {
 +	display: grid;
 +	min-width: 0;
@@ -3492,7 +3502,7 @@ index c165d26..78f8b4a 100644
 +	registerWorkbenchContribution2(RitemarkAiColumnGuard.ID, RitemarkAiColumnGuard, WorkbenchPhase.BlockRestore);
 +}
 diff --git a/src/vs/workbench/browser/parts/compositeBarActions.ts b/src/vs/workbench/browser/parts/compositeBarActions.ts
-index fe7bce2f083..250de0d40d4 100644
+index fe7bce2f083..41b8caeb1d9 100644
 --- a/src/vs/workbench/browser/parts/compositeBarActions.ts
 +++ b/src/vs/workbench/browser/parts/compositeBarActions.ts
 @@ -8,7 +8,7 @@ import { Action, IAction, Separator } from '../../../base/common/actions.js';
@@ -3504,16 +3514,15 @@ index fe7bce2f083..250de0d40d4 100644
  import { IThemeService, IColorTheme } from '../../../platform/theme/common/themeService.js';
  import { NumberBadge, IBadge, IActivity, ProgressBadge, IconBadge } from '../../services/activity/common/activity.js';
  import { IInstantiationService, ServicesAccessor } from '../../../platform/instantiation/common/instantiation.js';
-@@ -30,6 +30,8 @@ import { ViewContainerLocation } from '../../common/views.js';
+@@ -30,6 +30,7 @@ import { ViewContainerLocation } from '../../common/views.js';
  import { IPaneCompositePartService } from '../../services/panecomposite/browser/panecomposite.js';
  import { createConfigureKeybindingAction } from '../../../platform/actions/common/menuService.js';
  import { HoverStyle } from '../../../base/browser/ui/hover/hover.js';
 +import { showRitemarkMenu } from './ritemarkMenu.js';
-+import { getIconRegistry, registerIcon } from '../../../platform/theme/common/iconRegistry.js';
  
  export interface ICompositeBar {
  
-@@ -453,7 +455,7 @@ export class CompositeOverflowActivityAction extends CompositeBarAction {
+@@ -453,7 +454,7 @@ export class CompositeOverflowActivityAction extends CompositeBarAction {
  	) {
  		super({
  			id: 'additionalComposites.action',
@@ -3522,22 +3531,13 @@ index fe7bce2f083..250de0d40d4 100644
  			classNames: ThemeIcon.asClassNameArray(Codicon.more)
  		});
  	}
-@@ -463,52 +465,58 @@ export class CompositeOverflowActivityAction extends CompositeBarAction {
+@@ -463,52 +464,51 @@ export class CompositeOverflowActivityAction extends CompositeBarAction {
  	}
  }
  
 +/** Ritemark 2.0: Ritemark's names and lines for the places More lists (comparison/README.md, "Every function, today and now"). File changes is the SCM container's own title since Sprint 142 (scm.contribution.ts). */
 +const RITEMARK_PLACE_WORDS = new Map<string, { label: string; detail?: string }>([
 +	['workbench.view.ritemark.copilotChatLauncher', { label: localize('ritemark.more.copilotChat', "Copilot Chat"), detail: localize('ritemark.more.copilotChatDetail', "GitHub's chat, opens as a tab") }],
-+]);
-+
-+/**
-+ * Ritemark 2.0: an icon of its own in More for a place whose row icon is an extension's picture (#1310). The places row
-+ * draws that picture with a rule scoped to the row, so in the menu the row had no icon and its name started 14 left
-+ * of the others. Transcribe gets Phosphor's waveform, the font patch 001 registers, as its picture in the row is one.
-+ */
-+const RITEMARK_PLACE_ICONS = new Map<string, ThemeIcon>([
-+	['workbench.view.extension.ritemark-transcribe', registerIcon('ritemark-more-transcribe', { font: { id: 'phosphor', definition: getIconRegistry().getIconFont('phosphor') ?? { weight: '400', src: [] } }, fontCharacter: '\\e802' }, localize('ritemark.more.transcribeIcon', "Icon of Transcribe in More places (Phosphor waveform)."))],
 +]);
 +
  export class CompositeOverflowActivityActionViewItem extends CompositeBarActionViewItem {
@@ -3595,11 +3595,13 @@ index fe7bce2f083..250de0d40d4 100644
 -			return action;
 -		});
 +			const words = RITEMARK_PLACE_WORDS.get(composite.id);
-+			const placeIcon = RITEMARK_PLACE_ICONS.get(composite.id);
 +			return {
 +				label: words?.label ?? composite.name ?? action.label,
 +				detail: words?.detail,
-+				iconClassNames: placeIcon ? ThemeIcon.asClassNameArray(placeIcon) : item?.classNames ?? [],
++				// A place an extension draws with its own picture (Transcribe, Toolbox, the Slide library…) brings that
++				// picture: the places row draws it with a rule scoped to the row, which the menu's row is outside (#1310)
++				iconClassNames: item?.iconUrl ? [] : item?.classNames ?? [],
++				iconUrl: item?.iconUrl,
 +				sub: badge instanceof NumberBadge && badge.number ? String(badge.number) : undefined,
 +				run: () => action.run(),
 +			};
@@ -5269,10 +5271,10 @@ index 00000000000..16a18d72338
 +}
 diff --git a/src/vs/workbench/browser/parts/ritemarkMenu.ts b/src/vs/workbench/browser/parts/ritemarkMenu.ts
 new file mode 100644
-index 00000000000..c515a8eb74f
+index 00000000000..a50125c599d
 --- /dev/null
 +++ b/src/vs/workbench/browser/parts/ritemarkMenu.ts
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,246 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -5293,6 +5295,8 @@ index 00000000000..c515a8eb74f
 +import { StandardKeyboardEvent } from '../../../base/browser/keyboardEvent.js';
 +import { AnchorAlignment } from '../../../base/browser/ui/contextview/contextview.js';
 +import { KeyCode } from '../../../base/common/keyCodes.js';
++import { URI } from '../../../base/common/uri.js';
++import { asCSSUrl } from '../../../base/browser/cssValue.js';
 +import { DisposableStore, IDisposable, toDisposable } from '../../../base/common/lifecycle.js';
 +import { IContextViewService } from '../../../platform/contextview/browser/contextView.js';
 +
@@ -5301,6 +5305,8 @@ index 00000000000..c515a8eb74f
 +	/** A second line, under the label: the row is 44 high. */
 +	readonly detail?: string;
 +	readonly iconClassNames: readonly string[];
++	/** A picture (an SVG) drawn as the icon, in the icon's colour: a place an extension draws with its own (#1310). */
++	readonly iconUrl?: URI;
 +	/** Quiet text at the row's right: a shortcut or a count. */
 +	readonly sub?: string;
 +	/** A quiet icon at the row's right, such as the external-link mark of a page that opens in the browser. */
@@ -5406,6 +5412,9 @@ index 00000000000..c515a8eb74f
 +		const row = append(menu, $(`a.ritemark-menu-item${item.detail ? '.tall' : ''}${item.muted ? '.muted' : ''}`, { role: 'menuitem', tabIndex: -1, 'aria-label': ariaLabel }));
 +		if (item.mark !== undefined) {
 +			append(row, $('span.ritemark-menu-mark', { 'aria-hidden': 'true' }, item.mark));
++		} else if (item.iconUrl) {
++			const picture = append(row, $('span.ritemark-menu-icon.ritemark-menu-picture', { 'aria-hidden': 'true' }));
++			picture.style.setProperty('--ritemark-menu-picture', asCSSUrl(item.iconUrl));
 +		} else {
 +			append(row, $('span.ritemark-menu-icon')).classList.add(...item.iconClassNames);
 +		}
@@ -9754,10 +9763,10 @@ index 00000000000..b1d6efed39c
 +});
 diff --git a/src/vs/workbench/test/browser/parts/ritemarkMenu.test.ts b/src/vs/workbench/test/browser/parts/ritemarkMenu.test.ts
 new file mode 100644
-index 00000000000..7924086e116
+index 00000000000..8ba307641a9
 --- /dev/null
 +++ b/src/vs/workbench/test/browser/parts/ritemarkMenu.test.ts
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,97 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -9768,6 +9777,7 @@ index 00000000000..7924086e116
 +import { IDisposable } from '../../../../base/common/lifecycle.js';
 +import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 +import { IContextViewDelegate, IContextViewService } from '../../../../platform/contextview/browser/contextView.js';
++import { URI } from '../../../../base/common/uri.js';
 +import { showRitemarkMenu } from '../../../browser/parts/ritemarkMenu.js';
 +
 +/**
@@ -9818,6 +9828,36 @@ index 00000000000..7924086e116
 +			asked,
 +			expanded: row.getAttribute('aria-expanded'),
 +		}, { flyouts: 1, asked: 1, expanded: 'true' });
++
++		contextViewService.hideContextView();
++		container.remove();
++		anchor.remove();
++	});
++
++	test('a row with a picture draws it as its icon, and a row without one keeps the icon\'s place (#1310)', () => {
++		const container = document.createElement('div');
++		const anchor = document.createElement('div');
++		document.body.append(container, anchor);
++		let rendered: IDisposable | undefined;
++		let onHide: (() => void) | undefined;
++		const contextViewService = {
++			showContextView: (delegate: IContextViewDelegate) => { rendered = delegate.render(container) ?? undefined; onHide = delegate.onHide; },
++			hideContextView: () => { rendered?.dispose(); rendered = undefined; container.textContent = ''; onHide?.(); },
++		} as unknown as IContextViewService;
++		showRitemarkMenu(contextViewService, anchor, { className: 'ritemark-more-menu', ariaLabel: 'More places', align: 'left' }, [
++			{ label: 'Transcribe', iconClassNames: [], iconUrl: URI.file('/ritemark/media/transcribe-icon.svg'), run: () => { } },
++			{ label: 'Extensions', iconClassNames: ['codicon', 'codicon-extensions'], run: () => { } },
++		], () => { });
++
++		const icons = [...container.querySelectorAll<HTMLElement>('.ritemark-menu-item')].map(row => row.firstElementChild as HTMLElement);
++		assert.deepStrictEqual(icons.map(icon => ({
++			icon: icon.classList.contains('ritemark-menu-icon'),
++			picture: icon.classList.contains('ritemark-menu-picture'),
++			url: icon.style.getPropertyValue('--ritemark-menu-picture').includes('transcribe-icon'),
++		})), [
++			{ icon: true, picture: true, url: true },
++			{ icon: true, picture: false, url: false },
++		]);
 +
 +		contextViewService.hideContextView();
 +		container.remove();
