@@ -55,8 +55,8 @@ export const LEGACY_SECTION_LANDINGS: Readonly<Record<string, SettingsLanding>> 
   'openai-api-key': { section: 'ai-accounts', anchor: 'settings-section-openai-api-key', keyRow: 'openai-api-key' },
   // Sprint 149, PR 4 (Codex's review of #668): the bar's Unpublish asking to connect Cloudflare again
   'web-pages': { section: 'sharing', anchor: 'settings-section-web-pages' },
-  // Sprint 180 PR 5 (the Experience lead, 4993a8d): Gemini's signed-out card's Sign in
-  'gemini-sign-in': { section: 'ai-accounts', signIn: 'gemini' },
+  // Sprint 180 PR 5 (the Experience lead, 4993a8d): Gemini's signed-out card's Sign in; it lands on Gemini's row
+  'gemini-sign-in': { section: 'ai-accounts', anchor: 'settings-section-gemini', signIn: 'gemini' },
   'opencode-setup': { section: 'ai-accounts', anchor: 'settings-section-opencode' },
 }
 

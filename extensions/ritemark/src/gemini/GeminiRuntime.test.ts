@@ -222,13 +222,13 @@ async function readiness(): Promise<void> {
   const runtime = gemini();
   // Sprint 180 PR 6: placed, its readiness is agy's own answer; here no agent is installed
   const answer = await runtime.readiness();
-  assert.deepEqual(answer, { state: 'not-installed', usable: false, detail: "Google's agent isn't on this computer yet.", how: null });
+  assert.deepEqual(answer, { state: 'not-installed', usable: false, detail: "Google's agent isn't on this computer yet.", how: null, getAgent: true });
   assert.deepEqual(runtime.lastReadiness(), answer);
   assert.equal(runtime.id, 'gemini');
   const status = await runtime.getStatus();
   assert.deepEqual(status, { ready: false, authState: 'not-installed', diagnostics: ["Google's agent isn't on this computer yet."] });
   assert.deepEqual(runtime.profile.clientInfo, { name: 'Ritemark', version: 'unknown' }, 'Ritemark names itself to agy (R3)');
-  assert.deepEqual(runtime.auth.state(), { state: 'not-installed', message: "Google's agent isn't on this computer yet." }, 'the runtime carries its sign-in (placed: asked at once)');
+  assert.deepEqual(runtime.auth.state(), { state: 'not-installed', message: "Google's agent isn't on this computer yet.", getAgent: true }, 'the runtime carries its sign-in (placed: asked at once)');
   runtime.dispose();
   // PR 4: once placed, readiness is the sign-in state
   assert.deepEqual(readinessOfGemini({ state: 'signed-in', plan: 'Google AI Pro' }), { state: 'ready', usable: true, detail: null, how: 'plan' });
@@ -244,9 +244,19 @@ async function readiness(): Promise<void> {
   });
   const refusedReadiness = await refused.readiness();
   assert.equal(refusedReadiness.state, 'broken');
+  assert.equal(refusedReadiness.getAgent, true, 'Settings offers Get for a refused wrapper');
   assert.match(refusedReadiness.detail ?? '', /the Gemini that Homebrew installed/);
   assert.equal((await refused.getStatus()).authState, 'error');
   refused.dispose();
+  const found = new GeminiRuntime({
+    resolve: async () => ({ location: { path: '/opt/agy', source: 'setting' } }),
+    stat: async () => ({ size: 1, mtimeMs: 1 }),
+    check: async () => ({ ok: false, reason: 'protocol' }),
+  });
+  const foundReadiness = await found.readiness();
+  assert.equal(foundReadiness.state, 'broken');
+  assert.equal(foundReadiness.getAgent, undefined, 'a found copy that fails its check only offers Check again');
+  found.dispose();
   assert.deepEqual(readinessOfGemini({ state: 'failed', message: 'why' }), { state: 'error', usable: false, detail: 'why', how: null });
   console.log('✓ not placed: readiness is disabled without starting agy');
 }

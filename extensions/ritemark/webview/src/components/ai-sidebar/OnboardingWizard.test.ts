@@ -18,6 +18,7 @@
  * Run: npx tsx webview/src/components/ai-sidebar/OnboardingWizard.test.ts
  */
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 
 Object.assign(globalThis, {
   window: { addEventListener: () => {}, removeEventListener: () => {}, innerWidth: 400 },
@@ -25,13 +26,14 @@ Object.assign(globalThis, {
 })
 
 const React = await import('react')
-// JSX here compiles to `React.createElement`; while `clicks` is set, it keeps
-// every element's click handler with the words on it, so the test can click it.
+// Record click handlers and tooltip labels with either the classic JSX transform
+// used by the test runner or the webview's automatic JSX transform.
 type Clickable = { label: string; onClick: (event: unknown) => unknown }
 let clicks: Clickable[] | null = null
 // And each Tooltip's words with the words of the button it wraps (Sprint 160)
 let tips: Array<{ tip: string; words: string }> | null = null
 let TooltipType: unknown = null
+let ButtonType: unknown = null
 function textOf(node: unknown): string {
   if (node == null || typeof node === 'boolean') return ''
   if (typeof node === 'string' || typeof node === 'number') return String(node)
@@ -39,23 +41,38 @@ function textOf(node: unknown): string {
   if (typeof node === 'object' && 'props' in node) return textOf((node as { props: { children?: unknown } }).props.children)
   return ''
 }
+function recordElement(type: unknown, props: Record<string, unknown> | null, children: unknown) {
+  if (clicks && type === ButtonType && props && typeof props.onClick === 'function') {
+    clicks.push({ label: textOf(children).trim(), onClick: props.onClick as Clickable['onClick'] })
+  }
+  if (tips && props && type === TooltipType) tips.push({ tip: String(props.label), words: textOf(children).trim() })
+}
 const recordingReact = {
   ...React,
   createElement: (type: Parameters<typeof React.createElement>[0], props: Record<string, unknown> | null, ...children: unknown[]) => {
-    if (clicks && props && typeof props.onClick === 'function') {
-      clicks.push({ label: textOf(children).trim(), onClick: props.onClick as Clickable['onClick'] })
-    }
-    if (tips && props && type === TooltipType) tips.push({ tip: String(props.label), words: textOf(children).trim() })
+    recordElement(type, props, children)
     return (React.createElement as (...args: unknown[]) => unknown)(type, props, ...children)
   },
 }
 ;(globalThis as unknown as { React: unknown }).React = recordingReact
+// Patch the CommonJS exports before the components import them, so the same click
+// and tooltip assertions also run with --tsconfig webview/tsconfig.json.
+const jsxRuntime = createRequire(import.meta.url)('react/jsx-runtime') as typeof import('react/jsx-runtime')
+for (const name of ['jsx', 'jsxs'] as const) {
+  const original = jsxRuntime[name]
+  jsxRuntime[name] = (type, props, key) => {
+    const elementProps = props as Record<string, unknown>
+    recordElement(type, elementProps, elementProps.children)
+    return original(type, props, key)
+  }
+}
 const { createElement } = React
 const { renderToStaticMarkup } = await import('react-dom/server')
 const { parse } = await import('node-html-parser')
 const { useAISidebarStore } = await import('./store')
 const { OnboardingWizard } = await import('./OnboardingWizard')
 TooltipType = (await import('../ui/tooltip')).Tooltip
+ButtonType = (await import('../ui/button')).Button
 const { sidebarGate, sidebarGateInput } = await import('./sidebarGate')
 const { deriveRuntimeAvailabilities } = await import('./runtimeAvailability')
 const { COPY, PLAN_LINES, browserOpened, reopenTip, stopWaitingTip } = await import('../welcome/welcomeCopy')
@@ -373,12 +390,18 @@ for (const ended of ['failed', 'timed-out', 'could-not-start'] as const) {
 {
   const detail = "Ritemark can't check the Gemini that Homebrew installed, so it will not start it."
   const { root, recorded } = render({ ...base, claudeCliInstalled: true, codexCliInstalled: true }, {}, {
-    geminiAvailability: { state: 'broken', usable: false, detail },
+    geminiAvailability: { state: 'broken', usable: false, detail, getAgent: true },
   })
   assert.ok(root.text.includes(detail))
   assert.ok(!root.text.includes('Not installed'), 'a refused installed copy is not missing')
   assert.ok(recorded.some((button) => button.label === "Get Google's agent"))
   assertSharedButtons(root, 'Gemini refused')
+  const found = render({ ...base, claudeCliInstalled: true, codexCliInstalled: true }, {}, {
+    geminiAvailability: { state: 'broken', usable: false, detail: 'Cannot use this copy.' },
+  })
+  assert.ok(found.recorded.some((button) => button.label === 'Open Gemini settings'))
+  assert.ok(!found.recorded.some((button) => button.label === "Get Google's agent"))
+  assertSharedButtons(found.root, 'Gemini found but broken')
 }
 
 // 7. Offline: Sign in waits for the connection and says why, a key does not; a running sign-in keeps waiting. The AI

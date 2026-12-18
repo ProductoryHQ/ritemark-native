@@ -42,8 +42,8 @@ export function setGeminiStorage(globalStoragePath: string, version?: string, re
 export function readinessOfGemini(sign: GeminiSignInState): Readiness {
   switch (sign.state) {
     case 'checking': return { state: 'checking', usable: false, detail: null, how: null };
-    case 'not-installed': return { state: 'not-installed', usable: false, detail: sign.message, how: null };
-    case 'refused': return { state: 'broken', usable: false, detail: sign.message, how: null };
+    case 'not-installed':
+    case 'refused': return { state: sign.state === 'refused' ? 'broken' : 'not-installed', usable: false, detail: sign.message, how: null, ...(sign.getAgent ? { getAgent: true as const } : {}) };
     case 'signed-out':
     case 'cancelled': return { state: 'needs-auth', usable: false, detail: null, how: null };
     case 'signing-in': return { state: 'auth-in-progress', usable: false, detail: null, how: null };

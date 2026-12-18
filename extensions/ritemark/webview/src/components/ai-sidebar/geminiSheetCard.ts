@@ -10,7 +10,7 @@ export type GeminiSheetState = 'checking' | 'not-installed' | 'needs-auth' | 'au
 export interface GeminiSheetCard {
   heading: string
   line: string
-  action: { kind: 'open-settings' | 'cancel'; label: string; tip: string }
+  action: { kind: 'open-settings' | 'cancel'; label: string; tip: string; icon?: 'gear' | 'download' }
 }
 
 const PLAN_LINE = 'Any paid plan works, such as Google AI Pro.'
@@ -21,14 +21,21 @@ export function geminiInstalled(state: GeminiSheetState | undefined): boolean {
   return state === 'needs-auth' || state === 'auth-in-progress' || state === 'ready' || state === 'error' || state === 'broken'
 }
 
+/** The button that opens Settings at Gemini's row: Get Google's agent has the download icon, the settings the gear. */
+export function geminiAgentSettingsWords(getAgent?: true): { label: string; tip: string; icon: 'gear' | 'download' } {
+  return getAgent
+    ? { label: "Get Google's agent", tip: "Opens Settings at Gemini, to get Google's agent", icon: 'download' }
+    : { label: 'Open Gemini settings', tip: 'Opens Settings at Gemini', icon: 'gear' }
+}
+
 /** Gemini's card, or null when there is none to show (ready, or still checking). */
-export function geminiSheetCard(state: GeminiSheetState | undefined, detail?: string | null): GeminiSheetCard | null {
+export function geminiSheetCard(state: GeminiSheetState | undefined, detail?: string | null, getAgent?: true): GeminiSheetCard | null {
   switch (state) {
     case 'not-installed':
       return {
         heading: 'Set up Gemini',
-        line: `Needs Google's agent. ${PLAN_LINE}`,
-        action: { kind: 'open-settings', label: "Get Google's agent", tip: "Opens Settings at Gemini, to get Google's agent" },
+        line: getAgent ? `Needs Google's agent. ${PLAN_LINE}` : detail ?? `Needs Google's agent. ${PLAN_LINE}`,
+        action: { kind: 'open-settings', ...geminiAgentSettingsWords(getAgent) },
       }
     case 'needs-auth':
     case 'error':
@@ -41,7 +48,7 @@ export function geminiSheetCard(state: GeminiSheetState | undefined, detail?: st
       return {
         heading: 'Set up Gemini',
         line: detail ?? "Ritemark couldn't use the copy of Google's agent on this computer.",
-        action: { kind: 'open-settings', label: "Get Google's agent", tip: "Opens Settings at Gemini, to get Google's agent" },
+        action: { kind: 'open-settings', ...geminiAgentSettingsWords(getAgent) },
       }
     case 'auth-in-progress':
       return {

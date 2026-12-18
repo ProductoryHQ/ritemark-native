@@ -87,4 +87,8 @@ assert.equal(sameReadiness(ready, { ...ready, detail: 'x' }), false, 'the detail
 
 assert.deepEqual(availabilityOf(ready), { state: 'ready', usable: true, detail: null });
 
+const refused: Readiness = { state: 'broken', usable: false, how: null, detail: 'Refused' };
+assert.equal(sameReadiness(refused, { ...refused, getAgent: true }), false, 'a change in Gemini recovery counts');
+assert.deepEqual(availabilityOf({ ...refused, getAgent: true }), { state: 'broken', usable: false, detail: 'Refused', getAgent: true });
+
 console.log('runtime/readiness: all assertions passed');
