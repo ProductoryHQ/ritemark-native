@@ -937,6 +937,7 @@ export class AcpRuntime implements AgentRuntime {
         session?.markDispatchAccepted();
         session?.config.onProgress(progress);
       },
+      onFileWritten: (file, sessionId) => this._sessionsByAcpId.get(sessionId)?.config.onFileWritten?.(file),
       onThinkingEffortCapability: (capability, sessionId) => {
         this._sessionsByAcpId.get(sessionId)?.config.onThinkingEffortCapability?.(capability);
       },

@@ -33,9 +33,10 @@ export class AcpTurnChanges {
   }
 
   /** A `tool_call` or `tool_call_update` notification's fields. */
-  note(update: ToolCallLike): void {
-    if (typeof update.toolCallId !== 'string' || !update.toolCallId) return;
+  note(update: ToolCallLike): string[] {
+    if (typeof update.toolCallId !== 'string' || !update.toolCallId) return [];
     const state = this.calls.get(update.toolCallId) ?? { paths: new Set<string>() };
+    const reported = state.status === 'completed' && state.kind === 'edit' ? new Set(state.paths) : undefined;
     if (typeof update.kind === 'string') state.kind = update.kind;
     if (typeof update.status === 'string') state.status = update.status;
     if (Array.isArray(update.locations)) {
@@ -53,7 +54,9 @@ export class AcpTurnChanges {
     this.calls.set(update.toolCallId, state);
     if (state.status === 'completed' && state.kind === 'edit') {
       for (const file of state.paths) this.changed.add(file);
+      return [...state.paths].filter((file) => !reported?.has(file));
     }
+    return [];
   }
 
   /** The files this turn's completed edits changed. */
