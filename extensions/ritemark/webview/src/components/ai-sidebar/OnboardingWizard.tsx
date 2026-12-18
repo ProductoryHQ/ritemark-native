@@ -105,6 +105,7 @@ export function OnboardingWizard() {
           onCancel={cancelSignIn}
           onReopen={reopenSignIn}
           geminiState={availabilities.gemini?.state}
+          geminiDetail={availabilities.gemini?.detail}
         />
       )}
       {step === 'ready' && (
@@ -231,6 +232,7 @@ function AuthenticateStep({
   onCancel,
   onReopen,
   geminiState,
+  geminiDetail,
 }: {
   status: OnboardingStatus;
   installStates: Record<OnboardingDependency, OnboardingInstallState>;
@@ -245,8 +247,9 @@ function AuthenticateStep({
   onReopen: (ai: SheetSignInAi) => void;
   /** Sprint 180 PR 6: the sheet's readiness state of Gemini. */
   geminiState?: string;
+  geminiDetail?: string | null;
 }) {
-  const gemini = geminiSheetCard(geminiState);
+  const gemini = geminiSheetCard(geminiState, geminiDetail);
   return (
     <div className="space-y-4">
       <div>

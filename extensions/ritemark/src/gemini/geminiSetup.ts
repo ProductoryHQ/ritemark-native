@@ -15,7 +15,7 @@
 import { GEMINI_NOTICE, GEMINI_NOTICE_VERSION, noticeAccepted } from './notice';
 import type { GeminiInstall, GeminiSettingsStatus } from './geminiSettingsTypes';
 import type { GeminiAuth, GeminiSignOutResult } from './geminiAuth';
-import { agyIncompatibleMessage, checkStagedAgy, resolveAgy, checkAgy, type AgyLocation, type AgyResolution } from './agyBinary';
+import { agyHomebrewRefusalMessage, agyIncompatibleMessage, checkStagedAgy, resolveAgy, checkAgy, type AgyLocation, type AgyResolution } from './agyBinary';
 import { AgyInstallError, compareVersions, downloadAgy, fetchAgyManifest, type AgyManifestEntry } from './agyRelease';
 import { agyMissingMessage } from './geminiProfile';
 import { testChannelRequested } from '../analytics/consent';
@@ -73,12 +73,16 @@ export class GeminiSetup {
     const resolve = this.options.resolve ?? resolveAgy;
     const resolution = await resolve({ settingPath: this.options.settingPath(), downloadRoot: this.options.downloadRoot() ?? '' });
     if (!resolution.location) {
+      if (resolution.refused) return { state: 'refused', message: agyMissingMessage(resolution), source: 'path', path: resolution.refused.path, getAgent: true };
       if (this._lastFailure) return this._lastFailure;
       const settingPath = this.options.settingPath()?.trim();
       return { state: 'missing', message: agyMissingMessage(resolution), ...(settingPath ? { settingPath } : {}) };
     }
     const result = await this.checked(resolution.location);
     if (!result.ok) {
+      if (resolution.location.homebrew && result.reason === 'signature') {
+        return { state: 'refused', message: agyHomebrewRefusalMessage('signature'), source: 'path', path: resolution.location.path, getAgent: true };
+      }
       const message = agyIncompatibleMessage(result as Parameters<typeof agyIncompatibleMessage>[0]);
       return { state: 'refused', message, source: resolution.location.source, path: resolution.location.path };
     }

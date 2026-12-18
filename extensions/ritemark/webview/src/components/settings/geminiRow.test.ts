@@ -35,6 +35,10 @@ assert.equal(failedCheck.action?.label, 'Try again')
 const badPath = geminiRow(status({ state: 'checking' }, { state: 'missing', message: "Google's agent isn't at the path set in Settings.", settingPath: '/opt/agy' }))
 assert.equal(badPath.line, "Google's agent isn't at the path set in Settings.")
 assert.equal(badPath.action?.kind, 'check-again')
+const refusedMessage = "Ritemark doesn't recognize the Homebrew launcher for Google's agent. Choose Get Google's agent in Settings."
+const refused = geminiRow(status({ state: 'refused', message: refusedMessage }, { state: 'refused', message: refusedMessage, source: 'path', path: '/opt/homebrew/bin/agy', getAgent: true }))
+assert.equal(refused.line, refusedMessage)
+assert.equal(refused.action?.kind, 'get-agent')
 
 // Signed out, and cancelled (no message: cancelling isn't an error)
 for (const sign of [{ state: 'signed-out' }, { state: 'cancelled' }] as GeminiSignInState[]) {
@@ -97,6 +101,9 @@ assert.equal(geminiSignInDue(status({ state: 'not-installed', message: 'x' })), 
 {
   assert.equal(geminiInstalled('needs-auth'), true)
   assert.equal(geminiInstalled('not-installed'), false)
+  assert.equal(geminiInstalled('broken'), true)
+  assert.equal(geminiSheetCard('broken', refusedMessage)?.line, refusedMessage)
+  assert.equal(geminiSheetCard('broken', refusedMessage)?.action.label, "Get Google's agent")
   assert.equal(geminiInstalled(undefined), false, 'not asked yet is never installed')
   assert.deepEqual(geminiSheetCard('not-installed'), { heading: 'Set up Gemini', line: "Needs Google's agent. Any paid plan works, such as Google AI Pro.", action: { kind: 'open-settings', label: "Get Google's agent", tip: "Opens Settings at Gemini, to get Google's agent" } })
   assert.equal(geminiSheetCard('needs-auth')?.heading, 'Sign in to Gemini')

@@ -6,6 +6,8 @@
 
 import assert from 'assert';
 import { GOOGLE_CODE_REQUIREMENT, subjectIsGoogle, verifyGoogleSignature, windowsPowerShellEnv, type ProcessRunner } from './agySignature';
+import { resolveAgy } from './agyBinary';
+import { makeTempDir } from '../testing/tempDir';
 
 function runner(reply: { status: number | null; stdout?: string; stderr?: string }, calls: unknown[][] = []): ProcessRunner {
   return async (command, args, options) => {
@@ -26,6 +28,25 @@ async function run() {
       await verifyGoogleSignature('/a/antigravity', 'darwin', runner({ status: 3, stderr: '/a/antigravity: code failed to satisfy specified code requirement(s)\n' })),
       { ok: false, detail: '/a/antigravity: code failed to satisfy specified code requirement(s)' },
     );
+  }
+
+  // #1288: codesign gets the real Caskroom binary and the same pinned requirement, never the Homebrew script.
+  {
+    const calls: unknown[][] = [];
+    const wrapper = '/usr/local/bin/agy';
+    const link = '/usr/local/Caskroom/antigravity-cli/current/antigravity';
+    const target = '/usr/local/Caskroom/antigravity-cli/1.5.24/antigravity';
+    const result = await resolveAgy({
+      downloadRoot: makeTempDir('agy-signature-'), platform: 'darwin', env: { PATH: '/usr/local/bin' },
+      isExecutable: async (candidate) => candidate === wrapper,
+      wrapperFs: {
+        realpath: (file) => file === link ? target : file,
+        readPrefix: (file) => file === wrapper ? Buffer.from(`#!/bin/bash\nexec env AGY_CLI_DISABLE_AUTO_UPDATE=true "${link}" "$@"\n`) : Buffer.from('cffaedfe', 'hex'),
+      },
+      verifySignature: (file) => verifyGoogleSignature(file, 'darwin', runner({ status: 3, stderr: 'not signed by Google' }, calls)),
+    });
+    assert.deepStrictEqual(result, { location: null, refused: { path: target, reason: 'signature' } });
+    assert.deepStrictEqual(calls, [['/usr/bin/codesign', ['--verify', '--strict', `-R=${GOOGLE_CODE_REQUIREMENT}`, target], undefined]]);
   }
 
   // ── macOS, for real: an Apple-signed program is not Google's ──

@@ -247,9 +247,14 @@ void (async () => {
     check: async () => { rejected++; return { ok: false, reason: 'signature', detail: 'not signed' }; },
     stat: async () => ({ size: 1, mtimeMs: 1 }),
   });
-  assert.deepEqual(await unsigned(), { ok: false, message: "This copy of Google's agent does not carry Google's signature, so Ritemark will not start it." });
+  assert.deepEqual(await unsigned(), { ok: false, refused: true, message: "This copy of Google's agent does not carry Google's signature, so Ritemark will not start it." });
   await unsigned();
   assert.equal(rejected, 2, 'a refusal is not remembered as accepted');
+
+  const homebrew = await createAgyLocator({ resolve: located({ path: '/opt/homebrew/Caskroom/antigravity-cli/1.5.24/antigravity', source: 'path', homebrew: true }), check, stat: async () => ({ size: 1, mtimeMs: 1 }) })();
+  assert.deepEqual(homebrew.ok && homebrew.env, { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
+  const refused = await createAgyLocator({ resolve: async () => ({ location: null, refused: { path: '/opt/homebrew/bin/agy', reason: 'unrecognized-wrapper' } }), check: async () => { throw new Error('must never check wrapper'); } })();
+  assert.ok(!refused.ok && refused.refused && refused.message.includes("Get Google's agent"));
 
   // ── No secret is read under gemini/ (technical plan, Workstream 3) ────────
   const FORBIDDEN = [/keychain/i, /keytar/i, /find-generic-password/i, /SecItemCopy/i, /oauth_creds/i, /refresh_token/i, /access_token/i, /\.gemini\//, /[~/\\]\.antigravity/i, /credentials\.json/i];

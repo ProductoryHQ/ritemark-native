@@ -44,7 +44,7 @@ function stateMessage(
       : availability.state === 'not-installed'
         ? `${label} must be installed before it can answer.`
         : availability.state === 'broken'
-          ? `${label} is present but Ritemark could not start it correctly.`
+          ? (runtimeId === 'gemini' && availability.detail) || `${label} is present but Ritemark could not start it correctly.`
           : availability.state === 'error'
             ? `Ritemark could not confirm whether ${label} is ready.`
             : `${label} cannot accept a message right now.`;
@@ -139,6 +139,8 @@ export function RuntimeAvailabilityNotice({
     } else if (availability.state === 'disabled' || availability.state === 'needs-configuration') {
       recoveryAction = { label: 'Open AI Settings', icon: 'gear', tooltip: 'Opens Ritemark Settings for this AI.', onAction: openAgentSettings };
     }
+  } else if (runtimeId === 'gemini' && availability.state === 'broken') {
+    recoveryAction = { label: "Get Google's agent", icon: 'gear', tooltip: "Opens Settings at Gemini, to get Google's agent", onAction: () => vscode.postMessage({ type: 'turn-failure/gemini-sign-in' }) };
   } else if (availability.state !== 'auth-in-progress') {
     recoveryAction = { label: 'Open AI Settings', icon: 'gear', tooltip: 'Opens Ritemark Settings for this AI.', onAction: openAgentSettings };
   }

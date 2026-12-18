@@ -104,6 +104,15 @@ void (async () => {
     assert.equal(install.state, 'refused');
     assert.match(install.state === 'refused' ? install.message : '', /does not carry Google's signature/);
   }
+  {
+    const { s, setResolution } = setup({ check: async () => { throw new Error('must never check wrapper'); } });
+    for (const reason of ['unrecognized-wrapper', 'signature'] as const) {
+      setResolution({ location: null, refused: { path: '/opt/homebrew/bin/agy', reason } });
+      const install = await s.install();
+      assert.equal(install.state, 'refused');
+      assert.ok(install.state === 'refused' && install.getAgent && install.message.includes("Get Google's agent"));
+    }
+  }
 
   // Review of #1189: a copy is checked once; opening Settings uses the hour's list, Check again asks anew
   {

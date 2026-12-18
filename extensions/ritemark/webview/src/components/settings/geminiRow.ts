@@ -71,7 +71,7 @@ export function geminiRow(status: GeminiSettingsStatus | null): GeminiRowState {
       : { ...base, line: `Needs Google's agent. ${GEMINI_PLAN_LINE}`, action: GET }
   }
   if (install.state === 'refused') {
-    return { ...base, line: install.message, action: { kind: 'check-again', label: 'Check again', tip: 'Checks Google’s agent again' } }
+    return { ...base, line: install.message, action: install.getAgent ? GET : { kind: 'check-again', label: 'Check again', tip: 'Checks Google’s agent again' } }
   }
 
   const update = install.update
@@ -80,6 +80,8 @@ export function geminiRow(status: GeminiSettingsStatus | null): GeminiRowState {
       return { ...base, checking: true, line: '', action: null }
     case 'not-installed':
       return { ...base, line: `Needs Google's agent. ${GEMINI_PLAN_LINE}`, action: GET }
+    case 'refused':
+      return { ...base, line: sign.message, action: { kind: 'check-again', label: 'Check again', tip: 'Checks Google’s agent again' } }
     case 'signing-in':
       return { ...base, line: 'Finish signing in in your browser.', action: { kind: 'cancel', label: 'Cancel', tip: 'Stops waiting for Google’s sign-in' } }
     case 'signed-in':

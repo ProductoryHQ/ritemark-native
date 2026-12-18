@@ -181,7 +181,7 @@ export class GeminiAuth {
 
   private async client(): Promise<{ client: AuthClient; binary: Extract<AcpAgentBinary, { ok: true }> } | { problem: GeminiSignInState }> {
     const binary = await this.options.locate();
-    if (!binary.ok) return { problem: { state: 'not-installed', message: binary.message } };
+    if (!binary.ok) return { problem: { state: binary.refused ? 'refused' : 'not-installed', message: binary.message } };
     const make = this.options.makeClient ?? defaultClient;
     return { client: make(binary, this.options.clientInfo), binary };
   }
@@ -319,7 +319,7 @@ export class GeminiAuth {
 
   private async runSignOut(): Promise<GeminiSignOutResult> {
     const found = await this.client();
-    if ('problem' in found) return { ok: false, reason: 'failed', message: found.problem.state === 'not-installed' ? found.problem.message : GEMINI_AUTH_WORDS.signOutFailed };
+    if ('problem' in found) return { ok: false, reason: 'failed', message: found.problem.state === 'not-installed' || found.problem.state === 'refused' ? found.problem.message : GEMINI_AUTH_WORDS.signOutFailed };
     const { client } = found;
     try {
       await client.initialize();

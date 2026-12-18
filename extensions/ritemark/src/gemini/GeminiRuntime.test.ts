@@ -237,6 +237,16 @@ async function readiness(): Promise<void> {
   assert.deepEqual(readinessOfGemini({ state: 'signing-in' }), { state: 'auth-in-progress', usable: false, detail: null, how: null });
   assert.deepEqual(readinessOfGemini({ state: 'checking' }), { state: 'checking', usable: false, detail: null, how: null });
   assert.equal(readinessOfGemini({ state: 'not-installed', message: 'x' }).state, 'not-installed');
+  assert.deepEqual(readinessOfGemini({ state: 'refused', message: 'Cannot use this copy.' }), { state: 'broken', usable: false, detail: 'Cannot use this copy.', how: null });
+  const refused = new GeminiRuntime({
+    resolve: async () => ({ location: null, refused: { path: '/opt/homebrew/bin/agy', reason: 'unrecognized-wrapper' } }),
+    check: async () => { throw new Error('must never check wrapper'); },
+  });
+  const refusedReadiness = await refused.readiness();
+  assert.equal(refusedReadiness.state, 'broken');
+  assert.match(refusedReadiness.detail ?? '', /Get Google's agent/);
+  assert.equal((await refused.getStatus()).authState, 'error');
+  refused.dispose();
   assert.deepEqual(readinessOfGemini({ state: 'failed', message: 'why' }), { state: 'error', usable: false, detail: 'why', how: null });
   console.log('✓ not placed: readiness is disabled without starting agy');
 }
