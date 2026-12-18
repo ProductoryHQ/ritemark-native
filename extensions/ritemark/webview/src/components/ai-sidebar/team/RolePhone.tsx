@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import type { PhoneAction, PhoneMessage, PhoneSetupStep, RolePhoneState } from '../../../../../src/phone/phoneProtocol';
 import { vscode } from '../../../lib/vscode';
 import { Button } from '../../ui/button';
 import { Tooltip } from '../../ui/tooltip';
 import { Icon } from '../../ui/Icon';
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../ui/dialog';
-import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../ui/dropdown-menu';
 import { pageCodeOf, pageCodePath, QUIET_ZONE } from '../../decks/present/pageCode';
 
 function Action({ children, ...props }: ComponentProps<typeof Button> & { children: string }) {
@@ -20,32 +20,34 @@ export function PhoneRow({ name, state, notice, busy, onSetup, onOff, onOpen }: 
   name: string; state: RolePhoneState; notice?: string; busy?: boolean;
   onSetup(): void; onOff(): void; onOpen(username: string): void;
 }) {
-  const [menu, setMenu] = useState(false);
   const line = state.status === 'off' ? `Text ${name} from Telegram`
     : state.status === 'on' ? 'On'
     : state.status === 'other-computer' ? 'Answering from your other computer'
-    : `${name}'s Telegram contact stopped working`;
+    : 'Stopped working';
+  const tip = state.status === 'stopped-working' ? `${name}'s Telegram contact stopped working` : line;
   return (
     <div className="mt-1 w-full border-t border-[var(--r-hairline)] px-2 pt-2 text-left text-[12px]">
       <div className="font-semibold text-[var(--r-ink-strong)]">On your phone</div>
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <span className="min-w-0 flex-1 text-[var(--r-ink-body)]">{line}</span>
+      <div className="flex h-7 flex-nowrap items-center justify-between gap-1">
+        <Tooltip label={tip} asChild>
+          <span tabIndex={0} className="min-w-0 flex-1 truncate text-[var(--r-ink-body)]">{line}</span>
+        </Tooltip>
         {state.status === 'off' && <Action variant="outline" disabled={busy} onClick={onSetup}>Set up</Action>}
         {state.status === 'stopped-working' && <Action variant="outline" disabled={busy} onClick={onSetup}>Set up again</Action>}
         {state.status === 'on' && <Action variant="link" onClick={() => onOpen(state.botUsername)}>Open in Telegram</Action>}
         {state.status !== 'off' && (
-          <Popover open={menu} onOpenChange={setMenu}>
+          <DropdownMenu modal={false}>
             <Tooltip label="Phone options" asChild>
-              <PopoverTrigger asChild>
+              <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-xs" aria-label="Phone options" disabled={busy}>
                   <Icon name="dots-three" />
                 </Button>
-              </PopoverTrigger>
+              </DropdownMenuTrigger>
             </Tooltip>
-            <PopoverContent align="end" className="w-auto p-1">
-              <Action variant="ghost" onClick={() => { setMenu(false); onOff(); }}>Turn off</Action>
-            </PopoverContent>
-          </Popover>
+            <DropdownMenuContent side="bottom" align="end" className="min-w-[8rem]">
+              <DropdownMenuItem onSelect={onOff}>Turn off</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       {notice && <p role="status" className="mb-0 mt-1 text-[var(--r-ink-muted)] break-words">{notice}</p>}
@@ -67,8 +69,16 @@ export function PhoneQr({ url }: { url: string }) {
   );
 }
 
-function SecretField({ label, action, onSubmit }: { label: string; action: string; onSubmit(value: string): void }) {
+function StepFooter({ children }: { children: ReactNode }) {
+  return <DialogFooter className="border-0 p-0 max-[320px]:px-0">{children}</DialogFooter>;
+}
+
+function SecretField({ label, action, onSubmit, quietAction, invalid = false }: {
+  label: string; action: string; onSubmit(value: string): void; quietAction?: ReactNode; invalid?: boolean;
+}) {
   const [value, setValue] = useState('');
+  const [showError, setShowError] = useState(invalid);
+  const errorId = useId();
   return (
     <form className="flex flex-col gap-2" onSubmit={event => {
       event.preventDefault();
@@ -77,10 +87,15 @@ function SecretField({ label, action, onSubmit }: { label: string; action: strin
       <label className="flex flex-col gap-1">
         {label}
         <input type="password" autoComplete="off" spellCheck={false} value={value}
-          onChange={event => setValue(event.target.value)}
-          className="w-full rounded-md border border-[var(--r-hairline-strong)] bg-[var(--r-surface)] px-2 py-1.5 text-[var(--r-ink-strong)] rm-focus-ring" />
+          aria-invalid={showError || undefined} aria-describedby={showError ? errorId : undefined}
+          onChange={event => { setValue(event.target.value); setShowError(false); }}
+          className={`w-full rounded-md border ${showError ? 'border-[var(--r-error)]' : 'border-[var(--r-hairline-strong)]'} bg-[var(--r-surface)] px-2 py-1.5 text-[var(--r-ink-strong)] rm-focus-ring`} />
       </label>
-      <Action type="submit" disabled={!value}>{action}</Action>
+      {showError && <p id={errorId} role="alert" className="m-0 text-[var(--r-error)]">Check your password and try again.</p>}
+      <StepFooter>
+        {quietAction}
+        <Action type="submit" disabled={!value}>{action}</Action>
+      </StepFooter>
     </form>
   );
 }
@@ -98,33 +113,31 @@ export function PhoneSetupBody({ name, step, qrAvailable, onQr, onPaste, onKey, 
     `Messages between you and ${name} pass through Telegram. ${name} answers while Ritemark is open on this computer; until then, Telegram holds them for up to a day.`,
   ];
   return (
-    <div className="flex flex-col gap-3 text-[13px] leading-relaxed text-[var(--r-ink-body)]">
+    <div className="flex flex-col gap-3 text-pretty text-[13px] leading-relaxed text-[var(--r-ink-body)]">
       {step.kind === 'consent' && <>
         <ul className="m-0 list-none space-y-3 p-0">
           {(qrAvailable ? lines : lines.slice(2)).map(line => <li key={line} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 shrink-0 text-[var(--r-success)]" /> <span>{line}</span></li>)}
         </ul>
         <p className="m-0 text-[12px] text-[var(--r-ink-muted)]">Ritemark uses the Telegram API.</p>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <StepFooter>
           {paste}
           {qrAvailable && <Action onClick={onQr}>Show the code</Action>}
-        </div>
+        </StepFooter>
       </>}
       {step.kind === 'qr' && <>
         <p className="m-0">In Telegram, open Settings › Devices › Link Desktop Device and scan this code.</p>
         <PhoneQr url={step.url} />
-        {paste}
+        <StepFooter>{paste}</StepFooter>
       </>}
       {step.kind === 'password' && <>
         <p className="m-0">Your Telegram has a password. Type it here, or paste a key instead.</p>
-        {step.invalid && <p role="alert" className="m-0 text-[var(--r-error)]">Check your password and try again.</p>}
-        <SecretField key={String(step.invalid)} label="Telegram password" action="Continue" onSubmit={onPassword} />
-        {paste}
+        <SecretField key={String(step.invalid)} label="Telegram password" action="Continue" onSubmit={onPassword} quietAction={paste} invalid={step.invalid} />
       </>}
       {step.kind === 'paste' && <>
         <ol className="m-0 list-decimal space-y-2 pl-5">
           <li>In Telegram, open @BotFather and send /newbot.</li>
           <li>Name it {name}, and pick a username that ends in "bot".</li>
-          <li>BotFather sends a key that looks like 123456:ABC…. Paste it here.</li>
+          <li>Copy the key BotFather sends (it starts like 123456:ABC) and paste it here.</li>
         </ol>
         <p className="m-0 text-[12px] text-[var(--r-ink-muted)]">Messages between you and {name} pass through Telegram. {name} answers while Ritemark is open on this computer; until then, Telegram holds them for up to a day.</p>
         <p className="m-0 text-[12px] text-[var(--r-ink-muted)]">Ritemark uses the Telegram API.</p>
@@ -135,18 +148,18 @@ export function PhoneSetupBody({ name, step, qrAvailable, onQr, onPaste, onKey, 
         <p role="status" className="m-0">Waiting for your message…</p>
       </>}
       {step.kind === 'owner' && <>
-        <p className="m-0 break-words">{name} will answer only {step.name}{step.username ? ` (@${step.username})` : ''}. Is that you?</p>
-        <div className="flex flex-wrap justify-end gap-2">
+        <p className="m-0 break-words">{name} will answer only {step.name}{step.username ? ` (@${step.username})` : ''}.<br />Is that you?</p>
+        <StepFooter>
           <Action variant="ghost" onClick={() => onOwner(false)}>No, start over</Action>
           <Action onClick={() => onOwner(true)}>Yes</Action>
-        </div>
+        </StepFooter>
       </>}
       {step.kind === 'connecting' && <p role="status" className="m-0">Connecting…</p>}
       {step.kind === 'cancelling' && <p role="status" className="m-0">Stopping setup…</p>}
       {step.kind === 'error' && <>
         <p role="alert" className="m-0 text-[var(--r-error)]">{step.message}</p>
         {step.madeBot && <p className="m-0 break-words">Telegram made @{step.madeBot}. {deleteBotLine(`@${step.madeBot}`)}</p>}
-        {paste}
+        <StepFooter>{paste}</StepFooter>
       </>}
     </div>
   );
@@ -231,7 +244,8 @@ export function RolePhone({ roleId, name }: { roleId: string; name: string }) {
       onOff={() => { setNotice(undefined); setBusy(true); send({ type: 'roles/phone-off' }); }}
       onOpen={username => { if (/^[A-Za-z0-9_]{1,32}$/.test(username)) vscode.postMessage({ type: 'openExternal', url: `https://t.me/${username}` }); }} />
     <Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} overlayClassName="hidden"
+        className="inset-0 left-0 top-0 h-full w-full max-h-none max-w-none translate-x-0 translate-y-0 rounded-none border-0 shadow-none">
         <DialogHeader onClose={close}><DialogTitle>Text {name} from your phone</DialogTitle></DialogHeader>
         <DialogBody>
           <PhoneSetupBody name={name} step={step} qrAvailable={qrAvailable}
