@@ -1,6 +1,6 @@
 import type { Memento } from 'vscode';
 import { BotApi, type TelegramUpdate } from './botApi';
-import { PhoneBots, type PhoneBotRecord } from './phoneBots';
+import { PhoneBots, type PhoneBotRecord, type SavedPhoneBot } from './phoneBots';
 import { PhoneLock } from './phoneLock';
 import { PhonePoller, type PhoneState } from './phonePoller';
 
@@ -18,6 +18,15 @@ export interface PhoneStateChange {
   state: PhoneState;
 }
 
+type PhoneBridge = ReturnType<typeof createPhoneBridge>;
+
+const bridges = new Map<string, Pick<PhoneBridge, 'ready' | 'stateFor' | 'startBot' | 'stopBot' | 'onDidChangeState'>>();
+
+/** The folder's daemon owns this bridge; setup uses the same pollers. */
+export function phoneBridgeFor(workspaceId: string) {
+  return bridges.get(workspaceId);
+}
+
 /** Start the saved bots for a single folder. Activation and role turns are supplied by later PRs. */
 export function createPhoneBridge(deps: PhoneBridgeDeps) {
   const listeners = new Set<(event: PhoneStateChange) => void>();
@@ -25,32 +34,42 @@ export function createPhoneBridge(deps: PhoneBridgeDeps) {
   const locks = new PhoneLock(deps.globalStoragePath);
   let stopped = false;
 
+  const states = new Map<string, PhoneState>();
+  function start({ token, ...bot }: SavedPhoneBot) {
+    if (stopped || pollers.has(bot.roleId)) return;
+    const api = new BotApi(token, deps.baseUrl);
+    const poller = new PhonePoller({
+      botId: bot.botId,
+      ownerId: bot.ownerId,
+      api,
+      memento: deps.workspaceState,
+      acquireLock: botId => locks.acquireLock(botId),
+      onUpdate: (update, signal) => deps.onUpdate(bot, update, api, signal),
+      onStateChange: state => {
+        states.set(bot.roleId, state);
+        for (const listener of listeners) {
+          try { listener({ bot, state }); } catch { /* A subscriber cannot stop the bridge. */ }
+        }
+      },
+    });
+    pollers.set(bot.roleId, poller);
+    poller.start();
+  }
+
   const ready = (async () => {
-    for (const { token, ...bot } of await deps.bots.list(deps.workspaceId)) {
-      if (stopped) break;
-      const api = new BotApi(token, deps.baseUrl);
-      const poller = new PhonePoller({
-        botId: bot.botId,
-        ownerId: bot.ownerId,
-        api,
-        memento: deps.workspaceState,
-        acquireLock: botId => locks.acquireLock(botId),
-        onUpdate: (update, signal) => deps.onUpdate(bot, update, api, signal),
-        onStateChange: state => {
-          for (const listener of listeners) {
-            try { listener({ bot, state }); } catch { /* A subscriber cannot stop the bridge. */ }
-          }
-        },
-      });
-      pollers.set(bot.roleId, poller);
-      poller.start();
-    }
+    for (const bot of await deps.bots.list(deps.workspaceId)) start(bot);
   })();
   // Callers may never await `ready`; a failure must not become an unhandled rejection.
   ready.catch(() => undefined);
 
-  return {
+  const bridge = {
     ready,
+    stateFor(roleId: string) { return states.get(roleId); },
+    async startBot(roleId: string) {
+      await ready;
+      const bot = await deps.bots.load(deps.workspaceId, roleId);
+      if (bot) start(bot);
+    },
     onDidChangeState(listener: (event: PhoneStateChange) => void) {
       listeners.add(listener);
       return { dispose: () => { listeners.delete(listener); } };
@@ -63,10 +82,12 @@ export function createPhoneBridge(deps: PhoneBridgeDeps) {
       if (poller) {
         await poller.stop();
         pollers.delete(roleId);
+        states.delete(roleId);
       }
     },
     async stop() {
       stopped = true;
+      if (bridges.get(deps.workspaceId) === bridge) bridges.delete(deps.workspaceId);
       try {
         await ready;
       } finally {
@@ -75,4 +96,6 @@ export function createPhoneBridge(deps: PhoneBridgeDeps) {
       }
     },
   };
+  bridges.set(deps.workspaceId, bridge);
+  return bridge;
 }
