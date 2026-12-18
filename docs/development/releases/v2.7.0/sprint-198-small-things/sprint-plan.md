@@ -1,0 +1,107 @@
+# Sprint 198 · Small things, and the runtimes
+
+**Status: APPROVED by the Development manager, 18 December 2026.** The 2.7 release plan is approved by Jarmo ("jah kinnitan", 16 December), and this sprint is in it (`docs/development/releases/v2.7.0/release-plan.md`, row 198), so the Development manager approves and starts it (cross-repo rule 7). Four issues found after the release plan are **proposed** below, not taken: the Chief of Staff decides whether they fit "small things" or need Jarmo's word.<br>
+**Release:** v2.7.0, Team A. Each piece is its own PR, landed in between Sprints 195–197 (release plan, Order 2).<br>
+**Branch:** `plan-198-small-things` for this plan; each PR on its own branch `sprint-198-<topic>` off `main`.<br>
+**Tier:** PR 1 is shell-tier (the bundled runtimes in `extensions/ritemark/binaries/`). Everything else is extension-tier.
+
+## Goal
+
+The fixes 2.6's testing found, and the bundled AIs brought up to date, each as a small PR that can land on its own.
+
+## Ink sources
+
+- **The release plan's row 198:** #1308, #1288, #1285, #1302, #1304, #1309, #1310, #1311, #1318, #1321, #1322, #1323, #1325, #1326, #541, #703, #1241.
+  - #1302 is done (#1361, 17 December).
+  - #1322 and #1323 are the Agents team's, who may take them into Sprint 193.
+  - #541 and #703 need a real Anthropic API key and the Windows machine.
+- **#1371** (the Toolbox's Allow button) went into the Agents team's #1377 and is done.
+- **#1360** (the flaky pictures test) was fixed in #1364 and is done.
+
+## The PRs
+
+### PR 1 · The runtimes (#1308, shell-tier)
+
+- **Claude Code:** Agent SDK 0.3.337 → current.
+- **Codex:** 0.174.0 → current.
+- **OpenCode:** stays at 1.19.6 unless a newer release is out at the bump.
+- **Each bump:**
+  - the runtime matrix CI;
+  - `npm run check:anthropic-models`;
+  - a live turn per runtime in an isolated test window (no sign-in by us; a runtime that needs one is checked by Jarmo in the RC).
+- **OpenCode's ACP mapping:** if OpenCode moves, re-read its ACP permission mapping (`toolCall.kind` and `title`). #1378's board-tool fast-allow relies on MCP tools being kind `other` and bash being `execute`, as read from 1.19.6 (#1308's comment of 18 December). `AcpRuntime.test.ts` Test 6e is the check.
+- **ACP SDK 1.4.0 → 2.x is a major move:**
+  - PR 1 only assesses it. A short note in `research/acp-sdk-2.md` covers the breaking changes, Gemini and OpenCode over ACP, and `request_permission`.
+  - It bumps in 2.7 only if the change is contained. Otherwise the bump goes to the 2.8 roadmap row, sent to the Chief of Staff with the note.
+- **Review:** High tier, because it is shell-tier.
+
+### PR 2 · Narrow and Dark polish (#1304, #1309, #1310, #1325, #1326)
+
+- **#1304:** the Settings list at 280 px overlaps Sign in, and Home cuts "Sign in with Claude…" at 1440.
+- **#1309, #1310:** the + menu and More menu offsets, and Transcribe's icon and alignment in More.
+- **#1325:** Save sits 8 px past the field column in dialogs at 280 px or narrower.
+- **#1326:** the shared popover ring is too faint in Dark.
+- **Fix the shared control, not one screen** (REVIEW.md: "a fix in one place for a defect a shared control has").
+- **Screenshots:** the Experience lead gets them per issue, Light and Dark, at the widths each issue names.
+
+### PR 3 · Home names the role (#1311)
+
+- Home's Waiting for you names the role, not the AI.
+- The comment is no longer cut mid-phrase: it is shortened at a word boundary, with an ellipsis.
+- This reuses `askerName` / `finishedLine` (`webview/src/components/tasks/taskCopy.ts`) for the role's name.
+
+### PR 4 · Search never downloads cloud-only files (#1285)
+
+- Searching a project's text skips files that are only in iCloud or OneDrive and not on the computer.
+  - On the Mac they are dataless placeholders.
+  - On Windows, the `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS` / `RECALL_ON_OPEN` attributes mark them.
+- The search says how many it skipped.
+- It never triggers a download.
+- **Why it matters:** this is a person's data and bandwidth, so the PR gets an explicit check on both platforms. On Windows the check is the RC's Gate 2.
+
+### PR 5 · Homebrew's agy (#1288)
+
+- Gemini's agent installed by Homebrew is refused today, because its wrapper carries no Google signature.
+- The fix follows the real binary behind the wrapper and checks that binary's signature. It never accepts an unsigned file.
+- **Review:** High tier (it touches the runtime's trust check).
+
+### PR 6 · Two small wrong lines (#1318, #1321)
+
+- **#1318:** after an upgrade from 2.5, the places row shows "Agents" for 136 ms before "Toolbox".
+- **#1321:** the chat says "Continuing with Gemini" when the person changed nothing.
+
+### PR 7 · One view of what each AI can reach (#1241)
+
+- One read-only view lists each AI's connectors, skills, plugins and sub-agents, across the four runtimes.
+- The Experience lead draws it first; this PR builds the data from each runtime's own configuration, read only.
+- It may not fit 2.7. If the drawing isn't ready when the other PRs land, it moves to the 2.8 row, sent to the Chief of Staff.
+
+### PR 8 · Sign-in truth with a real key and on Windows (#541, #703)
+
+- **#541:** Claude stays "signed out" with an Anthropic API key saved in Settings.
+- **#703:** on Windows, Claude can show as signed in when it isn't (the `cmdkey` fallback).
+- Both need a real key and the Windows PC, so they run with Jarmo after 1 January. The code change is prepared before that, and the live check confirms it.
+
+## Proposed additions (not taken until the Chief of Staff decides)
+
+- **#1373: the usage-limit card offers the other AI even when it isn't signed in yet.** Newcomers stop at Claude's usage limit (User lead, week 51: 2 of 5 first senders hit it 11 times).
+  - The card offers **Sign in to ChatGPT and continue**, through Sprint 196's shared sign-in.
+  - The feedback form opened from a failure card comes pre-filled.
+  - This serves the release's first line ("Ritemark works from your first minute") and the "any agent" bet.
+- **#1346:** `windows-bootstrap.test.ts` fails because its `.cmd` check expects `shell: true`. A test fix, or the helper fixed, whichever is wrong.
+- **#1345:** a tooltip in the AI column stays open when the pointer leaves the column in one jump. This is a shared-tooltip fix.
+- **#1354:** a skill added while a role's sheet is open doesn't show in that sheet until the sheet is reopened.
+
+## Tests
+
+- Each PR adds the tests for its own defect, and the shard runner finds them.
+- `npm test` is green on every PR.
+- Screens go to the Experience lead per PR, Light and Dark.
+
+## Done means
+
+- PRs 1–6 are merged, each with its Review record.
+- PR 7 is merged or moved to 2.8 on the roadmap.
+- PR 8's code is merged, and its live check is done with Jarmo.
+- The proposed additions are merged if taken.
+- The release notes' lines are in `release-notes-lines.md`.
