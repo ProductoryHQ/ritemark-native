@@ -154,7 +154,7 @@
 }
 .rh-calm > svg { flex: none; }
 
-.rh-waiting-list { display: grid; gap: 8px; margin-top: 14px; }
+.rh-waiting-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
 .rh-waiting-list:empty { display: none; }
 .rh-wait-card {
   position: relative;

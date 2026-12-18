@@ -189,7 +189,7 @@ function Waiting({ state, now }: { state: HomeState; now: number }) {
                     {content.documentName !== undefined
                       ? <>
                           <span className="shrink-0">{`${content.text}\u00a0`}</span>
-                          <Tooltip label={<span className="break-all">{content.documentName}</span>} asChild>
+                          <Tooltip label={<span className="[overflow-wrap:anywhere]">{content.documentName}</span>} asChild>
                             <span className="min-w-0 truncate">{content.documentName}</span>
                           </Tooltip>
                         </>

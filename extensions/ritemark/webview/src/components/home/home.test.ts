@@ -283,7 +283,7 @@ for (const role of ['Checker', undefined]) {
   assert.equal(row.querySelectorAll('.truncate').length, 1)
 }
 const homePageSource = readFileSync(new URL('./HomePage.tsx', import.meta.url), 'utf8')
-assert.match(homePageSource, /<Tooltip label=\{<span className="break-all">\{content\.documentName\}<\/span>\} asChild>\s*<span className="min-w-0 truncate">\{content\.documentName\}<\/span>/)
+assert.match(homePageSource, /<Tooltip label=\{<span className="\[overflow-wrap:anywhere\]">\{content\.documentName\}<\/span>\} asChild>\s*<span className="min-w-0 truncate">\{content\.documentName\}<\/span>/)
 
 // Sprint 194 (the Experience lead, 16 December 2026): a role's unasked message is "<Role> wrote to you", the chat
 // header's words; a real reply in a role's chat stays "<AI> replied in …"
@@ -511,3 +511,6 @@ assert.deepEqual(note.querySelectorAll('button').map(words), ['Open System Setti
 assert.equal(note.querySelectorAll('.rh-guide-go > span[data-state="closed"] > button').length, 2, 'both note actions use Tooltip triggers')
 
 console.log('home: all assertions passed')
+
+// #1311 screen check: the list's one column may shrink below its longest title, so a long document name ends with "…"
+assert.match(readFileSync(new URL('./home.css', import.meta.url), 'utf8'), /\.rh-waiting-list \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/)
