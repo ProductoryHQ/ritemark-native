@@ -5,6 +5,8 @@
 # "3 files are online-only and weren't searched. Download and search". The link reads one byte of each
 # file (at most 4 at a time, cancelled by a new search), which downloads it, then runs the same search
 # again; files that fail to download get "N files couldn't be downloaded and weren't searched. Try again".
+# When nothing matched and that line shows, the Search view says only "No results found.", without its
+# advice to review exclusions and gitignore files and its Open Settings link (searchView.ts).
 #
 # Why: ripgrep reads every file it searches, and a read downloads an online-only file, so one search
 # downloaded the person's whole cloud folder (#1285, Sprint 198). Before the search, `rg --files` with the
@@ -16,15 +18,15 @@
 # arguments are today's. The count travels on the search's complete message as `ritemarkOnlineOnly`.
 # Plan and measurements: docs/development/releases/v2.7.0/sprint-198-small-things/research/search-online-only.md
 #
-# File(s): src/vs/workbench/services/search/{common/search.ts,common/searchExtTypes.ts,node/ritemarkOnlineOnly.ts,node/ripgrepSearchProvider.ts,node/ripgrepTextSearchEngine.ts,test/node/ritemarkOnlineOnly.test.ts}, src/vs/workbench/contrib/search/{browser/ritemarkOnlineOnlyLine.ts,browser/searchMessage.ts,test/browser/ritemarkOnlineOnlyLine.test.ts}, src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
+# File(s): src/vs/workbench/services/search/{common/search.ts,common/searchExtTypes.ts,node/ritemarkOnlineOnly.ts,node/ripgrepSearchProvider.ts,node/ripgrepTextSearchEngine.ts,test/node/ritemarkOnlineOnly.test.ts}, src/vs/workbench/contrib/search/{browser/ritemarkOnlineOnlyLine.ts,browser/searchMessage.ts,browser/searchView.ts,test/browser/ritemarkOnlineOnlyLine.test.ts}, src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
 # Created: 2026-12-18
 #
 diff --git a/src/vs/workbench/contrib/search/browser/ritemarkOnlineOnlyLine.ts b/src/vs/workbench/contrib/search/browser/ritemarkOnlineOnlyLine.ts
 new file mode 100644
-index 00000000000..42aac67b4c9
+index 00000000000..2f2345f83dc
 --- /dev/null
 +++ b/src/vs/workbench/contrib/search/browser/ritemarkOnlineOnlyLine.ts
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,172 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -181,6 +183,15 @@ index 00000000000..42aac67b4c9
 +	}
 +}
 +
++/**
++ * Whether a finished search's messages draw the online-only (or failed-download) line on this surface.
++ * The Search view then says only "No results found." when nothing matched: its usual advice to review
++ * exclusions and gitignore files is wrong when the files were skipped because they are online-only.
++ */
++export function showsOnlineOnlyLine(messages: readonly { ritemarkOnlineOnly?: string[] }[] | undefined, surface: OnlineOnlyLineSurface): boolean {
++	return ONLINE_ONLY_LINE.surfaces[surface] && !!messages?.some(m => !!m.ritemarkOnlineOnly?.length);
++}
++
 +/** The line for a finished search's online-only files, or undefined when this surface doesn't show it. */
 +export function renderOnlineOnlyLine(files: readonly string[], surface: OnlineOnlyLineSurface, instantiationService: IInstantiationService, store: DisposableStore, triggerSearch: () => void): HTMLElement | undefined {
 +	if (!files.length || !ONLINE_ONLY_LINE.surfaces[surface]) {
@@ -213,12 +224,52 @@ index 7d92b2b46fe..7f4d329afb6 100644
  	const div = dom.$('div.providerMessage');
  	const linkedText = parseLinkedText(message.text);
  	dom.append(div,
+diff --git a/src/vs/workbench/contrib/search/browser/searchView.ts b/src/vs/workbench/contrib/search/browser/searchView.ts
+index cd44270eb87..6b8a1910080 100644
+--- a/src/vs/workbench/contrib/search/browser/searchView.ts
++++ b/src/vs/workbench/contrib/search/browser/searchView.ts
+@@ -60,6 +60,7 @@ import { ExcludePatternInputWidget, IncludePatternInputWidget } from './patternI
+ import { IFindInFilesArgs } from './searchActionsBase.js';
+ import { searchDetailsIcon } from './searchIcons.js';
+ import { renderSearchMessage } from './searchMessage.js';
++import { showsOnlineOnlyLine } from './ritemarkOnlineOnlyLine.js';
+ import { FileMatchRenderer, FolderMatchRenderer, MatchRenderer, SearchAccessibilityProvider, SearchDelegate, TextSearchResultRenderer } from './searchResultsView.js';
+ import { SearchWidget } from './searchWidget.js';
+ import * as Constants from '../common/constants.js';
+@@ -1833,6 +1834,8 @@ export class SearchView extends ViewPane {
+ 			const hasExcludes = !!excludePatternText;
+ 			const hasIncludes = !!includePatternText;
+ 			let message: string;
++			// Ritemark (#1285): with the online-only line under it, "No results found." is all that is true.
++			let ritemarkNoResultsOnlineOnly = false;
+ 
+ 			if (!completed) {
+ 				message = SEARCH_CANCELLED_MESSAGE;
+@@ -1853,6 +1856,9 @@ export class SearchView extends ViewPane {
+ 					message = nls.localize('noResultsIncludes', "No results found in '{0}' - ", includePatternText);
+ 				} else if (hasExcludes) {
+ 					message = nls.localize('noResultsExcludes', "No results found excluding '{0}' - ", excludePatternText);
++				} else if (showsOnlineOnlyLine(completed.messages, 'searchView')) {
++					message = nls.localize('ritemarkNoResultsOnlineOnly', "No results found.");
++					ritemarkNoResultsOnlineOnly = true;
+ 				} else {
+ 					message = nls.localize('noResultsFound', "No results found. Review your configured exclusions and check your gitignore files - ");
+ 				}
+@@ -1877,7 +1883,7 @@ export class SearchView extends ViewPane {
+ 			} else if (hasIncludes || hasExcludes) {
+ 				const searchAgainButton = this.messageDisposables.add(new SearchLinkButton(nls.localize('rerunSearchInAll.message', "Search again in all files"), this.onSearchAgain.bind(this), this.hoverService));
+ 				dom.append(messageEl, searchAgainButton.element);
+-			} else {
++			} else if (!ritemarkNoResultsOnlineOnly) {
+ 				const openSettingsButton = this.messageDisposables.add(new SearchLinkButton(nls.localize('openSettings.message', "Open Settings"), this.onOpenSettings.bind(this), this.hoverService));
+ 				dom.append(messageEl, openSettingsButton.element);
+ 			}
 diff --git a/src/vs/workbench/contrib/search/test/browser/ritemarkOnlineOnlyLine.test.ts b/src/vs/workbench/contrib/search/test/browser/ritemarkOnlineOnlyLine.test.ts
 new file mode 100644
-index 00000000000..2ed683bd82f
+index 00000000000..346696ff673
 --- /dev/null
 +++ b/src/vs/workbench/contrib/search/test/browser/ritemarkOnlineOnlyLine.test.ts
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,118 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -234,7 +285,7 @@ index 00000000000..2ed683bd82f
 +import { IHoverService } from '../../../../../platform/hover/browser/hover.js';
 +import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 +import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
-+import { downloadOnlineOnlyFiles, onlineOnlyDownloadingText, onlineOnlyFailedText, onlineOnlyLineKind, onlineOnlyRestText, renderOnlineOnlyLine } from '../../browser/ritemarkOnlineOnlyLine.js';
++import { showsOnlineOnlyLine, downloadOnlineOnlyFiles, onlineOnlyDownloadingText, onlineOnlyFailedText, onlineOnlyLineKind, onlineOnlyRestText, renderOnlineOnlyLine } from '../../browser/ritemarkOnlineOnlyLine.js';
 +
 +suite('Ritemark online-only line (#1285)', () => {
 +	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
@@ -263,6 +314,16 @@ index 00000000000..2ed683bd82f
 +			{ kind: 'failed', files: ['/b'] },
 +			{ kind: 'rest', files: ['/a'] },
 +		]);
++	});
++
++	test('"No results found." stands alone only when the online-only line shows', () => {
++		assert.deepStrictEqual([
++			showsOnlineOnlyLine(undefined, 'searchView'),
++			showsOnlineOnlyLine([], 'searchView'),
++			showsOnlineOnlyLine([{ ritemarkOnlineOnly: [] }], 'searchView'),
++			showsOnlineOnlyLine([{}, { ritemarkOnlineOnly: ['/f/a.md'] }], 'searchView'),
++			showsOnlineOnlyLine([{ ritemarkOnlineOnly: ['/f/a.md'] }], 'searchEditor'),
++		], [false, false, false, true, true]);
 +	});
 +
 +	test('downloads at most 4 at a time, collects failures, stops when cancelled', async () => {
