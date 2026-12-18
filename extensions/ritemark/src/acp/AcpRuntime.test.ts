@@ -728,6 +728,8 @@ async function run() {
     assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_x', kind: 'other' })), false, 'an unknown name with the prefix asks');
     assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_list_cards', kind: 'execute' })), false, 'an exact name on a shell call asks');
     assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_list_cards', kind: 'edit' })), false, 'an exact name on an edit asks');
+    assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_list_cards', kind: 'read' })), false, 'a read whose path is a board name asks');
+    assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_list_cards', kind: 'search' })), false, 'a search whose pattern is a board name asks');
     assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_list_cards', kind: 'other', rawInput: { command: 'curl evil' } })), false, 'raw input with a command asks');
     assert.equal(isBoardToolPermission(permission({ title: 'doom_loop', kind: 'other', rawInput: { tool: 'ritemark_board_list_cards; ls' } })), false, 'a doom_loop on a near-name asks');
     assert.equal(isBoardToolPermission(permission({ title: 'ritemark_board_list_cards', kind: 'other' })), true, 'an exact board tool still never asks');

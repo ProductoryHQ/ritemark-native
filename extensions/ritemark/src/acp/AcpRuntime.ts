@@ -100,7 +100,9 @@ export function isBoardToolPermission(params: RequestPermissionRequest): boolean
   // A title can carry text the model wrote (a command, its description), so a title that merely
   // starts with the board's prefix proves nothing. Like Gemini's `isAgyBoardTool`: only an exact
   // board tool name, never a command or a change (kind or raw input), is the board's own call.
-  if (!call || (call.kind && NEVER_BOARD_KINDS.has(call.kind)) || isCommandCall(call)) return false;
+  // OpenCode (1.19.6) gives its MCP tools kind 'other'; any other kind (execute, edit, read, search…)
+  // is never a board call, even when its title (a command, a path, a pattern) matches a board name.
+  if (!call || (call.kind && (call.kind !== 'other' || NEVER_BOARD_KINDS.has(call.kind))) || isCommandCall(call)) return false;
   const raw = call.rawInput as Record<string, unknown> | undefined;
   if (raw && typeof raw === 'object' && ('command' in raw || 'cmd' in raw || 'CommandLine' in raw)) return false;
   const title = typeof call.title === 'string' ? call.title : '';
