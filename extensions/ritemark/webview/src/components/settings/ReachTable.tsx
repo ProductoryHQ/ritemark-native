@@ -70,8 +70,8 @@ function Manage({ id, foot, fileFound, onOpenFile, short = false }: { id: AgentI
   const manage = foot.manage
   const link = (label: string, url: string) => (
     // Under a table column the heading names the AI, so it reads "Manage ↗" (the column is about 84 px)
-    <ExternalLink url={url} tip={`Opens ${name}'s own page, where you add and turn off its skills and connectors`} className="whitespace-nowrap text-[12px]">
-      {short ? <span aria-label={label}>Manage ↗</span> : `${label} ↗`}
+    <ExternalLink url={url} label={label} tip={`Opens ${name}'s own page, where you add and turn off its skills and connectors`} className="whitespace-nowrap text-[12px]">
+      {short ? 'Manage ↗' : `${label} ↗`}
     </ExternalLink>
   )
   let control: ReactNode
@@ -79,7 +79,7 @@ function Manage({ id, foot, fileFound, onOpenFile, short = false }: { id: AgentI
   else if (fileFound) {
     control = (
       <Tooltip label={`Opens ${name}'s settings file in Ritemark, where its own servers are`}>
-        <Button type="button" variant="link" size="sm" onClick={() => onOpenFile?.(id)} className="h-auto whitespace-nowrap p-0 text-[12px]">
+        <Button type="button" variant="link" size="sm" aria-label={`Open ${name}'s file`} onClick={() => onOpenFile?.(id)} className="h-auto whitespace-nowrap p-0 text-[12px]">
           {manage.label}
         </Button>
       </Tooltip>

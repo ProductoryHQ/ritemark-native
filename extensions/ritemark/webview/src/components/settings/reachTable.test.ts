@@ -27,7 +27,7 @@ const wide = draw(520)
 assert.match(wide, /data-reach-layout="table"/)
 assert.ok(wide.indexOf('From Ritemark') < wide.indexOf('This project&#x27;s skills') && wide.indexOf('This project&#x27;s skills') < wide.indexOf('Each AI&#x27;s own'), 'the three groups, in order')
 for (const words of ['Browser', 'Opens and reads web pages', 'Tasks', 'cite-sources', '.agents/skills in this folder', 'Gmail', 'Plugin in your ChatGPT account']) assert.ok(wide.includes(words), words)
-for (const words of ['Manage in Claude ↗', 'Manage in ChatGPT ↗', 'Manage in Gemini ↗']) assert.ok(wide.includes(words) || wide.includes(`aria-label="${words.replace(' ↗', '')}"`), words)
+for (const words of ['Manage in Claude ↗', 'Manage in ChatGPT ↗', 'Manage in Gemini ↗']) assert.ok(wide.includes(`aria-label="${words.replace(' ↗', '')}"`), `${words}: the link's accessible name names the AI`)
 assert.ok(wide.includes('A blank means Ritemark can'), 'what a blank cell means')
 assert.ok(wide.includes('Not on this computer') && wide.includes('Not signed in') && wide.includes('Needs an API key'), 'each column says what it can’t show')
 assert.ok(!/overflow-x-auto|overflow-x-scroll/.test(wide), 'no horizontal scroll')
@@ -39,9 +39,10 @@ assert.match(wide, /data-reach-no-file[^>]*text-\[var\(--r-ink-muted\)\][^>]*>No
 assert.ok(!/<button[^>]*\sdisabled=""/.test(wide), 'no disabled link')
 // Gemini: no file → its docs link; a file → "Open its file", which names only the AI (the host finds the path)
 assert.ok(wide.includes('aria-label="Manage in Gemini"'))
+assert.ok(/<button[^>]*aria-label="Manage in ChatGPT"[^>]*>Manage ↗<\/button>/.test(wide), 'the name is on the button itself')
 let opened: string | undefined
 const withFile = renderToStaticMarkup(createElement(ReachTable, { data: { ...data, geminiFileFound: true }, columns: ['gemini'], states: { gemini: 'ready' }, initialWidth: 520, onOpenFile: (ai: string) => { opened = ai } }))
-assert.match(withFile, /data-reach-manage="gemini"[\s\S]*Open its file/)
+assert.match(withFile, /data-reach-manage="gemini"[\s\S]*aria-label="Open Gemini&#x27;s file"[^>]*>Open its file/)
 assert.ok(!withFile.includes('Manage in Gemini'), 'the docs link only without a file')
 void opened
 // One line says what a blank and a — mean

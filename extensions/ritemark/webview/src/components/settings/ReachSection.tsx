@@ -20,24 +20,6 @@ import { ReachTable } from './ReachTable'
 export type EachAiOwnAction = 'open' | 'duplicate' | 'reveal' | 'trash' | 'moveScope' | 'launchChat'
 
 
-/** A tool's description is written for the AI and can run long: the fold-out shows its first sentence, one line. */
-export function firstSentence(text: string | undefined): string {
-  if (!text) return ''
-  const sentence = text.split(/(?<=[.!?])\s/)[0].trim()
-  return sentence.length > 120 ? `${sentence.slice(0, 119).trimEnd()}…` : sentence
-}
-
-/** The table's cells and fold-out, from the host's data (pure, tested). */
-export function reachCells(data: ReachSettingsV1, runtimeId: AgentId): { ritemark: number; project: number; own: number | null } {
-  const reported = data.byRuntime[runtimeId]
-  return {
-    ritemark: data.ritemarkTools.length,
-    project: data.projectSkills.length,
-    // What the AI reported as its own; null = not known yet (it hasn't run here in this window)
-    own: runtimeId === 'codex' ? null : reported ? reported.items.filter((item) => item.origin === 'ai-own').length : null,
-  }
-}
-
 /** The columns: the model menu's order, without an AI Settings doesn't show (as AI accounts' own rows). */
 export function reachColumns(shown: { gemini: boolean; opencode: boolean }): AgentId[] {
   return RUNTIME_ORDER.filter((id) => (id !== 'gemini' || shown.gemini) && (id !== 'opencode' || shown.opencode))

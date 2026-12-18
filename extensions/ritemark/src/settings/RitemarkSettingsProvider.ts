@@ -582,7 +582,13 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
         // Sprint 198 PR 7 (#1241): "Open its file" under OpenCode's or Gemini's column; the page names only the AI,
         // and the path is found here, never sent in
         const file = reachConfigFile((message as { ai?: unknown }).ai, aiHomes(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
-        if (file) await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
+        if (file) {
+          try {
+            await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
+          } catch (error) {
+            void vscode.window.showWarningMessage(`Could not open ${file}: ${errorText(error) || 'unknown error'}`);
+          }
+        }
         break;
       }
 

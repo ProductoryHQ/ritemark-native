@@ -80,7 +80,8 @@ export function parseCodexConfig(text: string): CodexConfigReach {
     const line = raw.trim();
     if (line.startsWith('[')) {
       current = null;
-      const header = /^\[\s*(mcp_servers|plugins)\.(?:"([^"]+)"|([A-Za-z0-9_-]+))\s*\]$/.exec(line);
+      // `[mcp_servers.figma]`, `["mcp_servers"."figma"]`, `[ plugins . "gmail@x" ]`, with or without a `# comment`
+      const header = /^\[\s*"?(mcp_servers|plugins)"?\s*\.\s*(?:"([^"]+)"|([A-Za-z0-9_-]+))\s*\]\s*(?:#.*)?$/.exec(line);
       if (header) {
         current = { kind: header[1] === 'mcp_servers' ? 'mcp' : 'plugin', name: header[2] ?? header[3], enabled: true };
         tables.push(current);

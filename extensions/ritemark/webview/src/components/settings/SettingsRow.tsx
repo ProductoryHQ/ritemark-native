@@ -70,12 +70,13 @@ export function TipButton({ tip, children, ...props }: ButtonProps & { tip: Reac
 }
 
 /** A link that opens in the browser, through the host's `openExternal` (R9). */
-export function ExternalLink({ url, tip, children, className }: { url: string; tip?: ReactNode; children: ReactNode; className?: string }) {
+export function ExternalLink({ url, tip, children, className, label }: { url: string; tip?: ReactNode; children: ReactNode; className?: string; /** Its accessible name, when the visible words are short. */ label?: string }) {
   return (
     <Tooltip label={tip ?? `Opens ${new URL(url).host} in your browser`}>
       <Button
         variant="link"
         size="sm"
+        aria-label={label}
         className={cn('h-auto p-0 text-[13px]', className)}
         onClick={() => vscode.postMessage({ type: 'openExternal', url })}
       >

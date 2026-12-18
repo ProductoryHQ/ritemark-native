@@ -69,6 +69,8 @@ const parsed = parseCodexConfig(fs.readFileSync(path.join(home, '.codex/config.t
 assert.deepEqual(parsed, { mcpServers: ['figma', 'cloudflare-docs'], plugins: ['gmail', 'outlook-email'] });
 assert.ok(!JSON.stringify(parsed).includes('secret'), 'a value is never read');
 assert.equal(pluginLabel('outlook-email'), 'Outlook Email');
+// A header with a comment, and the quoted dotted form; still headers only (review of #1394)
+assert.deepEqual(parseCodexConfig('[mcp_servers.notion] # my notes\ncommand = "x" # value\n["mcp_servers"."docs.site"]\n[ plugins . "slack@openai-curated" ]  # on\n[mcp_servers.notion.env] # sub-table\nKEY = "secret"'), { mcpServers: ['notion', 'docs.site'], plugins: ['slack'] });
 
 const homes = aiHomes({}, home);
 assert.equal(homes.codexHome, path.join(home, '.codex'));
