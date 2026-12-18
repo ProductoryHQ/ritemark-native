@@ -36,7 +36,7 @@ export type ChatWaitKind = 'approval' | 'question' | 'plan-review' | 'reply';
 
 export type WaitingItem =
   | { source: 'card'; kind: CallKind; cardId: string; title: string; since: string }
-  | { source: 'chat'; kind: ChatWaitKind; conversationId: string; title: string; since: string; runtimeId: string | null; colorSlot: number | null; quoted?: boolean; role?: string };
+  | { source: 'chat'; kind: ChatWaitKind; conversationId: string; title: string; since: string; runtimeId: string | null; colorSlot: number | null; quoted?: boolean; role?: string; roleWaitsForYes?: boolean };
 
 export interface ProjectWaiting {
   /** The board's calls; undefined when the board can't be read, 0 with no board. */
@@ -68,6 +68,8 @@ export interface ChatIndexEntry {
   roleId?: string;
   /** Sprint 194: the newest reply is a message the role wrote unasked. */
   lastReplyUnasked?: boolean;
+  /** Sprint 194: and that message waits for the person's yes. */
+  roleWaitsForYes?: boolean;
 }
 
 const ATTENTION_KINDS: ReadonlySet<string> = new Set(['approval', 'question', 'plan-review']);
@@ -109,7 +111,7 @@ export function chatsWaiting(
     }
     if (hasUnreadReply(entry)) {
       const role = entry.lastReplyUnasked === true && entry.roleId ? roleName(entry.roleId) : undefined;
-      items.push({ source: 'chat', kind: 'reply', conversationId: entry.conversationId, title: entry.title, since: entry.lastReplyAt!, runtimeId: lastRuntime(entry), colorSlot: colorSlotOf(entry), ...quotedOf(entry), ...(role ? { role } : {}) });
+      items.push({ source: 'chat', kind: 'reply', conversationId: entry.conversationId, title: entry.title, since: entry.lastReplyAt!, runtimeId: lastRuntime(entry), colorSlot: colorSlotOf(entry), ...quotedOf(entry), ...(role ? { role, ...(entry.roleWaitsForYes === true ? { roleWaitsForYes: true } : {}) } : {}) });
     }
   }
   // Questions and approvals first, longest waiting first, since they hold work up; then unread replies, newest first

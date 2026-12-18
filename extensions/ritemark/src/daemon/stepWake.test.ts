@@ -386,6 +386,14 @@ async function main(): Promise<void> {
       assert.equal(result.kind, 'ran');
       assert.deepEqual(ran, ['Early']);
       assert.deepEqual(await sn.runNow('writer', early.id), { kind: 'gone' });
+      // With the flag off (the kill switch), Run now runs nothing (review of #1370, nit 1).
+      const off = new StepScheduler({
+        workspace: pn, consentGranted: () => true, runsOn: () => ({ runtime: 'claude-code' }), runs: () => store,
+        run: async (step) => { ran.push(`off:${step.what}`); throw new Error('must not run'); },
+        record: async () => undefined, now: () => friday, enabled: () => false,
+      });
+      assert.deepEqual(await off.runNow('writer', later.id), { kind: 'off' });
+      assert.deepEqual(ran, ['Early']);
       // Drop keeps the file, marked dropped by the person; it never runs, and a second Drop does nothing.
       assert.equal(dropStep(pn, 'writer', later.id, friday), true);
       const dropped = listRoleSteps(pn, 'writer').find((s) => s.id === later.id)!;
@@ -398,6 +406,10 @@ async function main(): Promise<void> {
       const waits = new Map([['writer/a', 'cap-role' as const]]);
       const due = { ...early, id: 'a', when: '2026-12-18T08:00:00+02:00' };
       assert.equal(scheduledStepRows([due], waits, friday, () => 'Writer')[0].line, 'Waits until tomorrow');
+      // The row says it short; the tooltip says why in full (the Experience lead, 18 December 2026).
+      const held = scheduledStepRows([due], new Map([['writer/a', 'runs-with-person' as const]]), friday, () => 'Researcher-in-chief')[0];
+      assert.equal(held.line, 'Due · waits for you');
+      assert.equal(held.tip, `Researcher-in-chief: ${due.what}\nDue · waits for you to open Researcher-in-chief`);
       assert.equal(scheduledStepRows([due], new Map(), friday, () => undefined)[0].line, 'Due now');
     }
 

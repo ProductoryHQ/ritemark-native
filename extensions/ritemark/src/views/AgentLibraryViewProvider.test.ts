@@ -419,18 +419,19 @@ async function main(): Promise<void> {
     const { view, lastItems } = openPlace();
     const page = runPage(view.webview.html);
     const steps = [
-      { key: 'writer/2026-12-19-send', roleId: 'writer', stepId: '2026-12-19-send', roleName: 'Writer', card: 'abc123', what: 'Send the <Northwind> draft.v2', line: 'Tomorrow at 9:00', due: false, file: '/w/s.md' },
-      { key: 'checker/2026-12-18-read', roleId: 'checker', stepId: '2026-12-18-read', roleName: 'Checker', what: 'Read it', line: 'Due · waits for you to open Checker', due: true, file: '/w/t.md' },
+      { key: 'writer/2026-12-19-send', roleId: 'writer', stepId: '2026-12-19-send', roleName: 'Writer', card: 'abc123', what: 'Send the <Northwind> draft.v2', line: 'Tomorrow at 9:00', tip: 'Writer: Send the <Northwind> draft.v2\nTomorrow at 9:00', due: false, file: '/w/s.md' },
+      { key: 'checker/2026-12-18-read', roleId: 'checker', stepId: '2026-12-18-read', roleName: 'Checker', what: 'Read it', line: 'Due · waits for you', tip: 'Checker: Read it\nDue · waits for you to open Checker', due: true, file: '/w/t.md' },
     ];
     page.send({ ...lastItems(), scheduledSteps: steps, scheduledRuns: [] });
     const content = page.content();
     assert.match(content, /data-group="Scheduled"[^>]*>Scheduled<span class="count">2<\/span>/);
     assert.match(content, /data-step="writer\/2026-12-19-send"/);
-    assert.match(content, /<span class="step-face"[^>]*>W<\/span>/);
+    assert.match(content, /<span class="step-face" title="Writer" aria-label="Writer">W<\/span>/);
+    assert.ok(content.includes('title="Checker: Read it\nDue · waits for you to open Checker"'), 'the tooltip keeps the full reason');
     // the sentence is plain text: escaped, and no part of it styled as a file extension
     assert.ok(content.includes('<span class="step-what">Send the &lt;Northwind&gt; draft.v2</span>'), content);
     assert.match(content, /<span class="step-when">Tomorrow at 9:00</);
-    assert.match(content, /<span class="step-when step-due">Due · waits for you to open Checker</);
+    assert.match(content, /<span class="step-when step-due">Due · waits for you</);
     assert.ok(content.indexOf('Send the') < content.indexOf('Read it'));
     assert.deepEqual(page.stepMenuLabels(steps[0]), ['Open card', 'Run now', 'Drop']);
     assert.deepEqual(page.stepMenuLabels(steps[1]), ['Open', 'Run now', 'Drop']);

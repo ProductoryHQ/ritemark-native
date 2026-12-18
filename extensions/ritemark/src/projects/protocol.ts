@@ -38,6 +38,8 @@ export interface HomeWaitingItem {
   quoted?: boolean;
   /** Sprint 194: a role wrote unasked, so Home says "<Role> wrote to you", the chat header's words. */
   role?: string;
+  /** Sprint 194: that message waits for a yes, so its icon is red; otherwise the accent (the history dot's colours). */
+  roleWaitsForYes?: boolean;
 }
 
 export type RecentKind = 'markdown' | 'pdf' | 'word' | 'sheet' | 'slides' | 'deck' | 'drawing' | 'flow' | 'other';

@@ -41,6 +41,7 @@ export type RunNowResult =
   | { kind: 'ran'; report: StepRunReport }
   | { kind: 'waits'; wait: StepWait }
   | { kind: 'busy' }
+  | { kind: 'off' }
   | { kind: 'gone' };
 
 export class StepScheduler {
@@ -125,6 +126,8 @@ export class StepScheduler {
    * A step that may not run now stays booked, and its wait is kept for its row.
    */
   async runNow(roleId: string, stepId: string): Promise<RunNowResult> {
+    // The flag is the kill switch: off, Run now runs nothing either (review of #1370, nit 1).
+    if (this.deps.enabled?.() === false) return { kind: 'off' };
     if (this.busy) return { kind: 'busy' };
     const step = this.openSteps().find((s) => s.roleId === roleId && s.id === stepId);
     if (!step) return { kind: 'gone' };

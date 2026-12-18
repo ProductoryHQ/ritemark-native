@@ -17,8 +17,10 @@ export interface ScheduledStepRow {
   roleName: string;
   card?: string;
   what: string;
-  /** The row's words at the right: when it's due, or why a due step waits. */
+  /** The row's second line: when it's due, or that a due step waits. */
   line: string;
+  /** The tooltip: the role, the sentence, and the full reason a due step waits. */
+  tip: string;
   due: boolean;
 }
 
@@ -36,6 +38,25 @@ export function waitWords(wait: StepWait | undefined, roleName: string): string 
   }
 }
 
+/**
+ * The row's own short words (the Experience lead, 18 December 2026): "Due · waits for you", since a long role name
+ * would cut "open <Role>" at the Toolbox's width; the tooltip keeps the full reason.
+ */
+export function shortWaitWords(wait: StepWait | undefined): string | null {
+  switch (wait) {
+    case 'runs-with-person':
+    case 'no-consent':
+      return 'Due · waits for you';
+    case 'cap-role':
+    case 'cap-project':
+      return 'Waits until tomorrow';
+    default:
+      return null;
+  }
+}
+
+const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
 export function scheduledStepRows(
   steps: readonly RoleStep[],
   waits: ReadonlyMap<string, StepWait>,
@@ -47,7 +68,9 @@ export function scheduledStepRows(
     const name = roleName(step.roleId) ?? step.roleId;
     const when = new Date(step.when);
     const due = when.getTime() <= now.getTime();
-    const words = due ? waitWords(waits.get(key), name) ?? 'Due now' : stepTimeWords(when, now);
+    const wait = due ? waits.get(key) : undefined;
+    const words = due ? shortWaitWords(wait) ?? 'Due now' : stepTimeWords(when, now);
+    const reason = due ? waitWords(wait, name) : null;
     return {
       key,
       roleId: step.roleId,
@@ -55,7 +78,8 @@ export function scheduledStepRows(
       roleName: name,
       ...(step.card ? { card: step.card } : {}),
       what: step.what,
-      line: words.charAt(0).toUpperCase() + words.slice(1),
+      line: capital(words),
+      tip: `${name}: ${step.what}\n${capital(reason ?? words)}`,
       due,
     };
   });

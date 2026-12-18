@@ -434,7 +434,8 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       }
     } else if (action === 'run') {
       const result = await steps.runNow(row.roleId, row.stepId);
-      if (result.kind === 'busy') void vscode.window.showInformationMessage(`${row.roleName} is running another step. Try again in a moment.`);
+      if (result.kind === 'off') void vscode.window.showInformationMessage('Scheduled runs are turned off, so this step waits.');
+      else if (result.kind === 'busy') void vscode.window.showInformationMessage(`${row.roleName} is running another step. Try again in a moment.`);
       else if (result.kind === 'waits') void vscode.window.showInformationMessage(waitWords(result.wait, row.roleName) ?? 'This step waits.');
     }
     this.refresh();
@@ -875,13 +876,17 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       flex: none; width: 16px; height: 16px; border-radius: 999px; margin-left: -1px;
       display: inline-flex; align-items: center; justify-content: center;
       font-size: 10px; font-weight: 600; line-height: 1;
-      background: var(--r-accent-soft, rgba(67, 56, 202, 0.12)); color: var(--r-accent, #4338CA);
+      background: var(--r-accent-soft); color: var(--r-accent);
     }
     .item.step-item { height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; align-items: flex-start; }
     .item.step-item .step-face { margin-top: 1px; }
     .step-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-    .step-what, .step-when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .step-what { font-size: 13px; line-height: 18px; color: var(--r-ink-body); }
+    .step-when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* The sentence wraps to two lines at most (the Experience lead, 18 December 2026); the tooltip has it whole */
+    .step-what {
+      font-size: 13px; line-height: 18px; color: var(--r-ink-body);
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+    }
     .step-when { font-size: 12px; line-height: 16px; color: var(--r-ink-muted); }
     .step-when.step-due { color: var(--r-ink-body); }
     .item.step-item .item-more-btn { align-self: center; }
@@ -1579,7 +1584,8 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
           ? 'Scheduled agents may run automatically in this folder.'
           : (daemonConsent === 'declined'
             ? 'Scheduled agents are paused in this folder.'
-            : 'Scheduled agents need your permission to run in this folder.')) + '</span>';
+            // The consent card covers roles' booked steps too (the Experience lead, 18 December 2026)
+            : 'Roles and scheduled agents need your permission to run while you\\u2019re away.')) + '</span>';
         html += '<button class="consent-btn" data-consent="' + (on ? 'declined' : 'granted') + '">'
           + (on ? 'Pause' : 'Allow') + '</button>';
         html += '</div>';
@@ -1588,8 +1594,8 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       // it's due or why it waits; Open card, Run now and Drop in its menu
       for (const step of steps) {
         // Two lines (spec R6: "the Scheduled row's second line"): the sentence, then when it's due or why it waits
-        html += '<div class="item step-item" data-step="' + escapeHtml(step.key) + '" title="' + escapeHtml(step.roleName + ': ' + step.what + '\\n' + step.line) + '">';
-        html += '<span class="step-face" aria-hidden="true">' + escapeHtml((step.roleName || '?').charAt(0).toUpperCase()) + '</span>';
+        html += '<div class="item step-item" data-step="' + escapeHtml(step.key) + '" title="' + escapeHtml(step.tip) + '">';
+        html += '<span class="step-face" title="' + escapeHtml(step.roleName) + '" aria-label="' + escapeHtml(step.roleName) + '">' + escapeHtml((step.roleName || '?').charAt(0).toUpperCase()) + '</span>';
         html += '<span class="step-text"><span class="step-what">' + escapeHtml(step.what) + '</span>';
         html += '<span class="step-when' + (step.due ? ' step-due' : '') + '">' + escapeHtml(step.line) + '</span></span>';
         html += moreButton() + '</div>';
