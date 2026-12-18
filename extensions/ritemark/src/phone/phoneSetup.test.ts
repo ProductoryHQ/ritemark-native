@@ -6,7 +6,7 @@ import { BaseTelegramClient, Long, MemoryStorage, PeersIndex, RawUpdateInfo, tl,
 import { createTelegramSession, endSession, startQrLogin } from './telegramSession';
 import { PhoneBots } from './phoneBots';
 import { createPhoneBridge } from './phoneBridge';
-import { setupWithQr, setupWithPastedKey, turnOff } from './phoneSetup';
+import { botNameFor, setupWithQr, setupWithPastedKey, turnOff } from './phoneSetup';
 import { makeTempDir } from '../testing/tempDir';
 import type { TelegramUpdate } from './botApi';
 
@@ -14,7 +14,9 @@ import type { TelegramUpdate } from './botApi';
 const fakeToken = `123456:${'a'.repeat(35)}`;
 const credentials = { apiId: 12345, apiHash: 'fake-api-hash' };
 const target = { workspaceId: '/folder', roleId: 'writer', roleName: 'Writer', folderName: 'Northwind' };
-const bot = { botId: 123456, botUsername: 'writer1234_bot', ownerId: 42 };
+const bot = { botId: 123456, botUsername: 'Writer1234_bot', ownerId: 42 };
+/** The username the fake BotFather last accepted; getMe answers with it. */
+let madeUsername: string | undefined;
 const privacyUrl = 'https://ritemark.app/en/privacy#telegram';
 
 class MemorySecrets {
@@ -35,7 +37,7 @@ function ok(response: ServerResponse, result: unknown) {
   response.end(JSON.stringify({ ok: true, result }));
 }
 function configure(call: ApiCall) {
-  if (call.method === 'getMe') ok(call.response, { id: bot.botId, username: bot.botUsername, is_bot: true, first_name: 'Writer' });
+  if (call.method === 'getMe') ok(call.response, { id: bot.botId, username: madeUsername ?? bot.botUsername, is_bot: true, first_name: 'Writer' });
   else ok(call.response, true);
 }
 async function fakeApi(t: TestContext, handle = configure) {
@@ -63,6 +65,7 @@ async function fakeApi(t: TestContext, handle = configure) {
 }
 
 function scriptedFather(respond: (text: string, index: number) => string | undefined) {
+  madeUsername = undefined;
   const transport = new WebSocketTransport();
   transport.connect = async () => assert.fail('Unexpected Telegram network connection');
   const client = createTelegramSession({ ...credentials, transport });
@@ -98,6 +101,7 @@ function scriptedFather(respond: (text: string, index: number) => string | undef
         assert.equal((request.peer as tl.RawInputPeerUser).userId, father.id);
         const id = ++messageId;
         sent.push(request.message);
+        if (/^[A-Za-z][A-Za-z0-9_]*_bot$/.test(request.message)) madeUsername = request.message;
         // Ignore outgoing, unrelated and stale messages. The reply arrives before the send RPC returns.
         emit('unrelated', id + 1, 987);
         emit('outgoing', id + 1, father.id, true);
@@ -133,7 +137,7 @@ async function runQr(t: TestContext, respond: Parameters<typeof scriptedFather>[
     handle(call);
   });
   const bots = new PhoneBots(new MemorySecrets());
-  const result = await setupWithQr({ ...credentials, extensionPath: '/extension', ...father, bots, baseUrl }, {
+  const result = await setupWithQr({ ...credentials, extensionPath: '/extension', ...father, bots, baseUrl, usernameDigits: () => 1234 }, {
     ...target, signal, onQr: () => {}, password: () => assert.fail('Unexpected password prompt'),
   });
   father.checkLogout();
@@ -153,7 +157,7 @@ function checkConfiguration(calls: ApiCall[]) {
 
 test('QR setup extracts a shaped key, sets privacy, logs out and saves the logged-in owner', async t => {
   const { result, bots, calls, sent } = await runQr(t, (_text, index) => successReplies[index]);
-  assert.deepEqual(result, { ok: true, ...bot, privacyPolicySet: true });
+  assert.deepEqual(result, { ok: true, ...bot, privacyPolicySet: true, finished: true });
   checkUsername(sent[2]);
   assert.deepEqual(sent, ['/newbot', target.roleName, sent[2], '/setprivacypolicy', `@${sent[2]}`, privacyUrl]);
   checkConfiguration(calls);
@@ -188,12 +192,12 @@ for (const [label, replies, reason] of [
 }
 test('QR setup continues if privacy policy could not be set', async t => {
   const { result, sent } = await runQr(t, (_text, index) => index === 5 ? 'Error: invalid URL' : successReplies[index]);
-  assert.deepEqual(result, { ok: true, ...bot, privacyPolicySet: false });
+  assert.deepEqual(result, { ok: true, ...bot, privacyPolicySet: false, finished: true });
   assert.equal(sent.at(-1), privacyUrl);
 });
 test('QR setup reports uncertain privacy acknowledgement without discarding the bot', async t => {
   const { result } = await runQr(t, (_text, index) => index === 5 ? 'Open the settings menu.' : successReplies[index]);
-  assert.deepEqual(result, { ok: true, ...bot, privacyPolicySet: false });
+  assert.deepEqual(result, { ok: true, ...bot, privacyPolicySet: false, finished: true });
 });
 test('a missing BotFather reply times out and logs out', async t => {
   const deadline = new AbortController();
@@ -236,7 +240,8 @@ test('raw Telegram failures never escape in logs or results', async t => {
       response.end(JSON.stringify({ ok: false, error_code: 401, description: fakeToken }));
     });
     lines.push(inspect(refused.result), JSON.stringify(refused.result));
-    assert.deepEqual(refused.result, { ok: false, error: 'key-refused' });
+    // BotFather already made the bot, so the result names it for the person to delete.
+    assert.deepEqual(refused.result, { ok: false, error: 'key-refused', madeBot: 'Writer1234_bot' });
     assert.equal(await refused.bots.load(target.workspaceId, target.roleId), undefined);
     const completed = await runQr(t, (_text, index) => successReplies[index]);
     lines.push(inspect(completed.result), JSON.stringify(completed.result));
@@ -281,11 +286,12 @@ test('pasted key waits for confirmation, skips groups, then accepts a second use
       return seen.length === 2;
     },
   });
-  checkConfiguration(calls);
+  // Only getMe before the person confirmed; the description and settings change after.
+  assert.deepEqual(calls.map(({ method }) => method), ['getMe', 'getUpdates', 'getUpdates', 'setMyDescription', 'setMySettings']);
   assert.deepEqual(seen, [{ firstName: 'Person 99', username: 'person99' }, { firstName: 'Person 42', username: 'person42' }]);
   assert.equal(waiting, 2);
   // nextOffset is past the confirming message, so the poller won't answer it again.
-  assert.deepEqual(result, { ok: true, ...bot, privacyPolicySet: false, nextOffset: 4 });
+  assert.deepEqual(result, { ok: true, ...bot, privacyPolicySet: false, finished: true, nextOffset: 4 });
   assert.equal((await bots.load(target.workspaceId, target.roleId))?.ownerId, 42);
 });
 test('pasted key aborts an in-flight long poll without saving', async t => {
@@ -335,4 +341,29 @@ test('turn off stops only the selected poller and removes its secret', async t =
     assert.ok(await bots.load(target.workspaceId, 'checker'));
     assert.ok(calls.every(call => call.method === 'getUpdates'));
   } finally { await bridge.stop(); }
+});
+
+test('a role name is never sent to BotFather as a command', () => {
+  assert.equal(botNameFor('/deletebot'), 'deletebot');
+  assert.equal(botNameFor('  //revoke\nnow '), 'revoke now');
+  assert.equal(botNameFor('/'), 'Ritemark role');
+  assert.equal(botNameFor('W'.repeat(80)).length, 64);
+});
+
+test('turning off removes the key even when stopping the poller fails', async () => {
+  const bots = new PhoneBots(new MemorySecrets());
+  await bots.save({ ...target, ...bot }, fakeToken);
+  const result = await turnOff({ bots, bridge: { stopBot: async () => { throw new Error('stop failed'); } } }, target);
+  assert.deepEqual(result, { ok: false, error: 'storage-error' });
+  assert.equal(await bots.load(target.workspaceId, target.roleId), undefined);
+});
+
+test('a pasted key with a trailing newline is accepted', async t => {
+  const { baseUrl } = await fakeApi(t, call => {
+    if (call.method !== 'getUpdates') return configure(call);
+    ok(call.response, [message(1, 42)]);
+  });
+  const bots = new PhoneBots(new MemorySecrets());
+  const result = await setupWithPastedKey({ bots, baseUrl }, { ...pasteOptions(), token: `${fakeToken}\n` });
+  assert.equal(result.ok, true);
 });
