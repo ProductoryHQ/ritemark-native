@@ -163,7 +163,7 @@ void (async () => {
     assert.equal(emitted[0].install.state, 'getting', 'the row shows Getting… at once');
     const last = emitted[emitted.length - 1];
     assert.equal(last.install.state === 'installed' && last.install.version, '1.6.0');
-    assert.ok(f.calls.includes('check'), 'the sign-in is asked again on the new copy');
+    assert.ok(f.calls.includes('recheck'), 'the sign-in is asked again on the new copy, replacing a check of the old one');
   }
   {
     // A first Get that fails: the design's sentence (agy's text never shown)

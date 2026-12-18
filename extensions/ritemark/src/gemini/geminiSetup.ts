@@ -191,7 +191,8 @@ export class GeminiSetup {
       await download(entry, root, (received, total) => { this._getting = { state: 'getting', received, total }; });
       this._getting = null;
       const install = await this.install();
-      if (install.state === 'installed') await this.options.auth.check();
+      // A check of the old copy may still be running: start a new one on the new copy (review of #1400)
+      if (install.state === 'installed') await this.options.auth.recheck();
     } catch (error) {
       this._getting = null;
       this._updateFailed = updateFailureOf(error);
