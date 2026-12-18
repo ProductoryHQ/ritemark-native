@@ -194,7 +194,7 @@ import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
 import { isRoleId } from '../roles/roleId';
 import { roleTaskSelection } from '../roles/roleTaskSelection';
 import type { RoleRunsOn } from '../roles/teamTypes';
-import { commentRoles, invalidateCommentRoles, roleChoice, roleFieldsFrom, rolesListMessage } from '../roles/rolesProtocol';
+import { ROLES_LIST_WATCH_GLOBS, commentRoles, invalidateCommentRoles, roleChoice, roleFieldsFrom, rolesListMessage } from '../roles/rolesProtocol';
 import { RitemarkEditorProvider, chosenAI } from '../ritemarkEditor';
 import { STARTERS, type StarterId } from '../roles/starters';
 import {
@@ -3864,8 +3864,9 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
       this._agentFileWatchers.push(watcher, watcher.onDidCreate(changed), watcher.onDidChange(changed), watcher.onDidDelete(changed));
     }
     // Sprint 186 (R6): a role made, edited by hand or removed shows on the rail.
+    // #1354: the roles list also carries the folder's skills (`listFolderSkills`: `.claude/skills` and
+    // `.agents/skills`), so a skill added or removed there reaches an open role sheet without reopening it.
     if (workspaceRoot) {
-      const rolesWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(workspaceRoot), '.agents/roles/**'));
       const rolesChanged = () => {
         if (this._rolesTimer) clearTimeout(this._rolesTimer);
         this._rolesTimer = setTimeout(() => {
@@ -3873,7 +3874,10 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           this._sendRoles();
         }, 300);
       };
-      this._agentFileWatchers.push(rolesWatcher, rolesWatcher.onDidCreate(rolesChanged), rolesWatcher.onDidChange(rolesChanged), rolesWatcher.onDidDelete(rolesChanged));
+      for (const glob of ROLES_LIST_WATCH_GLOBS) {
+        const rolesWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(workspaceRoot), glob));
+        this._agentFileWatchers.push(rolesWatcher, rolesWatcher.onDidCreate(rolesChanged), rolesWatcher.onDidChange(rolesChanged), rolesWatcher.onDidDelete(rolesChanged));
+      }
     }
   }
 
