@@ -1,6 +1,6 @@
 # Sprint 195 · Write to your role from your phone
 
-**Drafted 18 December 2026 by the Development manager (Team A).** The 2.7 release plan is approved by Jarmo ("jah kinnitan", 16 December), and this sprint is in it, so the Development manager approves and starts it (cross-repo rule 7). Nothing here changes the release plan's scope.<br>
+**Status: APPROVED by the Development manager, 18 December 2026,** after the Agents team's review (#1365, issuecomment-7840840875), the Experience lead's answers and Growth's texts, all folded in below. **Drafted 18 December 2026 by the Development manager (Team A).** The 2.7 release plan is approved by Jarmo ("jah kinnitan", 16 December), and this sprint is in it, so the Development manager approves and starts it (cross-repo rule 7). Nothing here changes the release plan's scope.<br>
 **Release:** v2.7.0. It runs beside Sprint 197's 2.7 part, after Sprint 196 (release plan, Order 2).<br>
 **Issues:** opened with the sprint, one per PR below.<br>
 **Branch:** `plan-195-telegram` for this plan; code on `sprint-195-phone`, with each PR on its own branch off `main` named `sprint-195-phone-prN`.<br>
