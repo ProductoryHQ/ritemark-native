@@ -1597,10 +1597,10 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
         const on = daemonConsent === 'granted';
         html += '<div class="consent-row">';
         html += '<span class="consent-label">' + (on
-          ? 'Scheduled agents may run automatically in this folder.'
+          ? 'Roles and scheduled agents may run while you\\u2019re away.'
           : (daemonConsent === 'declined'
-            ? 'Scheduled agents are paused in this folder.'
-            // The consent card covers roles' booked steps too (the Experience lead, 18 December 2026)
+            ? 'Roles and scheduled agents run only while you\\u2019re here.'
+            // All three name roles too, as the consent card does (the Experience lead, 18 December 2026)
             : 'Roles and scheduled agents need your permission to run while you\\u2019re away.')) + '</span>';
         html += '<button class="btn btn-secondary consent-btn" data-consent="' + (on ? 'declined' : 'granted') + '" title="' + (on
           ? 'Run roles and scheduled agents only while you\\u2019re here'
