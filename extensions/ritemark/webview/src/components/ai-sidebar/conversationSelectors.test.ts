@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { railMarkOf, selectRailConversationIds } from './conversationSelectors';
+import { historyDotOf, railMarkOf, selectRailConversationIds } from './conversationSelectors';
 import type { ConversationSummaryV1 } from '../../../../src/conversations/types';
 
 const summary = (id: string, minute: number, state: 'idle' | 'working' | 'needs-user' = 'idle'): ConversationSummaryV1 => ({
@@ -38,4 +38,19 @@ assert.deepEqual(
   ],
   ['needs-you', 'working', 'unread', null, null, null],
 );
+// Sprint 194 (the Experience lead, 16 December 2026): the history icon's dot. A plain chat stays amber; a role's chat
+// is red while its message waits for a yes and the accent while only unread. Red, then amber, then the accent.
+{
+  const unread = { readAt: '2026-12-18T08:00:00.000Z', lastReplyAt: '2026-12-18T09:00:00.000Z' };
+  const s = (fields: Record<string, unknown>) => ({ lifecycle: { state: 'idle' }, ...fields }) as Parameters<typeof historyDotOf>[0][number];
+  assert.equal(historyDotOf([]), null);
+  assert.equal(historyDotOf([s({ ...unread })]), 'needs-you');
+  assert.equal(historyDotOf([s({ ...unread, roleId: 'writer' })]), 'role-unread');
+  assert.equal(historyDotOf([s({ ...unread, roleId: 'writer', roleWaitsForYes: true })]), 'role-yes');
+  assert.equal(historyDotOf([s({ roleId: 'writer', roleWaitsForYes: true })]), null, 'a yes already seen marks nothing');
+  assert.equal(historyDotOf([s({ ...unread, roleId: 'writer' }), s({ ...unread })]), 'needs-you');
+  assert.equal(historyDotOf([s({ ...unread }), s({ ...unread, roleId: 'writer', roleWaitsForYes: true })]), 'role-yes');
+  assert.equal(historyDotOf([s({ lifecycle: { state: 'working' } }), s({ ...unread, roleId: 'writer' })]), 'role-unread');
+  assert.equal(historyDotOf([s({ lifecycle: { state: 'working' } })]), 'working');
+}
 console.log('conversationSelectors tests passed');

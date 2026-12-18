@@ -348,6 +348,59 @@ async function main(): Promise<void> {
     assert.equal(stepCapReached(today('a', 5, 'skipped'), 'a', friday), null);
     assert.equal(stepCapReached([{ ...today('a', 1)[0], taskId: 'cron-agent' }], 'a', friday), null);
 
+    // ── R9: Run now, Drop, and the Scheduled rows' words ──
+    {
+      const { dropStep } = await import('../roles/roleSteps');
+      const { scheduledStepRows, waitWords } = await import('../roles/scheduledSteps');
+      const pn = project('runnow');
+      bookStep(pn, { roleId: 'writer', when: '2026-12-19T09:00', what: 'Early', card: 'abc123', by: 'claude-code' }, { now: wednesday });
+      bookStep(pn, { roleId: 'writer', when: '2026-12-19T10:00', what: 'Later', by: 'claude-code' }, { now: wednesday });
+      const store: TaskResult[] = [];
+      let consent = false;
+      let changed = 0;
+      const ran: string[] = [];
+      const sn = new StepScheduler({
+        workspace: pn, consentGranted: () => consent, runsOn: () => ({ runtime: 'claude-code' }), runs: () => store,
+        run: async (step, o) => { ran.push(step.what); return runStep(pn, step, o, fakeDeps([], { approved: [], refused: [], recorded: [] })); },
+        record: async (r) => { store.push(r.result); }, now: () => friday, onWaitsChanged: () => { changed += 1; },
+      });
+      const [early, later] = sn.openSteps();
+      // Not due yet: the row says when; a pass changes no waits.
+      await sn.runDue();
+      assert.equal(changed, 0);
+      const rows = scheduledStepRows(sn.openSteps(), sn.waits, friday, () => 'Writer');
+      assert.deepEqual(rows.map((r) => [r.key, r.line, r.due, r.card]), [
+        [`writer/${early.id}`, 'Tomorrow at 9:00', false, 'abc123'],
+        [`writer/${later.id}`, 'Tomorrow at 10:00', false, undefined],
+      ]);
+      // Run now obeys R6: without the folder's yes it waits, says why, and the step stays booked.
+      assert.deepEqual(await sn.runNow('writer', early.id), { kind: 'waits', wait: 'no-consent' });
+      assert.equal(changed, 1);
+      assert.deepEqual(ran, []);
+      assert.equal(waitWords('no-consent', 'Writer'), 'Due · waits for you to open Writer');
+      assert.equal(waitWords('runs-with-person', 'Writer'), 'Due · waits for you to open Writer');
+      assert.equal(waitWords('cap-project', 'Writer'), 'Waits until tomorrow');
+      // With it, Run now runs a step that isn't due yet, once.
+      consent = true;
+      const result = await sn.runNow('writer', early.id);
+      assert.equal(result.kind, 'ran');
+      assert.deepEqual(ran, ['Early']);
+      assert.deepEqual(await sn.runNow('writer', early.id), { kind: 'gone' });
+      // Drop keeps the file, marked dropped by the person; it never runs, and a second Drop does nothing.
+      assert.equal(dropStep(pn, 'writer', later.id, friday), true);
+      const dropped = listRoleSteps(pn, 'writer').find((s) => s.id === later.id)!;
+      assert.equal(dropped.status, 'dropped');
+      assert.equal(dropped.extra.note, 'dropped by you');
+      assert.equal(dropStep(pn, 'writer', later.id, friday), false);
+      assert.equal(dropStep(pn, 'writer', early.id, friday), false); // it ran
+      assert.deepEqual(sn.openSteps(), []);
+      // A due step's row says why it waits, and "Due now" when nothing holds it.
+      const waits = new Map([['writer/a', 'cap-role' as const]]);
+      const due = { ...early, id: 'a', when: '2026-12-18T08:00:00+02:00' };
+      assert.equal(scheduledStepRows([due], waits, friday, () => 'Writer')[0].line, 'Waits until tomorrow');
+      assert.equal(scheduledStepRows([due], new Map(), friday, () => undefined)[0].line, 'Due now');
+    }
+
     // Role folders are never cron agents.
     assert.equal(isUnderRoles('/p', '/p/.agents/roles/writer/steps/x.md'), true);
     assert.equal(isUnderRoles('/p', '/p/.agents/digest.md'), false);

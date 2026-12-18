@@ -12,6 +12,9 @@ import { AGENT_COLORS, agentColorCssVar } from '../agent/iconPack';
 import type { DaemonResultStore } from '../daemon/DaemonResultStore';
 import type { DaemonController } from '../daemon/index';
 import { ensureProjectSubfolder } from '../projects/projectFolderGuard';
+import { readRole, roleSubDir } from '../roles/roleFiles';
+import { dropStep } from '../roles/roleSteps';
+import { scheduledStepRows, waitWords } from '../roles/scheduledSteps';
 
 type HelperType = 'skill' | 'agent' | 'command';
 
@@ -234,6 +237,9 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
           }
           return;
         }
+        case 'stepAction':
+          void this._stepAction(message.action, message.key);
+          break;
         case 'approveScheduledRun':
           void vscode.commands.executeCommand(
             'ritemark.daemon.approveScheduledAction',
@@ -373,6 +379,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     }));
 
     const scheduledRuns = this._resultStore ? this._resultStore.getAllRuns(10) : [];
+    const scheduledSteps = this._scheduledSteps();
 
     this._view?.webview.postMessage({
       type: 'items',
@@ -381,11 +388,56 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       commands,
       flows,
       scheduledRuns,
+      scheduledSteps,
       // Sprint 107 R2: per-workspace consent state for schedule-triggered runs.
       daemonConsent: this._daemon && this._daemon.scheduler ? this._daemon.getConsent() : null,
       workspacePath: this._workspacePath || '',
       userHomePath: os.homedir(),
     });
+  }
+
+  /** Sprint 194 R9: the open steps roles booked, as Scheduled rows. */
+  private _scheduledSteps() {
+    const steps = this._daemon?.stepScheduler;
+    const workspace = this._workspacePath;
+    if (!steps || !workspace) return [];
+    const names = new Map<string, string | undefined>();
+    const nameOf = (roleId: string) => {
+      if (!names.has(roleId)) { const entry = readRole(workspace, roleId); names.set(roleId, entry.ok ? entry.role.name : undefined); }
+      return names.get(roleId);
+    };
+    try {
+      return scheduledStepRows(steps.openSteps(), steps.waits, new Date(), nameOf).map((row) => {
+        const dir = roleSubDir(workspace, row.roleId, 'steps');
+        return { ...row, file: dir ? path.join(dir, `${row.stepId}.md`) : '' };
+      });
+    } catch (error) {
+      console.warn('[Ritemark] could not list booked steps:', error);
+      return [];
+    }
+  }
+
+  /** Sprint 194 R9.2: a Scheduled step's Open card, Run now and Drop. */
+  private async _stepAction(action: unknown, key: unknown): Promise<void> {
+    const steps = this._daemon?.stepScheduler;
+    const workspace = this._workspacePath;
+    const row = typeof key === 'string' ? this._scheduledSteps().find((r) => r.key === key) : undefined;
+    if (!steps || !workspace || !row) return;
+    if (action === 'open') {
+      if (row.card) await vscode.commands.executeCommand('ritemark.roles.openStepCard', row.card);
+      else if (row.file) await this._openFile(row.file);
+    } else if (action === 'drop') {
+      try {
+        dropStep(workspace, row.roleId, row.stepId);
+      } catch (error) {
+        void vscode.window.showWarningMessage(`Couldn't drop this step: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    } else if (action === 'run') {
+      const result = await steps.runNow(row.roleId, row.stepId);
+      if (result.kind === 'busy') void vscode.window.showInformationMessage(`${row.roleName} is running another step. Try again in a moment.`);
+      else if (result.kind === 'waits') void vscode.window.showInformationMessage(waitWords(result.wait, row.roleName) ?? 'This step waits.');
+    }
+    this.refresh();
   }
 
   private _openFile(filePath: string): Thenable<unknown> {
@@ -818,6 +870,21 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       border-radius: 6px;
       background: var(--r-hover);
     }
+    /* Sprint 194 R9: a booked step's row starts with its role's initial in a disc, the size of a row icon */
+    .step-face {
+      flex: none; width: 16px; height: 16px; border-radius: 999px; margin-left: -1px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 600; line-height: 1;
+      background: var(--r-accent-soft, rgba(67, 56, 202, 0.12)); color: var(--r-accent, #4338CA);
+    }
+    .item.step-item { height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; align-items: flex-start; }
+    .item.step-item .step-face { margin-top: 1px; }
+    .step-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+    .step-what, .step-when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .step-what { font-size: 13px; line-height: 18px; color: var(--r-ink-body); }
+    .step-when { font-size: 12px; line-height: 16px; color: var(--r-ink-muted); }
+    .step-when.step-due { color: var(--r-ink-body); }
+    .item.step-item .item-more-btn { align-self: center; }
     .consent-label { font-size: 12px; line-height: 16px; color: var(--r-ink-body); flex: 1; min-width: 0; }
     /* kit: .btn.quiet, body ink with no fill until hovered */
     .consent-btn {
@@ -1025,6 +1092,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     let commands = [];
     let flows = [];
     let scheduledRuns = [];
+    let scheduledSteps = []; // Sprint 194 R9: the open steps roles booked
     let daemonConsent = null; // Sprint 107 R2: 'granted' | 'declined' | 'undecided' | null
     let workspacePath = '';
     let userHomePath = '';
@@ -1166,7 +1234,22 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     }
 
     // === Context menu ===
-    function showContextMenu(x, y, item, alignRightX) {
+    // Sprint 194 R9.2: a booked step's menu
+    function stepMenuEntries(step) {
+      const entries = [];
+      entries.push({ label: step.card ? 'Open card' : 'Open', action: () => vscode.postMessage({ type: 'stepAction', action: 'open', key: step.key }) });
+      entries.push({ label: 'Run now', action: () => vscode.postMessage({ type: 'stepAction', action: 'run', key: step.key }) });
+      entries.push({ separator: true });
+      entries.push({ label: 'Drop', danger: true, action: () => vscode.postMessage({ type: 'stepAction', action: 'drop', key: step.key }) });
+      return entries;
+    }
+
+    function showContextMenu(x, y, item, alignRightX, entries) {
+      const items = entries || fileMenuEntries(item);
+      renderMenu(x, y, items, alignRightX);
+    }
+
+    function fileMenuEntries(item) {
       const isMainAgent = !!item.isMainAgent;
       const itemScope = item.scope;
       const moveLabel = itemScope === 'project' ? 'Move to All projects' : 'Move to This project';
@@ -1185,7 +1268,10 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
         items.push({ separator: true });
         items.push({ label: 'Delete…', danger: true, action: () => vscode.postMessage({ type: 'deleteHelper', filePath: item.filePath }) });
       }
+      return items;
+    }
 
+    function renderMenu(x, y, items, alignRightX) {
       contextMenuEl.innerHTML = '';
       for (const entry of items) {
         if (entry.separator) {
@@ -1249,6 +1335,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
         commands = msg.commands || [];
         flows = msg.flows || [];
         scheduledRuns = msg.scheduledRuns || [];
+        scheduledSteps = msg.scheduledSteps || [];
         daemonConsent = msg.daemonConsent ?? null;
         workspacePath = msg.workspacePath || '';
         userHomePath = msg.userHomePath || '';
@@ -1330,7 +1417,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       const filteredCommands = applySort(scopedCommands.filter(matches));
       const filteredFlows = flows.filter((f) => !filter || f.name.toLowerCase().includes(filter));
 
-      const scopeTotal = scopedAgents.length + scopedSkills.length + scopedCommands.length + flows.length + scheduledRuns.length;
+      const scopeTotal = scopedAgents.length + scopedSkills.length + scopedCommands.length + flows.length + scheduledRuns.length + scheduledSteps.length;
       if (scopeTotal === 0) {
         renderEmptyState();
         return;
@@ -1354,8 +1441,9 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       }
 
       const filteredRuns = scheduledRuns.filter((r) => !filter || (r.taskId || '').toLowerCase().includes(filter));
-      if (filteredRuns.length > 0) {
-        html += renderScheduledSection(filteredRuns);
+      const filteredSteps = scheduledSteps.filter((s) => !filter || (s.what + ' ' + s.roleName).toLowerCase().includes(filter));
+      if (filteredRuns.length > 0 || filteredSteps.length > 0) {
+        html += renderScheduledSection(filteredRuns, filteredSteps);
       }
       if (filteredFlows.length > 0) {
         html += renderFlowsSection(filteredFlows);
@@ -1478,9 +1566,9 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       }
     }
 
-    function renderScheduledSection(items) {
+    function renderScheduledSection(items, steps) {
       const visible = items.filter((run) => !run.supersededBy);
-      let html = groupHtml('Scheduled', visible.length);
+      let html = groupHtml('Scheduled', visible.length + steps.length);
       // Sprint 107 R2: consent status + toggle — schedule-triggered runs fire
       // without a user gesture, so the workspace opt-in is always visible and
       // reversible here.
@@ -1495,6 +1583,16 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
         html += '<button class="consent-btn" data-consent="' + (on ? 'declined' : 'granted') + '">'
           + (on ? 'Pause' : 'Allow') + '</button>';
         html += '</div>';
+      }
+      // Sprint 194 R9: the steps roles booked, above the run history. The role's initial, the sentence, and when
+      // it's due or why it waits; Open card, Run now and Drop in its menu
+      for (const step of steps) {
+        // Two lines (spec R6: "the Scheduled row's second line"): the sentence, then when it's due or why it waits
+        html += '<div class="item step-item" data-step="' + escapeHtml(step.key) + '" title="' + escapeHtml(step.roleName + ': ' + step.what + '\\n' + step.line) + '">';
+        html += '<span class="step-face" aria-hidden="true">' + escapeHtml((step.roleName || '?').charAt(0).toUpperCase()) + '</span>';
+        html += '<span class="step-text"><span class="step-what">' + escapeHtml(step.what) + '</span>';
+        html += '<span class="step-when' + (step.due ? ' step-due' : '') + '">' + escapeHtml(step.line) + '</span></span>';
+        html += moreButton() + '</div>';
       }
       for (const run of visible) {
         const meta = scheduledOutcomeMeta(run.outcome);
@@ -1559,6 +1657,7 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
       contentEl.querySelectorAll('.item').forEach((el) => {
         el.addEventListener('click', (e) => {
           if (e.target && e.target.closest && e.target.closest('.item-more-btn')) return;
+          if (el.dataset.step) { vscode.postMessage({ type: 'stepAction', action: 'open', key: el.dataset.step }); return; }
           const fp = el.dataset.filepath;
           if (!fp) return;
           selectedPath = fp;
@@ -1567,6 +1666,8 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
         });
         el.addEventListener('contextmenu', (e) => {
           e.preventDefault();
+          const step = el.dataset.step ? scheduledSteps.find((s) => s.key === el.dataset.step) : null;
+          if (step) { showContextMenu(e.clientX, e.clientY, null, undefined, stepMenuEntries(step)); return; }
           const fp = el.dataset.filepath;
           if (!fp) return;
           const item = findItemByFilePath(fp);
@@ -1578,11 +1679,13 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
           moreBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             e.preventDefault();
+            const rect = moreBtn.getBoundingClientRect();
+            const step = el.dataset.step ? scheduledSteps.find((s) => s.key === el.dataset.step) : null;
+            if (step) { showContextMenu(rect.right, rect.bottom + 2, null, rect.right, stepMenuEntries(step)); return; }
             const fp = el.dataset.filepath;
             if (!fp) return;
             const item = findItemByFilePath(fp);
             if (!item) return;
-            const rect = moreBtn.getBoundingClientRect();
             showContextMenu(rect.right, rect.bottom + 2, item, rect.right);
           });
         }

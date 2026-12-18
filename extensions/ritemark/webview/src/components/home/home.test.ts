@@ -269,6 +269,12 @@ const replied = render(home({ waiting: { count: 1, items: [{ id: 'chat:c-9', sou
 assert.match(replied, /class="rh-wait-icon"><span class="inline-flex shrink-0 [^"]*" style="color:[^"]+">/)
 assert.match(replied, />Claude replied in Plan Module 5</)
 
+// Sprint 194 (the Experience lead, 16 December 2026): a role's unasked message is "<Role> wrote to you", the chat
+// header's words; a real reply in a role's chat stays "<AI> replied in …"
+const wrote = render(home({ waiting: { count: 1, items: [{ id: 'chat:c-11', source: 'chat', kind: 'reply', title: 'Northwind', detail: null, ai: 'Claude', since: ago(1), colorSlot: 3, role: 'Writer' }] }, others: [] }))
+assert.match(wrote, />Writer wrote to you</)
+assert.doesNotMatch(wrote, /replied/)
+
 // A chat titled by its first message is quoted, "to" not "in", the quote cut inside its marks (the Experience lead, 19 October)
 const quoted = render(home({ waiting: { count: 1, items: [{ id: 'chat:c-10', source: 'chat', kind: 'reply', title: 'In one sentence, what is a module plan?', detail: null, ai: 'Claude', since: ago(2), colorSlot: 1, quoted: true }] }, others: [] }))
 assert.match(quoted, /<div class="rh-wait-title"[^>]*><span>Claude replied to “<\/span><span class="rh-quote">In one sentence, what is a module plan\?<\/span><span>”<\/span><\/div>/)

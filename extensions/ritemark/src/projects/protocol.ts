@@ -36,6 +36,8 @@ export interface HomeWaitingItem {
   colorSlot: number | null;
   /** The chat's title is its first message, so Home quotes it: Claude replied to “…”. */
   quoted?: boolean;
+  /** Sprint 194: a role wrote unasked, so Home says "<Role> wrote to you", the chat header's words. */
+  role?: string;
 }
 
 export type RecentKind = 'markdown' | 'pdf' | 'word' | 'sheet' | 'slides' | 'deck' | 'drawing' | 'flow' | 'other';

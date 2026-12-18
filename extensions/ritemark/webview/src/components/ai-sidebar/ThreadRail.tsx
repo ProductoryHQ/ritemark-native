@@ -3,7 +3,7 @@ import { Icon } from '../ui/Icon';
 import { ConversationBubbleIcon } from './ConversationBubbleIcon';
 import { ConversationTooltip } from './ConversationTooltip';
 import { conversationPinState, railEntryLabels } from './conversationActionsModel';
-import { railMarkOf, selectRailConversationIds } from './conversationSelectors';
+import { historyDotOf, railMarkOf, selectRailConversationIds } from './conversationSelectors';
 import { openCodeLabel } from './runtimeAvailability';
 import { useAISidebarStore } from './store';
 import { TeamSection } from './team/TeamSection';
@@ -35,6 +35,8 @@ export function ThreadRail() {
   // Sprint 134 (R3): a reply not yet read waits for the person too
   const needsYouCount = summaries.filter((summary) => { const mark = railMarkOf(summary); return mark === 'needs-you' || mark === 'unread'; }).length;
   const workingCount = summaries.filter((summary) => summary.lifecycle.state === 'working').length;
+  // Sprint 194: a role's chat marks the history icon in the role's colours (the Experience lead, 16 December 2026)
+  const historyDot = historyDotOf(summaries);
   const allConversationsLabel = needsYouCount > 0
     ? `All conversations — ${needsYouCount} need${needsYouCount === 1 ? 's' : ''} you`
     : workingCount > 0
@@ -109,8 +111,8 @@ export function ThreadRail() {
         <ConversationTooltip label={allConversationsLabel}>
           <button type="button" aria-label={allConversationsLabel} aria-pressed={showPanel} onClick={togglePanel} className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] text-[var(--r-ink-muted)] outline-none transition-colors motion-reduce:transition-none hover:text-[var(--r-ink-strong)] focus-visible:ring-2 focus-visible:ring-[var(--r-accent)] ${showPanel ? 'bg-[var(--r-accent-soft)] text-[var(--r-accent)]' : 'hover:bg-[var(--r-hairline)]'}`}>
             <Icon name="clock-counter-clockwise" size={16} tone="inherit" />
-            {needsYouCount > 0 && <span className="absolute bottom-[3px] right-[3px] h-2 w-2 rounded-full bg-[var(--r-warning)] ring-2 ring-[var(--r-surface-muted)]" aria-hidden="true" />}
-            {needsYouCount === 0 && workingCount > 0 && <span className="absolute bottom-[3px] right-[3px] h-2 w-2 animate-pulse rounded-full bg-[var(--r-accent)] ring-2 ring-[var(--r-surface-muted)] motion-reduce:animate-none" aria-hidden="true" />}
+            {historyDot && historyDot !== 'working' && <span data-history-dot={historyDot} className={`absolute bottom-[3px] right-[3px] h-2 w-2 rounded-full ${historyDot === 'role-yes' ? 'bg-[var(--r-error)]' : historyDot === 'role-unread' ? 'bg-[var(--r-accent)]' : 'bg-[var(--r-warning)]'} ring-2 ring-[var(--r-surface-muted)]`} aria-hidden="true" />}
+            {historyDot === 'working' && <span className="absolute bottom-[3px] right-[3px] h-2 w-2 animate-pulse rounded-full bg-[var(--r-accent)] ring-2 ring-[var(--r-surface-muted)] motion-reduce:animate-none" aria-hidden="true" />}
           </button>
         </ConversationTooltip>
       </div>
