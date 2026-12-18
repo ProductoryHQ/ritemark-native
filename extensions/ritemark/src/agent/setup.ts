@@ -472,6 +472,9 @@ async function checkKeychainAuth(): Promise<boolean> {
   }
 }
 
+/** Replaced in tests (`setWindowsCredentialCheck`) so a test never reads the developer's own credentials file. */
+let windowsCredentialCheck: () => Promise<boolean> = () => checkWindowsCredentialFile();
+
 /** Local evidence only: Claude Code on Windows stores OAuth credentials in its config directory. */
 async function checkWindowsCredentialFile(
   home = homedir(),
@@ -483,7 +486,10 @@ async function checkWindowsCredentialFile(
     const credentials = JSON.parse(await readCredentials(file));
     const oauth: unknown = credentials?.claudeAiOauth;
     // Check only field presence. Never access the token value or log file contents or parse errors.
-    return typeof oauth === 'object' && oauth !== null && Object.prototype.hasOwnProperty.call(oauth, 'accessToken');
+    if (typeof oauth !== 'object' || oauth === null) return false;
+    // A null or empty token is no sign-in (#1403 review); the value itself is only tested, never kept or logged
+    const token: unknown = (oauth as Record<string, unknown>).accessToken;
+    return typeof token === 'string' && token.trim().length > 0;
   } catch {
     return false;
   }
@@ -603,7 +609,7 @@ async function probeClaudeAuth(platform: NodeJS.Platform, binaryPath: string): P
   // Only after an unusable CLI answer; a local sign-in outranks a saved key, so it is read whether or not one is saved
   const needsLocalCheck = !('method' in cli);
   const keychainSignedIn = needsLocalCheck && platform === 'darwin' ? await keychainCheck() : undefined;
-  const windowsCredentialsPresent = needsLocalCheck && platform === 'win32' ? await checkWindowsCredentialFile() : undefined;
+  const windowsCredentialsPresent = needsLocalCheck && platform === 'win32' ? await windowsCredentialCheck() : undefined;
   const authMethod = detectClaudeAuthMethod({
     platform,
     cli,
@@ -883,6 +889,10 @@ export const __testOnly = {
   checkWindowsCredentialFile,
   describeUnusableAuthCheck,
   /** Replace the macOS Keychain check; `null` restores the real one. */
+  /** Replace the Windows credentials-file check; `null` restores the real one. */
+  setWindowsCredentialCheck(check: (() => Promise<boolean>) | null): void {
+    windowsCredentialCheck = check ?? (() => checkWindowsCredentialFile());
+  },
   setKeychainCheck(check: (() => Promise<boolean>) | null): void {
     keychainCheck = check ?? checkKeychainAuth;
     invalidateStatus();

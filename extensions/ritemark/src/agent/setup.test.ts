@@ -218,6 +218,9 @@ async function testWindowsCredentialFile() {
     ['{"claudeAiOauth":{"refreshToken":"placeholder"}}', false],
     ['{"accessToken":"placeholder"}', false],
     ['{"claudeAiOauth":{"accessToken":', false],
+    ['{"claudeAiOauth":{"accessToken":null}}', false],
+    ['{"claudeAiOauth":{"accessToken":""}}', false],
+    ['{"claudeAiOauth":{"accessToken":"  "}}', false],
   ] as const) {
     assert.strictEqual(await checkWindowsCredentialFile(home, '', async (file) => {
       assert.strictEqual(file, join(home, '.claude', '.credentials.json'));

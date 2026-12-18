@@ -1146,8 +1146,11 @@ item, and `ANTHROPIC_API_KEY`. The order: the CLI says signed in → its method 
 Claude.ai sign-in still wins over a saved key); the CLI says signed out → a saved
 key makes it `api-key`, else signed out; the CLI gave no usable answer → on macOS
 the Keychain item (`claude-oauth`, logged when used), ahead of a saved key so a
-person with a plan isn't billed on their key unawares, on Windows nothing (cmdkey's
-listing repeats its filter in the header, so it read as signed in on every PC), then
+person with a plan isn't billed on their key unawares, and on Windows, by the same rule,
+Claude Code's OAuth credentials file (`.credentials.json` in `CLAUDE_CONFIG_DIR` or
+`~/.claude`, a non-empty `claudeAiOauth.accessToken` string, checked for presence and never
+logged; Sprint 198, #703 — cmdkey's listing repeated its filter in the header, so it read as
+signed in on every PC and no longer counts), then
 a saved key (`api-key`), then `ANTHROPIC_API_KEY`, else signed out. An unusable
 answer is recorded as `timeout`, `too-much-output`, `spawn-error:<code>` or `no-json` with its exit
 status, time and output sizes, never the output, in a `[ritemark]` warning and in
