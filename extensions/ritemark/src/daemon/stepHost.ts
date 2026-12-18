@@ -37,6 +37,8 @@ interface StepHostOptions {
   consentGranted(): boolean;
   enabled(): boolean;
   onRunsChanged(): void;
+  /** The Toolbox redraws its Scheduled rows when a due step's wait changes (PR 4). */
+  onWaitsChanged?(): void;
 }
 
 export function createStepScheduler(options: StepHostOptions): StepScheduler {
@@ -49,6 +51,7 @@ export function createStepScheduler(options: StepHostOptions): StepScheduler {
     workspace: options.workspace,
     consentGranted: options.consentGranted,
     enabled: options.enabled,
+    ...(options.onWaitsChanged ? { onWaitsChanged: options.onWaitsChanged } : {}),
     runsOn,
     runs: () => options.store.getAllRuns(1000),
     record: async (report) => {

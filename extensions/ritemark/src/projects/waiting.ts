@@ -30,12 +30,13 @@ import type { Card } from '../taskBoard/cardFile';
 import { cardTaskStoreDir, decodeCardHandoffRecord, handoffViewOf, type CardHandoffRecordV1 } from '../taskBoard/CardTaskStore';
 import { ACTIVE_HANDOFF_STATES, type BoardCall, type CallKind, type CardHandoffView } from '../taskBoard/protocol';
 import { liveProjectWindows, projectWindowsDir } from './projectWindows';
+import { readRole } from '../roles/roleFiles';
 
 export type ChatWaitKind = 'approval' | 'question' | 'plan-review' | 'reply';
 
 export type WaitingItem =
   | { source: 'card'; kind: CallKind; cardId: string; title: string; since: string }
-  | { source: 'chat'; kind: ChatWaitKind; conversationId: string; title: string; since: string; runtimeId: string | null; colorSlot: number | null; quoted?: boolean };
+  | { source: 'chat'; kind: ChatWaitKind; conversationId: string; title: string; since: string; runtimeId: string | null; colorSlot: number | null; quoted?: boolean; role?: string; roleWaitsForYes?: boolean };
 
 export interface ProjectWaiting {
   /** The board's calls; undefined when the board can't be read, 0 with no board. */
@@ -63,6 +64,12 @@ export interface ChatIndexEntry {
   identityColorSlot?: number;
   /** The title is still the chat's first message. */
   titleIsFirstMessage?: boolean;
+  /** Sprint 186: the role whose chat it is. */
+  roleId?: string;
+  /** Sprint 194: the newest reply is a message the role wrote unasked. */
+  lastReplyUnasked?: boolean;
+  /** Sprint 194: and that message waits for the person's yes. */
+  roleWaitsForYes?: boolean;
 }
 
 const ATTENTION_KINDS: ReadonlySet<string> = new Set(['approval', 'question', 'plan-review']);
@@ -89,6 +96,8 @@ export function chatsWaiting(
   scopeId: string,
   heldByLiveWindow: ReadonlySet<string>,
   cardConversationIds: ReadonlySet<string>,
+  /** Sprint 194: a role's name, for "<Role> wrote to you" (the Experience lead, 16 December 2026). */
+  roleName: (roleId: string) => string | undefined = () => undefined,
 ): Extract<WaitingItem, { source: 'chat' }>[] {
   const items: Extract<WaitingItem, { source: 'chat' }>[] = [];
   for (const entry of entries) {
@@ -101,7 +110,8 @@ export function chatsWaiting(
       }
     }
     if (hasUnreadReply(entry)) {
-      items.push({ source: 'chat', kind: 'reply', conversationId: entry.conversationId, title: entry.title, since: entry.lastReplyAt!, runtimeId: lastRuntime(entry), colorSlot: colorSlotOf(entry), ...quotedOf(entry) });
+      const role = entry.lastReplyUnasked === true && entry.roleId ? roleName(entry.roleId) : undefined;
+      items.push({ source: 'chat', kind: 'reply', conversationId: entry.conversationId, title: entry.title, since: entry.lastReplyAt!, runtimeId: lastRuntime(entry), colorSlot: colorSlotOf(entry), ...quotedOf(entry), ...(role ? { role, ...(entry.roleWaitsForYes === true ? { roleWaitsForYes: true } : {}) } : {}) });
     }
   }
   // Questions and approvals first, longest waiting first, since they hold work up; then unread replies, newest first
@@ -257,7 +267,10 @@ export class WaitingReader {
       }
     }
     const chats = chatIndex
-      ? chatsWaiting(chatIndex, resolveProjectScope({ folderUris: [folderUri] }).scopeId, owners, cardConversations)
+      ? chatsWaiting(chatIndex, resolveProjectScope({ folderUris: [folderUri] }).scopeId, owners, cardConversations, (roleId) => {
+        const entry = readRole(folderPath, roleId);
+        return entry.ok ? entry.role.name : undefined;
+      })
       : undefined;
     return summarize(tasks, chats);
   }

@@ -10,7 +10,7 @@ import { BotApi, BotApiError, type TelegramUpdate, type TelegramMessage } from '
 import { PhoneBots, type PhoneBotRecord } from './phoneBots';
 import { PhoneLock } from './phoneLock';
 import { PhonePoller, type PhonePollerDeps, type PhoneState, MAX_HANDLER_ATTEMPTS } from './phonePoller';
-import { createPhoneBridge } from './phoneBridge';
+import { createPhoneBridge, phoneBridgeFor } from './phoneBridge';
 
 // Deliberately synthetic; these tests never touch Telegram or real SecretStorage.
 const fixtureKey = '123456:fake-for-local-tests-only';
@@ -493,4 +493,42 @@ test('bridge starts saved bots only for its folder and emits safe state changes'
     await bridge.stop();
     assert.equal(states.length, seen);
   } finally { await bridge.stop(); }
+});
+
+test('a newly saved bot starts on the existing folder bridge at its stored offset', async t => {
+  const { baseUrl, calls } = await fakeApi(t, () => { /* Keep the long poll open. */ });
+  const bots = new PhoneBots(new MemorySecrets());
+  const memory = new MemoryMemento();
+  const bridge = createPhoneBridge({
+    workspaceId: record.workspaceId, bots, baseUrl, workspaceState: memory,
+    globalStoragePath: makeTempDir('rm-phone-bridge-new-'),
+    onUpdate: async () => { assert.fail('Unexpected update'); },
+  });
+  try {
+    await bridge.ready;
+    assert.equal(phoneBridgeFor(record.workspaceId), bridge);
+    await bots.save(record, fixtureKey);
+    await memory.update(`ritemark.phone.offset.${record.botId}`, 10);
+    await bridge.startBot(record.roleId);
+    await eventually(() => calls.length === 1, 'new bot long polling');
+    assert.equal(calls[0].body.offset, 10);
+    assert.equal(bridge.stateFor(record.roleId), 'polling');
+    await bridge.stopBot(record.workspaceId, record.roleId);
+    assert.equal(bridge.stateFor(record.roleId), undefined);
+  } finally { await bridge.stop(); }
+  assert.equal(phoneBridgeFor(record.workspaceId), undefined);
+});
+
+test('a newly created bridge is announced, so setup can follow its states (PR 3b)', async t => {
+  const { onDidRegisterPhoneBridge } = await import('./phoneBridge');
+  const seen: string[] = [];
+  const subscription = onDidRegisterPhoneBridge(workspaceId => { seen.push(workspaceId); });
+  const bots = new PhoneBots(new MemorySecrets());
+  const bridge = createPhoneBridge({
+    workspaceId: '/announced', bots, workspaceState: new MemoryMemento(),
+    globalStoragePath: makeTempDir('rm-phone-announce-'), onUpdate: async () => {},
+  });
+  t.after(async () => { subscription.dispose(); await bridge.stop(); });
+  assert.deepEqual(seen, ['/announced']);
+  assert.equal(phoneBridgeFor('/announced'), bridge);
 });

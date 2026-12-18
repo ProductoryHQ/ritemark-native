@@ -30,9 +30,19 @@ export interface StepSchedulerDeps {
   afterPass?(reports: StepRunReport[]): Promise<void>;
   now?(): Date;
   enabled?(): boolean;
+  /** After a pass whose waits differ from the last one's: the Toolbox redraws its Scheduled rows (PR 4). */
+  onWaitsChanged?(): void;
 }
 
 export type StepWait = 'runs-with-person' | 'no-consent' | 'cap-role' | 'cap-project';
+
+/** What Run now did (spec R9.2): it ran, the step waits and why, or nothing was there to run. */
+export type RunNowResult =
+  | { kind: 'ran'; report: StepRunReport }
+  | { kind: 'waits'; wait: StepWait }
+  | { kind: 'busy' }
+  | { kind: 'off' }
+  | { kind: 'gone' };
 
 export class StepScheduler {
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -94,26 +104,63 @@ export class StepScheduler {
     const reports: StepRunReport[] = [];
     try {
       const now = this.now();
+      const before = [...this.waits].join();
       this.waits.clear();
       for (const step of this.openSteps()) {
         if (Date.parse(step.when) > now.getTime()) continue;
-        const key = `${step.roleId}/${step.id}`;
-        const runtime = stepRuntime(step, this.deps.runsOn(step.roleId));
-        if (!runtime || !capabilitiesFor(runtime).unattendedRun) { this.waits.set(key, 'runs-with-person'); continue; }
-        if (!this.deps.consentGranted()) { this.waits.set(key, 'no-consent'); continue; }
-        // `record` has stored each earlier run of this pass, so `runs()` already counts it.
-        const runs = this.deps.runs();
-        const cap = stepCapReached([...runs, ...this.unrecordedRuns(runs)], step.roleId, now);
-        if (cap) { this.waits.set(key, cap === 'role' ? 'cap-role' : 'cap-project'); continue; }
-        const report = await this.deps.run(step, { late: Date.parse(step.when) < this.startedAt.getTime() });
-        reports.push(report);
-        await this.deps.record(report);
+        const wait = this.whyWaits(step, now);
+        if (wait) { this.waits.set(`${step.roleId}/${step.id}`, wait); continue; }
+        reports.push(await this.runOne(step));
       }
       // Every pass, even one that ran nothing: things that waited may be posted now (review of #1342).
       await this.deps.afterPass?.(reports);
+      if ([...this.waits].join() !== before) this.deps.onWaitsChanged?.();
     } finally {
       this.busy = false;
     }
     return reports;
+  }
+
+  /**
+   * The Toolbox's Run now (spec R9.2): one open step, due or not, under the same rules as a pass (R5's caps, R6).
+   * A step that may not run now stays booked, and its wait is kept for its row.
+   */
+  async runNow(roleId: string, stepId: string): Promise<RunNowResult> {
+    // The flag is the kill switch: off, Run now runs nothing either (review of #1370, nit 1).
+    if (this.deps.enabled?.() === false) return { kind: 'off' };
+    if (this.busy) return { kind: 'busy' };
+    const step = this.openSteps().find((s) => s.roleId === roleId && s.id === stepId);
+    if (!step) return { kind: 'gone' };
+    this.busy = true;
+    try {
+      const wait = this.whyWaits(step, this.now());
+      if (wait) {
+        this.waits.set(`${roleId}/${stepId}`, wait);
+        this.deps.onWaitsChanged?.();
+        return { kind: 'waits', wait };
+      }
+      const report = await this.runOne(step);
+      await this.deps.afterPass?.([report]);
+      return { kind: 'ran', report };
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Why a step may not run now (spec R5, R6), or null. */
+  private whyWaits(step: RoleStep, now: Date): StepWait | null {
+    const runtime = stepRuntime(step, this.deps.runsOn(step.roleId));
+    if (!runtime || !capabilitiesFor(runtime).unattendedRun) return 'runs-with-person';
+    if (!this.deps.consentGranted()) return 'no-consent';
+    // `record` has stored each earlier run of this pass, so `runs()` already counts it.
+    const runs = this.deps.runs();
+    const cap = stepCapReached([...runs, ...this.unrecordedRuns(runs)], step.roleId, now);
+    return cap ? (cap === 'role' ? 'cap-role' : 'cap-project') : null;
+  }
+
+  private async runOne(step: RoleStep): Promise<StepRunReport> {
+    const report = await this.deps.run(step, { late: Date.parse(step.when) < this.startedAt.getTime() });
+    await this.deps.record(report);
+    return report;
   }
 }

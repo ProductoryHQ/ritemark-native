@@ -532,6 +532,12 @@ export function activate(context: vscode.ExtensionContext) {
   });
 
   unifiedViewProvider.setSourceReader((request) => projectSearch.host.readDocument(request));
+  // Sprint 194 R9: a Scheduled step's Open card in the Toolbox
+  context.subscriptions.push(vscode.commands.registerCommand('ritemark.roles.openStepCard', async (cardId: unknown) => {
+    if (typeof cardId === 'string' && /^[a-z0-9]{6}$/.test(cardId) && isEnabled('task-board')) {
+      await taskBoard?.cardPages?.open({ cardId, preserveFocus: false });
+    }
+  }));
 
   // ── Google Docs publishing (Sprint 119) ────────────────────────────────────
   // Always composed, even with the flag off: flag-off hides the surfaces but
@@ -717,6 +723,14 @@ export function activate(context: vscode.ExtensionContext) {
     workspaceClaudeWatcher.onDidChange(refreshLib);
     workspaceClaudeWatcher.onDidDelete(refreshLib);
     context.subscriptions.push(workspaceClaudeWatcher);
+    // Sprint 194 R9: the steps roles booked are Scheduled rows; a booking, a run or a Drop changes their files
+    const roleStepsWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(workspacePath, '.agents/roles/*/steps/*.md')
+    );
+    roleStepsWatcher.onDidCreate(refreshLib);
+    roleStepsWatcher.onDidChange(refreshLib);
+    roleStepsWatcher.onDidDelete(refreshLib);
+    context.subscriptions.push(roleStepsWatcher);
   }
 
   // User-side: ~/.claude/ is outside the workspace, so VS Code's watcher won't see it.

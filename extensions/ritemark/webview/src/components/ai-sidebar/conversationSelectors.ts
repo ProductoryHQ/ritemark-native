@@ -42,3 +42,28 @@ export function railMarkOf(summary: Pick<ConversationSummaryV1, 'lifecycle' | 'r
   if (summary.readAt && summary.lastReplyAt && summary.lastReplyAt > summary.readAt) return 'unread';
   return null;
 }
+
+export type HistoryDot = 'role-yes' | 'needs-you' | 'role-unread' | 'working' | null;
+
+/**
+ * The history icon's dot. A plain chat that needs you or has an unread reply is amber, as before. A role's chat uses
+ * the role's own marks (the Experience lead, 16 December 2026): red while its message waits for a yes, the accent
+ * while it is only unread, so the rail has no fourth colour. Red first, then amber, then the accent; a working chat
+ * pulses in the accent only when nothing else is marked.
+ */
+export function historyDotOf(summaries: readonly Pick<ConversationSummaryV1, 'lifecycle' | 'readAt' | 'lastReplyAt' | 'roleId' | 'roleWaitsForYes'>[]): HistoryDot {
+  let dot: HistoryDot = null;
+  const rank: Record<Exclude<HistoryDot, null>, number> = { 'role-yes': 4, 'needs-you': 3, 'role-unread': 2, working: 1 };
+  const raise = (next: Exclude<HistoryDot, null>) => { if (!dot || rank[next] > rank[dot]) dot = next; };
+  for (const summary of summaries) {
+    const mark = railMarkOf(summary);
+    if (summary.roleId) {
+      if (summary.roleWaitsForYes && (mark === 'unread' || mark === 'needs-you')) raise('role-yes');
+      else if (mark === 'needs-you') raise('needs-you');
+      else if (mark === 'unread') raise('role-unread');
+      else if (mark === 'working') raise('working');
+    } else if (mark === 'needs-you' || mark === 'unread') raise('needs-you');
+    else if (mark === 'working') raise('working');
+  }
+  return dot;
+}

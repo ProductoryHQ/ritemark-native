@@ -39,13 +39,13 @@
 ## PR 4: Scheduled rows and the line below a signed card
 
 - [x] (PR 3b) Quiet drafts that land while the role's chat is in front keep their mark until the chat is next opened (review of #1342)
-- [ ] No "Done" chip under a role's unasked message; the thumbs stay (Experience lead, 16 December)
-- [ ] Home's Waiting for you says "<Role> wrote to you" for a role's message, the chat header's words; "<AI> replied in …" stays for real replies (Experience lead, 16 December)
-- [ ] The history icon's amber unread dot: check whether role messages light it; if so, unread is the accent and a yes is red, with no fourth colour (Experience lead, 16 December)
-- [ ] Shots of the Home line and a message without "Done", Light and Dark
+- [x] (PR 4a) No "Done" chip under a role's unasked message; the thumbs stay (Experience lead, 16 December)
+- [x] (PR 4a) Home's Waiting for you says "<Role> wrote to you" for a role's message, the chat header's words; "<AI> replied in …" stays for real replies (Experience lead, 16 December)
+- [x] (PR 4a) The history icon's amber unread dot: check whether role messages light it; if so, unread is the accent and a yes is red, with no fourth colour (Experience lead, 16 December). They did; a role's chat now marks it red for a yes and in the accent when only unread
+- [x] (PR 4a) Shots of the Home line and a message without "Done", Light and Dark
 - [ ] The card's line when the person's edit stopped a write (spec R4.2; the step file notes `edited-by-person`)
-- [ ] "Waits until tomorrow" from `StepScheduler.waits`
-- [ ] Open steps in the Toolbox with Open card, Run now and Drop
+- [x] (PR 4a) "Waits until tomorrow" from `StepScheduler.waits`
+- [x] (PR 4a) Open steps in the Toolbox with Open card, Run now and Drop
 - [ ] The step's line below a signed card
 - [ ] Shots to the Experience lead before the merge
 

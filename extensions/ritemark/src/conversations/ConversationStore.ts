@@ -173,6 +173,7 @@ function decodeIndex(value: unknown): ConversationIndexV1 {
       ...(typeof entry.lastReplyAt === 'string' ? { lastReplyAt: entry.lastReplyAt } : {}),
       ...(entry.titleIsFirstMessage === true ? { titleIsFirstMessage: true as const } : {}),
       ...(entry.roleWaitsForYes === true ? { roleWaitsForYes: true as const } : {}),
+      ...(entry.lastReplyUnasked === true ? { lastReplyUnasked: true as const } : {}),
       ...(() => {
         const changedFiles = decodeChangedFiles(entry.changedFiles);
         return changedFiles ? { changedFiles } : {};

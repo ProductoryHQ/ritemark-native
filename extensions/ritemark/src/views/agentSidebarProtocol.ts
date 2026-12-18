@@ -1,3 +1,4 @@
+import type { PhoneMessage } from '../phone/phoneProtocol';
 import type { AgentId, AgentInfo } from '../agent/types';
 import type { DiscoveredAgent, DiscoveredCommand } from '../agent/discovery';
 import type { ModelEntry } from '../ai/modelCatalog';
@@ -96,7 +97,8 @@ export type AgentSidebarProtocolMessage =
   | AgentSidebarBootstrapErrorMessage
   | AgentSidebarDiscoveryMessage
   | AgentSidebarStatusCheckingMessage
-  | AgentSidebarRuntimeStatusErrorMessage;
+  | AgentSidebarRuntimeStatusErrorMessage
+  | PhoneMessage;
 
 /** Sprint 134 (R20): the browser's share question, asked on the AI's sheet about the page in front (#455). */
 export interface BrowserShareQuestionMessage {
@@ -200,3 +202,5 @@ export function decodeSheetSignInRequest(value: unknown): SheetSignInRequest | n
   if (message.ai !== 'claude' && message.ai !== 'chatgpt') return null;
   return { type: message.type, ai: message.ai };
 }
+
+export type { PhoneMessage, PhoneRequest } from '../phone/phoneProtocol';
