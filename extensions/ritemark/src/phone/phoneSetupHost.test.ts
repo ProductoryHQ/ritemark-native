@@ -119,3 +119,16 @@ test('cancel and No, start over release pending callbacks', async () => {
     assert.deepEqual(f.messages.at(-2), { ...target, type: 'roles/phone-step', step: { kind: 'cancelled' } });
   }
 });
+
+test('an unknown phone message or a wrong field type is dropped before anything starts', async () => {
+  const f = fixture({
+    paste: async () => { assert.fail('paste called'); },
+    qr: async () => { assert.fail('QR called'); },
+  });
+  await f.send({ type: 'roles/phone-unknown' });
+  await f.send({ type: 'roles/phone-paste', key: 42 });
+  await f.send({ type: 'roles/phone-password', password: { secret: true } });
+  await f.send({ type: 'roles/phone-owner', yes: 'yes' });
+  assert.deepEqual(f.messages, []);
+  assert.deepEqual(f.calls, []);
+});

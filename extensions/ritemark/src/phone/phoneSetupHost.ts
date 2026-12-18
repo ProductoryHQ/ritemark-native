@@ -52,6 +52,11 @@ function answer<T>(signal: AbortSignal, register: (resolve: (value: T) => void) 
 }
 
 /** One setup per role and view; the daemon's bridge remains alive when the view goes. */
+const PHONE_REQUEST_TYPES = new Set<string>([
+  'roles/phone-state', 'roles/phone-qr', 'roles/phone-cancel', 'roles/phone-off',
+  'roles/phone-password', 'roles/phone-paste', 'roles/phone-owner',
+]);
+
 export class PhoneSetupHost {
   private attempts = new Map<string, Attempt>();
   private watched = new Map<string, Target>();
@@ -103,6 +108,11 @@ export class PhoneSetupHost {
 
   async handle(request: PhoneRequest): Promise<void> {
     if (this.disposed || typeof request.requestId !== 'string' || typeof request.roleId !== 'string') return;
+    // Only the phone messages this host knows, each with its fields of the right type (review of #1374, nit 2).
+    if (!PHONE_REQUEST_TYPES.has(request.type)
+      || (request.type === 'roles/phone-paste' && typeof request.key !== 'string')
+      || (request.type === 'roles/phone-password' && typeof request.password !== 'string')
+      || (request.type === 'roles/phone-owner' && typeof request.yes !== 'boolean')) return;
     const { roleId, requestId } = request;
     const roleName = this.deps.roleName(roleId);
     if (!roleName) return;
