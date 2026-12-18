@@ -122,6 +122,14 @@ export class BotApi {
     }, signal);
   }
 
+  /**
+   * Tell Telegram every update below `offset` is handled, so no poller sees it again.
+   * A getUpdates call with that offset and no wait confirms them on Telegram's side.
+   */
+  async confirmUpdates(offset: number, signal?: AbortSignal): Promise<void> {
+    await this.request('getUpdates', { offset, timeout: 0, limit: 1, allowed_updates: ['message', 'callback_query'] }, signal);
+  }
+
   sendMessage(chatId: number, text: string, keyboard?: InlineKeyboard, signal?: AbortSignal): Promise<TelegramMessage> {
     return this.request('sendMessage', {
       chat_id: chatId, text, ...(keyboard ? { reply_markup: { inline_keyboard: keyboard } } : {}),

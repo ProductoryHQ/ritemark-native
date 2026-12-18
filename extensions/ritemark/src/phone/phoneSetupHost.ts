@@ -213,7 +213,8 @@ export class PhoneSetupHost {
         return;
       }
       // A replacement may have a paused poller. Stop it before changing the offset.
-      await bridge?.stopBot(workspaceId, roleId);
+      // Read the bridge again: saving the bot may have re-created it (review of #1376).
+      await this.bridge()?.stopBot(workspaceId, roleId);
       if (result.nextOffset !== undefined) {
         try {
           await workspaceState.update(`ritemark.phone.offset.${result.botId}`, result.nextOffset);
