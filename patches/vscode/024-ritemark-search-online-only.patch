@@ -17,7 +17,7 @@
 # rule of extensions/ritemark/src/utils/cloudFiles.ts, copied because core can't import the extension; on
 # Windows only files in a OneDrive folder, each proved by a batched attribute probe, and a failed probe
 # hides nothing), and one `-g '!/<path>'` per file (metacharacters and spaces escaped as classes) is
-# appended after every other glob (Unicode whitespace in braces, since rg trims trailing whitespace); over the budget (24,000 characters on Windows for the whole command
+# appended after every other glob (Unicode whitespace in braces, since rg trims trailing whitespace); over the budget (UTF-8 bytes plus 8 per argument: 24,000 on Windows for the whole command
 # line, 512,000 elsewhere), whole online-only folders collapse to `!/<dir>/**`,
 # and past that the walk runs once per chunk of local files, let in by globs after `!*`. With no
 # online-only file the arguments are today's. The count travels on the search's complete message as `ritemarkOnlineOnly`.
@@ -255,7 +255,7 @@ index 7d92b2b46fe..7f4d329afb6 100644
  	const linkedText = parseLinkedText(message.text);
  	dom.append(div,
 diff --git a/src/vs/workbench/contrib/search/browser/searchView.ts b/src/vs/workbench/contrib/search/browser/searchView.ts
-index cd44270eb87..bf087f616f7 100644
+index cd44270eb87..be025e54fa4 100644
 --- a/src/vs/workbench/contrib/search/browser/searchView.ts
 +++ b/src/vs/workbench/contrib/search/browser/searchView.ts
 @@ -60,6 +60,7 @@ import { ExcludePatternInputWidget, IncludePatternInputWidget } from './patternI
@@ -266,7 +266,16 @@ index cd44270eb87..bf087f616f7 100644
  import { FileMatchRenderer, FolderMatchRenderer, MatchRenderer, SearchAccessibilityProvider, SearchDelegate, TextSearchResultRenderer } from './searchResultsView.js';
  import { SearchWidget } from './searchWidget.js';
  import * as Constants from '../common/constants.js';
-@@ -1609,7 +1610,10 @@ export class SearchView extends ViewPane {
+@@ -445,6 +446,8 @@ export class SearchView extends ViewPane {
+ 	}
+ 
+ 	public async replaceSearchModel(searchModel: ISearchModel, asyncResults: Promise<ISearchComplete>): Promise<void> {
++		// Ritemark (#1285): these results come from another search, never a download's re-run.
++		onlineOnlySearchFinished(this.messageDisposables);
+ 		let progressComplete: () => void;
+ 		this.progressService.withProgress({ location: this.getProgressLocation(), delay: 0 }, _progress => {
+ 			return new Promise<void>(resolve => progressComplete = resolve);
+@@ -1609,7 +1612,10 @@ export class SearchView extends ViewPane {
  	}
  
  	private _onQueryChanged(preserveFocus: boolean, triggeredOnType = false, shouldKeepAIResults = false, shouldUpdateAISearch = false): void {
@@ -277,7 +286,7 @@ index cd44270eb87..bf087f616f7 100644
  			return;
  		}
  
-@@ -1629,6 +1633,7 @@ export class SearchView extends ViewPane {
+@@ -1629,6 +1635,7 @@ export class SearchView extends ViewPane {
  		const onlySearchInChangedFiles = this.inputPatternIncludes.onlySearchInChangedFiles();
  
  		if (contentPattern.length === 0) {
@@ -285,7 +294,15 @@ index cd44270eb87..bf087f616f7 100644
  			this.clearSearchResults(false);
  			this.clearMessage();
  			this.clearAIResults();
-@@ -1833,6 +1838,8 @@ export class SearchView extends ViewPane {
+@@ -1685,6 +1692,7 @@ export class SearchView extends ViewPane {
+ 		const folderResources = this.contextService.getWorkspace().folders;
+ 
+ 		const onQueryValidationError = (err: Error) => {
++			onlineOnlySearchFinished(this.messageDisposables);
+ 			this.searchWidget.searchInput?.showMessage({ content: err.message, type: MessageType.ERROR });
+ 			this.viewModel.searchResult.clear();
+ 		};
+@@ -1833,6 +1841,8 @@ export class SearchView extends ViewPane {
  			const hasExcludes = !!excludePatternText;
  			const hasIncludes = !!includePatternText;
  			let message: string;
@@ -294,7 +311,7 @@ index cd44270eb87..bf087f616f7 100644
  
  			if (!completed) {
  				message = SEARCH_CANCELLED_MESSAGE;
-@@ -1853,6 +1860,9 @@ export class SearchView extends ViewPane {
+@@ -1853,6 +1863,9 @@ export class SearchView extends ViewPane {
  					message = nls.localize('noResultsIncludes', "No results found in '{0}' - ", includePatternText);
  				} else if (hasExcludes) {
  					message = nls.localize('noResultsExcludes', "No results found excluding '{0}' - ", excludePatternText);
@@ -304,7 +321,7 @@ index cd44270eb87..bf087f616f7 100644
  				} else {
  					message = nls.localize('noResultsFound', "No results found. Review your configured exclusions and check your gitignore files - ");
  				}
-@@ -1877,7 +1887,7 @@ export class SearchView extends ViewPane {
+@@ -1877,7 +1890,7 @@ export class SearchView extends ViewPane {
  			} else if (hasIncludes || hasExcludes) {
  				const searchAgainButton = this.messageDisposables.add(new SearchLinkButton(nls.localize('rerunSearchInAll.message', "Search again in all files"), this.onSearchAgain.bind(this), this.hoverService));
  				dom.append(messageEl, searchAgainButton.element);
@@ -313,7 +330,7 @@ index cd44270eb87..bf087f616f7 100644
  				const openSettingsButton = this.messageDisposables.add(new SearchLinkButton(nls.localize('openSettings.message', "Open Settings"), this.onOpenSettings.bind(this), this.hoverService));
  				dom.append(messageEl, openSettingsButton.element);
  			}
-@@ -1903,6 +1913,7 @@ export class SearchView extends ViewPane {
+@@ -1903,6 +1916,7 @@ export class SearchView extends ViewPane {
  				this.addMessage(message);
  			}
  		}
@@ -321,7 +338,7 @@ index cd44270eb87..bf087f616f7 100644
  
  		this.reLayout();
  	}
-@@ -1913,6 +1924,7 @@ export class SearchView extends ViewPane {
+@@ -1913,6 +1927,7 @@ export class SearchView extends ViewPane {
  			return this.onSearchComplete(progressComplete, excludePatternText, includePatternText, completed, shouldDoFinalRefresh);
  		} else {
  			progressComplete();
@@ -507,7 +524,7 @@ index 00000000000..7537380a9bf
 +	});
 +});
 diff --git a/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts b/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
-index 02af278de4e..f185bf74c1b 100644
+index 02af278de4e..18f5f5ea56c 100644
 --- a/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
 +++ b/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
 @@ -57,6 +57,7 @@ import { TextSearchCompleteMessage } from '../../../services/search/common/searc
@@ -518,7 +535,24 @@ index 02af278de4e..f185bf74c1b 100644
  import { EditorExtensionsRegistry, IEditorContributionDescription } from '../../../../editor/browser/editorExtensions.js';
  import { UnusualLineTerminatorsDetector } from '../../../../editor/contrib/unusualLineTerminators/browser/unusualLineTerminators.js';
  import { defaultToggleStyles, getInputBoxStyle } from '../../../../platform/theme/browser/defaultStyles.js';
-@@ -541,9 +542,14 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -499,11 +500,15 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+ 
+ 		const options = { resetCursor: true, delay: 0, ..._options };
+ 
++		// Ritemark (#1285): when no search runs, a download's failures are not for a later one.
+ 		if (!(this.queryEditorWidget.searchInput?.inputBox.isInputValid())) {
++			onlineOnlySearchFinished(this.messageDisposables);
+ 			return;
+ 		}
+ 
+-		if (!this.pauseSearching) {
++		if (this.pauseSearching) {
++			onlineOnlySearchFinished(this.messageDisposables);
++		} else {
+ 			await this.runSearchDelayer.trigger(async () => {
+ 				this.toggleRunAgainMessage(false);
+ 				await this.doRunSearch();
+@@ -541,9 +546,14 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  
  	private async doRunSearch() {
  		this.searchModel.cancelSearch(true);
@@ -534,7 +568,7 @@ index 02af278de4e..f185bf74c1b 100644
  
  		this.searchHistoryDelayer.trigger(() => {
  			this.queryEditorWidget.searchInput?.onSearchSubmit();
-@@ -553,7 +559,10 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -553,7 +563,10 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  
  		const config = this.readConfigFromWidget();
  
@@ -546,7 +580,7 @@ index 02af278de4e..f185bf74c1b 100644
  
  		const content: IPatternInfo = {
  			pattern: config.query,
-@@ -593,6 +602,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -593,6 +606,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  			query = queryBuilder.text(content, folderResources.map(folder => folder.uri), options);
  		}
  		catch (err) {
@@ -554,7 +588,22 @@ index 02af278de4e..f185bf74c1b 100644
  			return;
  		}
  
-@@ -618,6 +628,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -609,7 +623,13 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+ 			}
+ 		});
+ 
+-		const searchOperation = await startInput.ongoingSearchOperation;
++		let searchOperation: ISearchComplete;
++		try {
++			searchOperation = await startInput.ongoingSearchOperation;
++		} catch (error) {
++			onlineOnlySearchFinished(this.messageDisposables);
++			throw error;
++		}
+ 		await this.onSearchComplete(searchOperation, config, startInput);
+ 	}
+ 
+@@ -618,6 +638,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  		if (!input ||
  			input !== startInput ||
  			JSON.stringify(startConfig) !== JSON.stringify(this.readConfigFromWidget())) {
@@ -562,7 +611,7 @@ index 02af278de4e..f185bf74c1b 100644
  			return;
  		}
  
-@@ -642,6 +653,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -642,6 +663,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  				this.addMessage(message);
  			}
  		}
@@ -570,7 +619,7 @@ index 02af278de4e..f185bf74c1b 100644
  		this.reLayout();
  
  		input.setDirty(!input.hasCapability(EditorInputCapabilities.Untitled));
-@@ -656,7 +668,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+@@ -656,7 +678,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
  			messageBox = DOM.append(this.messageBox, DOM.$('.message'));
  		}
  
@@ -952,10 +1001,10 @@ index 8ebeeaee485..84d343f3d4e 100644
   */
 diff --git a/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts b/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts
 new file mode 100644
-index 00000000000..be18357e2d8
+index 00000000000..ec854a02633
 --- /dev/null
 +++ b/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts
-@@ -0,0 +1,409 @@
+@@ -0,0 +1,421 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -977,7 +1026,10 @@ index 00000000000..be18357e2d8
 +/** Characters the exclusion globs may use on Windows: about 24,000 of its 32,767-character command line. */
 +export const ONLINE_ONLY_GLOB_BUDGET_WINDOWS = 24000;
 +
-+/** Elsewhere the limit is ARG_MAX (1,048,576 on the Mac, shared with the environment): half of it. */
++/**
++ * Elsewhere the limit is ARG_MAX (1,048,576 bytes on the Mac), shared with the environment and the
++ * argument pointers: half of it, counted in UTF-8 bytes plus 8 per argument.
++ */
 +export const ONLINE_ONLY_GLOB_BUDGET_POSIX = 512000;
 +
 +export function onlineOnlyGlobBudget(platform: string): number {
@@ -989,8 +1041,17 @@ index 00000000000..be18357e2d8
 + * the search's own arguments, quoted and spaced) is counted.
 + */
 +export function onlineOnlyGlobBudgetFor(platform: string, rgPath: string, searchArgs: readonly string[]): number {
-+	const rest = rgPath.length + 2 + searchArgs.reduce((sum, arg) => sum + arg.length + 3, 0);
++	const rest = argCost(rgPath) + searchArgs.reduce((sum, arg) => sum + argCost(arg), 0);
 +	return Math.max(0, onlineOnlyGlobBudget(platform) - rest);
++}
++
++/**
++ * What one argument costs: its UTF-8 bytes (at least its UTF-16 length, which is what Windows counts)
++ * plus 8 for its pointer, terminator, quotes and space, so many short or non-ASCII names stay inside
++ * both limits.
++ */
++function argCost(arg: string): number {
++	return Buffer.byteLength(arg, 'utf8') + 8;
 +}
 +
 +const STAT_BATCH = 64;
@@ -1096,8 +1157,8 @@ index 00000000000..be18357e2d8
 +	| { readonly kind: 'nothingLeft' };
 +
 +function globsCost(globs: string[]): number {
-+	// `-g`, the glob, quotes and spaces.
-+	return globs.reduce((sum, g) => sum + g.length + 6, 0);
++	// Two arguments each: `-g` and the glob.
++	return globs.reduce((sum, g) => sum + argCost('-g') + argCost(g), 0);
 +}
 +
 +function toGlobArgs(globs: string[]): string[] {
@@ -1367,10 +1428,10 @@ index 00000000000..be18357e2d8
 +}
 diff --git a/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts b/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts
 new file mode 100644
-index 00000000000..28d42104952
+index 00000000000..c47ae4cc297
 --- /dev/null
 +++ b/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,291 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -1486,7 +1547,7 @@ index 00000000000..28d42104952
 +	test('plan: over budget, folders whose files are all online-only collapse', () => {
 +		const listed = ['local.md', 'all/x/1.md', 'all/x/2.md', 'all/3.md', 'mixed/4.md', 'mixed/5.md'];
 +		const online = ['all/x/1.md', 'all/x/2.md', 'all/3.md', 'mixed/4.md'];
-+		assert.deepStrictEqual(planOnlineOnlyExclusion(listed, online, 40), {
++		assert.deepStrictEqual(planOnlineOnlyExclusion(listed, online, 60), {
 +			kind: 'globs', globArgs: ['-g', '!/all/**', '-g', '!/mixed/4.md']
 +		});
 +	});
@@ -1496,7 +1557,7 @@ index 00000000000..28d42104952
 +		const online = ['d/o1.md', 'o2.md', 'e/o3.md'];
 +		assert.deepStrictEqual({
 +			budgets: [onlineOnlyGlobBudget('win32'), onlineOnlyGlobBudget('darwin')],
-+			plan: planOnlineOnlyExclusion(listed, online, 30),
++			plan: planOnlineOnlyExclusion(listed, online, 70),
 +		}, {
 +			budgets: [24000, 512000],
 +			plan: {
@@ -1604,14 +1665,16 @@ index 00000000000..28d42104952
 +			limited: { submatches: 3, limitHit: true },
 +		});
 +	});
-+	test('the Windows budget counts the rest of rg\'s command line', () => {
-+		const args = ['--hidden', '--json', '--', 'word', '.'];
-+		const rest = 'C:\\rg.exe'.length + 2 + args.reduce((n, a) => n + a.length + 3, 0);
++	test('the budget counts the rest of rg\'s command line, in UTF-8 bytes plus 8 per argument', () => {
++		const args = ['--hidden', '--json', '--', 'wörd', '.'];
++		const cost = (a: string) => Buffer.byteLength(a, 'utf8') + 8;
++		const rest = cost('C:\\rg.exe') + args.reduce((n, a) => n + cost(a), 0);
 +		assert.deepStrictEqual([
 +			onlineOnlyGlobBudgetFor('win32', 'C:\\rg.exe', args),
 +			onlineOnlyGlobBudgetFor('darwin', '/rg', []),
 +			onlineOnlyGlobBudgetFor('win32', 'C:\\rg.exe', ['x'.repeat(30000)]),
-+		], [24000 - rest, 512000 - 5, 0]);
++			planOnlineOnlyExclusion(['é.md', 'local.md'], ['é.md'], (2 + 8) + (Buffer.byteLength('!/é.md') + 8) - 1).kind,
++		], [24000 - rest, 512000 - 11, 0, 'chunks']);
 +	});
 +
 +	// Windows strips a trailing space or dot from file names, so these files can't exist there.

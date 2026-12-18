@@ -49,7 +49,7 @@ export interface StatShape {
 /**
  * Whether a file may be read without downloading it. The Mac rule (bytes but no blocks) is copied into VS Code's
  * text search by patch 024 (`isOnlineOnlyCandidate` in `services/search/node/ritemarkOnlineOnly.ts`, #1285):
- * keep the two in step. The same file also copies `oneDriveRootsFromEnv` and `inOneDriveFolder` below; there
+ * keep the two in step. The same file also copies `oneDriveRootsFromEnv` and `inOneDriveFolder` above; there
  * only OneDrive placeholders are skipped on Windows.
  */
 export function cloudState(filePath: string, stat: StatShape, platform: string = process.platform, oneDriveRoots?: readonly string[]): CloudState {
