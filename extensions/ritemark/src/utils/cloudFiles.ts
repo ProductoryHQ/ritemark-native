@@ -19,6 +19,7 @@ export type CloudState = 'online-only' | 'cloud-folder' | null;
 
 const ONEDRIVE_FOLDER = /^onedrive( - .+)?$/i;
 
+/** Copied, with `inOneDriveFolder`, into VS Code's text search by patch 024 (`services/search/node/ritemarkOnlineOnly.ts`): keep them in step. */
 export function oneDriveRootsFromEnv(env: Record<string, string | undefined>): string[] {
   const roots = new Set<string>();
   for (const name of ['OneDrive', 'OneDriveConsumer', 'OneDriveCommercial']) {
@@ -48,7 +49,8 @@ export interface StatShape {
 /**
  * Whether a file may be read without downloading it. The Mac rule (bytes but no blocks) is copied into VS Code's
  * text search by patch 024 (`isOnlineOnlyCandidate` in `services/search/node/ritemarkOnlineOnly.ts`, #1285):
- * keep the two in step.
+ * keep the two in step. The same file also copies `oneDriveRootsFromEnv` and `inOneDriveFolder` below; there
+ * only OneDrive placeholders are skipped on Windows.
  */
 export function cloudState(filePath: string, stat: StatShape, platform: string = process.platform, oneDriveRoots?: readonly string[]): CloudState {
   if (platform === 'win32') return inOneDriveFolder(filePath, oneDriveRoots ?? oneDriveRootsFromEnv(process.env)) ? 'cloud-folder' : null;
