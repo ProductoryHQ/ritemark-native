@@ -270,6 +270,10 @@ by desktop.contribution.ts. Only the window `place` opens is marked (the first t
 window; unmarked again if the part fails), so the main window and every other auxiliary window keep their frame. A
 presentation's window is titled by its page alone (the deck's name), never with the project's. The extension checks the
 commands exist; without them Present says it needs a newer Ritemark (a dev build uses VS Code's own commands).
+The frame's menus (Sprint 198, the Experience lead): the +'s menu, and the folded tabs' menu with it, hangs 6 under its
+button as More's menu does under its place (#1309); in More, Transcribe has Phosphor's waveform (its picture in the
+places row is drawn by a rule scoped to the row), and every row's icon is 14 wide, so every name starts at one x
+(compositeBarActions.ts, ritemarkSurfaces.css; #1310).
 diff --git a/src/vs/base/browser/ui/dialog/dialog.ts b/src/vs/base/browser/ui/dialog/dialog.ts
 index 34d22b5d162..32d6dc9d6f8 100644
 --- a/src/vs/base/browser/ui/dialog/dialog.ts
@@ -1075,10 +1079,10 @@ index 72cb1c1..a8b8807 100644
  
 diff --git a/src/vs/workbench/browser/media/ritemarkSurfaces.css b/src/vs/workbench/browser/media/ritemarkSurfaces.css
 new file mode 100644
-index 00000000000..ede33bfd65f
+index 00000000000..8f9bf8729ef
 --- /dev/null
 +++ b/src/vs/workbench/browser/media/ritemarkSurfaces.css
-@@ -0,0 +1,2207 @@
+@@ -0,0 +1,2211 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -2070,16 +2074,18 @@ index 00000000000..ede33bfd65f
 +/* Their menus, in the kit's menu (kit/ritemark.css: .menu, .menu.kinds): the menus' sheet (menu.ts), a small heading,
 +   then the rows (R12). What floats keeps 4 clear of any line it runs beside or lies across, and a menu that lands on a
 +   control covers it whole, corners included, or keeps 4 clear of it (2.1.0's join pass, the Experience lead's rulings
-+   at 04eba74 and 0d0c1b8): the menu's top edge (its 1 hairline) lies 4 below the desk's top line, on the desk (the line
-+   at 44, the menu's edge at 49), and its right edge is 8 in from the desk's (ritemarkNewTab.ts places it from the desk),
-+   so it covers the document bar's Share whole and its corner keeps 4 rows and 7 columns clear of the desk's. Its width
-+   is a whole pixel, so the menu placed from its right edge is crisp */
++   at 04eba74 and 0d0c1b8): the menu hangs 6 under its button, as More's menu does under its place (the Experience
++   lead, #1309, replacing the 10 that kept it 4 below the desk's top line), so its top edge (its 1 hairline) lies on the
++   desk just under that line (the line at 44, the menu's edge at 45); the folded tabs' menu shares it. Its right edge
++   is 8 in from the desk's (ritemarkNewTab.ts places it from the desk), so it covers the document bar's Share whole
++   and its corner keeps 4 rows and 7 columns clear of the desk's. Its width is a whole pixel, so the menu
++   placed from its right edge is crisp */
 +.monaco-workbench .ritemark-new-tab-menu {
 +	position: relative;
 +	left: -1px; /* the hairline (1, outside the box) ends where the menu is placed, 8 in from the desk's edge */
 +	min-width: 248px;
 +	width: calc-size(max-content, round(up, size, 1px));
-+	margin-top: 10px; /* from the button's foot (40): the desk's top line at 44, 4 clear (45 to 48), the menu's edge at 49 */
++	margin-top: 6px; /* from the button's foot (40), as More's menu (#1309): the menu's edge at 45 */
 +	padding: 6px;
 +	box-sizing: border-box;
 +	border-radius: 10px;
@@ -2300,6 +2306,8 @@ index 00000000000..ede33bfd65f
 +
 +.monaco-workbench .ritemark-menu-icon {
 +	flex: none;
++	width: 14px; /* every row's name starts at one x, with or without an icon (#1310) */
++	text-align: center;
 +	font-size: 14px !important; /* !important: the codicon rule sets 16; icons in rows are 14 (framework.md) */
 +	color: var(--vscode-descriptionForeground);
 +}
@@ -3482,7 +3490,7 @@ index c165d26..78f8b4a 100644
 +	registerWorkbenchContribution2(RitemarkAiColumnGuard.ID, RitemarkAiColumnGuard, WorkbenchPhase.BlockRestore);
 +}
 diff --git a/src/vs/workbench/browser/parts/compositeBarActions.ts b/src/vs/workbench/browser/parts/compositeBarActions.ts
-index fe7bce2f083..560ac7b9c8e 100644
+index fe7bce2f083..250de0d40d4 100644
 --- a/src/vs/workbench/browser/parts/compositeBarActions.ts
 +++ b/src/vs/workbench/browser/parts/compositeBarActions.ts
 @@ -8,7 +8,7 @@ import { Action, IAction, Separator } from '../../../base/common/actions.js';
@@ -3494,15 +3502,16 @@ index fe7bce2f083..560ac7b9c8e 100644
  import { IThemeService, IColorTheme } from '../../../platform/theme/common/themeService.js';
  import { NumberBadge, IBadge, IActivity, ProgressBadge, IconBadge } from '../../services/activity/common/activity.js';
  import { IInstantiationService, ServicesAccessor } from '../../../platform/instantiation/common/instantiation.js';
-@@ -30,6 +30,7 @@ import { ViewContainerLocation } from '../../common/views.js';
+@@ -30,6 +30,8 @@ import { ViewContainerLocation } from '../../common/views.js';
  import { IPaneCompositePartService } from '../../services/panecomposite/browser/panecomposite.js';
  import { createConfigureKeybindingAction } from '../../../platform/actions/common/menuService.js';
  import { HoverStyle } from '../../../base/browser/ui/hover/hover.js';
 +import { showRitemarkMenu } from './ritemarkMenu.js';
++import { getIconRegistry, registerIcon } from '../../../platform/theme/common/iconRegistry.js';
  
  export interface ICompositeBar {
  
-@@ -453,7 +454,7 @@ export class CompositeOverflowActivityAction extends CompositeBarAction {
+@@ -453,7 +455,7 @@ export class CompositeOverflowActivityAction extends CompositeBarAction {
  	) {
  		super({
  			id: 'additionalComposites.action',
@@ -3511,13 +3520,22 @@ index fe7bce2f083..560ac7b9c8e 100644
  			classNames: ThemeIcon.asClassNameArray(Codicon.more)
  		});
  	}
-@@ -463,52 +464,48 @@ export class CompositeOverflowActivityAction extends CompositeBarAction {
+@@ -463,52 +465,58 @@ export class CompositeOverflowActivityAction extends CompositeBarAction {
  	}
  }
  
 +/** Ritemark 2.0: Ritemark's names and lines for the places More lists (comparison/README.md, "Every function, today and now"). File changes is the SCM container's own title since Sprint 142 (scm.contribution.ts). */
 +const RITEMARK_PLACE_WORDS = new Map<string, { label: string; detail?: string }>([
 +	['workbench.view.ritemark.copilotChatLauncher', { label: localize('ritemark.more.copilotChat', "Copilot Chat"), detail: localize('ritemark.more.copilotChatDetail', "GitHub's chat, opens as a tab") }],
++]);
++
++/**
++ * Ritemark 2.0: an icon of its own in More for a place whose row icon is an extension's picture (#1310). The places row
++ * draws that picture with a rule scoped to the row, so in the menu the row had no icon and its name started 14 left
++ * of the others. Transcribe gets Phosphor's waveform, the font patch 001 registers, as its picture in the row is one.
++ */
++const RITEMARK_PLACE_ICONS = new Map<string, ThemeIcon>([
++	['workbench.view.extension.ritemark-transcribe', registerIcon('ritemark-more-transcribe', { font: { id: 'phosphor', definition: getIconRegistry().getIconFont('phosphor') ?? { weight: '400', src: [] } }, fontCharacter: '\\e802' }, localize('ritemark.more.transcribeIcon', "Icon of Transcribe in More places (Phosphor waveform)."))],
 +]);
 +
  export class CompositeOverflowActivityActionViewItem extends CompositeBarActionViewItem {
@@ -3575,10 +3593,11 @@ index fe7bce2f083..560ac7b9c8e 100644
 -			return action;
 -		});
 +			const words = RITEMARK_PLACE_WORDS.get(composite.id);
++			const placeIcon = RITEMARK_PLACE_ICONS.get(composite.id);
 +			return {
 +				label: words?.label ?? composite.name ?? action.label,
 +				detail: words?.detail,
-+				iconClassNames: item?.classNames ?? [],
++				iconClassNames: placeIcon ? ThemeIcon.asClassNameArray(placeIcon) : item?.classNames ?? [],
 +				sub: badge instanceof NumberBadge && badge.number ? String(badge.number) : undefined,
 +				run: () => action.run(),
 +			};
