@@ -123,6 +123,8 @@ if (isEntryPoint) {
   options.define.__RITEMARK_TELEGRAM_WASM__ = JSON.stringify(readFileSync(
     createRequire(import.meta.url).resolve('@mtcute/wasm/mtcute.wasm'),
   ).toString('base64'));
+  options.define.__RITEMARK_TELEGRAM_API_ID__ = JSON.stringify(process.env.RITEMARK_TELEGRAM_API_ID ?? '');
+  options.define.__RITEMARK_TELEGRAM_API_HASH__ = JSON.stringify(process.env.RITEMARK_TELEGRAM_API_HASH ?? '');
   // Release builds (build-prod*.sh, the CI build workflows) set this so a
   // missing client stops the build instead of shipping an app where Google
   // Docs publishing is silently unavailable. Older sources ignore the variable.
