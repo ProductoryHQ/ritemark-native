@@ -1,0 +1,1186 @@
+# RiteMark Patch: ritemark-search-online-only
+#
+# Purpose: The text search (Advanced search, the Search editor, quick text search) skips files kept online
+# only (iCloud Drive, OneDrive) and the Search view and Search editor say so in one quiet line:
+# "3 files are online-only and weren't searched. Download and search". The link reads one byte of each
+# file (at most 4 at a time, cancelled by a new search), which downloads it, then runs the same search
+# again; files that fail to download get "N files couldn't be downloaded and weren't searched. Try again".
+#
+# Why: ripgrep reads every file it searches, and a read downloads an online-only file, so one search
+# downloaded the person's whole cloud folder (#1285, Sprint 198). Before the search, `rg --files` with the
+# search's own file filters lists the files, a stat finds the online-only ones (size > 0 and 0 blocks: the
+# rule of extensions/ritemark/src/utils/cloudFiles.ts, copied because core can't import the extension; on
+# Windows a batched attribute probe confirms candidates), and one `-g '!/<path>'` per file is appended after
+# every other glob; over a 24,000-character budget, whole online-only folders collapse to `!/<dir>/**`, and
+# past that the local files are searched as explicit paths in chunks. With no online-only file the
+# arguments are today's. The count travels on the search's complete message as `ritemarkOnlineOnly`.
+# Plan and measurements: docs/development/releases/v2.7.0/sprint-198-small-things/research/search-online-only.md
+#
+# File(s): src/vs/workbench/services/search/{common/search.ts,common/searchExtTypes.ts,node/ritemarkOnlineOnly.ts,node/ripgrepSearchProvider.ts,node/ripgrepTextSearchEngine.ts,test/node/ritemarkOnlineOnly.test.ts}, src/vs/workbench/contrib/search/{browser/ritemarkOnlineOnlyLine.ts,browser/searchMessage.ts,test/browser/ritemarkOnlineOnlyLine.test.ts}, src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
+# Created: 2026-12-18
+#
+diff --git a/src/vs/workbench/contrib/search/browser/ritemarkOnlineOnlyLine.ts b/src/vs/workbench/contrib/search/browser/ritemarkOnlineOnlyLine.ts
+new file mode 100644
+index 00000000000..42aac67b4c9
+--- /dev/null
++++ b/src/vs/workbench/contrib/search/browser/ritemarkOnlineOnlyLine.ts
+@@ -0,0 +1,163 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++// Ritemark (#1285): the quiet line at the top of the search results that says how many
++// online-only files (iCloud Drive, OneDrive) were not searched, with a link that downloads
++// them and runs the same search again. The text search finds the files without reading them
++// (`services/search/node/ritemarkOnlineOnly.ts`); this draws the line in the Search view and
++// the Search editor.
++
++import * as nls from '../../../../nls.js';
++import * as dom from '../../../../base/browser/dom.js';
++import { status } from '../../../../base/browser/ui/aria/aria.js';
++import { CancellationToken, CancellationTokenSource } from '../../../../base/common/cancellation.js';
++import { isCancellationError } from '../../../../base/common/errors.js';
++import { DisposableStore, toDisposable } from '../../../../base/common/lifecycle.js';
++import { URI } from '../../../../base/common/uri.js';
++import { IFileService } from '../../../../platform/files/common/files.js';
++import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
++import { Link } from '../../../../platform/opener/browser/link.js';
++
++/**
++ * The three choices the Experience lead may still change, in one place:
++ * what stands between the sentence and its link, which surfaces show the line,
++ * and whether a failed download is said (true) or the plain line comes back (false).
++ */
++export const ONLINE_ONLY_LINE = {
++	linkSeparator: ' ',
++	surfaces: { searchView: true, searchEditor: true },
++	sayFailedDownloads: true,
++} as const;
++
++export type OnlineOnlyLineSurface = keyof typeof ONLINE_ONLY_LINE.surfaces;
++
++/** Downloads at most this many files at once. */
++const DOWNLOAD_CONCURRENCY = 4;
++
++/** What a surface remembers between a download and the search it runs again. */
++interface IOnlineOnlyLineState {
++	failedDownloads?: ReadonlySet<string>;
++}
++
++// Keyed by the surface's message store, which lives as long as the Search view or editor.
++const states = new WeakMap<DisposableStore, IOnlineOnlyLineState>();
++
++function stateFor(store: DisposableStore): IOnlineOnlyLineState {
++	let state = states.get(store);
++	if (!state) {
++		state = {};
++		states.set(store, state);
++	}
++	return state;
++}
++
++export function onlineOnlyRestText(count: number): string {
++	return count === 1
++		? nls.localize('ritemarkOnlineOnly.one', "1 file is online-only and wasn't searched.")
++		: nls.localize('ritemarkOnlineOnly.many', "{0} files are online-only and weren't searched.", count);
++}
++
++export function onlineOnlyDownloadingText(count: number): string {
++	return count === 1
++		? nls.localize('ritemarkOnlineOnly.downloadingOne', "Downloading 1 file…")
++		: nls.localize('ritemarkOnlineOnly.downloadingMany', "Downloading {0} files…", count);
++}
++
++export function onlineOnlyFailedText(count: number): string {
++	return count === 1
++		? nls.localize('ritemarkOnlineOnly.failedOne', "1 file couldn't be downloaded and wasn't searched.")
++		: nls.localize('ritemarkOnlineOnly.failedMany', "{0} files couldn't be downloaded and weren't searched.", count);
++}
++
++/**
++ * Which line a finished search shows: the files that failed in the download that ran this search,
++ * if any of them are still online-only, else the plain line. Exported for testing.
++ */
++export function onlineOnlyLineKind(files: readonly string[], failedDownloads: ReadonlySet<string> | undefined): { kind: 'rest' | 'failed'; files: string[] } {
++	if (ONLINE_ONLY_LINE.sayFailedDownloads && failedDownloads?.size) {
++		const failed = files.filter(f => failedDownloads.has(f));
++		if (failed.length) {
++			return { kind: 'failed', files: failed };
++		}
++	}
++	return { kind: 'rest', files: [...files] };
++}
++
++/** Reads one byte of each file, which makes iCloud Drive or OneDrive download the whole file. Returns the ones that failed. */
++export async function downloadOnlineOnlyFiles(files: readonly string[], read: (file: string, token: CancellationToken) => Promise<unknown>, token: CancellationToken): Promise<Set<string>> {
++	const failed = new Set<string>();
++	let next = 0;
++	const worker = async () => {
++		while (next < files.length && !token.isCancellationRequested) {
++			const file = files[next++];
++			try {
++				await read(file, token);
++			} catch (error) {
++				if (!isCancellationError(error)) {
++					failed.add(file);
++				}
++			}
++		}
++	};
++	await Promise.all(Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, files.length) }, worker));
++	return failed;
++}
++
++export class OnlineOnlyLine {
++
++	readonly element: HTMLElement;
++
++	constructor(
++		files: readonly string[],
++		private readonly store: DisposableStore,
++		private readonly triggerSearch: () => void,
++		@IInstantiationService private readonly instantiationService: IInstantiationService,
++		@IFileService private readonly fileService: IFileService,
++	) {
++		this.element = dom.$('div.providerMessage.ritemark-online-only');
++		const state = stateFor(store);
++		const line = onlineOnlyLineKind(files, state.failedDownloads);
++		state.failedDownloads = undefined;
++		if (line.kind === 'failed') {
++			this.render(onlineOnlyFailedText(line.files.length), nls.localize('ritemarkOnlineOnly.tryAgain', "Try again"), line.files);
++		} else {
++			this.render(onlineOnlyRestText(line.files.length), nls.localize('ritemarkOnlineOnly.download', "Download and search"), line.files);
++		}
++	}
++
++	private render(text: string, linkLabel: string, files: readonly string[]): void {
++		dom.clearNode(this.element);
++		dom.append(this.element, document.createTextNode(text + ONLINE_ONLY_LINE.linkSeparator));
++		const link = this.instantiationService.createInstance(Link, this.element, { label: linkLabel, href: '' }, {
++			opener: () => this.download(files)
++		});
++		this.store.add(link);
++	}
++
++	private async download(files: readonly string[]): Promise<void> {
++		const cts = new CancellationTokenSource();
++		// A new search clears the store, which stops the downloads and the search again.
++		this.store.add(toDisposable(() => cts.dispose(true)));
++		dom.clearNode(this.element);
++		const busy = onlineOnlyDownloadingText(files.length);
++		dom.append(this.element, document.createTextNode(busy));
++		status(busy);
++
++		const failed = await downloadOnlineOnlyFiles(files, (file, token) => this.fileService.readFile(URI.file(file), { length: 1 }, token), cts.token);
++		if (cts.token.isCancellationRequested) {
++			return;
++		}
++		stateFor(this.store).failedDownloads = failed;
++		this.triggerSearch();
++	}
++}
++
++/** The line for a finished search's online-only files, or undefined when this surface doesn't show it. */
++export function renderOnlineOnlyLine(files: readonly string[], surface: OnlineOnlyLineSurface, instantiationService: IInstantiationService, store: DisposableStore, triggerSearch: () => void): HTMLElement | undefined {
++	if (!files.length || !ONLINE_ONLY_LINE.surfaces[surface]) {
++		return undefined;
++	}
++	return instantiationService.createInstance(OnlineOnlyLine, files, store, triggerSearch).element;
++}
+diff --git a/src/vs/workbench/contrib/search/browser/searchMessage.ts b/src/vs/workbench/contrib/search/browser/searchMessage.ts
+index 7d92b2b46fe..7f4d329afb6 100644
+--- a/src/vs/workbench/contrib/search/browser/searchMessage.ts
++++ b/src/vs/workbench/contrib/search/browser/searchMessage.ts
+@@ -17,6 +17,7 @@ import { Schemas } from '../../../../base/common/network.js';
+ import { ICommandService } from '../../../../platform/commands/common/commands.js';
+ import { Link } from '../../../../platform/opener/browser/link.js';
+ import { URI } from '../../../../base/common/uri.js';
++import { OnlineOnlyLineSurface, renderOnlineOnlyLine } from './ritemarkOnlineOnlyLine.js';
+ 
+ export const renderSearchMessage = (
+ 	message: TextSearchCompleteMessage,
+@@ -26,7 +27,12 @@ export const renderSearchMessage = (
+ 	commandService: ICommandService,
+ 	disposableStore: DisposableStore,
+ 	triggerSearch: () => void,
++	surface: OnlineOnlyLineSurface = 'searchView',
+ ): HTMLElement => {
++	// Ritemark (#1285): the online-only files draw their own quiet line, without an icon.
++	if (message.ritemarkOnlineOnly) {
++		return renderOnlineOnlyLine(message.ritemarkOnlineOnly, surface, instantiationService, disposableStore, triggerSearch) ?? dom.$('div');
++	}
+ 	const div = dom.$('div.providerMessage');
+ 	const linkedText = parseLinkedText(message.text);
+ 	dom.append(div,
+diff --git a/src/vs/workbench/contrib/search/test/browser/ritemarkOnlineOnlyLine.test.ts b/src/vs/workbench/contrib/search/test/browser/ritemarkOnlineOnlyLine.test.ts
+new file mode 100644
+index 00000000000..2ed683bd82f
+--- /dev/null
++++ b/src/vs/workbench/contrib/search/test/browser/ritemarkOnlineOnlyLine.test.ts
+@@ -0,0 +1,108 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++import assert from 'assert';
++import { CancellationToken, CancellationTokenSource } from '../../../../../base/common/cancellation.js';
++import { CancellationError } from '../../../../../base/common/errors.js';
++import { DisposableStore } from '../../../../../base/common/lifecycle.js';
++import { URI } from '../../../../../base/common/uri.js';
++import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
++import { IFileService } from '../../../../../platform/files/common/files.js';
++import { IHoverService } from '../../../../../platform/hover/browser/hover.js';
++import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
++import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
++import { downloadOnlineOnlyFiles, onlineOnlyDownloadingText, onlineOnlyFailedText, onlineOnlyLineKind, onlineOnlyRestText, renderOnlineOnlyLine } from '../../browser/ritemarkOnlineOnlyLine.js';
++
++suite('Ritemark online-only line (#1285)', () => {
++	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
++
++	test('the words, one and many', () => {
++		assert.deepStrictEqual([
++			onlineOnlyRestText(1), onlineOnlyRestText(3),
++			onlineOnlyDownloadingText(1), onlineOnlyDownloadingText(3),
++			onlineOnlyFailedText(1), onlineOnlyFailedText(2),
++		], [
++			'1 file is online-only and wasn\'t searched.', '3 files are online-only and weren\'t searched.',
++			'Downloading 1 file…', 'Downloading 3 files…',
++			'1 file couldn\'t be downloaded and wasn\'t searched.', '2 files couldn\'t be downloaded and weren\'t searched.',
++		]);
++	});
++
++	test('after a download, only the files that failed are named', () => {
++		assert.deepStrictEqual([
++			onlineOnlyLineKind(['/a', '/b'], undefined),
++			onlineOnlyLineKind(['/a', '/b'], new Set()),
++			onlineOnlyLineKind(['/a', '/b', '/c'], new Set(['/b', '/z'])),
++			onlineOnlyLineKind(['/a'], new Set(['/z'])),
++		], [
++			{ kind: 'rest', files: ['/a', '/b'] },
++			{ kind: 'rest', files: ['/a', '/b'] },
++			{ kind: 'failed', files: ['/b'] },
++			{ kind: 'rest', files: ['/a'] },
++		]);
++	});
++
++	test('downloads at most 4 at a time, collects failures, stops when cancelled', async () => {
++		let running = 0;
++		let most = 0;
++		const read = async (file: string) => {
++			running++;
++			most = Math.max(most, running);
++			await new Promise(r => setTimeout(r, 1));
++			running--;
++			if (file.endsWith('bad')) {
++				throw new Error('EACCES');
++			}
++		};
++		const files = ['/1', '/2bad', '/3', '/4', '/5', '/6bad', '/7'];
++		const failed = await downloadOnlineOnlyFiles(files, read, CancellationToken.None);
++		assert.deepStrictEqual({ most, failed: [...failed] }, { most: 4, failed: ['/2bad', '/6bad'] });
++
++		const cts = new CancellationTokenSource();
++		cts.cancel();
++		const cancelled = await downloadOnlineOnlyFiles(files, () => Promise.reject(new CancellationError()), cts.token);
++		assert.strictEqual(cancelled.size, 0);
++		cts.dispose();
++	});
++
++	test('the line: rest, downloading, then the failure line after the search runs again', async () => {
++		const instantiationService = disposables.add(new TestInstantiationService());
++		instantiationService.stub(IHoverService, {});
++		instantiationService.stub(IOpenerService, {});
++		const reads: string[] = [];
++		const readFile = async (resource: URI) => {
++			reads.push(resource.fsPath);
++			if (resource.fsPath.endsWith('b.md')) {
++				throw new Error('EACCES');
++			}
++			return undefined;
++		};
++		instantiationService.stub(IFileService, { readFile } as unknown as Partial<IFileService>);
++		const store = disposables.add(new DisposableStore());
++		let searches = 0;
++		let resolveSearch: () => void = () => { };
++		const searched = new Promise<void>(r => resolveSearch = r);
++		const files = ['/f/a.md', '/f/b.md', '/f/c.md'];
++
++		const line = renderOnlineOnlyLine(files, 'searchView', instantiationService, store, () => { searches++; resolveSearch(); })!;
++		const atRest = line.textContent;
++		line.querySelector('a')!.click();
++		const downloading = line.textContent;
++		await searched;
++
++		store.clear();
++		const after = renderOnlineOnlyLine(['/f/b.md'], 'searchEditor', instantiationService, store, () => { })!;
++		const afterAgain = (store.clear(), renderOnlineOnlyLine(['/f/b.md'], 'searchView', instantiationService, store, () => { })!);
++		assert.deepStrictEqual({ atRest, downloading, searches, reads: reads.sort(), after: after.textContent, afterAgain: afterAgain.textContent }, {
++			atRest: '3 files are online-only and weren\'t searched. Download and search',
++			downloading: 'Downloading 3 files…',
++			searches: 1,
++			reads: files,
++			after: '1 file couldn\'t be downloaded and wasn\'t searched. Try again',
++			afterAgain: '1 file is online-only and wasn\'t searched. Download and search',
++		});
++		store.clear();
++	});
++});
+diff --git a/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts b/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
+index 02af278de4e..8f5458d2696 100644
+--- a/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
++++ b/src/vs/workbench/contrib/searchEditor/browser/searchEditor.ts
+@@ -656,7 +656,7 @@ export class SearchEditor extends AbstractTextCodeEditor<SearchEditorViewState>
+ 			messageBox = DOM.append(this.messageBox, DOM.$('.message'));
+ 		}
+ 
+-		DOM.append(messageBox, renderSearchMessage(message, this.instantiationService, this.notificationService, this.openerService, this.commandService, this.messageDisposables, () => this.triggerSearch()));
++		DOM.append(messageBox, renderSearchMessage(message, this.instantiationService, this.notificationService, this.openerService, this.commandService, this.messageDisposables, () => this.triggerSearch(), 'searchEditor'));
+ 	}
+ 
+ 	private async retrieveFileStats(searchResult: ISearchResult): Promise<void> {
+diff --git a/src/vs/workbench/services/search/common/search.ts b/src/vs/workbench/services/search/common/search.ts
+index b83f7674414..521b58de09b 100644
+--- a/src/vs/workbench/services/search/common/search.ts
++++ b/src/vs/workbench/services/search/common/search.ts
+@@ -253,6 +253,8 @@ export interface ITextSearchCompleteMessage {
+ 	text: string;
+ 	type: TextSearchCompleteMessageType;
+ 	trusted?: boolean;
++	/** Ritemark (#1285): the files skipped because they are online-only. */
++	ritemarkOnlineOnly?: string[];
+ }
+ 
+ export interface ISearchCompleteStats {
+diff --git a/src/vs/workbench/services/search/common/searchExtTypes.ts b/src/vs/workbench/services/search/common/searchExtTypes.ts
+index 69053d31005..5fc0547300d 100644
+--- a/src/vs/workbench/services/search/common/searchExtTypes.ts
++++ b/src/vs/workbench/services/search/common/searchExtTypes.ts
+@@ -419,6 +419,11 @@ export interface TextSearchCompleteMessage2 {
+ 	 * The message type, this affects how the message will be rendered.
+ 	 */
+ 	type: TextSearchCompleteMessageType;
++	/**
++	 * Ritemark (#1285): absolute paths of the files the search skipped because they are kept
++	 * online only (iCloud Drive, OneDrive). The Search view and editor draw their own line from it.
++	 */
++	ritemarkOnlineOnly?: string[];
+ }
+ 
+ 
+@@ -543,6 +548,11 @@ export interface TextSearchCompleteMessage {
+ 	 * The message type, this affects how the message will be rendered.
+ 	 */
+ 	type: TextSearchCompleteMessageType;
++	/**
++	 * Ritemark (#1285): absolute paths of the files the search skipped because they are kept
++	 * online only (iCloud Drive, OneDrive). The Search view and editor draw their own line from it.
++	 */
++	ritemarkOnlineOnly?: string[];
+ }
+ 
+ 
+diff --git a/src/vs/workbench/services/search/node/ripgrepSearchProvider.ts b/src/vs/workbench/services/search/node/ripgrepSearchProvider.ts
+index d9577cd7d31..55f61749d46 100644
+--- a/src/vs/workbench/services/search/node/ripgrepSearchProvider.ts
++++ b/src/vs/workbench/services/search/node/ripgrepSearchProvider.ts
+@@ -10,6 +10,7 @@ import { TextSearchProvider2, TextSearchComplete2, TextSearchResult2, TextSearch
+ import { Progress } from '../../../../platform/progress/common/progress.js';
+ import { Schemas } from '../../../../base/common/network.js';
+ import type { RipgrepTextSearchOptions } from '../common/searchExtTypesInternal.js';
++import { mergeOnlineOnlyMessages } from './ritemarkOnlineOnly.js';
+ 
+ export class RipgrepSearchProvider implements TextSearchProvider2 {
+ 	private inProgress: Set<CancellationTokenSource> = new Set();
+@@ -44,7 +45,9 @@ export class RipgrepSearchProvider implements TextSearchProvider2 {
+ 		})).then((e => {
+ 			const complete: TextSearchComplete2 = {
+ 				// todo: get this to actually check
+-				limitHit: e.some(complete => !!complete && complete.limitHit)
++				limitHit: e.some(complete => !!complete && complete.limitHit),
++				// Ritemark (#1285): one online-only line for all folders.
++				message: mergeOnlineOnlyMessages(e)
+ 			};
+ 			return complete;
+ 		}));
+diff --git a/src/vs/workbench/services/search/node/ripgrepTextSearchEngine.ts b/src/vs/workbench/services/search/node/ripgrepTextSearchEngine.ts
+index 8ebeeaee485..7d691c751da 100644
+--- a/src/vs/workbench/services/search/node/ripgrepTextSearchEngine.ts
++++ b/src/vs/workbench/services/search/node/ripgrepTextSearchEngine.ts
+@@ -12,6 +12,7 @@ import { groupBy } from '../../../../base/common/collections.js';
+ import { splitGlobAware } from '../../../../base/common/glob.js';
+ import { createRegExp, escapeRegExpCharacters } from '../../../../base/common/strings.js';
+ import { URI } from '../../../../base/common/uri.js';
++import * as path from '../../../../base/common/path.js';
+ import { Progress } from '../../../../platform/progress/common/progress.js';
+ import { DEFAULT_MAX_SEARCH_RESULTS, ITextSearchPreviewOptions, SearchError, SearchErrorCode, serializeSearchError, TextSearchMatch } from '../common/search.js';
+ import { Range, TextSearchComplete2, TextSearchContext2, TextSearchMatch2, TextSearchProviderOptions, TextSearchQuery2, TextSearchResult2 } from '../common/searchExtTypes.js';
+@@ -20,10 +21,11 @@ import { anchorGlob, IOutputChannel, Maybe, rangeToSearchRange, searchRangeToRan
+ import type { RipgrepTextSearchOptions } from '../common/searchExtTypesInternal.js';
+ import { newToOldPreviewOptions } from '../common/searchExtConversionTypes.js';
+ import { rgDiskPath } from '../../../../base/node/ripgrep.js';
++import { checksOnlineOnly, findOnlineOnlyFiles, IOnlineOnlyScanDeps, listRgFiles, mergeOnlineOnlyMessages, nodeOnlineOnlyScanDeps, OnlineOnlyPlan, onlineOnlyMessage, planOnlineOnlyExclusion } from './ritemarkOnlineOnly.js';
+ 
+ export class RipgrepTextSearchEngine {
+ 
+-	constructor(private outputChannel: IOutputChannel, private readonly _numThreads?: number | undefined) { }
++	constructor(private outputChannel: IOutputChannel, private readonly _numThreads?: number | undefined, private readonly onlineOnlyDeps: IOnlineOnlyScanDeps = nodeOnlineOnlyScanDeps) { }
+ 
+ 	provideTextSearchResults(query: TextSearchQuery2, options: TextSearchProviderOptions, progress: Progress<TextSearchResult2>, token: CancellationToken): Promise<TextSearchComplete2> {
+ 		return Promise.all(options.folderOptions.map(folderOption => {
+@@ -39,7 +41,8 @@ export class RipgrepTextSearchEngine {
+ 		})).then((e => {
+ 			const complete: TextSearchComplete2 = {
+ 				// todo: get this to actually check
+-				limitHit: e.some(complete => !!complete && complete.limitHit)
++				limitHit: e.some(complete => !!complete && complete.limitHit),
++				message: mergeOnlineOnlyMessages(e)
+ 			};
+ 			return complete;
+ 		}));
+@@ -59,16 +62,61 @@ export class RipgrepTextSearchEngine {
+ 
+ 		const resolvedRgDiskPath = await rgDiskPath();
+ 
+-		return new Promise((resolve, reject) => {
+-			token.onCancellationRequested(() => cancel());
++		const extendedOptions: RipgrepTextSearchOptions = {
++			...options,
++			numThreads: this._numThreads
++		};
++		const cwd = options.folderOptions.folder.fsPath;
++
++		// Ritemark (#1285): find the files kept online only before ripgrep reads (and so downloads) them.
++		let onlineOnly: string[] = [];
++		let plan: OnlineOnlyPlan | undefined;
++		if (checksOnlineOnly(this.onlineOnlyDeps.platform)) {
++			const listed = await listRgFiles(resolvedRgDiskPath, getRgFileListArgs(extendedOptions), cwd, token);
++			if (listed && !token.isCancellationRequested) {
++				onlineOnly = await findOnlineOnlyFiles(cwd, listed, this.onlineOnlyDeps, token);
++				if (onlineOnly.length) {
++					plan = planOnlineOnlyExclusion(listed, onlineOnly);
++					this.outputChannel.appendLine(`Ritemark: ${onlineOnly.length} online-only file(s) skipped (${plan.kind})`);
++				}
++			}
++		}
++		if (token.isCancellationRequested) {
++			return { limitHit: false };
++		}
+ 
+-			const extendedOptions: RipgrepTextSearchOptions = {
+-				...options,
+-				numThreads: this._numThreads
+-			};
+-			const rgArgs = getRgArgs(query, extendedOptions);
++		const rgArgs = getRgArgs(query, extendedOptions, plan?.kind === 'globs' ? plan.globArgs : undefined);
++		const maxResults = options.maxResults ?? DEFAULT_MAX_SEARCH_RESULTS;
++		let complete: TextSearchComplete2;
++		if (plan?.kind === 'nothingLeft') {
++			complete = { limitHit: false };
++		} else if (plan?.kind === 'chunks') {
++			// Explicit local paths instead of the walk: rg searches them one chunk after another.
++			const searchArgs = rgArgs.slice(0, -1);
++			let reported = 0;
++			let limitHit = false;
++			for (const chunk of plan.chunks) {
++				if (token.isCancellationRequested || limitHit) {
++					break;
++				}
++				const result = await this.runRipgrep(resolvedRgDiskPath, [...searchArgs, ...chunk], cwd, maxResults - reported, options, progress, token);
++				reported += result.resultCount;
++				limitHit = !!result.limitHit;
++			}
++			complete = { limitHit };
++		} else {
++			complete = await this.runRipgrep(resolvedRgDiskPath, rgArgs, cwd, maxResults, options, progress, token);
++		}
++
++		if (onlineOnly.length) {
++			complete = { limitHit: complete.limitHit, message: [onlineOnlyMessage(onlineOnly.map(f => path.join(cwd, f)))] };
++		}
++		return { limitHit: complete.limitHit, message: complete.message };
++	}
+ 
+-			const cwd = options.folderOptions.folder.fsPath;
++	private runRipgrep(resolvedRgDiskPath: string, rgArgs: string[], cwd: string, maxResults: number, options: RipgrepTextSearchOptions, progress: Progress<TextSearchResult2>, token: CancellationToken): Promise<TextSearchComplete2 & { resultCount: number }> {
++		return new Promise((resolve, reject) => {
++			token.onCancellationRequested(() => cancel());
+ 
+ 			const escapedArgs = rgArgs
+ 				.map(arg => arg.match(/^-/) ? arg : `'${arg}'`)
+@@ -83,9 +131,11 @@ export class RipgrepTextSearchEngine {
+ 			});
+ 
+ 			let gotResult = false;
+-			const ripgrepParser = new RipgrepParser(options.maxResults ?? DEFAULT_MAX_SEARCH_RESULTS, options.folderOptions.folder, newToOldPreviewOptions(options.previewOptions));
++			let resultCount = 0;
++			const ripgrepParser = new RipgrepParser(maxResults, options.folderOptions.folder, newToOldPreviewOptions(options.previewOptions));
+ 			ripgrepParser.on('result', (match: TextSearchResult2) => {
+ 				gotResult = true;
++				resultCount++;
+ 				dataWithoutResult = '';
+ 				progress.report(match);
+ 			});
+@@ -136,7 +186,7 @@ export class RipgrepTextSearchEngine {
+ 				this.outputChannel.appendLine('');
+ 
+ 				if (isDone) {
+-					resolve({ limitHit });
++					resolve({ limitHit, resultCount });
+ 				} else {
+ 					// Trigger last result
+ 					ripgrepParser.flush();
+@@ -145,7 +195,7 @@ export class RipgrepTextSearchEngine {
+ 					if (stderr && !gotData && (searchError = rgErrorMsgForDisplay(stderr))) {
+ 						reject(serializeSearchError(new SearchError(searchError.message, searchError.code)));
+ 					} else {
+-						resolve({ limitHit });
++						resolve({ limitHit, resultCount });
+ 					}
+ 				}
+ 			});
+@@ -403,60 +453,11 @@ function getNumLinesAndLastNewlineLength(text: string): { numLines: number; last
+ }
+ 
+ // exported for testing
+-export function getRgArgs(query: TextSearchQuery2, options: RipgrepTextSearchOptions): string[] {
++export function getRgArgs(query: TextSearchQuery2, options: RipgrepTextSearchOptions, onlineOnlyGlobArgs?: string[]): string[] {
+ 	const args = ['--hidden', '--no-require-git'];
+ 	args.push(query.isCaseSensitive ? '--case-sensitive' : '--ignore-case');
+ 
+-	if (options.folderOptions.ignoreGlobCase) {
+-		args.push('--glob-case-insensitive');
+-		args.push('--ignore-file-case-insensitive');
+-	}
+-
+-	const { doubleStarIncludes, otherIncludes } = groupBy(
+-		options.folderOptions.includes,
+-		(include: string) => include.startsWith('**') ? 'doubleStarIncludes' : 'otherIncludes');
+-
+-	if (otherIncludes && otherIncludes.length) {
+-		const uniqueOthers = new Set<string>();
+-		otherIncludes.forEach(other => { uniqueOthers.add(other); });
+-
+-		args.push('-g', '!*');
+-		uniqueOthers
+-			.forEach(otherIncude => {
+-				spreadGlobComponents(otherIncude)
+-					.map(anchorGlob)
+-					.forEach(globArg => {
+-						args.push('-g', globArg);
+-					});
+-			});
+-	}
+-
+-	if (doubleStarIncludes && doubleStarIncludes.length) {
+-		doubleStarIncludes.forEach(globArg => {
+-			args.push('-g', globArg);
+-		});
+-	}
+-
+-	options.folderOptions.excludes.map(e => typeof (e) === 'string' ? e : e.pattern)
+-		.map(anchorGlob)
+-		.forEach(rgGlob => args.push('-g', `!${rgGlob}`));
+-
+-	if (options.maxFileSize) {
+-		args.push('--max-filesize', options.maxFileSize + '');
+-	}
+-
+-	if (options.folderOptions.useIgnoreFiles.local) {
+-		if (!options.folderOptions.useIgnoreFiles.parent) {
+-			args.push('--no-ignore-parent');
+-		}
+-	} else {
+-		// Don't use .gitignore or .ignore
+-		args.push('--no-ignore');
+-	}
+-
+-	if (options.folderOptions.followSymlinks) {
+-		args.push('--follow');
+-	}
++	pushRgFileSelectionArgs(args, options, onlineOnlyGlobArgs);
+ 
+ 	if (options.folderOptions.encoding && options.folderOptions.encoding !== 'utf8') {
+ 		args.push('--encoding', options.folderOptions.encoding);
+@@ -529,6 +530,80 @@ export function getRgArgs(query: TextSearchQuery2, options: RipgrepTextSearchOpt
+ 	return args;
+ }
+ 
++/**
++ * Ritemark (#1285): the arguments that choose which files ripgrep looks at, shared by the
++ * text search and the online-only pre-scan, so that both see exactly the same files.
++ */
++function pushRgFileSelectionArgs(args: string[], options: RipgrepTextSearchOptions, onlineOnlyGlobArgs?: string[]): void {
++	if (options.folderOptions.ignoreGlobCase) {
++		args.push('--glob-case-insensitive');
++		args.push('--ignore-file-case-insensitive');
++	}
++
++	const { doubleStarIncludes, otherIncludes } = groupBy(
++		options.folderOptions.includes,
++		(include: string) => include.startsWith('**') ? 'doubleStarIncludes' : 'otherIncludes');
++
++	if (otherIncludes && otherIncludes.length) {
++		const uniqueOthers = new Set<string>();
++		otherIncludes.forEach(other => { uniqueOthers.add(other); });
++
++		args.push('-g', '!*');
++		uniqueOthers
++			.forEach(otherIncude => {
++				spreadGlobComponents(otherIncude)
++					.map(anchorGlob)
++					.forEach(globArg => {
++						args.push('-g', globArg);
++					});
++			});
++	}
++
++	if (doubleStarIncludes && doubleStarIncludes.length) {
++		doubleStarIncludes.forEach(globArg => {
++			args.push('-g', globArg);
++		});
++	}
++
++	options.folderOptions.excludes.map(e => typeof (e) === 'string' ? e : e.pattern)
++		.map(anchorGlob)
++		.forEach(rgGlob => args.push('-g', `!${rgGlob}`));
++
++	// Ritemark (#1285): the online-only exclusions come after every other glob, since the later glob wins.
++	if (onlineOnlyGlobArgs) {
++		args.push(...onlineOnlyGlobArgs);
++	}
++
++	if (options.maxFileSize) {
++		args.push('--max-filesize', options.maxFileSize + '');
++	}
++
++	if (options.folderOptions.useIgnoreFiles.local) {
++		if (!options.folderOptions.useIgnoreFiles.parent) {
++			args.push('--no-ignore-parent');
++		}
++	} else {
++		// Don't use .gitignore or .ignore
++		args.push('--no-ignore');
++	}
++
++	if (options.folderOptions.followSymlinks) {
++		args.push('--follow');
++	}
++}
++
++/** Ritemark (#1285): `rg --files` with the text search's own file filters (exported for testing). */
++export function getRgFileListArgs(options: RipgrepTextSearchOptions): string[] {
++	const args = ['--hidden', '--no-require-git'];
++	pushRgFileSelectionArgs(args, options);
++	args.push('--no-config');
++	if (!options.folderOptions.useIgnoreFiles.global) {
++		args.push('--no-ignore-global');
++	}
++	args.push('--files', '--', '.');
++	return args;
++}
++
+ /**
+  * `"foo/*bar/something"` -> `["foo", "foo/*bar", "foo/*bar/something", "foo/*bar/something/**"]`
+  */
+diff --git a/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts b/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts
+new file mode 100644
+index 00000000000..ae674fd48ce
+--- /dev/null
++++ b/src/vs/workbench/services/search/node/ritemarkOnlineOnly.ts
+@@ -0,0 +1,315 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++// Ritemark (#1285): the text search skips files that are kept online only (iCloud Drive,
++// OneDrive), because ripgrep reads every file it searches and a read downloads the file.
++// A pre-scan lists the files the search would look at (`rg --files` with the same filters),
++// stats them, and the search then excludes the online-only ones. The count travels on the
++// search's complete message as `ritemarkOnlineOnly`, and the Search view and the Search
++// editor draw the line "N files are online-only and weren't searched." from it.
++
++import * as cp from 'child_process';
++import { promises as fsPromises } from 'fs';
++import * as path from '../../../../base/common/path.js';
++import { CancellationToken } from '../../../../base/common/cancellation.js';
++import { TextSearchComplete2, TextSearchCompleteMessage2, TextSearchCompleteMessageType } from '../common/searchExtTypes.js';
++
++/** Characters the exclusion globs may use, about 24,000 of Windows' 32,767-character command line. */
++export const ONLINE_ONLY_GLOB_BUDGET = 24000;
++
++const STAT_BATCH = 64;
++const WINDOWS_PROBE_TIMEOUT_MS = 10000;
++
++/** FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_OFFLINE. */
++export const WINDOWS_ONLINE_ONLY_ATTRIBUTES = 0x400000 | 0x40000 | 0x1000;
++
++export interface IOnlineOnlyStat {
++	size: number;
++	blocks?: number;
++	isFile(): boolean;
++}
++
++/**
++ * The same rule as Ritemark's `cloudState` in `extensions/ritemark/src/utils/cloudFiles.ts`
++ * (a file with bytes and no blocks on disk is online-only); VS Code core can't import the
++ * extension, so the rule is copied here. Keep the two in step. On the Mac it is the whole
++ * test; on Windows it only marks a candidate, which the attribute probe then confirms
++ * (a tiny NTFS file kept inside the MFT also has no blocks).
++ */
++export function isOnlineOnlyCandidate(stat: IOnlineOnlyStat): boolean {
++	return stat.isFile() && stat.size > 0 && stat.blocks === 0;
++}
++
++/** A Windows attribute mask, or -1 when the probe could not read it (then the file is skipped). */
++export function isWindowsOnlineOnlyAttributes(attributes: number): boolean {
++	return attributes < 0 || (attributes & WINDOWS_ONLINE_ONLY_ATTRIBUTES) !== 0;
++}
++
++/** Whether this platform has online-only files the pre-scan knows how to find. */
++export function checksOnlineOnly(platform: string = process.platform): boolean {
++	return platform === 'darwin' || platform === 'win32';
++}
++
++/** A path as `rg --files .` prints it (`./a/b.md`, `.\a\b.md`) → `a/b.md`. */
++export function normalizeRgFilePath(line: string): string {
++	let p = line.replace(/\\/g, '/');
++	if (p.startsWith('./')) {
++		p = p.substring(2);
++	}
++	return p;
++}
++
++/**
++ * Escapes glob metacharacters with character classes. globset doesn't treat a backslash
++ * as an escape on Windows, so classes are the one form that works everywhere.
++ */
++export function escapeRgGlobPath(relativePath: string): string {
++	return relativePath.replace(/[*?[\]{}\\]/g, c => c === '\\' ? '[\\\\]' : `[${c}]`);
++}
++
++export type OnlineOnlyPlan =
++	/** Append these arguments after every other `-g`, since the later glob wins. */
++	| { readonly kind: 'globs'; readonly globArgs: string[] }
++	/** Too many globs for the command line: search these local files, chunk by chunk. */
++	| { readonly kind: 'chunks'; readonly chunks: string[][] }
++	/** Every file in scope is online-only: there is nothing to run ripgrep on. */
++	| { readonly kind: 'nothingLeft' };
++
++function globsCost(globs: string[]): number {
++	// `-g`, the glob, quotes and spaces.
++	return globs.reduce((sum, g) => sum + g.length + 6, 0);
++}
++
++function toGlobArgs(globs: string[]): string[] {
++	const args: string[] = [];
++	for (const g of globs) {
++		args.push('-g', g);
++	}
++	return args;
++}
++
++/**
++ * Decides how to keep ripgrep away from the online-only files: one exclusion glob per file;
++ * over budget, one per folder whose listed files are all online-only; still over, a list of
++ * the local files run in chunks. `listed` and `onlineOnly` are relative paths with `/`.
++ */
++export function planOnlineOnlyExclusion(listed: readonly string[], onlineOnly: readonly string[], budget: number = ONLINE_ONLY_GLOB_BUDGET): OnlineOnlyPlan {
++	const online = new Set(onlineOnly);
++	const local = listed.filter(f => !online.has(f));
++	if (!local.length) {
++		return { kind: 'nothingLeft' };
++	}
++
++	const fileGlobs = onlineOnly.map(f => `!/${escapeRgGlobPath(f)}`);
++	if (globsCost(fileGlobs) <= budget) {
++		return { kind: 'globs', globArgs: toGlobArgs(fileGlobs) };
++	}
++
++	// Count, for every folder, its listed files and its online-only ones.
++	const total = new Map<string, number>();
++	const onlineCount = new Map<string, number>();
++	for (const f of listed) {
++		const parts = f.split('/');
++		const isOnline = online.has(f);
++		for (let i = 1; i < parts.length; i++) {
++			const dir = parts.slice(0, i).join('/');
++			total.set(dir, (total.get(dir) ?? 0) + 1);
++			if (isOnline) {
++				onlineCount.set(dir, (onlineCount.get(dir) ?? 0) + 1);
++			}
++		}
++	}
++	const isFull = (dir: string) => total.get(dir) === onlineCount.get(dir);
++	const fullDirs = new Set<string>();
++	for (const dir of total.keys()) {
++		if (!isFull(dir)) {
++			continue;
++		}
++		const parts = dir.split('/');
++		let parentFull = false;
++		for (let i = 1; i < parts.length; i++) {
++			if (isFull(parts.slice(0, i).join('/'))) {
++				parentFull = true;
++				break;
++			}
++		}
++		if (!parentFull) {
++			fullDirs.add(dir);
++		}
++	}
++	const inFullDir = (f: string) => {
++		const parts = f.split('/');
++		for (let i = 1; i < parts.length; i++) {
++			if (fullDirs.has(parts.slice(0, i).join('/'))) {
++				return true;
++			}
++		}
++		return false;
++	};
++	const collapsed = [
++		...[...fullDirs].sort().map(d => `!/${escapeRgGlobPath(d)}/**`),
++		...onlineOnly.filter(f => !inFullDir(f)).map(f => `!/${escapeRgGlobPath(f)}`)
++	];
++	if (globsCost(collapsed) <= budget) {
++		return { kind: 'globs', globArgs: toGlobArgs(collapsed) };
++	}
++
++	const chunks: string[][] = [];
++	let chunk: string[] = [];
++	let cost = 0;
++	for (const f of local) {
++		const fileCost = f.length + 3;
++		if (chunk.length && cost + fileCost > budget) {
++			chunks.push(chunk);
++			chunk = [];
++			cost = 0;
++		}
++		chunk.push(f);
++		cost += fileCost;
++	}
++	if (chunk.length) {
++		chunks.push(chunk);
++	}
++	return { kind: 'chunks', chunks };
++}
++
++/** Lists the files a search would look at: `rg --files` with the search's own file filters. */
++export function listRgFiles(rgPath: string, args: string[], cwd: string, token: CancellationToken): Promise<string[] | undefined> {
++	return new Promise(resolve => {
++		let proc: cp.ChildProcess;
++		try {
++			proc = cp.spawn(rgPath, args, { cwd });
++		} catch {
++			resolve(undefined);
++			return;
++		}
++		const listener = token.onCancellationRequested(() => proc.kill());
++		const out: Buffer[] = [];
++		proc.stdout!.on('data', (d: Buffer) => out.push(d));
++		proc.stderr!.on('data', () => { /* unreadable folders: rg goes on */ });
++		proc.on('error', () => { listener.dispose(); resolve(undefined); });
++		proc.on('close', () => {
++			listener.dispose();
++			if (token.isCancellationRequested) {
++				resolve(undefined);
++				return;
++			}
++			resolve(Buffer.concat(out).toString('utf8').split(/\r?\n/).filter(l => !!l).map(normalizeRgFilePath));
++		});
++	});
++}
++
++export interface IOnlineOnlyScanDeps {
++	readonly platform: string;
++	stat(file: string): Promise<IOnlineOnlyStat>;
++	/** Attribute masks in the order of `files`, -1 for a file it could not read; undefined if the probe failed. */
++	probeWindowsAttributes(files: string[], token: CancellationToken): Promise<number[] | undefined>;
++}
++
++/** Of the listed files (relative to `cwd`), the ones kept online only. */
++export async function findOnlineOnlyFiles(cwd: string, listed: readonly string[], deps: IOnlineOnlyScanDeps, token: CancellationToken): Promise<string[]> {
++	const candidates: string[] = [];
++	for (let i = 0; i < listed.length; i += STAT_BATCH) {
++		if (token.isCancellationRequested) {
++			return [];
++		}
++		const batch = listed.slice(i, i + STAT_BATCH);
++		const stats = await Promise.all(batch.map(f => deps.stat(path.join(cwd, f)).then(s => s, () => undefined)));
++		stats.forEach((s, j) => {
++			if (s && isOnlineOnlyCandidate(s)) {
++				candidates.push(batch[j]);
++			}
++		});
++	}
++	if (!candidates.length || deps.platform !== 'win32') {
++		return candidates;
++	}
++	const attributes = await deps.probeWindowsAttributes(candidates.map(f => path.join(cwd, f)), token);
++	if (!attributes) {
++		// The probe failed: skip every candidate rather than download one (A4).
++		return candidates;
++	}
++	return candidates.filter((_, i) => isWindowsOnlineOnlyAttributes(attributes[i] ?? -1));
++}
++
++const WINDOWS_PROBE_SCRIPT = [
++	'$ErrorActionPreference = "Stop"',
++	'[Console]::InputEncoding = [Text.Encoding]::UTF8',
++	'$lines = [Console]::In.ReadToEnd() -split "`r?`n"',
++	'foreach ($p in $lines) { if ($p) { try { [int][IO.File]::GetAttributes($p) } catch { -1 } } }'
++].join('\n');
++
++/** One PowerShell per search reads the attribute masks of the candidates; it never reads data. */
++export function probeWindowsAttributes(files: string[], token: CancellationToken): Promise<number[] | undefined> {
++	return new Promise(resolve => {
++		let done = false;
++		const finish = (value: number[] | undefined) => {
++			if (!done) {
++				done = true;
++				clearTimeout(timer);
++				listener.dispose();
++				resolve(value);
++			}
++		};
++		let proc: cp.ChildProcess;
++		try {
++			const encoded = Buffer.from(WINDOWS_PROBE_SCRIPT, 'utf16le').toString('base64');
++			proc = cp.spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { windowsHide: true });
++		} catch {
++			resolve(undefined);
++			return;
++		}
++		const timer = setTimeout(() => { proc.kill(); finish(undefined); }, WINDOWS_PROBE_TIMEOUT_MS);
++		const listener = token.onCancellationRequested(() => { proc.kill(); finish(undefined); });
++		const out: Buffer[] = [];
++		proc.stdout!.on('data', (d: Buffer) => out.push(d));
++		proc.on('error', () => finish(undefined));
++		proc.on('close', code => {
++			const values = Buffer.concat(out).toString('utf8').split(/\r?\n/).filter(l => l.trim() !== '').map(l => parseInt(l.trim(), 10));
++			finish(code === 0 && values.length === files.length && values.every(v => !isNaN(v)) ? values : undefined);
++		});
++		proc.stdin!.on('error', () => { /* closed early: the close handler decides */ });
++		proc.stdin!.end(files.join('\n'), 'utf8');
++	});
++}
++
++export const nodeOnlineOnlyScanDeps: IOnlineOnlyScanDeps = {
++	platform: process.platform,
++	stat: file => fsPromises.stat(file),
++	probeWindowsAttributes
++};
++
++/** The English sentence, for anything that shows the message without drawing Ritemark's line. */
++export function onlineOnlyFallbackText(count: number): string {
++	return count === 1
++		? '1 file is online-only and wasn\'t searched.'
++		: `${count} files are online-only and weren't searched.`;
++}
++
++export function onlineOnlyMessage(files: string[]): TextSearchCompleteMessage2 {
++	return { type: TextSearchCompleteMessageType.Information, text: onlineOnlyFallbackText(files.length), ritemarkOnlineOnly: files };
++}
++
++/**
++ * One message for all folders of a search: the search service drops messages that repeat
++ * the same text, so two folders with three files each would otherwise show "3", not "6".
++ */
++export function mergeOnlineOnlyMessages(completes: readonly (TextSearchComplete2 | null | undefined)[]): TextSearchCompleteMessage2[] | undefined {
++	const files: string[] = [];
++	const others: TextSearchCompleteMessage2[] = [];
++	for (const complete of completes) {
++		for (const message of complete?.message ?? []) {
++			if (message.ritemarkOnlineOnly) {
++				files.push(...message.ritemarkOnlineOnly);
++			} else {
++				others.push(message);
++			}
++		}
++	}
++	if (!files.length) {
++		return others.length ? others : undefined;
++	}
++	return [onlineOnlyMessage(files), ...others];
++}
+diff --git a/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts b/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts
+new file mode 100644
+index 00000000000..c49ad8e2a21
+--- /dev/null
++++ b/src/vs/workbench/services/search/test/node/ritemarkOnlineOnly.test.ts
+@@ -0,0 +1,173 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++import assert from 'assert';
++import * as path from '../../../../../base/common/path.js';
++import { CancellationToken } from '../../../../../base/common/cancellation.js';
++import { FileAccess } from '../../../../../base/common/network.js';
++import { URI } from '../../../../../base/common/uri.js';
++import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
++import { Progress } from '../../../../../platform/progress/common/progress.js';
++import { TextSearchMatch2, TextSearchQuery2, TextSearchResult2 } from '../../common/searchExtTypes.js';
++import { RipgrepTextSearchOptions } from '../../common/searchExtTypesInternal.js';
++import { escapeRgGlobPath, findOnlineOnlyFiles, IOnlineOnlyScanDeps, IOnlineOnlyStat, isOnlineOnlyCandidate, mergeOnlineOnlyMessages, normalizeRgFilePath, planOnlineOnlyExclusion } from '../../node/ritemarkOnlineOnly.js';
++import { getRgArgs, getRgFileListArgs, RipgrepTextSearchEngine } from '../../node/ripgrepTextSearchEngine.js';
++
++function stat(size: number, blocks: number | undefined, file = true): IOnlineOnlyStat {
++	return { size, blocks, isFile: () => file };
++}
++
++function options(includes: string[] = [], excludes: string[] = []): RipgrepTextSearchOptions {
++	return {
++		folderOptions: {
++			includes,
++			excludes,
++			useIgnoreFiles: { local: false, global: false, parent: false },
++			followSymlinks: false,
++			folder: URI.file('/some/folder'),
++			encoding: 'utf8',
++		},
++		maxResults: 1000,
++	};
++}
++
++function deps(platform: string, stats: Record<string, IOnlineOnlyStat>, attributes?: Record<string, number> | 'fail'): IOnlineOnlyScanDeps & { probed: string[][] } {
++	const probed: string[][] = [];
++	return {
++		platform,
++		probed,
++		stat: async file => {
++			const s = stats[path.basename(file)];
++			if (!s) {
++				throw new Error('ENOENT');
++			}
++			return s;
++		},
++		probeWindowsAttributes: async files => {
++			probed.push(files.map(f => path.basename(f)));
++			if (attributes === 'fail' || !attributes) {
++				return undefined;
++			}
++			return files.map(f => attributes[path.basename(f)] ?? -1);
++		}
++	};
++}
++
++suite('Ritemark online-only search (#1285)', () => {
++	ensureNoDisposablesAreLeakedInTestSuite();
++
++	test('the cloud rule matches cloudFiles.ts: bytes and no blocks', () => {
++		assert.deepStrictEqual([
++			isOnlineOnlyCandidate(stat(432422, 0)),       // dataless (iCloud evicted)
++			isOnlineOnlyCandidate(stat(432422, 848)),     // downloaded
++			isOnlineOnlyCandidate(stat(0, 0)),            // empty file
++			isOnlineOnlyCandidate(stat(1000, undefined)), // no blocks field
++			isOnlineOnlyCandidate(stat(1000, 0, false)),  // a folder
++		], [true, false, false, false, false]);
++	});
++
++	test('rg file paths and glob escaping', () => {
++		assert.deepStrictEqual(
++			['./a/b.md', '.\\a\\b.md', 'c.md'].map(normalizeRgFilePath),
++			['a/b.md', 'a/b.md', 'c.md']);
++		assert.deepStrictEqual(
++			['a*b.md', 'q?.md', 'br[1].md', 'b{1,2}/e.md', '!bang.md', 'back\\sl.md'].map(escapeRgGlobPath),
++			['a[*]b.md', 'q[?].md', 'br[[]1[]].md', 'b[{]1,2[}]/e.md', '!bang.md', 'back[\\\\]sl.md']);
++	});
++
++	test('the file list uses the same file selection as the search', () => {
++		const opts = options(['docs/*'], ['**/node_modules']);
++		assert.deepStrictEqual(getRgFileListArgs(opts), [
++			'--hidden', '--no-require-git',
++			'-g', '!*', '-g', '/docs', '-g', '/docs/*',
++			'-g', '!**/node_modules',
++			'--no-ignore',
++			'--no-config', '--no-ignore-global',
++			'--files', '--', '.'
++		]);
++	});
++
++	test('exclusions come after every other glob; none means today\'s arguments', () => {
++		const query: TextSearchQuery2 = { pattern: 'word' };
++		const opts = options(['docs/*', '**/*.md'], ['**/node_modules']);
++		const plain = getRgArgs({ ...query }, opts);
++		const withExclusions = getRgArgs({ ...query }, opts, ['-g', '!/docs/a.md']);
++		const lastGlob = (args: string[]) => args.lastIndexOf('-g');
++		assert.deepStrictEqual(withExclusions[lastGlob(withExclusions) + 1], '!/docs/a.md');
++		assert.deepStrictEqual(withExclusions.filter((_, i) => i !== lastGlob(withExclusions) && i !== lastGlob(withExclusions) + 1), plain);
++		assert.deepStrictEqual(getRgArgs({ ...query }, opts, undefined), plain);
++	});
++
++	test('plan: one glob per file within the budget', () => {
++		assert.deepStrictEqual(planOnlineOnlyExclusion(['a.md', 'sub/b.md', 'c.md'], ['a.md', 'sub/b.md']), {
++			kind: 'globs', globArgs: ['-g', '!/a.md', '-g', '!/sub/b.md']
++		});
++	});
++
++	test('plan: over budget, folders whose files are all online-only collapse', () => {
++		const listed = ['local.md', 'all/x/1.md', 'all/x/2.md', 'all/3.md', 'mixed/4.md', 'mixed/5.md'];
++		const online = ['all/x/1.md', 'all/x/2.md', 'all/3.md', 'mixed/4.md'];
++		assert.deepStrictEqual(planOnlineOnlyExclusion(listed, online, 40), {
++			kind: 'globs', globArgs: ['-g', '!/all/**', '-g', '!/mixed/4.md']
++		});
++	});
++
++	test('plan: still over budget, the 32k fallback searches local files in chunks', () => {
++		const listed = ['l1.md', 'l2.md', 'l3.md', 'd/o1.md', 'o2.md', 'e/o3.md'];
++		const online = ['d/o1.md', 'o2.md', 'e/o3.md'];
++		assert.deepStrictEqual(planOnlineOnlyExclusion(listed, online, 16), {
++			kind: 'chunks', chunks: [['l1.md', 'l2.md'], ['l3.md']]
++		});
++	});
++
++	test('plan: nothing left to search', () => {
++		assert.deepStrictEqual(planOnlineOnlyExclusion(['a.md'], ['a.md']), { kind: 'nothingLeft' });
++	});
++
++	test('Mac: the stat rule alone decides, no probe', async () => {
++		const d = deps('darwin', { 'online.md': stat(432422, 0), 'local.md': stat(10, 8), 'sparse.md': stat(0, 0) });
++		const found = await findOnlineOnlyFiles('/f', ['online.md', 'local.md', 'sparse.md', 'gone.md'], d, CancellationToken.None);
++		assert.deepStrictEqual({ found, probed: d.probed }, { found: ['online.md'], probed: [] });
++	});
++
++	test('Windows: the attribute probe confirms candidates; a failed probe skips them all', async () => {
++		const stats = { 'placeholder.md': stat(5000, 0), 'tiny-mft.md': stat(300, 0), 'unread.md': stat(400, 0), 'local.md': stat(5000, 16) };
++		const listed = ['placeholder.md', 'tiny-mft.md', 'unread.md', 'local.md'];
++		const confirmed = await findOnlineOnlyFiles('C:\\f', listed, deps('win32', stats, { 'placeholder.md': 0x400000 | 0x20, 'tiny-mft.md': 0x20, 'unread.md': -1 }), CancellationToken.None);
++		const failed = await findOnlineOnlyFiles('C:\\f', listed, deps('win32', stats, 'fail'), CancellationToken.None);
++		assert.deepStrictEqual({ confirmed, failed }, {
++			confirmed: ['placeholder.md', 'unread.md'],
++			failed: ['placeholder.md', 'tiny-mft.md', 'unread.md']
++		});
++	});
++
++	test('message: all folders sum into one line', () => {
++		const merged = mergeOnlineOnlyMessages([
++			{ message: [{ type: 2, text: '2 files…', ritemarkOnlineOnly: ['/a/1.md', '/a/2.md'] }] },
++			{ limitHit: false },
++			{ message: [{ type: 2, text: '1 file…', ritemarkOnlineOnly: ['/b/3.md'] }] },
++		]);
++		assert.deepStrictEqual(merged, [{ type: 1, text: '3 files are online-only and weren\'t searched.', ritemarkOnlineOnly: ['/a/1.md', '/a/2.md', '/b/3.md'] }]);
++		assert.deepStrictEqual(mergeOnlineOnlyMessages([{ limitHit: false }, undefined]), undefined);
++	});
++
++	test('the engine skips an online-only file and names it on the complete message', async () => {
++		const folder = URI.file(FileAccess.asFileUri('vs/workbench/services/search/test/node/fixtures/examples').fsPath);
++		const onlineOnly = new Set(['company.js']);
++		const engineDeps: IOnlineOnlyScanDeps = {
++			platform: 'darwin',
++			stat: async file => onlineOnly.has(path.basename(file)) ? stat(100, 0) : stat(100, 8),
++			probeWindowsAttributes: async () => undefined
++		};
++		const engine = new RipgrepTextSearchEngine({ appendLine: () => { } }, undefined, engineDeps);
++		const results: TextSearchResult2[] = [];
++		const opts = options();
++		const complete = await engine.provideTextSearchResultsWithRgOptions({ pattern: 'function' }, { ...opts, folderOptions: { ...opts.folderOptions, folder } }, new Progress(r => results.push(r)), CancellationToken.None);
++		const files = [...new Set(results.filter(r => r instanceof TextSearchMatch2).map(r => path.basename(r.uri.fsPath)))].sort();
++		assert.ok(files.length > 0);
++		assert.ok(!files.includes('company.js'));
++		assert.deepStrictEqual(complete.message?.map(m => m.ritemarkOnlineOnly), [[path.join(folder.fsPath, 'company.js')]]);
++	});
++});
