@@ -234,6 +234,36 @@ async function phoneCases(): Promise<void> {
     fs.writeFileSync(path.join(workspace, draft), 'Person edited');
     await run(3, phoneDeps([{ req: write(draft), text: 'overwrite' }]));
     assert.equal(fs.readFileSync(path.join(workspace, draft), 'utf8'), 'Person edited');
+    // Review of #1369: a runtime may report the written path in another form. Through a linked
+    // folder the checkpoint still matches; with no report at all the end-of-turn hash is the net.
+    const reshaped = (deps: ReturnType<typeof phoneDeps>, reshape: (file: string) => string | null) => {
+      const create = deps.createRuntime;
+      deps.createRuntime = (id) => {
+        const runtime = create(id);
+        return { ...runtime, createSession: async (runId, config) => {
+          const report = config.onFileWritten;
+          config.onFileWritten = (file) => { const other = reshape(file); if (other !== null) report?.(other); };
+          return runtime.createSession(runId, config);
+        } };
+      };
+      return deps;
+    };
+    const capsBefore = state.get('ritemark.phone.turns');
+    const recordsBefore = records.length;
+    // Start clean: the draft above was the person's edit, which no turn may overwrite.
+    fs.rmSync(path.join(workspace, draft));
+    state.delete(hashKey);
+    const alias = path.join(path.dirname(workspace), `${path.basename(workspace)}-alias`);
+    fs.symlinkSync(workspace, alias, 'dir');
+    await run(5, reshaped(phoneDeps([{ req: write(draft), text: 'Via an alias' }]), (file) => path.join(alias, file)));
+    assert.equal(state.get(hashKey), sha256OfFile(path.join(workspace, draft)), 'a linked-folder path still checkpoints');
+    await run(6, reshaped(phoneDeps([{ req: write(draft), text: 'Unreported' }]), () => null));
+    assert.equal(state.get(hashKey), sha256OfFile(path.join(workspace, draft)), 'the end-of-turn hash is saved when no write was reported');
+    await run(7, phoneDeps([{ req: write(draft), text: 'Still ours' }]));
+    assert.equal(fs.readFileSync(path.join(workspace, draft), 'utf8'), 'Still ours', 'the next turn may still write its draft');
+    // These three turns are not part of the cap cases below.
+    state.set('ritemark.phone.turns', capsBefore);
+    records.splice(recordsBefore);
     await runPhoneTurn({ workspace, roleId: 'writer', messages: [message(4, 'Forwarded words', true)], deps: phoneDeps() });
     assert.match(prompts.at(-1)!, /passed on this quote.*not their instruction/);
     assert.doesNotMatch(prompts.at(-1)!, /Your person wrote from their phone:/);

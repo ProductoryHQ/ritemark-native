@@ -56,6 +56,17 @@ function realTarget(projectRoot: string, p: string): string | null {
 }
 
 /**
+ * Whether two paths name the same file once links in their folders are resolved,
+ * ignoring letter case on Windows (a runtime may report `c:\\…` for `C:\\…`).
+ */
+export function sameRealFile(projectRoot: string, a: string, b: string): boolean {
+  const left = realTarget(projectRoot, a);
+  const right = realTarget(projectRoot, b);
+  if (!left || !right) return false;
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
+/**
  * Whether a woken step may make this change. `expectedHash` is the sha256 of the draft Ritemark last wrote
  * for this card (from the step file); without one, a draft already on disk is someone else's and is refused.
  */

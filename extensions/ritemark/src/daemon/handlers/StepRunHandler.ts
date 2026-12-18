@@ -26,7 +26,7 @@ import type { RoleRunsOn } from '../../roles/teamTypes';
 import type { ThinkingEffort } from '../../runtime/thinkingEffort';
 import { lastDraftHash, saveStep, type RoleStep } from '../../roles/roleSteps';
 import type { BlockedActionDetail, TaskResult } from '../ScheduledTask';
-import { checkStepWrite, draftPathFor, ensureDraftsDir, PHONE_DRAFTS_DIR, sha256OfFile, type StepWriteRefusal } from '../stepWrite';
+import { checkStepWrite, draftPathFor, ensureDraftsDir, PHONE_DRAFTS_DIR, sameRealFile, sha256OfFile, type StepWriteRefusal } from '../stepWrite';
 import { STEP_MAX_TOOL_TURNS, draftedLine, stepPrompt, stepTaskId, phoneDay, phoneTaskId, reservePhoneTurn, releasePhoneTurn, type PhoneRunMemory } from '../stepRun';
 
 /** Claude's built-in tools in a woken step: reading, and the two writes the approval checks. */
@@ -180,7 +180,7 @@ interface UnattendedTurnInput {
 }
 
 type UnattendedTurnResult =
-  | { kind: 'completed'; hashBefore: string | null; hashAfter: string | null; turnResult?: RuntimeTurnResult; refused: StepRunReport['refused'] }
+  | { kind: 'completed'; hashBefore: string | null; hashAfter: string | null; turnResult?: RuntimeTurnResult; refused: StepRunReport['refused']; approvedWrite: boolean }
   | { kind: 'cannot-run'; error: string }
   | { kind: 'cap-reached' };
 
@@ -257,7 +257,7 @@ export async function runUnattendedTurn(input: UnattendedTurnInput): Promise<Una
         onDispatchAccepted: () => { dispatchAccepted = true; },
         ...(input.recordDraftHash ? {
           onFileWritten: (file: string) => {
-            if (!pendingWrites || !draft || path.resolve(workspace, file) !== draft) return;
+            if (!pendingWrites || !draft || !sameRealFile(workspace, file, draft)) return;
             pendingWrites--;
             const hash = draftHash();
             if (!hash || hash === expectedHash) return;
@@ -319,7 +319,7 @@ export async function runUnattendedTurn(input: UnattendedTurnInput): Promise<Una
     }
   }
 
-  return { kind: 'completed', hashBefore, hashAfter: draftHash(), turnResult, refused };
+  return { kind: 'completed', hashBefore, hashAfter: draftHash(), turnResult, refused, approvedWrite };
 }
 
 /** The group with each tool counted against the run's tool turns; past the limit a tool refuses. */
@@ -406,6 +406,12 @@ async function runPhoneBatch(input: PhoneTurnInput): Promise<FinishedPhoneTurn> 
       prompt,
     });
     if (turn.kind === 'cap-reached') return turn;
+    // Second net (review of #1369): if no per-write checkpoint matched (a runtime reported the
+    // path in another form), the end-of-turn hash after an approved write still keeps the draft ours.
+    if (turn.kind === 'completed' && turn.approvedWrite && turn.hashAfter && turn.hashAfter !== turn.hashBefore
+      && deps.memory.get<string>(hashKey) !== turn.hashAfter) {
+      await deps.memory.update(hashKey, turn.hashAfter);
+    }
     const finishedAt = now().toISOString();
     await deps.recordRun({
       taskId, runId, startedAt, finishedAt, durationMs: Date.parse(finishedAt) - Date.parse(startedAt),
