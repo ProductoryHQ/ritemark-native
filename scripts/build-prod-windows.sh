@@ -151,7 +151,7 @@ source "$ROOT_DIR/scripts/google-oauth-release-env.sh"
 ritemark_load_google_oauth_env
 npm run compile
 node "$ROOT_DIR/scripts/check-google-oauth-build.mjs" out/extension.js
-node "$ROOT_DIR/scripts/check-telegram-app-build.mjs" out/phone/phoneHost.js
+node "$ROOT_DIR/scripts/check-telegram-app-build.mjs" --warn-if-missing out/phone/phoneHost.js
 echo -e "${GREEN}  Extension compiled${NC}"
 echo ""
 

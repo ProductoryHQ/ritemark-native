@@ -21,7 +21,7 @@ STUBS="$TEST_ROOT/bin"
 CALLS="$TEST_ROOT/calls.log"
 OUT="$TEST_ROOT/out.log"
 mkdir -p "$PROJECT/scripts" "$PROJECT/dist" "$STUBS" "$TEST_ROOT/tmp"
-cp "$SCRIPT_DIR/notarize-dmg.sh" "$PROJECT/scripts/"
+cp "$SCRIPT_DIR/notarize-dmg.sh" "$SCRIPT_DIR/check-telegram-app-build.mjs" "$PROJECT/scripts/"
 printf 'stub dmg\n' > "$PROJECT/dist/Ritemark-test.dmg"
 
 SUBMISSION="2efe2717-52ef-43a5-96dc-0797e4ca1041"
@@ -100,6 +100,15 @@ case "\$1" in
   attach)
     [ "\${STUB_ATTACH:-ok}" = ok ] || { echo "hdiutil: attach failed - no mountable file systems" >&2; exit 1; }
     [ "\${STUB_APP:-present}" = present ] && mkdir -p "\$mp/Ritemark.app"
+    # Sprint 195: the phone host bundle, with or without Ritemark's Telegram identity (fake values).
+    if [ "\${STUB_APP:-present}" = present ]; then
+      ph="\$mp/Ritemark.app/Contents/Resources/app/extensions/ritemark/out/phone"; mkdir -p "\$ph"
+      if [ "\${STUB_TELEGRAM:-present}" = present ]; then
+        echo 'var telegramAppBuild = { apiId: "12345", apiHash: "00000000000000000000000000000000" };' > "\$ph/phoneHost.js"
+      else
+        echo 'var telegramAppBuild = { apiId: "", apiHash: "" };' > "\$ph/phoneHost.js"
+      fi
+    fi
     exit 0 ;;
   detach)
     rm -rf "\$2/Ritemark.app"; exit 0 ;;
@@ -188,6 +197,10 @@ run_case "Accepted but notarytool exit 1" 1 "Unexpected notarization result (sta
   STUB_SUBMIT=accepted STUB_SUBMIT_EXIT=1 || true
 
 # --- Accepted, but a later step fails ----------------------------------------
+if run_case "Telegram identity missing" 1 "Telegram identity missing: QR setup is off in this build" STUB_SUBMIT=accepted STUB_TELEGRAM=missing; then
+  check "Telegram identity missing" "must not submit to Apple" not_called "xcrun notarytool submit"
+  check "Telegram identity missing" "must detach the DMG" called "hdiutil detach"
+fi
 run_case "staple fails" 1 "Stapling failed" STUB_SUBMIT=accepted STUB_STAPLE=fail || true
 run_case "stapler validate fails" 1 "Stapler validation failed (exit 65)" STUB_SUBMIT=accepted STUB_VALIDATE=fail || true
 run_case "DMG does not mount" 1 "Could not mount the DMG" STUB_SUBMIT=accepted STUB_ATTACH=fail || true

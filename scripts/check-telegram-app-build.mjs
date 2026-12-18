@@ -6,9 +6,11 @@
  */
 import fs from 'node:fs';
 
-const file = process.argv[2];
+const args = process.argv.slice(2);
+const warnIfMissing = args.includes('--warn-if-missing');
+const file = args.find((arg) => !arg.startsWith('--'));
 if (!file) {
-  console.error('usage: check-telegram-app-build.mjs <path/to/out/phone/phoneHost.js>');
+  console.error('usage: check-telegram-app-build.mjs [--warn-if-missing] <path/to/out/phone/phoneHost.js>');
   process.exit(2);
 }
 
@@ -27,6 +29,15 @@ if (!identity) {
   process.exit(1);
 }
 const [, apiId, apiHash] = identity;
+// A build may go out to testing without the identity (QR setup off); shipping it is refused without the flag.
+if (!apiId && !apiHash) {
+  if (warnIfMissing) {
+    console.log('WARNING: Telegram identity missing: QR setup is off in this build.');
+    process.exit(0);
+  }
+  console.error('FAIL: Telegram identity missing: QR setup is off in this build. Set it with scripts/set-telegram-app-identity.sh and rebuild before shipping.');
+  process.exit(1);
+}
 if (!/^[0-9]+$/.test(apiId)) {
   console.error('FAIL: the embedded RITEMARK_TELEGRAM_API_ID must contain only digits.');
   process.exit(1);

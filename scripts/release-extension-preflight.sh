@@ -180,6 +180,13 @@ else
   tail -20 /tmp/release-extension-preflight-compile.log | sed 's/^/  /'
 fi
 
+# Check 4b (Sprint 195): Ritemark's Telegram identity. A missing one doesn't stop the preflight (the QR
+# choice is off in that build); release-extension.sh refuses to publish it.
+if [ -f extensions/ritemark/out/phone/phoneHost.js ]; then
+  node "$SCRIPT_DIR/check-telegram-app-build.mjs" --warn-if-missing extensions/ritemark/out/phone/phoneHost.js \
+    || fail "Telegram app identity in the bundle is malformed — run scripts/set-telegram-app-identity.sh and recompile"
+fi
+
 # -----------------------------------------------------------------------------
 # Check 5: validate the built webview and Office preview artifacts
 # -----------------------------------------------------------------------------

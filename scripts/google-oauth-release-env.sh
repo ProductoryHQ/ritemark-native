@@ -54,8 +54,14 @@ ritemark_load_google_oauth_env() {
     echo "Google OAuth client: MISSING — set it in $file (see docs/development/RELEASING.md)" >&2
   fi
 
-  ritemark_check_telegram_identity "${RITEMARK_TELEGRAM_API_ID:-}" "${RITEMARK_TELEGRAM_API_HASH:-}" || return 1
-  echo "Telegram app identity: provided (values not shown)"
+  # Missing values don't stop a build (an RC may be cut before they're set): the QR choice is off in
+  # that build, and notarize-dmg.sh / the Windows publish step refuse to ship it. Malformed values stop it.
+  if [ -z "${RITEMARK_TELEGRAM_API_ID:-}" ] && [ -z "${RITEMARK_TELEGRAM_API_HASH:-}" ]; then
+    echo "WARNING: Telegram identity missing: QR setup is off in this build (set it with scripts/set-telegram-app-identity.sh)" >&2
+  else
+    ritemark_check_telegram_identity "${RITEMARK_TELEGRAM_API_ID:-}" "${RITEMARK_TELEGRAM_API_HASH:-}" || return 1
+    echo "Telegram app identity: provided (values not shown)"
+  fi
 }
 
 ritemark_check_telegram_identity() {

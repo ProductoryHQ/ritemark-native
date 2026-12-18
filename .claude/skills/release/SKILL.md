@@ -368,6 +368,21 @@ seconds `latest` had no feed. The order is: generate the feed → create a draft
 → upload the binaries and the feed → compare GitHub's digests with `dist/` →
 publish.
 
+⛔ **Ritemark's Telegram identity must be in every binary (Sprint 195, #1379).** A build without it is
+fine for testing (QR setup is off, the build log says "Telegram identity missing: QR setup is off in
+this build"), but it may not ship. `notarize-dmg.sh` already refuses such a Mac DMG. For Windows, check
+the CI run of the installer before publishing:
+
+```bash
+if gh run view <windows-run-id> --repo ProductoryHQ/ritemark-native --log | grep -q "Telegram identity missing"; then
+  echo "STOP: the Windows installer was built without Ritemark's Telegram identity"; exit 1
+fi
+```
+
+If it was built without it: Jarmo runs `scripts/set-telegram-app-identity.sh` (it sets the GitHub secrets
+on his yes; it works over SSH on the Mac mini, e.g. from the MacBook through Tailscale), then dispatch the
+Windows build again and test the new installer.
+
 #### 8.1 Stage the binaries under their published names
 
 ```bash

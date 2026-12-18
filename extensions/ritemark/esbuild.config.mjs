@@ -133,7 +133,11 @@ if (isEntryPoint) {
     apiId: process.env.RITEMARK_TELEGRAM_API_ID ?? '',
     apiHash: process.env.RITEMARK_TELEGRAM_API_HASH ?? '',
   };
-  if (process.env.RITEMARK_REQUIRE_TELEGRAM_APP === '1') {
+  if (process.env.RITEMARK_REQUIRE_TELEGRAM_APP === '1' && !telegramIdentity.apiId && !telegramIdentity.apiHash) {
+    // An RC may be built before the identity is set: QR setup is off in it, and shipping it is refused later
+    // (scripts/notarize-dmg.sh, the release skill's Windows publish step). Malformed values still stop the build.
+    console.warn('[esbuild] WARNING: Telegram identity missing: QR setup is off in this build.');
+  } else if (process.env.RITEMARK_REQUIRE_TELEGRAM_APP === '1') {
     const problem = telegramIdentityProblem(telegramIdentity);
     if (problem) {
       console.error(`[esbuild] release build refused: ${problem}.`);

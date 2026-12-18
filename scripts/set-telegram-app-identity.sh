@@ -1,5 +1,10 @@
 #!/bin/bash
 # Set the local release identity, optionally also the repository secrets.
+# Run it yourself, on the build Mac. It works in any terminal, also over SSH (e.g. from the MacBook to
+# the Mac mini through Tailscale): the prompts are text with hidden input and no window opens. The
+# GitHub step uses `gh`, whose token lives in the login Keychain: if `gh` says it can't read its token
+# over SSH, run `security unlock-keychain ~/Library/Keychains/login.keychain-db` (it asks for the Mac's
+# password in the terminal) and run this again. Values are never printed or passed as arguments.
 set +x
 set -euo pipefail
 

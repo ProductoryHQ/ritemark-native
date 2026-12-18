@@ -72,11 +72,21 @@ test('release esbuild refuses missing or malformed identity without logging valu
   }
 });
 
+test('a release esbuild with no identity at all warns loudly and goes on (QR setup off)', () => {
+  const result = spawnSync(process.execPath, ['esbuild.config.mjs'], {
+    cwd: extensionRoot, encoding: 'utf8',
+    env: { ...env, RITEMARK_REQUIRE_TELEGRAM_APP: '1', RITEMARK_TELEGRAM_API_ID: '', RITEMARK_TELEGRAM_API_HASH: '' },
+  });
+  const output = result.stdout + result.stderr;
+  assert.equal(result.status, 0, output);
+  assert.match(output, /Telegram identity missing: QR setup is off in this build/);
+});
+
 test('bundle check reads the real esbuild output and refuses absent, malformed or stale identity', () => {
   fixture(dir => {
     let bundle = path.join(dir, 'phoneHost.js');
-    const check = (expected = {}) => {
-      const result = spawnSync(process.execPath, [path.join(scripts, 'check-telegram-app-build.mjs'), bundle], {
+    const check = (expected = {}, flags: string[] = []) => {
+      const result = spawnSync(process.execPath, [path.join(scripts, 'check-telegram-app-build.mjs'), ...flags, bundle], {
         encoding: 'utf8', env: { ...env, ...expected },
       });
       assertHidden(result.stdout + result.stderr, [apiId, apiHash, 'A'.repeat(32), '54321']);
@@ -99,6 +109,8 @@ test('bundle check reads the real esbuild output and refuses absent, malformed o
     assert.equal(check(), 1);
     compile('', '');
     assert.equal(check(), 1);
+    // A test build may go without the identity (QR setup off): the build's check warns, shipping refuses.
+    assert.equal(check({}, ['--warn-if-missing']), 0);
     // Empty defines stay empty even when the source environment has credentials.
     assert.equal(require(bundle).resolveTelegramApp(identityEnv), null);
     compile(apiId, 'A'.repeat(32));
@@ -158,9 +170,10 @@ test('release environment loader uses environment first and parses only the name
       assertHidden(result.stdout + result.stderr, [value, apiId, apiHash]);
     }
     fs.unlinkSync(file);
+    // An RC may be built before the identity is set: the build goes on with one loud line; shipping is refused later.
     const missing = load();
-    assert.equal(missing.status, 1);
-    assert.match(missing.stderr, /RITEMARK_TELEGRAM_API_ID/);
+    assert.equal(missing.status, 0);
+    assert.match(missing.stderr, /Telegram identity missing: QR setup is off in this build/);
   });
 });
 

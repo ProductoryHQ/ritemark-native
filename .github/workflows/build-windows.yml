@@ -318,7 +318,7 @@ jobs:
             node ../../../scripts/check-google-oauth-build.mjs out/extension.js
           fi
           if [ -f ../../../scripts/check-telegram-app-build.mjs ]; then
-            node ../../../scripts/check-telegram-app-build.mjs out/phone/phoneHost.js
+            node ../../../scripts/check-telegram-app-build.mjs --warn-if-missing out/phone/phoneHost.js
           fi
 
       - name: Preserve dependency-backed workbench font
