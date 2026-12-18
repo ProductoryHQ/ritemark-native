@@ -11,6 +11,7 @@ export interface PhonePollerDeps {
   api: Pick<BotApi, 'getUpdates'>;
   memento: Pick<Memento, 'get' | 'update'>;
   acquireLock: AcquirePhoneLock;
+  onStart?(signal: AbortSignal): Promise<void>;
   onUpdate(update: TelegramUpdate, signal: AbortSignal): Promise<void>;
   onStateChange(state: PhoneState): void;
   /** Injectable time for tests. The production wait is abortable. */
@@ -76,6 +77,9 @@ export class PhonePoller {
           }
           try {
             const active = AbortSignal.any([signal, lease.signal]);
+            // The hello belongs to the window holding the bot's lease. A bot
+            // may not be able to write until its owner opens the Telegram chat.
+            await this.deps.onStart?.(active).catch(() => undefined);
             terminal = await this.poll(active, () => lease.isHeld());
             if (terminal) return;
           } finally {

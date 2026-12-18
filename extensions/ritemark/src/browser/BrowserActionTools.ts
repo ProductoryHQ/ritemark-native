@@ -226,7 +226,7 @@ export class BrowserTurnPage {
   stepRun?: { stepId: string; cardId?: string; dropped?: string; /** Sprint 194 R7: the question ask_user left on a card. */ asked?: string };
 
   /** Sprint 195: an unattended phone turn, distinct from a booked step. */
-  phoneRun?: { updateId: number; asked?: { text: string; options?: string[] }; spend?: () => boolean };
+  phoneRun?: { updateId: number; asked?: { text: string; options?: string[]; cardId?: string; askAt?: string }; spend?: () => boolean };
 
   setFileWriteApproval(askInProject: boolean, ask: FileWriteApproval): void {
     this.fileWriteApproval = request => (request.outsideProject || askInProject) ? ask(request) : Promise.resolve(true);

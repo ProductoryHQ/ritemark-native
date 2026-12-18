@@ -11,6 +11,7 @@ import { setWritesFirstMemory } from '../roles/writesFirst';
 import { setStepConsentDecider } from '../roles/stepConsent';
 import { readRole } from '../roles/roleFiles';
 import type { StepScheduler } from './StepScheduler';
+import { startPhoneService, type PhoneService } from '../phone/phoneService';
 
 export interface DaemonController {
   store: DaemonResultStore;
@@ -36,6 +37,13 @@ export interface ScheduledRunRevealer {
 
 let scheduler: Scheduler | undefined;
 let stepScheduler: StepScheduler | undefined;
+let phoneService: PhoneService | undefined;
+
+export async function stopPhoneService(): Promise<void> {
+  const service = phoneService;
+  phoneService = undefined;
+  await service?.stop();
+}
 
 export function initDaemon(
   context: vscode.ExtensionContext,
@@ -109,6 +117,11 @@ export function initDaemon(
         }
       });
     }
+  }
+
+  if (workspacePath) {
+    phoneService = startPhoneService(context, workspacePath, store, () => runsChanged.fire());
+    context.subscriptions.push({ dispose: () => { void stopPhoneService(); } });
   }
 
   context.subscriptions.push(

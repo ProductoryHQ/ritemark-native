@@ -18,6 +18,11 @@ function prefix(workspaceId: string): string {
   return `ritemark.phone.${createHash('sha256').update(workspaceId).digest('hex')}.`;
 }
 
+export function isPhoneBotSecret(workspaceId: string, name: string): boolean {
+  const start = prefix(workspaceId);
+  return name.startsWith(start) && isRoleId(name.slice(start.length));
+}
+
 function key(workspaceId: string, roleId: string): string {
   if (!isRoleId(roleId)) throw new Error('Invalid phone role ID.');
   return prefix(workspaceId) + roleId;

@@ -10,6 +10,7 @@ export interface PhoneBridgeDeps {
   workspaceState: Pick<Memento, 'get' | 'update'>;
   globalStoragePath: string;
   onUpdate(bot: PhoneBotRecord, update: TelegramUpdate, api: BotApi, signal: AbortSignal): Promise<void>;
+  onStart?(bot: PhoneBotRecord, api: BotApi, signal: AbortSignal): Promise<void>;
   baseUrl?: string;
 }
 
@@ -35,6 +36,7 @@ export function createPhoneBridge(deps: PhoneBridgeDeps) {
         api,
         memento: deps.workspaceState,
         acquireLock: botId => locks.acquireLock(botId),
+        onStart: signal => deps.onStart?.(bot, api, signal) ?? Promise.resolve(),
         onUpdate: (update, signal) => deps.onUpdate(bot, update, api, signal),
         onStateChange: state => {
           for (const listener of listeners) {

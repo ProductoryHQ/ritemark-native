@@ -4,6 +4,7 @@ export interface TelegramUser {
   is_bot: boolean;
   first_name: string;
   username?: string;
+  language_code?: string;
 }
 
 export interface TelegramChat {
@@ -59,7 +60,14 @@ type ApiResponse<T> =
   | { ok: true; result: T }
   | { ok: false; error_code: number; parameters?: { retry_after?: number } };
 
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+export class TelegramFileTooLargeError extends Error {
+  constructor() {
+    super('Telegram file is larger than 20 MB.');
+    this.name = 'TelegramFileTooLargeError';
+  }
+}
 
 export class BotApi {
   readonly #token: string;
@@ -119,6 +127,12 @@ export class BotApi {
     }, signal);
   }
 
+  editMessageText(chatId: number, messageId: number, text: string, signal?: AbortSignal): Promise<TelegramMessage> {
+    return this.request('editMessageText', {
+      chat_id: chatId, message_id: messageId, text, reply_markup: { inline_keyboard: [] },
+    }, signal);
+  }
+
   answerCallbackQuery(id: string, text?: string, signal?: AbortSignal): Promise<boolean> {
     return this.request('answerCallbackQuery', { callback_query_id: id, text }, signal);
   }
@@ -164,7 +178,7 @@ export class BotApi {
       // Do not propagate a transport error containing the download URL.
       throw new Error('Telegram file download failed.');
     }
-    throw new Error('Telegram file is larger than 20 MB.');
+    throw new TelegramFileTooLargeError();
   }
 
   setMySettings(settings: { can_join_groups: boolean }, signal?: AbortSignal): Promise<boolean> {

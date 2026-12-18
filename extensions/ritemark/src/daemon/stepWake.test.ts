@@ -301,10 +301,26 @@ async function phoneCases(): Promise<void> {
         assert.equal((await runTool(update, { card_id: cardId, title: 'No' }, context)).isError, true);
         const injector = new RitemarkToolsInjector();
         assert.deepEqual(await injector.handleIpc({ op: 'list', group: 'browser' } as never, 'opencode', config.browserPage), { tools: [] });
-      })), { kind: 'question', text: question.question, options: question.options });
+      })), { kind: 'question', text: question.question, options: question.options, cardId, askAt: friday.toISOString() });
       const snapshot = await board.snapshot();
       assert.equal(snapshot.cards[0].ask?.question, question.question);
       assert.deepEqual(cardItems(snapshot.calls, () => 'Address').map((item) => [item.cardId, item.kind]), [[cardId, 'decision']]);
+      // A real approval question identifies the phone runner's own draft and
+      // its exact hash. A non-approval question above does not expose a draft.
+      const caps = state.get('ritemark.phone.turns');
+      const count = records.length;
+      const approval = { question: 'Approve the draft?', options: ['Approve', 'Change something'] };
+      const result = await run(9, phoneDeps([], async config => {
+        const context = { runtimeId: 'claude-code' as const, browserPage: config.browserPage };
+        assert.equal((await runTool(ask, { card_id: cardId, ...approval }, context)).isError, undefined);
+      }));
+      assert.deepEqual(result, {
+        kind: 'question', text: approval.question, options: approval.options, cardId, askAt: friday.toISOString(),
+        draft: { path: draft, hash: sha256OfFile(path.join(workspace, draft)) },
+      });
+      state.set('ritemark.phone.turns', caps);
+      records.splice(count);
+
     } finally {
       await board.settled();
       board.dispose();

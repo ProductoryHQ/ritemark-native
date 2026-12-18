@@ -459,10 +459,17 @@ test('bridge starts saved bots only for its folder and emits safe state changes'
   await bots.save(record, fixtureKey);
   await bots.save({ ...record, workspaceId: '/other' }, fixtureKey);
   const handled: number[] = [];
+  const started: number[] = [];
   const states: string[] = [];
   const bridge = createPhoneBridge({
     workspaceId: record.workspaceId, bots, baseUrl, workspaceState: new MemoryMemento(),
     globalStoragePath: makeTempDir('rm-phone-bridge-'),
+    onStart: async (bot, api, signal) => {
+      assert.deepEqual(bot, record);
+      assert.ok(api instanceof BotApi);
+      assert.equal(signal.aborted, false);
+      started.push(bot.botId);
+    },
     onUpdate: async (bot, update, api) => {
       assert.deepEqual(bot, record);
       assert.ok(api instanceof BotApi);
@@ -476,6 +483,7 @@ test('bridge starts saved bots only for its folder and emits safe state changes'
     await bridge.ready;
     await eventually(() => calls.length === 2, 'saved bot long polling');
     assert.deepEqual(handled, [1]);
+    assert.deepEqual(started, [record.botId]);
     assert.equal(calls[1].body.offset, 2);
     assert.ok(states.some(state => state.includes('polling')));
     assert.ok(states.every(state => !state.includes(fixtureKey)));
