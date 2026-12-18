@@ -3,7 +3,7 @@
 **Status: APPROVED by the Development manager, 18 December 2026.** The 2.7 release plan is approved by Jarmo ("jah kinnitan", 16 December), and this sprint is in it (`docs/development/releases/v2.7.0/release-plan.md`, row 198), so the Development manager approves and starts it (cross-repo rule 7). Four issues found after the release plan are **proposed** below, not taken: the Chief of Staff decides whether they fit "small things" or need Jarmo's word.<br>
 **Release:** v2.7.0, Team A. Each piece is its own PR, landed in between Sprints 195–197 (release plan, Order 2).<br>
 **Branch:** `plan-198-small-things` for this plan; each PR on its own branch `sprint-198-<topic>` off `main`.<br>
-**Tier:** PR 1 is shell-tier (the bundled runtimes in `extensions/ritemark/binaries/`). Everything else is extension-tier.
+**Tier:** PR 1 is shell-tier (the bundled runtimes in `extensions/ritemark/binaries/`), and so is #1318 (patch 002). Everything else is extension-tier.
 
 ## Goal
 
@@ -52,6 +52,8 @@ The fixes 2.6's testing found, and the bundled AIs brought up to date, each as a
 
 ### PR 4 · Search never downloads cloud-only files (#1285)
 
+The issue leaves the way open. Either VS Code's text search skips cloud-only files (a patch, so shell-tier), or the Search view uses Ritemark's own index, which already skips them. Both change what the person sees, so the Experience lead decides first.
+
 - Searching a project's text skips files that are only in iCloud or OneDrive and not on the computer.
   - On the Mac they are dataless placeholders.
   - On Windows, the `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS` / `RECALL_ON_OPEN` attributes mark them.
@@ -65,10 +67,11 @@ The fixes 2.6's testing found, and the bundled AIs brought up to date, each as a
 - The fix follows the real binary behind the wrapper and checks that binary's signature. It never accepts an unsigned file.
 - **Review:** High tier (it touches the runtime's trust check).
 
-### PR 6 · Two small wrong lines (#1318, #1321)
+### PR 6 · Agents shown for a moment after an upgrade (#1318, shell-tier)
 
-- **#1318:** after an upgrade from 2.5, the places row shows "Agents" for 136 ms before "Toolbox".
-- **#1321:** the chat says "Continuing with Gemini" when the person changed nothing.
+- After an upgrade from 2.5, the places row shows "Agents" for 136 ms before "Toolbox".
+- The fix is in patch 002: it seeds or rewrites the placeholder for profiles that already have the old entry. This is shell-tier, High.
+- **#1321** ("Continuing with Gemini" when nothing changed) is the Agents team's by its own issue. They take it, with the Experience lead's words. It's not in this PR.
 
 ### PR 7 · One view of what each AI can reach (#1241)
 
