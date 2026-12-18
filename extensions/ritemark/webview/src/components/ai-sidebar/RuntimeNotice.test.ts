@@ -129,3 +129,12 @@ assert.ok(endedButtons[1].classList.contains('bg-secondary'))
 assert.ok(endedButtons[2].classList.contains('bg-primary'))
 
 console.log("RuntimeNotice: a failed turn's done card is a check in ink on a quiet chip, with no green")
+
+// Sprint 198 (#1288, the Experience lead): a refused Gemini's notice says it can't start, and the composer names the AI
+{
+  const { readFileSync } = await import('node:fs')
+  const notice = readFileSync(new URL('./RuntimeAvailabilityNotice.tsx', import.meta.url), 'utf8')
+  const input = readFileSync(new URL('./ChatInput.tsx', import.meta.url), 'utf8')
+  if (!notice.includes(`case 'broken': return runtimeId === 'gemini' ? "Gemini can't start"`)) throw new Error('the refused Gemini notice title')
+  if (!input.includes("'Gemini can\\'t start. Choose another AI or use the button above.'")) throw new Error('the refused Gemini placeholder')
+}

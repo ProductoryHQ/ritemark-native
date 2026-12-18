@@ -117,6 +117,12 @@ void (async () => {
     const { a } = auth(fake(), { locate: async () => ({ ok: false, message: "Google's agent isn't on this computer yet." }) });
     assert.deepEqual(await a.check(), { state: 'not-installed', message: "Google's agent isn't on this computer yet." });
   }
+  {
+    const f = fake();
+    const { a } = auth(f, { locate: async () => ({ ok: false, refused: true, message: 'Cannot use this copy.' }) });
+    assert.deepEqual(await a.check(), { state: 'refused', message: 'Cannot use this copy.' });
+    assert.deepEqual(f.calls, [], 'a refused installation starts no agent');
+  }
 
   // ── Signing in ────────────────────────────────────────────────────────────
   {

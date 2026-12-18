@@ -15,7 +15,7 @@
 import { GEMINI_NOTICE, GEMINI_NOTICE_VERSION, noticeAccepted } from './notice';
 import type { GeminiInstall, GeminiSettingsStatus } from './geminiSettingsTypes';
 import type { GeminiAuth, GeminiSignOutResult } from './geminiAuth';
-import { agyIncompatibleMessage, checkStagedAgy, resolveAgy, checkAgy, type AgyLocation, type AgyResolution } from './agyBinary';
+import { agyCheckMessage, agyIncompatibleMessage, checkStagedAgy, resolveAgy, checkAgy, type AgyLocation, type AgyResolution } from './agyBinary';
 import { AgyInstallError, compareVersions, downloadAgy, fetchAgyManifest, type AgyManifestEntry } from './agyRelease';
 import { agyMissingMessage } from './geminiProfile';
 import { testChannelRequested } from '../analytics/consent';
@@ -73,13 +73,17 @@ export class GeminiSetup {
     const resolve = this.options.resolve ?? resolveAgy;
     const resolution = await resolve({ settingPath: this.options.settingPath(), downloadRoot: this.options.downloadRoot() ?? '' });
     if (!resolution.location) {
+      // A failed Get Google's agent says why before the refusal is offered again (Sprint 198 PR 5 review)
       if (this._lastFailure) return this._lastFailure;
+      if (resolution.refused) return { state: 'refused', message: agyMissingMessage(resolution), source: 'path', path: resolution.refused.path, getAgent: true };
       const settingPath = this.options.settingPath()?.trim();
       return { state: 'missing', message: agyMissingMessage(resolution), ...(settingPath ? { settingPath } : {}) };
     }
     const result = await this.checked(resolution.location);
     if (!result.ok) {
-      const message = agyIncompatibleMessage(result as Parameters<typeof agyIncompatibleMessage>[0]);
+      // A copy found and failing its check keeps Check again: Get Google's agent is offered only where the search itself
+      // refused a Homebrew copy, because only then does the search fall back to the download (Sprint 198 PR 5 review)
+      const message = agyCheckMessage(resolution.location, result as Parameters<typeof agyIncompatibleMessage>[0]);
       return { state: 'refused', message, source: resolution.location.source, path: resolution.location.path };
     }
     const installed: GeminiInstall = { state: 'installed', source: resolution.location.source, path: resolution.location.path, version: result.version };

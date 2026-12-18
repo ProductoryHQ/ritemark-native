@@ -8,6 +8,7 @@ import type { GeminiNotice } from './notice';
 export type GeminiSignInState =
   | { state: 'checking' }
   | { state: 'not-installed'; message: string }
+  | { state: 'refused'; message: string }
   | { state: 'signed-out' }
   | { state: 'signing-in' }
   | { state: 'signed-in'; plan?: string }
@@ -21,7 +22,7 @@ export type GeminiInstall =
   | { state: 'missing'; message: string; settingPath?: string }
   | { state: 'getting'; received?: number; total?: number | null }
   | { state: 'check-failed'; message: string }
-  | { state: 'refused'; message: string; source: GeminiAgentSource; path: string }
+  | { state: 'refused'; message: string; source: GeminiAgentSource; path: string; getAgent?: true }
   | { state: 'installed'; source: GeminiAgentSource; path: string; version: string; update?: string; updateFailed?: 'download' | 'check' };
 
 export interface GeminiSettingsStatus {

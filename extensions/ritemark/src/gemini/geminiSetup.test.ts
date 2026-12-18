@@ -104,6 +104,36 @@ void (async () => {
     assert.equal(install.state, 'refused');
     assert.match(install.state === 'refused' ? install.message : '', /does not carry Google's signature/);
   }
+  {
+    const { s, setResolution } = setup({ check: async () => { throw new Error('must never check wrapper'); } });
+    for (const reason of ['unrecognized-wrapper', 'signature'] as const) {
+      setResolution({ location: null, refused: { path: '/opt/homebrew/bin/agy', reason } });
+      const install = await s.install();
+      assert.equal(install.state, 'refused');
+      assert.ok(install.state === 'refused' && install.getAgent && install.message.includes('Homebrew installed'));
+    }
+  }
+  {
+    // Sprint 198 PR 5 review: a refused Homebrew copy, then a Get Google's agent that fails, says why, not the refusal again
+    const { s, emitted, setResolution } = setup({ download: async () => { throw new Error('no network'); } });
+    setResolution({ location: null, refused: { path: '/opt/homebrew/bin/agy', reason: 'unrecognized-wrapper' } });
+    await s.getAgent();
+    assert.equal(emitted[emitted.length - 1].install.state, 'check-failed', 'the failed Get is shown, not the same refusal and button');
+  }
+  {
+    // Round 2 review: a Homebrew copy found and signed but failing the start-up check keeps Check again, not a Get that
+    // could never be used (the search keeps choosing the Homebrew copy)
+    const { s, setResolution } = setup({ check: async () => ({ ok: false, reason: 'protocol', version: '0.1' }) });
+    setResolution({ location: { path: '/opt/homebrew/Caskroom/antigravity-cli/1.5.27/antigravity', source: 'path', homebrew: true } });
+    const install = await s.install();
+    assert.ok(install.state === 'refused' && !install.getAgent, 'no Get Google\'s agent for a found copy');
+  }
+  {
+    const { s, setResolution } = setup({ check: async () => ({ ok: false, reason: 'signature' }) });
+    setResolution({ location: { path: '/opt/homebrew/Caskroom/antigravity-cli/1.5.27/antigravity', source: 'path', homebrew: true } });
+    const install = await s.install();
+    assert.ok(install.state === 'refused' && install.message.includes('Homebrew installed'), 'a found Homebrew copy that fails the signature names Homebrew');
+  }
 
   // Review of #1189: a copy is checked once; opening Settings uses the hour's list, Check again asks anew
   {

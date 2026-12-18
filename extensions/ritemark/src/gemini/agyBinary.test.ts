@@ -61,6 +61,7 @@ async function run() {
       homeDir: '/Users/a',
       env: { PATH: '/opt/homebrew/bin:relative/bin:/usr/local/bin' },
       isExecutable: async (candidate) => present.includes(candidate),
+      wrapperFs: { realpath: () => { throw new Error('mock path'); }, readPrefix: () => { throw new Error('mock path'); } },
       ...extra,
     });
 
@@ -92,6 +93,66 @@ async function run() {
   assert.deepStrictEqual(await resolveWith([]),
     { location: { path: downloaded, source: 'downloaded' } }, "Ritemark's own copy comes last");
   assert.deepStrictEqual(await resolveWith([], { downloadRoot: path.join(downloadRoot, 'none') }), { location: null });
+
+  // #1288: Homebrew's wrapper is read as data; only its canonical, Google-signed Mach-O is returned.
+  const wrapper = '/opt/homebrew/bin/agy';
+  const binary = '/opt/homebrew/Caskroom/antigravity-cli/1.5.24/antigravity';
+  const macho = Buffer.from('cffaedfe', 'hex');
+  const fixture = `#!/bin/bash\nexec env AGY_CLI_DISABLE_AUTO_UPDATE=true "${binary}" "$@"\n`;
+  const verified: string[] = [];
+  const resolveWrapper = (contents: string | Buffer, realTarget = binary, signed = true, root = path.join(downloadRoot, 'none')) =>
+    resolveWith([wrapper], {
+      downloadRoot: root,
+      wrapperFs: {
+        realpath: (file) => file === wrapper ? wrapper : realTarget,
+        readPrefix: (file) => file === wrapper ? Buffer.from(contents) : macho,
+      },
+      verifySignature: async (file) => {
+        verified.push(file);
+        return signed ? { ok: true } : { ok: false, detail: 'not Google' };
+      },
+    });
+  for (const text of [fixture, fixture.replace('env ', ''), fixture.replace('env ', '/usr/bin/env '), fixture.replace('env AGY_CLI_DISABLE_AUTO_UPDATE=true ', ''), fixture.replace('/bin/bash', '/usr/bin/env bash')]) {
+    verified.length = 0;
+    const result = await resolveWrapper(text);
+    assert.deepStrictEqual(result, { location: { path: binary, source: 'path', homebrew: true } });
+    assert.deepStrictEqual(verified, [binary], 'only the canonical binary is signature checked');
+    assert.equal(result.location && agyEnv(result.location, base).AGY_CLI_DISABLE_AUTO_UPDATE, 'true');
+  }
+  const refusal = { location: null, refused: { path: wrapper, reason: 'unrecognized-wrapper' } };
+  for (const text of [
+    fixture + 'echo extra\n', fixture + '\n', fixture.replace('exec ', 'source '), fixture.replace('exec ', 'echo extra; exec '),
+    fixture.replace(binary, 'antigravity'), fixture.replace(binary, '$HOME/antigravity'), fixture.replace(binary, '/tmp/antigravity'),
+    fixture.replace('"$@"', '"$*"'), fixture.replace('/bin/bash', '/bin/sh'), 'x'.repeat(4097),
+  ]) {
+    verified.length = 0;
+    // The absolute /tmp path stays outside the cask after realpath.
+    assert.deepStrictEqual(await resolveWrapper(text, text.includes('/tmp/antigravity') ? '/tmp/antigravity' : binary), refusal, text.slice(0, 100));
+    assert.deepStrictEqual(verified, [], 'an unrecognized wrapper never reaches the signature check');
+  }
+  assert.deepStrictEqual(await resolveWrapper(fixture, '/tmp/escaped'), refusal, 'a target symlink outside Caskroom is refused');
+  assert.deepStrictEqual(await resolveWrapper(fixture, '/opt/homebrew/Caskroom/antigravity-cli-other/antigravity'), refusal);
+  assert.deepStrictEqual(await resolveWrapper(fixture, '/usr/local/Caskroom/antigravity-cli/1.5.24/antigravity'), refusal, 'the target must belong to the same prefix');
+  assert.deepStrictEqual(await resolveWith([wrapper], {
+    downloadRoot: path.join(downloadRoot, 'none'),
+    wrapperFs: { realpath: (file) => file, readPrefix: (file) => {
+      if (file === wrapper) return Buffer.from(fixture);
+      throw new Error('not a regular file');
+    } },
+    verifySignature: async () => { throw new Error('a nonregular target must not be checked'); },
+  }), refusal);
+  assert.deepStrictEqual(await resolveWrapper(fixture, binary, false), { location: null, refused: { path: binary, reason: 'signature' } });
+  assert.deepStrictEqual(verified, [binary], 'the failed signature belongs to the target');
+  // The wrapper exactly as Homebrew wrote it on the Mac mini (antigravity-cli 1.5.27, 18 December 2026)
+  const realBinary = '/opt/homebrew/Caskroom/antigravity-cli/1.5.27,6126849739325440/antigravity';
+  const realWrapper = `#!/bin/bash\nAGY_CLI_DISABLE_AUTO_UPDATE="true" exec "${realBinary}"  "$@"\n`;
+  assert.deepStrictEqual((await resolveWrapper(realWrapper, realBinary)).location?.path, realBinary, 'the real Homebrew wrapper resolves to its Caskroom binary');
+  assert.deepStrictEqual(await resolveWrapper(`#!/bin/bash\nAGY_CLI_DISABLE_AUTO_UPDATE="true" exec "${realBinary}" "$@"; rm -rf ~\n`, realBinary), refusal, 'anything after "$@" is refused');
+  verified.length = 0;
+  assert.deepStrictEqual(await resolveWrapper(macho), { location: { path: wrapper, source: 'path' } });
+  assert.deepStrictEqual(verified, [], 'the normal Mach-O candidate keeps the existing check path');
+  assert.deepStrictEqual(await resolveWrapper(fixture + 'echo extra\n', binary, true, downloadRoot), { location: { path: downloaded, source: 'downloaded' } }, 'Get Google\'s agent can recover from a refused wrapper');
+  assert.deepStrictEqual(await resolveWrapper(fixture, binary, false, downloadRoot), { location: { path: downloaded, source: 'downloaded' } }, 'Get Google\'s agent can also recover from an unsigned cask binary');
 
   // Windows: `Path` in any case, `;` between entries, .exe names.
   assert.deepStrictEqual(

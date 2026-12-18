@@ -43,6 +43,7 @@ export function readinessOfGemini(sign: GeminiSignInState): Readiness {
   switch (sign.state) {
     case 'checking': return { state: 'checking', usable: false, detail: null, how: null };
     case 'not-installed': return { state: 'not-installed', usable: false, detail: sign.message, how: null };
+    case 'refused': return { state: 'broken', usable: false, detail: sign.message, how: null };
     case 'signed-out':
     case 'cancelled': return { state: 'needs-auth', usable: false, detail: null, how: null };
     case 'signing-in': return { state: 'auth-in-progress', usable: false, detail: null, how: null };
@@ -139,7 +140,7 @@ export class GeminiRuntime extends AcpRuntime {
   /** The checked copy of agy, or why there is none, and the last sign-in state Ritemark heard from it. */
   async getStatus(): Promise<RuntimeStatus> {
     const binary = await this._locate();
-    if (!binary.ok) return { ready: false, authState: 'not-installed', diagnostics: [binary.message] };
+    if (!binary.ok) return { ready: false, authState: binary.refused ? 'error' : 'not-installed', diagnostics: [binary.message] };
     return {
       ready: true,
       authState: 'authenticated',

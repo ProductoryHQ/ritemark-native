@@ -3,7 +3,7 @@
  *
  * Resolution order (spec R2): a path the person set in Settings; `agy` or `antigravity` on the PATH; Google's usual
  * install location (its installers put `agy` in `~/.local/bin` and `%LOCALAPPDATA%\agy\bin`); the copy Ritemark
- * downloaded into its user data. A person's own agy is used as it is: Ritemark never updates, replaces or configures it.
+ * downloaded into its user data. A person's own agy is never updated, replaced or configured by Ritemark.
  *
  * `checkAgy` is the one way to accept a copy, whichever source it came from: Google's code signature first (an
  * unsigned binary is never started), then a probe that starts the agent, runs ACP `initialize` and stops it. The agent
@@ -14,6 +14,7 @@
  */
 
 import * as fs from 'fs/promises';
+import * as fsSync from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { InitializeResponse } from '@agentclientprotocol/sdk';
@@ -38,14 +39,16 @@ export type AgySource = 'setting' | 'path' | 'known-location' | 'downloaded';
 export interface AgyLocation {
   path: string;
   source: AgySource;
+  /** Resolved from Homebrew's cask wrapper; Homebrew owns updates. */
+  homebrew?: true;
 }
 
 /**
- * The environment for starting the agent. Ritemark's own downloaded copy gets Google's documented switch that turns
- * its self-update off, so Ritemark's checked copy is the one that runs; a person's own agy keeps their environment.
+ * The environment for starting the agent. Ritemark's downloaded copy and Homebrew's cask get Google's documented
+ * switch that turns self-update off, so their installers own updates; other copies keep the person's environment.
  */
 export function agyEnv(location: AgyLocation, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return location.source === 'downloaded' ? { ...base, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } : { ...base };
+  return location.source === 'downloaded' || location.homebrew ? { ...base, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } : { ...base };
 }
 
 /** Executable names to look for on the PATH and in known locations. */
@@ -72,6 +75,9 @@ export interface ResolveAgyOptions {
   homeDir?: string;
   /** Injected for tests; defaults to "is a regular file" (and executable outside Windows). */
   isExecutable?: (candidate: string) => Promise<boolean>;
+  /** Injected for tests of the Homebrew wrapper. */
+  wrapperFs?: HomebrewWrapperFs;
+  verifySignature?: (binaryPath: string) => Promise<SignatureResult>;
 }
 
 /**
@@ -80,7 +86,74 @@ export interface ResolveAgyOptions {
  */
 export type AgyResolution =
   | { location: AgyLocation; settingProblem?: undefined }
-  | { location: null; settingProblem?: 'not-absolute' | 'not-found' };
+  | { location: null; settingProblem?: 'not-absolute' | 'not-found'; refused?: { path: string; reason: 'unrecognized-wrapper' | 'signature' } };
+
+const MAX_WRAPPER_BYTES = 4096;
+// Exactly two lines, with an optional final newline. The quoted path contains only literal path characters.
+// The cask's own wrapper, as Homebrew writes it (antigravity-cli 1.5.27, 18 December 2026):
+//   #!/bin/bash
+//   AGY_CLI_DISABLE_AUTO_UPDATE="true" exec "/opt/homebrew/Caskroom/antigravity-cli/1.5.27,6126849739325440/antigravity"  "$@"
+// Only that shape (the setting before or after exec, quoted or not, one or more spaces before "$@") is followed.
+const AUTO_UPDATE_OFF = '(?:AGY_CLI_DISABLE_AUTO_UPDATE=(?:"true"|true) +)';
+const HOMEBREW_WRAPPER = new RegExp(`^#!(?:\\/bin\\/bash|\\/usr\\/bin\\/env bash)\\n${AUTO_UPDATE_OFF}?exec +(?:(?:\\/usr\\/bin\\/)?env +)?${AUTO_UPDATE_OFF}?"(\\/[A-Za-z0-9._/@+, -]+)" +"\\$@"\\n?(?![\\s\\S])`);
+
+interface HomebrewWrapperFs {
+  realpath(candidate: string): string;
+  readPrefix(candidate: string): Buffer;
+}
+
+const wrapperFs: HomebrewWrapperFs = {
+  realpath: (candidate) => fsSync.realpathSync(candidate),
+  readPrefix(candidate) {
+    const fd = fsSync.openSync(candidate, fsSync.constants.O_RDONLY | fsSync.constants.O_NONBLOCK);
+    try {
+      if (!fsSync.fstatSync(fd).isFile()) throw new Error('Not a regular file');
+      const buffer = Buffer.alloc(MAX_WRAPPER_BYTES + 1);
+      let length = 0;
+      while (length < buffer.length) {
+        const read = fsSync.readSync(fd, buffer, length, buffer.length - length, length);
+        if (read === 0) break;
+        length += read;
+      }
+      return buffer.subarray(0, length);
+    } finally {
+      fsSync.closeSync(fd);
+    }
+  },
+};
+
+function isMachO(bytes: Buffer): boolean {
+  return bytes.length >= 4 && [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca].includes(bytes.readUInt32BE(0));
+}
+
+/** Treat the wrapper as data. Only the canonical, signed Mach-O inside the cask can be used. */
+async function resolvePathAgy(candidate: string, options: ResolveAgyOptions, platform: NodeJS.Platform): Promise<AgyResolution> {
+  const direct: AgyResolution = { location: { path: candidate, source: 'path' } };
+  if (platform !== 'darwin') return direct;
+  const files = options.wrapperFs ?? wrapperFs;
+  let realPath: string;
+  try { realPath = files.realpath(candidate); } catch { return direct; }
+  const prefix = ['/opt/homebrew/', '/usr/local/'].find((p) => realPath.startsWith(p));
+  if (!prefix) return direct;
+
+  const refused: AgyResolution = { location: null, refused: { path: candidate, reason: 'unrecognized-wrapper' } };
+  let target: string;
+  try {
+    const bytes = files.readPrefix(realPath);
+    if (isMachO(bytes)) return direct;
+    if (bytes.length > MAX_WRAPPER_BYTES) return refused;
+    const match = HOMEBREW_WRAPPER.exec(bytes.toString('utf8'));
+    if (!match) return refused;
+    target = files.realpath(match[1]);
+    if (!target.startsWith(`${prefix}Caskroom/antigravity-cli/`) || !isMachO(files.readPrefix(target))) return refused;
+  } catch {
+    return refused;
+  }
+  const verify = options.verifySignature ?? ((binary: string) => verifyGoogleSignature(binary, platform));
+  const signature = await verify(target);
+  if (!signature.ok) return { location: null, refused: { path: target, reason: 'signature' } };
+  return { location: { path: target, source: 'path', homebrew: true } };
+}
 
 /** Find Google's agent in R2's order. */
 export async function resolveAgy(options: ResolveAgyOptions): Promise<AgyResolution> {
@@ -101,7 +174,14 @@ export async function resolveAgy(options: ResolveAgyOptions): Promise<AgyResolut
   for (const dir of pathValue.split(p.delimiter).filter((entry) => entry && p.isAbsolute(entry))) {
     for (const name of agyExecutableNames(platform)) {
       const candidate = p.join(dir, name);
-      if (await isExecutable(candidate)) return { location: { path: candidate, source: 'path' } };
+      if (await isExecutable(candidate)) {
+        const resolution = await resolvePathAgy(candidate, options, platform);
+        if (resolution.location) return resolution;
+        // Get Google's agent installs a checked copy into Ritemark's own folder. Let that copy be used when
+        // the Homebrew installation cannot be used, while preserving the original refusal if there is none.
+        const downloaded = await findDownloadedAgy(options.downloadRoot, platform);
+        return downloaded ? { location: { path: downloaded.path, source: 'downloaded' } } : resolution;
+      }
     }
   }
 
@@ -133,6 +213,7 @@ async function defaultIsExecutable(candidate: string, platform: NodeJS.Platform)
 }
 
 export type AgyRejectReason =
+  | 'unrecognized-wrapper'
   | 'signature'
   | 'not-runnable'
   | 'no-answer'
@@ -157,11 +238,25 @@ export function checkAgyHandshake(init: InitializeResponse): AgyHandshakeCheck {
 
 /** The plain sentence a rejected agent gets (spec R2). */
 export function agyIncompatibleMessage(check: Exclude<AgyHandshakeCheck, { ok: true }>): string {
+  // The Experience lead's words (18 December 2026). The sentences name no action: where Get Google's agent applies (a
+  // Homebrew copy the search refused), its button is the action; elsewhere Check again is.
+  if (check.reason === 'unrecognized-wrapper') return "Ritemark can't check the Gemini that Homebrew installed, so it will not start it.";
   if (check.reason === 'signature') return "This copy of Google's agent does not carry Google's signature, so Ritemark will not start it.";
   if (check.reason === 'not-runnable') return "Google's agent could not be started.";
   if (check.reason === 'no-answer') return "Google's agent did not answer when Ritemark started it.";
   const version = check.version ? ` (version ${check.version})` : '';
   return `This version of Google's agent is not one Ritemark can work with${version}.`;
+}
+
+/** The one sentence for a found copy that failed its check: a Homebrew copy names Homebrew (Sprint 198, #1288). */
+export function agyCheckMessage(location: AgyLocation, check: Exclude<AgyHandshakeCheck, { ok: true }>): string {
+  return location.homebrew && check.reason === 'signature' ? agyHomebrewRefusalMessage('signature') : agyIncompatibleMessage(check);
+}
+
+/** A refused Homebrew copy can be replaced by a separate checked download. */
+export function agyHomebrewRefusalMessage(reason: AgyRejectReason): string {
+  if (reason === 'signature') return "The Gemini that Homebrew installed does not carry Google's signature, so Ritemark will not start it.";
+  return agyIncompatibleMessage({ ok: false, reason });
 }
 
 const PROBE_TIMEOUT_MS = 30_000;

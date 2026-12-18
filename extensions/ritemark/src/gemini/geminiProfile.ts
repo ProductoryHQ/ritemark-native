@@ -18,6 +18,8 @@ import type { AcpAgentBinary, AcpAgentProfile } from '../acp/acpProfile';
 import {
   AGY_ACP_ARGS,
   agyEnv,
+  agyCheckMessage,
+  agyHomebrewRefusalMessage,
   agyIncompatibleMessage,
   checkAgy,
   resolveAgy,
@@ -44,6 +46,7 @@ export interface GeminiLocateOptions {
 
 /** The sentence a missing or refused copy gets. */
 export function agyMissingMessage(resolution: Extract<AgyResolution, { location: null }>): string {
+  if (resolution.refused) return agyHomebrewRefusalMessage(resolution.refused.reason);
   if (resolution.settingProblem === 'not-absolute') return "The path to Google's agent in Settings isn't a full path.";
   if (resolution.settingProblem === 'not-found') return "Google's agent isn't at the path set in Settings.";
   return "Google's agent isn't on this computer yet.";
@@ -66,14 +69,14 @@ export function createAgyLocator(options: GeminiLocateOptions = {}): () => Promi
       settingPath: options.settingPath?.(),
       downloadRoot: options.downloadRoot?.() ?? NO_DOWNLOAD_ROOT,
     });
-    if (!resolution.location) return { ok: false, message: agyMissingMessage(resolution) };
+    if (!resolution.location) return { ok: false, message: agyMissingMessage(resolution), ...(resolution.refused ? { refused: true as const } : {}) };
     const location = resolution.location;
 
     let identity: { size: number; mtimeMs: number };
     try {
       identity = await stat(location.path);
     } catch {
-      return { ok: false, message: "Google's agent could not be started." };
+      return { ok: false, refused: true, message: "Google's agent could not be started." };
     }
     const known = accepted.get(location.path);
     let version: string;
@@ -82,7 +85,7 @@ export function createAgyLocator(options: GeminiLocateOptions = {}): () => Promi
     } else {
       accepted.delete(location.path);
       const result = await check(location);
-      if (!result.ok) return { ok: false, message: agyIncompatibleMessage(result) };
+      if (!result.ok) return { ok: false, refused: true, message: agyCheckMessage(location, result) };
       version = result.version;
       accepted.set(location.path, { ...identity, version });
     }

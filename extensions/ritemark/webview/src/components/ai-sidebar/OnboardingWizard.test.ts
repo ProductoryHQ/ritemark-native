@@ -83,6 +83,7 @@ const rest = {
   claudeLoginState: initial.claudeLoginState,
   sheetSignIns: initial.sheetSignIns,
   isOnline: initial.isOnline,
+  geminiAvailability: initial.geminiAvailability,
 }
 
 const base = {
@@ -366,6 +367,18 @@ for (const ended of ['failed', 'timed-out', 'could-not-start'] as const) {
   }))
   assert.equal(facts('auth-in-progress', 'needs-auth'), 'chat', 'state 6: a sign-in-capable chat can show the composer')
   assert.equal(facts('ready', 'auth-in-progress'), 'chat', 'state 6: Claude ready: the chat, though ChatGPT still signs in')
+}
+
+// #1288: a refused Gemini installation still reads Installed and shows the reason and recovery action.
+{
+  const detail = "Ritemark can't check the Gemini that Homebrew installed, so it will not start it."
+  const { root, recorded } = render({ ...base, claudeCliInstalled: true, codexCliInstalled: true }, {}, {
+    geminiAvailability: { state: 'broken', usable: false, detail },
+  })
+  assert.ok(root.text.includes(detail))
+  assert.ok(!root.text.includes('Not installed'), 'a refused installed copy is not missing')
+  assert.ok(recorded.some((button) => button.label === "Get Google's agent"))
+  assertSharedButtons(root, 'Gemini refused')
 }
 
 // 7. Offline: Sign in waits for the connection and says why, a key does not; a running sign-in keeps waiting. The AI

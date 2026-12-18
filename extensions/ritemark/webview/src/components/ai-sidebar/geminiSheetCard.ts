@@ -5,7 +5,7 @@
  */
 
 /** The readiness states the sheet holds (`RuntimeAvailabilityState`), as far as Gemini's card reads them. */
-export type GeminiSheetState = 'checking' | 'not-installed' | 'needs-auth' | 'auth-in-progress' | 'ready' | 'error' | string
+export type GeminiSheetState = 'checking' | 'not-installed' | 'needs-auth' | 'auth-in-progress' | 'ready' | 'error' | 'broken' | string
 
 export interface GeminiSheetCard {
   heading: string
@@ -18,11 +18,11 @@ const PLAN_LINE = 'Any paid plan works, such as Google AI Pro.'
 /** Whether Google's agent is on this computer, for the AI ASSISTANTS list ("Installed" or "Not installed"). */
 export function geminiInstalled(state: GeminiSheetState | undefined): boolean {
   // Only states that agy's own answer gave: an unknown or not-yet-asked state never reads as installed
-  return state === 'needs-auth' || state === 'auth-in-progress' || state === 'ready' || state === 'error'
+  return state === 'needs-auth' || state === 'auth-in-progress' || state === 'ready' || state === 'error' || state === 'broken'
 }
 
 /** Gemini's card, or null when there is none to show (ready, or still checking). */
-export function geminiSheetCard(state: GeminiSheetState | undefined): GeminiSheetCard | null {
+export function geminiSheetCard(state: GeminiSheetState | undefined, detail?: string | null): GeminiSheetCard | null {
   switch (state) {
     case 'not-installed':
       return {
@@ -36,6 +36,12 @@ export function geminiSheetCard(state: GeminiSheetState | undefined): GeminiShee
         heading: 'Sign in to Gemini',
         line: PLAN_LINE,
         action: { kind: 'open-settings', label: 'Sign in with Google', tip: 'Opens Settings at Gemini, to sign in with your Google account' },
+      }
+    case 'broken':
+      return {
+        heading: 'Set up Gemini',
+        line: detail ?? "Ritemark couldn't use the copy of Google's agent on this computer.",
+        action: { kind: 'open-settings', label: "Get Google's agent", tip: "Opens Settings at Gemini, to get Google's agent" },
       }
     case 'auth-in-progress':
       return {

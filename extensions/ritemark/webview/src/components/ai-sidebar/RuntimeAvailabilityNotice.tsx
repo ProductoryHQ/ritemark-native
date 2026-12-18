@@ -23,7 +23,8 @@ function stateTitle(runtimeId: AgentId, availability: RuntimeAvailability): stri
     case 'auth-in-progress': return `Finish signing in to ${label}`;
     case 'needs-configuration': return `${label} needs setup`;
     case 'not-installed': return `${label} is not installed`;
-    case 'broken': return `${label} needs repair`;
+    // The Experience lead (Sprint 198, #1288): a refused Gemini can't start; "needs repair" promises a fix the person can't make here
+    case 'broken': return runtimeId === 'gemini' ? "Gemini can't start" : `${label} needs repair`;
     case 'disabled': return `${label} is turned off`;
     case 'error': return `Could not check ${label}`;
     default: return `${label} is unavailable`;
@@ -44,7 +45,7 @@ function stateMessage(
       : availability.state === 'not-installed'
         ? `${label} must be installed before it can answer.`
         : availability.state === 'broken'
-          ? `${label} is present but Ritemark could not start it correctly.`
+          ? (runtimeId === 'gemini' && availability.detail) || `${label} is present but Ritemark could not start it correctly.`
           : availability.state === 'error'
             ? `Ritemark could not confirm whether ${label} is ready.`
             : `${label} cannot accept a message right now.`;
@@ -139,6 +140,8 @@ export function RuntimeAvailabilityNotice({
     } else if (availability.state === 'disabled' || availability.state === 'needs-configuration') {
       recoveryAction = { label: 'Open AI Settings', icon: 'gear', tooltip: 'Opens Ritemark Settings for this AI.', onAction: openAgentSettings };
     }
+  } else if (runtimeId === 'gemini' && availability.state === 'broken') {
+    recoveryAction = { label: "Get Google's agent", icon: 'gear', tooltip: "Opens Settings at Gemini, to get Google's agent", onAction: () => vscode.postMessage({ type: 'turn-failure/gemini-sign-in' }) };
   } else if (availability.state !== 'auth-in-progress') {
     recoveryAction = { label: 'Open AI Settings', icon: 'gear', tooltip: 'Opens Ritemark Settings for this AI.', onAction: openAgentSettings };
   }
