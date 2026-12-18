@@ -16,7 +16,17 @@ export interface ReachItem {
   /** The argument hint a command shows ("<file>"), when the AI gives one. */
   hint?: string;
   origin: ReachOrigin;
+  /** Sprint 198 PR 7 (#1241): where an AI's own thing lives, when Ritemark read it from that AI's files. Optional. */
+  place?: ReachPlace;
+  /** The plugin that brings it (`place: 'plugin'`, or a ChatGPT account plugin). */
+  plugin?: string;
 }
+
+/**
+ * Sprint 198 PR 7: an AI's own thing, by where it lives: its account (a cloud connector or plugin), its settings file
+ * (an MCP server), its own folder (a skill), a plugin, or the AI itself (a skill it comes with).
+ */
+export type ReachPlace = 'account' | 'settings' | 'folder' | 'plugin' | 'built-in';
 
 /** The part of Claude's `system/init` message the reach reads (SDK 0.3.x `SDKSystemMessage`). */
 export interface ClaudeInitLike {

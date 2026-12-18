@@ -17,6 +17,7 @@ import { GoogleDocsSettingsCard, type GoogleDocsSettingsProjection } from './Goo
 import { WebPagesSettingsCard, type WebPagesSettingsProjection } from './WebPagesSettingsCard';
 import { AiAccountsSection, type AiId, type ClaudeAction, type CodexAction } from './AiAccountsSection';
 import { ReachSection } from './ReachSection';
+import { reachColumnStates } from './ReachTable';
 import type { ReachSettingsV1 } from '../../../../src/settings/reachSettings';
 import { AiDetailsSheet } from './AiDetailsSheet';
 import { GeminiNoticeDialog } from './GeminiNoticeDialog';
@@ -474,7 +475,7 @@ export function RitemarkSettings({ initial }: { initial?: RitemarkSettingsInitia
               onKeys={(opts) => openKeys(opts?.forOpenCode ? 'openrouter-api-key' : null, Boolean(opts?.forOpenCode))}
             />
             {/* Sprint 186 R9 (PR 5b): the table, then the rows you act on (the Experience lead) */}
-            <ReachSection data={reach} highlight={reachHighlight} onHighlightDone={() => setReachHighlight(null)} shown={{ gemini: Boolean(settings.geminiShown), opencode: Boolean(settings.opencodeEnabled) }} onAction={(action, row) => vscode.postMessage({ type: 'eachAiOwn:action', action, filePath: row.filePath, ...(row.kind === 'agent' ? { agentId: row.id } : {}) })} />
+            <ReachSection data={reach} states={reachColumnStates(settings, codexAuth, codexLoading, gemini, testResults)} onOpenOpenCodeFile={() => vscode.postMessage({ type: 'reach:openOpenCodeFile' })} highlight={reachHighlight} onHighlightDone={() => setReachHighlight(null)} shown={{ gemini: Boolean(settings.geminiShown), opencode: Boolean(settings.opencodeEnabled) }} onAction={(action, row) => vscode.postMessage({ type: 'eachAiOwn:action', action, filePath: row.filePath, ...(row.kind === 'agent' ? { agentId: row.id } : {}) })} />
             <AiDetailsSheet
               open={detailsFor !== null}
               ai={detailsFor ?? lastDetails.current}

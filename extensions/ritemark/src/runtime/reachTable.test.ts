@@ -1,0 +1,87 @@
+/**
+ * Sprint 198 PR 7 (#1241): the per-item table: groups, where each thing comes from, missing-AI states, the layout.
+ * Run: npx tsx src/runtime/reachTable.test.ts
+ */
+import assert from 'node:assert/strict';
+import { claudeReach } from './reach';
+import { columnNote, ownEntry, reachLayout, reachTable, type ReachTableData } from './reachTable';
+
+// Claude as its start message says it (the fixture shape of reach.test.ts)
+const claude = claudeReach({
+  skills: ['pakkumise-tegija', 'simplify', 'project:cite-sources', 'docs-kit:outline'],
+  slash_commands: ['compact', 'review'],
+  mcp_servers: [{ name: 'claude.ai Notion', status: 'connected' }, { name: 'figma', status: 'connected' }, { name: 'ritemark_browser' }],
+}, null, ['ritemark_browser']);
+
+const data: ReachTableData = {
+  ritemarkTools: [
+    { group: 'browser', name: 'browser_open', description: '' },
+    { group: 'browser', name: 'browser_read', description: '' },
+    { group: 'board', name: 'card_add', description: '' },
+  ],
+  projectSkills: [{ name: 'cite-sources', description: 'Cite' }],
+  byRuntime: { 'claude-code': { items: claude, at: 1 } },
+  fromFiles: {
+    codex: [
+      { kind: 'connector', name: 'Gmail', origin: 'ai-own', place: 'account', plugin: 'gmail' },
+      { kind: 'connector', name: 'figma', origin: 'ai-own', place: 'settings' },
+      { kind: 'skill', name: 'koosoleku-memo', origin: 'ai-own', place: 'folder' },
+    ],
+    gemini: [],
+  },
+  claudeFolderSkills: ['pakkumise-tegija'],
+};
+const columns = ['claude-code', 'codex', 'opencode', 'gemini'] as const;
+const model = reachTable(data, [...columns], { 'claude-code': 'ready', codex: 'ready', opencode: 'needs-key', gemini: 'not-installed' });
+
+// Groups in the concept's order and words
+assert.deepEqual(model.groups.map((g) => g.title), ['From Ritemark', "This project's skills", "Each AI's own"]);
+const ritemark = model.groups[0].rows;
+assert.deepEqual(ritemark.map((r) => [r.name, r.source]), [['Browser', 'Opens and reads web pages'], ['Tasks', "The project's task board"]], 'one row per tool group');
+assert.deepEqual(ritemark[0].has, { 'claude-code': true, codex: true, opencode: true, gemini: false }, 'every AI gets Ritemark’s; one not on this computer gets nothing');
+
+const project = model.groups[1].rows;
+assert.deepEqual(project.map((r) => [r.name, r.source]), [['cite-sources', '.agents/skills in this folder']]);
+assert.equal(project[0].has.codex, true);
+
+const own = Object.fromEntries(model.groups[2].rows.map((r) => [r.name, r]));
+assert.deepEqual(Object.keys(own), ['figma', 'Gmail', 'koosoleku-memo', 'Notion', 'outline', 'pakkumise-tegija', 'simplify']);
+assert.equal(own.Notion.source, 'Connector in your Claude account', 'claude.ai prefix: the account');
+assert.equal(own.Gmail.source, 'Plugin in your ChatGPT account', 'a ChatGPT plugin, as what it brings');
+assert.equal(own['pakkumise-tegija'].source, 'Skill in your Claude folder');
+assert.equal(own.simplify.source, 'Skill that comes with Claude', 'not in the folder: it comes with Claude');
+assert.equal(own.outline.source, 'Skill from the docs-kit plugin');
+assert.equal(own['koosoleku-memo'].source, 'Skill in your ChatGPT folder');
+assert.equal(own.figma.source, 'Connector in your Claude settings · Connector in your ChatGPT settings', 'one row, both sources');
+assert.deepEqual(own.figma.has, { 'claude-code': true, codex: true, opencode: null, gemini: false });
+assert.deepEqual(own.Notion.has, { 'claude-code': true, codex: false, opencode: null, gemini: false }, '— where known, nothing where not');
+assert.ok(!model.groups[2].rows.some((r) => r.name.startsWith('ritemark')), 'Ritemark’s own server is never an AI’s own');
+
+// The columns say what they can't show
+assert.equal(model.feet['claude-code']?.note, undefined);
+assert.equal(model.feet['claude-code']?.extras, 2, 'its commands are counted, not rows');
+assert.equal(model.feet.gemini?.note, 'Not on this computer');
+assert.equal(model.feet.opencode?.note, 'Needs an API key');
+assert.equal(model.feet.opencode?.unknown, true);
+assert.equal(model.feet.gemini?.unknown, false, 'not on this computer: known to have nothing');
+assert.deepEqual(model.feet.opencode?.manage, { kind: 'file', label: 'Open its file' });
+assert.equal(model.feet.codex?.manage.kind === 'link' && model.feet.codex.manage.label, 'Manage in ChatGPT');
+assert.equal(columnNote('codex', 'signed-out', true), 'Not signed in');
+assert.equal(columnNote('claude-code', 'ready', false), 'Known after a chat with Claude');
+assert.equal(columnNote('claude-code', 'checking', false), 'Checking…');
+
+// Before Claude has chatted here, its own are not known (null, not —)
+const fresh = reachTable({ ...data, byRuntime: {} }, ['claude-code', 'codex'], { 'claude-code': 'ready', codex: 'ready' });
+assert.equal(fresh.groups[2].rows.find((r) => r.name === 'Gmail')?.has['claude-code'], null);
+
+// An own item that is a command or an agent is no row
+assert.equal(ownEntry('opencode', { kind: 'command', name: 'init', origin: 'ai-own' }), null);
+
+// The narrow-width rule: below 480 px, blocks; a table whose four columns don't fit, blocks too
+assert.equal(reachLayout(400, 4), 'blocks');
+assert.equal(reachLayout(479, 2), 'blocks');
+assert.equal(reachLayout(480, 2), 'table');
+assert.equal(reachLayout(485, 4), 'blocks', 'four columns need 486 px');
+assert.equal(reachLayout(520, 4), 'table', 'Settings’ 520 px column holds the table');
+assert.equal(reachLayout(0, 4), 'table', 'before it is measured');
+console.log('reachTable: ok');

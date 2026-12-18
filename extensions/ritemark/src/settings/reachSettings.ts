@@ -7,6 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { discoverAgents, discoverCommands, listProjectSkills, validateAgentFrontmatter } from '../agent/discovery';
 import { lastReachByRuntime, type ReachItem } from '../runtime/reach';
+import { aiHomes, claudeFolderSkills, codexReachFromFiles, geminiReachFromFiles, opencodeConfigFile, type AiHomes } from '../runtime/reachFiles';
 import type { AgentColor } from '../agent/iconPack';
 import type { AgentId } from '../agent/types';
 
@@ -37,6 +38,15 @@ export interface ReachSettingsV1 {
   eachAiOwn: EachAiOwnRowV1[];
   /** The row menu's words for revealing a file on this system (the place's W18 label). */
   revealLabel: string;
+  /**
+   * Sprint 198 PR 7 (#1241): what ChatGPT and Gemini have, read from their own files (they report nothing at start).
+   * Optional, so a message without it reads as before.
+   */
+  fromFiles?: Partial<Record<AgentId, ReachItem[]>>;
+  /** The skills in Claude's own folder, by name: the others Claude lists come with it. */
+  claudeFolderSkills?: string[];
+  /** Whether OpenCode has a settings file to open (the host finds it again on the click; the path never comes back). */
+  opencodeFileFound?: boolean;
 }
 
 export interface ReachSettingsOptions {
@@ -44,6 +54,8 @@ export interface ReachSettingsOptions {
   revealLabel: string;
   /** For the path shown in a row's tooltip; the real home by default. */
   homePath?: string;
+  /** Where the AIs keep their files (Sprint 198 PR 7); from the environment by default. */
+  aiHomes?: AiHomes;
 }
 
 function displayPathOf(filePath: string, scope: 'project' | 'user', workspacePath: string | undefined, homePath: string): string {
@@ -109,5 +121,15 @@ export function reachSettings(workspacePath: string | undefined, options: ReachS
     byRuntime: lastReachByRuntime(),
     eachAiOwn: eachAiOwnRows(workspacePath, options.homePath),
     revealLabel: options.revealLabel,
+    ...aiFiles(options.aiHomes ?? aiHomes(), workspacePath),
+  };
+}
+
+/** Sprint 198 PR 7: the AIs' own files, read only. */
+function aiFiles(homes: AiHomes, workspacePath: string | undefined): Pick<ReachSettingsV1, 'fromFiles' | 'claudeFolderSkills' | 'opencodeFileFound'> {
+  return {
+    opencodeFileFound: Boolean(opencodeConfigFile(homes, workspacePath)),
+    fromFiles: { codex: codexReachFromFiles(homes), gemini: geminiReachFromFiles(homes) },
+    claudeFolderSkills: claudeFolderSkills(homes),
   };
 }

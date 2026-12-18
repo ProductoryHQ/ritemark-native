@@ -369,6 +369,20 @@ export function listProjectSkills(workspaceRoot: string | undefined): Array<{ na
 }
 
 /**
+ * Sprint 198 PR 7 (#1241): the skills in `<root>/skills/*\/SKILL.md` (an AI's own folder: `~/.codex`, `~/.agents`,
+ * `~/.gemini/config`, `~/.claude`), read as `listProjectSkills` reads `.agents`. Read only; an unreadable root is empty.
+ */
+export function listSkillsInRoot(root: string): Array<{ name: string; description: string }> {
+  try {
+    return discoverCommandsInRoot(root, 'user', 'codex')
+      .filter((command) => command.source === 'skills')
+      .map((command) => ({ name: command.id, description: command.description }));
+  } catch {
+    return [];
+  }
+}
+
+/**
  * 2.6.0 RC3 (#1319): every skill the folder itself holds, from `.claude/skills` and `.agents/skills`, once per name,
  * for the role sheet's skill picker (the Experience lead: a chip is "Not in this folder" only when no source has it).
  * The person's own `~/.claude` skills stay out. `listProjectSkills` (Settings, the reach) is unchanged.

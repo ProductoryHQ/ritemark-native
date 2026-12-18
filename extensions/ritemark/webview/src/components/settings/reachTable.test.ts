@@ -1,0 +1,63 @@
+/**
+ * Sprint 198 PR 7 (#1241): Settings' per-item "What each AI can use", drawn: its groups and sources, each column's
+ * state and link, the narrow layout (one block per AI below 480 px), and a ✓ in ink, never green.
+ * Run (from webview/): npx tsx --tsconfig tsconfig.json src/components/settings/reachTable.test.ts
+ */
+import assert from 'node:assert/strict'
+
+const React = await import('react')
+;(globalThis as typeof globalThis & { React: typeof React }).React = React
+const { createElement } = React
+const { renderToStaticMarkup } = await import('react-dom/server')
+const { ReachTable, reachColumnStates } = await import('./ReachTable')
+
+const data = {
+  ritemarkTools: [{ group: 'browser', name: 'browser_open', description: '' }, { group: 'board', name: 'card_add', description: '' }],
+  projectSkills: [{ name: 'cite-sources', description: 'Cite' }],
+  byRuntime: {},
+  fromFiles: { codex: [{ kind: 'connector' as const, name: 'Gmail', origin: 'ai-own' as const, place: 'account' as const, plugin: 'gmail' }], gemini: [] },
+  claudeFolderSkills: [],
+  opencodeFileFound: false,
+}
+const columns = ['claude-code', 'codex', 'opencode', 'gemini'] as const
+const states = { 'claude-code': 'signed-out', codex: 'ready', opencode: 'needs-key', gemini: 'not-installed' } as const
+const draw = (width: number) => renderToStaticMarkup(createElement(ReachTable, { data, columns: [...columns], states, initialWidth: width }))
+
+const wide = draw(520)
+assert.match(wide, /data-reach-layout="table"/)
+assert.ok(wide.indexOf('From Ritemark') < wide.indexOf('This project&#x27;s skills') && wide.indexOf('This project&#x27;s skills') < wide.indexOf('Each AI&#x27;s own'), 'the three groups, in order')
+for (const words of ['Browser', 'Opens and reads web pages', 'Tasks', 'cite-sources', '.agents/skills in this folder', 'Gmail', 'Plugin in your ChatGPT account']) assert.ok(wide.includes(words), words)
+for (const words of ['Manage in Claude ↗', 'Manage in ChatGPT ↗', 'Manage in Gemini ↗', 'Open its file']) assert.ok(wide.includes(words) || wide.includes(`aria-label="${words.replace(' ↗', '')}"`), words)
+assert.ok(wide.includes('A blank means Ritemark can'), 'what a blank cell means')
+assert.ok(wide.includes('Not on this computer') && wide.includes('Not signed in') && wide.includes('Needs an API key'), 'each column says what it can’t show')
+assert.ok(!/overflow-x-auto|overflow-x-scroll/.test(wide), 'no horizontal scroll')
+// Every link and button stays on one line
+assert.equal((wide.match(/<button/g) ?? []).length, (wide.match(/<button[^>]*whitespace-nowrap/g) ?? []).length, 'single-line buttons')
+
+const narrow = draw(400)
+assert.match(narrow, /data-reach-layout="blocks"/)
+assert.ok(!narrow.includes('<table'), 'no table below 480 px')
+for (const id of columns) assert.ok(narrow.includes(`data-reach-block="${id}"`), `a block for ${id}`)
+assert.match(narrow, /<h4[^>]*>Claude<\/h4>/, 'the AI’s name as its heading')
+for (const words of ['Manage in Claude ↗', 'Manage in ChatGPT ↗', 'Manage in Gemini ↗', 'Open its file']) assert.ok(narrow.includes(words), `${words} in full in a block`)
+assert.ok(!/overflow-x-auto|overflow-x-scroll/.test(narrow))
+
+// ✓ in ink and — muted; nothing green
+for (const markup of [wide, narrow]) {
+  assert.ok(markup.includes('data-reach-mark="yes"') && markup.includes('data-reach-mark="no"'))
+  assert.ok(/data-reach-mark="yes"[^>]*text-\[var\(--r-ink-strong\)\]/.test(markup), 'the ✓ is drawn in ink')
+  assert.ok(!/success|green|emerald/i.test(markup), 'no green anywhere in the table')
+}
+
+// Column states from AI accounts' rows
+const settings = {
+  componentStatus: { claudeCode: { state: 'not-installed' } },
+  pending: {},
+  openaiKeyConfigured: false, anthropicKeyConfigured: false, googleKeyConfigured: false, openrouterKeyConfigured: false, openrouterEnabled: true,
+} as never
+const got = reachColumnStates(settings, { enabled: true, binaryMissing: true } as never, false, null, {})
+assert.deepEqual(got, { 'claude-code': 'not-installed', codex: 'not-installed', gemini: 'checking', opencode: 'needs-key' })
+const ready = reachColumnStates({ ...(settings as object), componentStatus: { claudeCode: { state: 'ready' } }, openaiKeyConfigured: true } as never, { enabled: true, authenticated: true } as never, false,
+  { install: { state: 'missing', message: '' }, sign: { state: 'signed-out' } } as never, {})
+assert.deepEqual(ready, { 'claude-code': 'ready', codex: 'ready', gemini: 'not-installed', opencode: 'ready' })
+console.log('reachTable (webview): ok')

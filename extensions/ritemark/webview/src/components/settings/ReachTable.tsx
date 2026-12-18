@@ -1,0 +1,204 @@
+/**
+ * Sprint 198 PR 7 (#1241, step 1): Settings › AI accounts › What each AI can use, as the concept's per-item table
+ * (ritemark-dev product/design/experience/experiences/reach). Rows are what can be used; the columns are the AIs.
+ * Ritemark reads what each AI has and never signs in to anyone's connectors; each AI manages its own, from the link
+ * under its column. Below 480 px (or when the columns don't fit) it is one block per AI, with no horizontal scroll
+ * (the Experience lead, 18 December). ✓ is drawn in ink: green is only the ready dot (greenIsTheReadyDot.test.ts).
+ */
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { AGENTS, type AgentId } from '../../../../src/agent/types'
+import { reachLayout, reachTable, type ReachColumnFoot, type ReachColumnState, type ReachTableData, type ReachTableModel } from '../../../../src/runtime/reachTable'
+import type { GeminiSettingsStatus } from '../../../../src/gemini/geminiSettingsTypes'
+import { Button } from '../ui/button'
+import { Icon } from '../ui/Icon'
+import { Tooltip } from '../ui/tooltip'
+import { claudeRow, chatgptRow, opencodeRow } from './AiAccountsSection'
+import { geminiRow } from './geminiRow'
+import type { CodexAuthStatus, SettingsData, TestResult } from './RitemarkSettings'
+import { ExternalLink } from './SettingsRow'
+import { ageWords } from './ReachSection'
+
+/** Each column's state, from what AI accounts' rows already know (pure, tested). */
+export function reachColumnStates(
+  settings: Pick<SettingsData, 'componentStatus' | 'pending'> & Parameters<typeof opencodeRow>[0],
+  codexAuth: CodexAuthStatus,
+  codexSigningIn: boolean,
+  gemini: GeminiSettingsStatus | null,
+  testResults: Record<string, TestResult>,
+): Record<AgentId, ReachColumnState> {
+  const claude = settings.componentStatus.claudeCode
+  const claudeState: ReachColumnState = settings.pending?.claudeCode ? 'checking'
+    : claude.state === 'not-installed' ? 'not-installed'
+    : claude.state === 'broken' ? 'broken'
+    : claudeRow(claude).ready ? 'ready' : 'signed-out'
+  const codexState: ReachColumnState = settings.pending?.codex && !codexSigningIn ? 'checking'
+    : codexAuth.binaryMissing ? 'not-installed'
+    : codexAuth.binaryBroken ? 'broken'
+    : chatgptRow(codexAuth, codexSigningIn).ready ? 'ready' : 'signed-out'
+  const geminiState: ReachColumnState = !gemini ? 'checking'
+    : gemini.install.state !== 'installed' ? 'not-installed'
+    : geminiRow(gemini).checking ? 'checking'
+    : geminiRow(gemini).ready ? 'ready' : 'signed-out'
+  return {
+    'claude-code': claudeState,
+    codex: codexState,
+    gemini: geminiState,
+    // OpenCode comes with Ritemark; it needs one of your API keys
+    opencode: opencodeRow(settings as SettingsData, testResults).ready ? 'ready' : 'needs-key',
+  }
+}
+
+/** A cell's mark: ✓ in ink, — muted, or nothing when the column's note says why it isn't known. */
+function Mark({ has, ai }: { has: boolean | null | undefined; ai: string }) {
+  if (has === true) {
+    return (
+      <span role="img" aria-label={`${ai}: yes`} data-reach-mark="yes" className="inline-flex text-[var(--r-ink-strong)]">
+        <Icon name="check" size={14} tone="inherit" />
+      </span>
+    )
+  }
+  if (has === false) return <span role="img" aria-label={`${ai}: no`} data-reach-mark="no" className="text-[var(--r-ink-muted)]">—</span>
+  return <span role="img" aria-label={`${ai}: not known`} data-reach-mark="unknown" />
+}
+
+/** Under each column: where that AI manages its own, and the commands it has that aren't rows. */
+function Manage({ id, foot, fileFound, onOpenFile, short = false }: { id: AgentId; foot: ReachColumnFoot; fileFound: boolean; onOpenFile?: () => void; short?: boolean }) {
+  const name = AGENTS[id].label
+  const manage = foot.manage
+  return (
+    <div className={`flex flex-col gap-0.5 ${short ? 'items-center' : 'items-start'}`} data-reach-manage={id}>
+      {manage.kind === 'link' ? (
+        // Under a table column the heading names the AI, so it reads "Manage ↗" (the column is about 84 px)
+        <ExternalLink url={manage.url} tip={`Opens ${name}'s own page, where you add and turn off its skills and connectors`} className="whitespace-nowrap text-[12px]">
+          {short ? <span aria-label={manage.label}>Manage ↗</span> : `${manage.label} ↗`}
+        </ExternalLink>
+      ) : (
+        <Tooltip label={fileFound ? `Opens ${name}'s settings file, where its own servers and commands are` : `${name} has no settings file yet. Ritemark doesn't make one.`}>
+          <span className="inline-flex">
+            <Button type="button" variant="link" size="sm" disabled={!fileFound} onClick={onOpenFile} className="h-auto whitespace-nowrap p-0 text-[12px]">
+              {manage.label}
+            </Button>
+          </span>
+        </Tooltip>
+      )}
+      {foot.extras > 0 && <span data-reach-extras className="whitespace-nowrap text-[11px] text-[var(--r-ink-muted)]">and {foot.extras} command{foot.extras === 1 ? '' : 's'}</span>}
+    </div>
+  )
+}
+
+function Note({ children }: { children: ReactNode }) {
+  return <span data-reach-note className="block text-[11px] font-normal leading-[14px] text-[var(--r-ink-muted)]">{children}</span>
+}
+
+export function ReachTable({ data, columns, states, onOpenOpenCodeFile, initialWidth = 0 }: {
+  data: ReachTableData & { opencodeFileFound?: boolean }
+  columns: AgentId[]
+  states: Partial<Record<AgentId, ReachColumnState>>
+  onOpenOpenCodeFile?: () => void
+  /** The width before it is measured (a test draws it at a width). */
+  initialWidth?: number
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(initialWidth)
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    setWidth(element.clientWidth)
+    const observer = new ResizeObserver(() => setWidth(element.clientWidth))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const model: ReachTableModel = reachTable(data, columns, states)
+  const layout = reachLayout(width, columns.length)
+  const age = (id: AgentId) => {
+    const reported = data.byRuntime[id]
+    return reported && states[id] !== 'not-installed' ? `Read from its last chat here, ${ageWords(reported.at)}` : undefined
+  }
+
+  return (
+    <div ref={ref} data-reach-table data-reach-layout={layout} className={layout === 'blocks' ? 'reach-blocks px-1' : 'reach-table px-1'}>
+      <p className="mb-2 mt-0 text-[12px] text-[var(--r-ink-muted)]">Ritemark reads this from each AI. Connectors in your Claude or ChatGPT account stay with that AI.</p>
+      {layout === 'table' ? (
+        <table className="w-full table-auto border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-[var(--r-hairline)]">
+              <th scope="col" className="py-1.5 pr-3 text-left align-bottom text-[12px] font-medium text-[var(--r-ink-muted)]">In this project</th>
+              {columns.map((id) => (
+                <th key={id} scope="col" data-reach-column={id} className="w-[84px] px-1 py-1.5 text-center align-bottom font-semibold text-[var(--r-ink-strong)]">
+                  {AGENTS[id].label}
+                  {model.feet[id]?.note && <Note>{model.feet[id]!.note}</Note>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {model.groups.map((group) => (
+            <tbody key={group.id} data-reach-group={group.id}>
+              <tr>
+                <th scope="colgroup" colSpan={columns.length + 1} className="pb-1 pt-3 text-left text-[11px] font-semibold uppercase tracking-[0.5px] text-[var(--r-ink-muted)]">
+                  {group.title}
+                </th>
+              </tr>
+              {group.rows.length === 0 && (
+                <tr><td colSpan={columns.length + 1} className="pb-2 text-[12px] text-[var(--r-ink-muted)]">{group.id === 'project' ? 'No skills in .agents/skills here yet.' : 'No skills or connectors of their own found yet.'}</td></tr>
+              )}
+              {group.rows.map((row) => (
+                <tr key={row.key} data-reach-row={row.key} className="border-t border-[var(--r-hairline)]">
+                  <th scope="row" className="py-1.5 pr-3 text-left align-middle font-normal">
+                    <span className="block font-medium text-[var(--r-ink-strong)]">{row.name}</span>
+                    <span data-reach-source className="block text-[12px] text-[var(--r-ink-muted)]">{row.source}</span>
+                  </th>
+                  {columns.map((id) => (
+                    <td key={id} className="px-1 py-1.5 text-center align-middle"><Mark has={row.has[id]} ai={AGENTS[id].label} /></td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          ))}
+          <tfoot>
+            <tr className="border-t border-[var(--r-hairline)]">
+              <td className="py-2 pr-3" />
+              {columns.map((id) => (
+                <td key={id} className="px-1 py-2 text-center align-top">
+                  <div className="flex justify-center"><Manage short id={id} foot={model.feet[id]!} fileFound={Boolean(data.opencodeFileFound)} onOpenFile={onOpenOpenCodeFile} /></div>
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        </table>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {columns.map((id) => (
+            <section key={id} data-reach-block={id} className="rounded-md border border-[var(--r-hairline)] px-3 py-2">
+              <h4 className="m-0 text-[13px] font-semibold text-[var(--r-ink-strong)]">{AGENTS[id].label}</h4>
+              {model.feet[id]?.note && <Note>{model.feet[id]!.note}</Note>}
+              {model.groups.map((group) => (
+                <div key={group.id} data-reach-group={group.id}>
+                  <div className="pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-[0.5px] text-[var(--r-ink-muted)]">{group.title}</div>
+                  {group.rows.length === 0 && <div className="text-[12px] text-[var(--r-ink-muted)]">{group.id === 'project' ? 'No skills in .agents/skills here yet.' : 'No skills or connectors of its own found yet.'}</div>}
+                  {group.rows.map((row) => (
+                    <div key={row.key} data-reach-row={row.key} className="flex items-center gap-3 border-t border-[var(--r-hairline)] py-1 first:border-t-0">
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[13px] font-medium text-[var(--r-ink-strong)]">{row.name}</div>
+                        <div data-reach-source className="truncate text-[12px] text-[var(--r-ink-muted)]">{row.source}</div>
+                      </div>
+                      <div className="shrink-0"><Mark has={row.has[id]} ai={AGENTS[id].label} /></div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              <div className="mt-2"><Manage id={id} foot={model.feet[id]!} fileFound={Boolean(data.opencodeFileFound)} onOpenFile={onOpenOpenCodeFile} /></div>
+            </section>
+          ))}
+        </div>
+      )}
+      {columns.some((id) => model.feet[id]?.unknown) && (
+        <p data-reach-blank-note className="mb-0 mt-2 text-[12px] text-[var(--r-ink-muted)]">A blank means Ritemark can't read that AI's own yet. It never signs in for you.</p>
+      )}
+      {columns.some((id) => age(id)) && (
+        <p className="mb-0 mt-2 text-[12px] text-[var(--r-ink-muted)]">
+          {columns.flatMap((id) => { const words = age(id); return words ? [`${AGENTS[id].label}: ${words}.`] : [] }).join(' ')}
+        </p>
+      )}
+    </div>
+  )
+}
