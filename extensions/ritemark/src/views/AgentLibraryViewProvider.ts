@@ -912,16 +912,10 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
     .item.step-item .item-more-btn { align-self: center; }
     .consent-label { font-size: 12px; line-height: 16px; color: var(--r-ink-body); flex: 1; min-width: 0; }
     /* kit: .btn.quiet, body ink with no fill until hovered */
-    .consent-btn {
-      flex-shrink: 0; height: 24px; padding: 0 8px;
-      /* #1371 (the Experience lead, 18 December 2026): a quiet bordered button, so Allow and Pause read as buttons */
-      border: 1px solid var(--r-hairline-strong); border-radius: 6px;
-      font-family: inherit; font-size: 12px; font-weight: 600; line-height: 22px;
-      cursor: pointer;
-      background: var(--r-desk); color: var(--r-accent);
-    }
-    .consent-btn:hover { background: var(--r-accent-soft); border-color: var(--r-accent); }
-    .consent-btn:focus-visible { outline: 2px solid var(--r-accent); outline-offset: 1px; }
+    /* #1371 (the Experience lead, 18 December 2026): Allow and Pause are the Toolbox's secondary button, smaller */
+    .consent-btn.btn { flex-shrink: 0; height: 24px; padding: 0 10px; background: var(--r-desk); color: var(--r-accent); font-weight: 600; }
+    .consent-btn.btn:hover { border-color: var(--r-accent); }
+    .consent-btn.btn:focus-visible { outline: 2px solid var(--r-accent); outline-offset: 1px; }
     .run-spin { animation: sched-spin 1.1s linear infinite; display: inline-block; }
     @keyframes sched-spin { to { transform: rotate(360deg); } }
 
@@ -1608,7 +1602,9 @@ export class AgentLibraryViewProvider implements vscode.WebviewViewProvider {
             ? 'Scheduled agents are paused in this folder.'
             // The consent card covers roles' booked steps too (the Experience lead, 18 December 2026)
             : 'Roles and scheduled agents need your permission to run while you\\u2019re away.')) + '</span>';
-        html += '<button class="consent-btn" data-consent="' + (on ? 'declined' : 'granted') + '">'
+        html += '<button class="btn btn-secondary consent-btn" data-consent="' + (on ? 'declined' : 'granted') + '" title="' + (on
+          ? 'Stop roles and scheduled agents from running in this folder while you\\u2019re away'
+          : 'Let roles and scheduled agents run in this folder while you\\u2019re away') + '">'
           + (on ? 'Pause' : 'Allow') + '</button>';
         html += '</div>';
       }

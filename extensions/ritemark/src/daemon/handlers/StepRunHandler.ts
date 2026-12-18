@@ -270,6 +270,16 @@ export async function runUnattendedTurn(input: UnattendedTurnInput): Promise<Una
           },
         } : {}),
         onApprovalRequest: (req: UnifiedApprovalRequest) => {
+          // OpenCode asks permission before a Ritemark tool of the run's own groups (board tools skip it). The tool
+          // enforces the run's rules itself and its call is counted where it runs (handleIpc), so the permission is
+          // given here without spending a turn: before PR 4b it was refused, so an OpenCode role could never
+          // drop_step, and a call was counted twice (review of #1377, nit 1).
+          // Exact tool names only, and only OpenCode's: a shell command that merely starts with the prefix stays refused.
+          if (req.kind === 'shell-command' && req.agentId === 'opencode' && typeof req.command === 'string'
+            && groups.some((group) => group.tools.some((tool) => req.command === `${group.server}_${tool.name}`))) {
+            session?.respondToApproval(req.requestId, true, false);
+            return;
+          }
           // After drop_step nothing more is written (review of #1340, nit 7).
           const verdict = spend() && !page.stepRun?.dropped && draftFolderSafe()
             ? checkStepWrite(req, { projectRoot: workspace, draft: draft ?? path.join(workspace, '\0no-draft'), ...(expectedHash ? { expectedHash } : {}) })

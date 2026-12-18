@@ -682,6 +682,25 @@ async function main(): Promise<void> {
       assert.equal(scheduledStepRows([due], new Map(), friday, () => undefined)[0].line, 'Due now');
     }
 
+    // ── PR 4b: OpenCode's permission for a Ritemark tool of the run's own groups is given, and spends no turn ──
+    {
+      const pt = project('opencode-tool');
+      bookStep(pt, { roleId: 'writer', when: '2026-12-18T08:00', what: 'Tidy', by: 'claude-code' }, { now: wednesday });
+      const [toolStep] = listRoleSteps(pt, 'writer');
+      const seenTool = { approved: [] as string[], refused: [] as string[], recorded: [] as string[] };
+      const ask = (command: string): UnifiedApprovalRequest => ({ requestId: 'r', agentId: 'opencode', kind: 'shell-command', command });
+      const deps = fakeDeps([
+        { req: ask('ritemark_roles_drop_step') },
+        { req: ask('ritemark_browser_open') },
+        { req: ask('ritemark_roles_drop_step && rm -rf notes') },
+        { req: { ...ask('ritemark_roles_drop_step'), agentId: 'codex' } },
+      ], seenTool);
+      deps.groups = () => [{ id: 'roles', server: 'ritemark_roles', codexPrefix: 'ritemark_roles_', tools: [{ name: 'drop_step' }] }] as never;
+      const report = await runStep(pt, toolStep, { late: false }, deps);
+      assert.equal(seenTool.approved.length, 1, 'only OpenCode\'s exact roles tool');
+      assert.deepEqual(report.refused.map((r) => r.detail.target), ['ritemark_browser_open', 'ritemark_roles_drop_step && rm -rf notes', 'ritemark_roles_drop_step']);
+    }
+
     // ── PR 4b: the lines a card shows about its roles' steps ──
     {
       const { cardStepLines } = await import('../roles/cardStepLines');
@@ -708,6 +727,11 @@ async function main(): Promise<void> {
         step({ id: 'd', roleId: 'gone', when: '2026-12-21T09:00:00+02:00', card: 'zzz999' }),
       ], friday, name);
       assert.deepEqual(lines.map((l) => [l.cardId, l.kind]), [['zzz999', 'booked'], ['abc123', 'booked'], ['abc123', 'edited']]);
+      // A later step that ran cleanly settles it: the older "edited" line goes (review of #1377, nit 3).
+      assert.deepEqual(cardStepLines([
+        step({ id: 'a', when: '2026-12-16T09:00:00+02:00', status: 'done', extra: { ran: 'x', note: 'edited-by-person' } }),
+        step({ id: 'b', when: '2026-12-17T09:00:00+02:00', status: 'done', extra: { ran: 'x' } }),
+      ], friday, name), []);
       assert.equal(lines[0].text.startsWith('gone comes back'), true, 'an unreadable role is named by its id');
     }
 

@@ -34,6 +34,8 @@ export function cardStepLines(
   };
   // Newest first, so a card shows its latest edited or interrupted step only.
   const byNewest = [...steps].sort((a, b) => Date.parse(b.when) - Date.parse(a.when));
+  // A card whose newest finished step ran without being stopped shows no older "edited" line (review of #1377, nit 3).
+  const settled = new Set<string>();
   for (const step of byNewest) {
     const name = roleName(step.roleId) ?? step.roleId;
     const ran = typeof step.extra.ran === 'string' && step.extra.ran;
@@ -43,8 +45,9 @@ export function cardStepLines(
       // The Experience lead's words (18 December 2026): what didn't happen, then what to do, as the writes-first line
       add(step, 'interrupted', `${name} didn't finish "${step.what}": Ritemark closed while it was working. Ask ${name} to try again.`);
     } else if (step.status === 'done' && step.extra.note === 'edited-by-person') {
-      add(step, 'edited', `You edited the draft; ${name} left it alone.`);
+      if (step.card && !settled.has(step.card)) add(step, 'edited', `You edited the draft; ${name} left it alone.`);
     }
+    if (step.card && step.status === 'done') settled.add(step.card);
   }
   // The open step first, then what happened.
   const order: Record<CardStepLineKind, number> = { booked: 0, interrupted: 1, edited: 2 };
