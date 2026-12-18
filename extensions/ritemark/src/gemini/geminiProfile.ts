@@ -18,6 +18,7 @@ import type { AcpAgentBinary, AcpAgentProfile } from '../acp/acpProfile';
 import {
   AGY_ACP_ARGS,
   agyEnv,
+  agyCheckMessage,
   agyHomebrewRefusalMessage,
   agyIncompatibleMessage,
   checkAgy,
@@ -84,7 +85,7 @@ export function createAgyLocator(options: GeminiLocateOptions = {}): () => Promi
     } else {
       accepted.delete(location.path);
       const result = await check(location);
-      if (!result.ok) return { ok: false, refused: true, message: location.homebrew && result.reason === 'signature' ? agyHomebrewRefusalMessage(result.reason) : agyIncompatibleMessage(result) };
+      if (!result.ok) return { ok: false, refused: true, message: agyCheckMessage(location, result) };
       version = result.version;
       accepted.set(location.path, { ...identity, version });
     }

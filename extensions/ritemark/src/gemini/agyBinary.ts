@@ -238,14 +238,19 @@ export function checkAgyHandshake(init: InitializeResponse): AgyHandshakeCheck {
 
 /** The plain sentence a rejected agent gets (spec R2). */
 export function agyIncompatibleMessage(check: Exclude<AgyHandshakeCheck, { ok: true }>): string {
-  // The Experience lead's words (18 December 2026). Every surface that shows them has the Get Google's agent button,
-  // which is the action, so the sentence names none.
+  // The Experience lead's words (18 December 2026). The sentences name no action: where Get Google's agent applies (a
+  // Homebrew copy the search refused), its button is the action; elsewhere Check again is.
   if (check.reason === 'unrecognized-wrapper') return "Ritemark can't check the Gemini that Homebrew installed, so it will not start it.";
   if (check.reason === 'signature') return "This copy of Google's agent does not carry Google's signature, so Ritemark will not start it.";
   if (check.reason === 'not-runnable') return "Google's agent could not be started.";
   if (check.reason === 'no-answer') return "Google's agent did not answer when Ritemark started it.";
   const version = check.version ? ` (version ${check.version})` : '';
   return `This version of Google's agent is not one Ritemark can work with${version}.`;
+}
+
+/** The one sentence for a found copy that failed its check: a Homebrew copy names Homebrew (Sprint 198, #1288). */
+export function agyCheckMessage(location: AgyLocation, check: Exclude<AgyHandshakeCheck, { ok: true }>): string {
+  return location.homebrew && check.reason === 'signature' ? agyHomebrewRefusalMessage('signature') : agyIncompatibleMessage(check);
 }
 
 /** A refused Homebrew copy can be replaced by a separate checked download. */

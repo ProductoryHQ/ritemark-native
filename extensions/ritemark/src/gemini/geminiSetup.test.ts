@@ -120,6 +120,20 @@ void (async () => {
     await s.getAgent();
     assert.equal(emitted[emitted.length - 1].install.state, 'check-failed', 'the failed Get is shown, not the same refusal and button');
   }
+  {
+    // Round 2 review: a Homebrew copy found and signed but failing the start-up check keeps Check again, not a Get that
+    // could never be used (the search keeps choosing the Homebrew copy)
+    const { s, setResolution } = setup({ check: async () => ({ ok: false, reason: 'protocol', version: '0.1' }) });
+    setResolution({ location: { path: '/opt/homebrew/Caskroom/antigravity-cli/1.5.27/antigravity', source: 'path', homebrew: true } });
+    const install = await s.install();
+    assert.ok(install.state === 'refused' && !install.getAgent, 'no Get Google\'s agent for a found copy');
+  }
+  {
+    const { s, setResolution } = setup({ check: async () => ({ ok: false, reason: 'signature' }) });
+    setResolution({ location: { path: '/opt/homebrew/Caskroom/antigravity-cli/1.5.27/antigravity', source: 'path', homebrew: true } });
+    const install = await s.install();
+    assert.ok(install.state === 'refused' && install.message.includes('Homebrew installed'), 'a found Homebrew copy that fails the signature names Homebrew');
+  }
 
   // Review of #1189: a copy is checked once; opening Settings uses the hour's list, Check again asks anew
   {

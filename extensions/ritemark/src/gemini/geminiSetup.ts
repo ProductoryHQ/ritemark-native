@@ -15,7 +15,7 @@
 import { GEMINI_NOTICE, GEMINI_NOTICE_VERSION, noticeAccepted } from './notice';
 import type { GeminiInstall, GeminiSettingsStatus } from './geminiSettingsTypes';
 import type { GeminiAuth, GeminiSignOutResult } from './geminiAuth';
-import { agyHomebrewRefusalMessage, agyIncompatibleMessage, checkStagedAgy, resolveAgy, checkAgy, type AgyLocation, type AgyResolution } from './agyBinary';
+import { agyCheckMessage, agyIncompatibleMessage, checkStagedAgy, resolveAgy, checkAgy, type AgyLocation, type AgyResolution } from './agyBinary';
 import { AgyInstallError, compareVersions, downloadAgy, fetchAgyManifest, type AgyManifestEntry } from './agyRelease';
 import { agyMissingMessage } from './geminiProfile';
 import { testChannelRequested } from '../analytics/consent';
@@ -81,15 +81,9 @@ export class GeminiSetup {
     }
     const result = await this.checked(resolution.location);
     if (!result.ok) {
-      // A Homebrew copy Ritemark can't use, for any reason, can be replaced by Get Google's agent
-      if (resolution.location.homebrew) {
-        if (this._lastFailure) return this._lastFailure;
-        const message = result.reason === 'signature'
-          ? agyHomebrewRefusalMessage('signature')
-          : agyIncompatibleMessage(result as Parameters<typeof agyIncompatibleMessage>[0]);
-        return { state: 'refused', message, source: 'path', path: resolution.location.path, getAgent: true };
-      }
-      const message = agyIncompatibleMessage(result as Parameters<typeof agyIncompatibleMessage>[0]);
+      // A copy found and failing its check keeps Check again: Get Google's agent is offered only where the search itself
+      // refused a Homebrew copy, because only then does the search fall back to the download (Sprint 198 PR 5 review)
+      const message = agyCheckMessage(resolution.location, result as Parameters<typeof agyIncompatibleMessage>[0]);
       return { state: 'refused', message, source: resolution.location.source, path: resolution.location.path };
     }
     const installed: GeminiInstall = { state: 'installed', source: resolution.location.source, path: resolution.location.path, version: result.version };
