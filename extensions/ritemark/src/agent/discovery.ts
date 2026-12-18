@@ -339,10 +339,10 @@ export function discoverAgents(workspacePath: string | undefined): DiscoveredAge
  * Sprint 186 R9: the ids of the project's own `.claude` skills and commands (Claude reports them without a prefix),
  * so the reach marks them "this project", not Claude's own (review of #1265).
  */
-export function listProjectClaudeNames(workspaceRoot: string | undefined): string[] {
+export function listProjectClaudeNames(workspaceRoot: string | undefined, options: { allSkills?: boolean } = {}): string[] {
   if (!workspaceRoot) return [];
   try {
-    return discoverCommandsInRoot(path.join(workspaceRoot, '.claude'), 'project', 'claude').map((command) => command.id);
+    return discoverCommandsInRoot(path.join(workspaceRoot, '.claude'), 'project', 'claude', options).map((command) => command.id);
   } catch {
     return [];
   }
@@ -352,16 +352,36 @@ export function listProjectClaudeNames(workspaceRoot: string | undefined): strin
  * Sprint 186 R9: the names of the project's skills (`<workspace>/.agents/skills/<name>/SKILL.md`), which every AI
  * gets: the reach marks a command by one of these names as "this project".
  */
-export function listProjectSkillNames(workspaceRoot: string | undefined): string[] {
+export function listProjectSkillNames(workspaceRoot: string | undefined, options: { allSkills?: boolean } = {}): string[] {
   // The id (the skill's folder, `cite-sources`) is what an AI sends, never the display name (review of #1265)
-  return listProjectSkills(workspaceRoot).map((skill) => skill.name);
+  return listProjectSkills(workspaceRoot, options).map((skill) => skill.name);
 }
 
 /** Sprint 186 R9 (PR 5b): the project's skills with their descriptions, for Settings' "Skills in this project". */
-export function listProjectSkills(workspaceRoot: string | undefined): Array<{ name: string; description: string }> {
+export function listProjectSkills(workspaceRoot: string | undefined, options: { allSkills?: boolean } = {}): Array<{ name: string; description: string }> {
   if (!workspaceRoot) return [];
   try {
-    return discoverCommandsInRoot(path.join(workspaceRoot, '.agents'), 'project', 'codex')
+    return discoverCommandsInRoot(path.join(workspaceRoot, '.agents'), 'project', 'codex', options)
+      .map((command) => ({ name: command.id, description: command.description }));
+  } catch {
+    return [];
+  }
+}
+
+/*
+ * Sprint 198 PR 7 (review of #1394): the reach's callers of the three listers above pass `{ allSkills: true }`, so a
+ * skill marked `user-invocable: false` (no /command, still used) counts; every other caller is unchanged.
+ */
+
+/**
+ * Sprint 198 PR 7 (#1241): the skills in `<root>/skills/*\/SKILL.md` (an AI's own folder: `~/.codex`, `~/.agents`,
+ * `~/.gemini/config`, `~/.claude`), read as `listProjectSkills` reads `.agents`. Read only; an unreadable root is empty.
+ */
+export function listSkillsInRoot(root: string): Array<{ name: string; description: string }> {
+  try {
+    // Every skill the AI can use, `user-invocable: false` too; other callers keep skipping those
+    return discoverCommandsInRoot(root, 'user', 'codex', { allSkills: true })
+      .filter((command) => command.source === 'skills')
       .map((command) => ({ name: command.id, description: command.description }));
   } catch {
     return [];
@@ -371,7 +391,7 @@ export function listProjectSkills(workspaceRoot: string | undefined): Array<{ na
 /**
  * 2.6.0 RC3 (#1319): every skill the folder itself holds, from `.claude/skills` and `.agents/skills`, once per name,
  * for the role sheet's skill picker (the Experience lead: a chip is "Not in this folder" only when no source has it).
- * The person's own `~/.claude` skills stay out. `listProjectSkills` (Settings, the reach) is unchanged.
+ * The person's own `~/.claude` skills stay out. Like `listProjectSkills` without `allSkills`, it skips `user-invocable: false`.
  */
 export function listFolderSkills(workspaceRoot: string | undefined): Array<{ name: string; description: string }> {
   if (!workspaceRoot) return [];
@@ -393,7 +413,9 @@ export function listFolderSkills(workspaceRoot: string | undefined): Array<{ nam
 function discoverCommandsInRoot(
   claudeRoot: string,
   scope: ItemScope,
-  framework: 'claude' | 'codex' = 'claude'
+  framework: 'claude' | 'codex' = 'claude',
+  /** Keep skills marked `user-invocable: false` (the reach: an AI can still use them; review of #1394). */
+  options: { allSkills?: boolean } = {}
 ): DiscoveredCommand[] {
   const commands: DiscoveredCommand[] = [];
 
@@ -459,7 +481,7 @@ function discoverCommandsInRoot(
           const fm = parseFrontmatter(content);
           const id = fmStr(fm, 'name') || dir;
 
-          if (fm['user-invocable'] === false || fmStr(fm, 'user-invocable') === 'false') continue;
+          if (!options.allSkills && (fm['user-invocable'] === false || fmStr(fm, 'user-invocable') === 'false')) continue;
 
           const displayName = resolveDisplayName(fm, dir);
           const description = fmStr(fm, 'description') || extractFirstLine(content);

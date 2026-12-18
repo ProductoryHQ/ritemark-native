@@ -6,6 +6,7 @@
  */
 
 import { reachSettings, type ReachSettingsV1 } from './reachSettings';
+import { aiHomes, reachConfigFile } from '../runtime/reachFiles';
 import { toolGroupsFor } from '../runtime/ritemarkTools';
 import { onReachRecorded } from '../runtime/reach';
 import { revealInOsLabel } from '../views/AgentLibraryViewProvider';
@@ -576,6 +577,20 @@ export class RitemarkSettingsProvider implements vscode.WebviewPanelSerializer {
         // The event asks Claude's parts again (the constructor's listener)
         emitClaudeStatusInvalidated('status-refresh');
         break;
+
+      case 'reach:openFile': {
+        // Sprint 198 PR 7 (#1241): "Open its file" under OpenCode's or Gemini's column; the page names only the AI,
+        // and the path is found here, never sent in
+        const file = reachConfigFile((message as { ai?: unknown }).ai, aiHomes(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
+        if (file) {
+          try {
+            await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
+          } catch (error) {
+            void vscode.window.showWarningMessage(`Could not open ${file}: ${errorText(error) || 'unknown error'}`);
+          }
+        }
+        break;
+      }
 
       case 'eachAiOwn:action': {
         // Sprint 186 R9 (PR 5b): a row of "Each AI's own" does what the Agents place's row did
