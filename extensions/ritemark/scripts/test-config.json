@@ -71,7 +71,6 @@
     "webview/src/office/officeFailureFeedback.test.ts": "node --import tsx"
   },
   "exclude": {
-    "src/agent/windows-bootstrap.test.ts": "Fails on macOS: the legacy .cmd assertion expects shell: true while the current spawn helper returns false. Tracked in #1346",
     "src/flows/nodes/ClaudeCodeNodeExecutor.integration.test.ts": "Requires an authenticated Claude Code session and calls the live service via test:integration.",
     "src/flows/nodes/LLMNodeExecutor.integration.test.ts": "Requires provider API keys and calls live services via test:integration."
   }

@@ -189,8 +189,9 @@ function isSupportedPlatform(platform: NodeJS.Platform): platform is SupportedPl
   return platform === 'darwin' || platform === 'win32';
 }
 
-function getSpawnCommand(binaryPath: string): { command: string; args: string[]; shell: boolean } {
-  if (process.platform === 'win32' && binaryPath.toLowerCase().endsWith('.cmd')) {
+function getSpawnCommand(binaryPath: string, platform = process.platform): { command: string; args: string[]; shell: boolean } {
+  // Windows cannot spawn a .cmd directly. These probes pass only fixed CLI arguments.
+  if (platform === 'win32' && binaryPath.toLowerCase().endsWith('.cmd')) {
     return { command: binaryPath, args: [], shell: true };
   }
   return { command: binaryPath, args: [], shell: false };
@@ -853,6 +854,7 @@ export async function getOnboardingStatus(options?: {
 }
 
 export const __testOnly = {
+  getSpawnCommand,
   deriveClaudeSetupStatus,
   recommendedEnvironmentAction,
   systemRuntimeToolsRequired,
