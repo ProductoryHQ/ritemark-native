@@ -160,7 +160,7 @@ export function ModelMenu({ value, onSelect, groups, wideLabel, narrowLabel, eff
           openingRoleSheet.current = false;
           event.preventDefault();
         }}
-        className="z-[70] flex max-h-[min(72vh,30rem)] w-[min(18rem,var(--radix-popover-content-available-width))] flex-col rounded-md border border-hairline bg-surface p-1 text-ink-strong shadow-md focus:outline-none"
+        className="z-[70] flex max-h-[min(72vh,30rem)] w-[min(18rem,var(--radix-popover-content-available-width))] flex-col rounded-md bg-surface p-1 text-ink-strong shadow-[shadow:0_0_0_1px_var(--r-popover-ring),var(--r-popover-shadow)] focus:outline-none"
       >
         <div
           ref={listRef}

@@ -156,7 +156,7 @@ const DialogFooter = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      'flex flex-row flex-nowrap items-center justify-end gap-2.5 px-5 py-3.5 max-[320px]:gap-1 max-[320px]:px-3',
+      'flex flex-row flex-nowrap items-center justify-end gap-2.5 px-5 py-3.5 max-[320px]:gap-1',
       'border-t border-hairline',
       className
     )}
@@ -195,10 +195,9 @@ DialogDescription.displayName = DialogPrimitive.Description.displayName;
 
 /**
  * A footer's own text Cancel drawn as `<Button variant="ghost" size="sm">` (beside an sm primary): its label lines up
- * with the dialog's text above it, as DialogButton's cancel does. The margin takes back the button's 12 px padding; at
- * 320 px or less the footer's padding is 12, so 4 px brings the label to the body's 20.
+ * with the dialog's text above it, as DialogButton's cancel does. The margin takes back the button's 12 px padding.
  */
-const DIALOG_TEXT_CANCEL = '-ml-3 max-[320px]:-ml-1';
+const DIALOG_TEXT_CANCEL = '-ml-3';
 
 const dialogButtonVariants = {
   primary: 'default',
@@ -245,7 +244,7 @@ const DialogButton = ({
         variant === 'primary' || variant === 'danger' ? 'shrink-0 max-[200px]:shrink' : 'shrink',
         (start || variant === 'cancel') && 'mr-auto',
         // The label on the content edge: the footer's padding plus the button's own, less the button's own
-        variant === 'cancel' && '-ml-4 max-[320px]:ml-0'
+        variant === 'cancel' && '-ml-4 max-[320px]:-ml-2'
       )}
     >
       <Button
