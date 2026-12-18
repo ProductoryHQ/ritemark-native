@@ -11,7 +11,7 @@ import { Icon } from '../ui/Icon'
 import { useBoardUi } from './boardUi'
 import { Tooltip } from '../ui/tooltip'
 import { CallActions, CheckList, StateGlyph, toneClass, useNow, usePresenter } from './CardParts'
-import { NEEDS, agentName, cardAgent, finishedLine, modifiedLine } from './taskCopy'
+import { NEEDS, agentName, askerName, cardAgent, finishedLine, modifiedLine } from './taskCopy'
 
 export function CallsView({ snapshot }: { snapshot: BoardSnapshot }) {
   const now = useNow()
@@ -50,7 +50,7 @@ export function CallsView({ snapshot }: { snapshot: BoardSnapshot }) {
         } else if (p.call === 'decision' && card.ask) {
           detail = (
             <div className="tb-sub">
-              {agent} asks: {card.ask.question}
+              {askerName(card, agent, (id) => snapshot.roles?.find((role) => role.id === id)?.name ?? null)} asks: {card.ask.question}
             </div>
           )
         } else if (p.call === 'needs-you') {
