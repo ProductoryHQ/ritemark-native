@@ -81,9 +81,10 @@ export function parseCodexConfig(text: string): CodexConfigReach {
     if (line.startsWith('[')) {
       current = null;
       // `[mcp_servers.figma]`, `["mcp_servers"."figma"]`, `[ plugins . "gmail@x" ]`, with or without a `# comment`
-      const header = /^\[\s*"?(mcp_servers|plugins)"?\s*\.\s*(?:"([^"]+)"|([A-Za-z0-9_-]+))\s*\]\s*(?:#.*)?$/.exec(line);
+      // The table's name bare or in matched quotes; an unmatched quote is no header (review 2 of #1394)
+      const header = /^\[\s*(?:"(mcp_servers|plugins)"|(mcp_servers|plugins))\s*\.\s*(?:"([^"]+)"|([A-Za-z0-9_-]+))\s*\]\s*(?:#.*)?$/.exec(line);
       if (header) {
-        current = { kind: header[1] === 'mcp_servers' ? 'mcp' : 'plugin', name: header[2] ?? header[3], enabled: true };
+        current = { kind: (header[1] ?? header[2]) === 'mcp_servers' ? 'mcp' : 'plugin', name: header[3] ?? header[4], enabled: true };
         tables.push(current);
       }
       continue;

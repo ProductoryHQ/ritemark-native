@@ -9,7 +9,7 @@ const React = await import('react')
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
 const { createElement } = React
 const { renderToStaticMarkup } = await import('react-dom/server')
-const { ReachTable, reachColumnStates } = await import('./ReachTable')
+const { ReachTable, reachColumnStates, openFileMessage } = await import('./ReachTable')
 
 const data = {
   ritemarkTools: [{ group: 'browser', name: 'browser_open', description: '' }, { group: 'board', name: 'card_add', description: '' }],
@@ -112,4 +112,42 @@ assert.match(narrow, new RegExp(`data-reach-block="claude-code"[^]*?Not signed i
 assert.ok(wide.includes(`data-reach-sign-in="claude-code"`) && wide.includes(signInLine), 'in the full table too')
 const chatgptOut = renderToStaticMarkup(createElement(ReachTable, { data: { ...data, fromFiles: { codex: [] } }, columns: ['codex'], states: { codex: 'signed-out' }, initialWidth: 400 }))
 assert.ok(!chatgptOut.includes('data-reach-sign-in') && chatgptOut.includes('No skills or connectors of its own found yet.'), 'ChatGPT signed out: none found, no sign-in line')
+// Review 2 of #1394
+// The sign-in line wins: never "none found" beside it in the table
+const signedOutTable = renderToStaticMarkup(createElement(ReachTable, { data: { ...data, fromFiles: { codex: [] } }, columns: ['claude-code', 'codex'], states: { 'claude-code': 'signed-out', codex: 'ready' }, initialWidth: 520 }))
+assert.ok(signedOutTable.includes('data-reach-sign-in="claude-code"') && !signedOutTable.includes('of their own found yet'), 'sign-in line alone')
+// No project skills at all: the narrow layout says so
+const noSkills = renderToStaticMarkup(createElement(ReachTable, { data: { ...data, projectSkills: [] }, columns: [...columns], states, initialWidth: 400 }))
+assert.match(noSkills, /data-reach-shared[^]*No skills in \.agents\/skills here yet\./)
+// An AI that can't start: no "Read from its last chat"
+const cantStart = renderToStaticMarkup(createElement(ReachTable, { data: { ...data, byRuntime: { gemini: { items: [], at: Date.now() } } }, columns: ['gemini'], states: { gemini: 'cant-start' }, initialWidth: 520 }))
+assert.ok(!cantStart.includes('Read from its last chat'))
+const readyAge = renderToStaticMarkup(createElement(ReachTable, { data: { ...data, byRuntime: { gemini: { items: [], at: Date.now() } } }, columns: ['gemini'], states: { gemini: 'ready' }, initialWidth: 520 }))
+assert.ok(readyAge.includes('Read from its last chat'))
+
+// "Open its file", clicked: the page sends only the AI's name; the host finds the file
+{
+  const { createDocument } = await import('@mixmark-io/domino')
+  const { flushSync } = await import('react-dom')
+  const { createRoot } = await import('react-dom/client')
+  const doc = createDocument('<!doctype html><html><body></body></html>') as unknown as Document
+  const host = doc.createElement('div')
+  doc.body.appendChild(host)
+  const globals = { document: doc, window: globalThis, HTMLIFrameElement: class {}, ResizeObserver: class { observe() {} disconnect() {} } }
+  Object.assign(globalThis, globals)
+  const sent: unknown[] = []
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(createElement(ReachTable, { data: { ...data, geminiFileFound: true }, columns: ['gemini'], states: { gemini: 'ready' }, initialWidth: 520, onOpenFile: (ai) => sent.push(openFileMessage(ai)) })))
+    const button = host.querySelector('button[aria-label="Open Gemini\'s file"]')!
+    assert.ok(button, 'the button is there')
+    const event = doc.createEvent('Event')
+    event.initEvent('click', true, true)
+    flushSync(() => button.dispatchEvent(event))
+    assert.deepEqual(sent, [{ type: 'reach:openFile', ai: 'gemini' }], 'only the AI, never a path')
+  } finally {
+    root.unmount()
+    for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key)
+  }
+}
 console.log('reachTable (webview): ok')

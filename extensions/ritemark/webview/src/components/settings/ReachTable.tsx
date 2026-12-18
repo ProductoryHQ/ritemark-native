@@ -7,7 +7,7 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AGENTS, type AgentId } from '../../../../src/agent/types'
-import { reachBlocks, reachLayout, reachTable, SHARED_TITLE, type ReachColumnFoot, type ReachColumnState, type ReachTableData, type ReachTableModel } from '../../../../src/runtime/reachTable'
+import { GROUP_TITLES, reachBlocks, reachLayout, reachTable, SHARED_TITLE, type ReachColumnFoot, type ReachColumnState, type ReachTableData, type ReachTableModel } from '../../../../src/runtime/reachTable'
 import type { GeminiSettingsStatus } from '../../../../src/gemini/geminiSettingsTypes'
 import { Button } from '../ui/button'
 import { Icon } from '../ui/Icon'
@@ -49,6 +49,11 @@ export function reachColumnStates(
     // OpenCode comes with Ritemark; it needs one of your API keys
     opencode: opencodeRow(settings as SettingsData, testResults).ready ? 'ready' : 'needs-key',
   }
+}
+
+/** What "Open its file" sends the host: only the AI's name; the host finds the file (review of #1394). */
+export function openFileMessage(ai: AgentId): { type: 'reach:openFile'; ai: AgentId } {
+  return { type: 'reach:openFile', ai }
 }
 
 /** A cell's mark: ✓ in ink, — muted, or nothing when the column's note says why it isn't known. */
@@ -132,9 +137,12 @@ export function ReachTable({ data, columns, states, onOpenFile, initialWidth = 0
   const fileFound = (id: AgentId) => Boolean(id === 'opencode' ? data.opencodeFileFound : id === 'gemini' ? data.geminiFileFound : false)
   const layout = reachLayout(width, columns.length)
   const blocks = reachBlocks(model)
+  // The narrow layout says so when the project has no skills at all (review 2 of #1394)
+  const noProjectSkills = model.groups.find((g) => g.id === 'project')?.rows.length === 0
   const age = (id: AgentId) => {
     const reported = data.byRuntime[id]
-    return reported && states[id] !== 'not-installed' ? `Read from its last chat here, ${ageWords(reported.at)}` : undefined
+    // Not for an AI that can't start here: its last chat isn't what it has now (review 2 of #1394)
+    return reported && model.feet[id]?.canRun !== false ? `Read from its last chat here, ${ageWords(reported.at)}` : undefined
   }
 
   return (
@@ -160,8 +168,9 @@ export function ReachTable({ data, columns, states, onOpenFile, initialWidth = 0
                   {group.title}
                 </th>
               </tr>
-              {group.rows.length === 0 && (
-                <tr><td colSpan={columns.length + 1} className="pb-2 text-[12px] text-[var(--r-ink-muted)]">{group.id === 'project' ? 'No skills in .agents/skills here yet.' : 'No skills or connectors of their own found yet.'}</td></tr>
+              {/* With a sign-in line in the group, it says it alone; never "none found" beside it (review 2 of #1394) */}
+              {group.rows.length === 0 && !(group.id === 'own' && columns.some((id) => model.feet[id]?.signIn)) && (
+                <tr><td colSpan={columns.length + 1} data-reach-empty className="pb-2 text-[12px] text-[var(--r-ink-muted)]">{group.id === 'project' ? 'No skills in .agents/skills here yet.' : 'No skills or connectors of their own found yet.'}</td></tr>
               )}
               {/* An AI signed out whose own list only a signed-in start gives: say how to see it (the Experience lead, #1394) */}
               {group.id === 'own' && columns.filter((id) => model.feet[id]?.signIn).map((id) => (
@@ -194,7 +203,7 @@ export function ReachTable({ data, columns, states, onOpenFile, initialWidth = 0
       ) : (
         // Below the breakpoint: what every AI here shares, once, then one short block per AI (the Experience lead, #1394)
         <div className="flex flex-col gap-3">
-          {blocks.shared.length > 0 && (
+          {(blocks.shared.length > 0 || noProjectSkills) && (
             <section data-reach-shared className="rounded-md border border-[var(--r-hairline)] px-3 py-2">
               <h4 className="m-0 text-[13px] font-semibold text-[var(--r-ink-strong)]">{SHARED_TITLE}</h4>
               {blocks.shared.map((group) => (
@@ -203,6 +212,12 @@ export function ReachTable({ data, columns, states, onOpenFile, initialWidth = 0
                   {group.rows.map((row) => <Row key={row.key} row={row} />)}
                 </div>
               ))}
+              {noProjectSkills && (
+                <div data-reach-group="project">
+                  <div className="pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-[0.5px] text-[var(--r-ink-muted)]">{GROUP_TITLES.project}</div>
+                  <div data-reach-empty className="text-[12px] text-[var(--r-ink-muted)]">No skills in .agents/skills here yet.</div>
+                </div>
+              )}
             </section>
           )}
           {columns.map((id) => {

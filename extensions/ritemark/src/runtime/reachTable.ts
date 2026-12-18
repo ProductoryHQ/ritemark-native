@@ -52,7 +52,7 @@ export interface ReachColumnFoot {
   signIn?: string;
   /** Said in the column, under its name, when the AI can't be read or isn't ready. */
   note?: string;
-  /** What it also offers that the table doesn't list as rows: its own commands and agents. */
+  /** Its commands, which the table doesn't list as rows ("and N commands"); agents aren't counted. */
   extras: number;
   /** A file kind opens the AI's own settings file; `fallback` is shown when it has none (else "No file yet"). */
   manage: { kind: 'link'; label: string; url: string } | { kind: 'file'; label: string; fallback?: { label: string; url: string } };
@@ -80,8 +80,8 @@ const RITEMARK_ROWS: Record<string, { name: string; source: string }> = {
 };
 
 /**
- * Where each AI's own things are managed: its own page, or OpenCode's file (the concept). `short` is the words under a
- * table column, whose heading already names the AI (the 520 px Settings column leaves each AI about 84 px).
+ * Where each AI's own things are managed: its own page (Claude, ChatGPT), or its settings file (OpenCode, Gemini; the
+ * Experience lead, #1394). Under a table column the page link reads "Manage ↗" (ReachTable.tsx's `short`).
  */
 export const MANAGE: Record<AgentId, ReachColumnFoot['manage']> = {
   'claude-code': { kind: 'link', label: 'Manage in Claude', url: 'https://claude.ai/settings/connectors' },
