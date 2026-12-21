@@ -5,6 +5,7 @@
  */
 import { memo, useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import { STARTERS } from '../../../../../src/roles/starters';
+import { RUNTIME_LABELS } from '../../../../../src/runtime/availability';
 import type { RoleFieldsV1 } from '../../../../../src/roles/teamTypes';
 import {
   Dialog,
@@ -21,6 +22,7 @@ import { Button } from '../../ui/button';
 import { Icon } from '../../ui/Icon';
 import { Input } from '../../ui/input';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '../../ui/popover';
+import { SegmentedControl } from '../../ui/segmented-control';
 import { Switch } from '../../ui/switch';
 import { Textarea } from '../../ui/textarea';
 import { Tooltip } from '../../ui/tooltip';
@@ -28,7 +30,15 @@ import { useAISidebarStore } from '../store';
 import { RoleRunsOnFields } from './RoleRunsOnFields';
 import { FaceAvatar } from './FaceAvatar';
 import { FACES } from './faces';
-import { toggleRoleSkill } from './teamModel';
+import {
+  TAKES_MESSAGES_CHOICES,
+  TAKES_MESSAGES_LABEL,
+  takesMessagesLine,
+  takesMessagesShown,
+  takesMessagesWakeTip,
+  toggleRoleSkill,
+} from './teamModel';
+import type { AgentId } from '../types';
 
 export const NEVER_LINE = 'Ritemark tells the AI this; your approval setting still decides what runs.';
 
@@ -38,6 +48,36 @@ const LABEL = 'block text-[12px] font-medium text-[var(--r-ink-body)]';
 /** Sprint 194 R8: the Writes first switch's two states (on is the default). */
 export const WRITES_FIRST_ON = 'On: it writes to you when it has something you can act on, at most once a day.';
 export const WRITES_FIRST_OFF = 'Only when I ask: what it drafts still waits for you, and its face shows it.';
+
+/**
+ * Sprint 193 Track B: Messages from other roles, under Writes first. `runtime` is the role's own AI; a role on the
+ * chat's AI (none named) can't be told ahead, so its choices are all open.
+ */
+export function RoleTakesMessages({ name, value, runtime, canRunUnattended, onChange }: {
+  name: string;
+  value: RoleFieldsV1['takesMessages'];
+  runtime: AgentId | undefined;
+  canRunUnattended: boolean;
+  onChange: (value: NonNullable<RoleFieldsV1['takesMessages']>) => void;
+}) {
+  const shown = takesMessagesShown(value, canRunUnattended);
+  const tip = runtime && !canRunUnattended ? takesMessagesWakeTip(RUNTIME_LABELS[runtime] ?? runtime) : undefined;
+  return (
+    <div role="group" aria-labelledby="role-takes-messages" aria-describedby="role-takes-messages-help">
+      <span id="role-takes-messages" className={LABEL}>{TAKES_MESSAGES_LABEL}</span>
+      <SegmentedControl
+        aria-label={TAKES_MESSAGES_LABEL}
+        className="mt-1.5"
+        value={shown}
+        onValueChange={(next) => onChange(next as NonNullable<RoleFieldsV1['takesMessages']>)}
+        options={TAKES_MESSAGES_CHOICES.map(({ value: choice, label }) => (
+          choice === 'wake' && tip ? { value: choice, label, disabled: true, tip } : { value: choice, label }
+        ))}
+      />
+      <p id="role-takes-messages-help" className="mt-1 text-[11px] text-[var(--r-ink-muted)]">{takesMessagesLine(name, shown)}</p>
+    </div>
+  );
+}
 
 const blank: RoleFieldsV1 = { name: '', face: 'aria', startsWithSkills: [], never: '', body: '' };
 
@@ -151,6 +191,7 @@ export function RoleSheet() {
   const close = useAISidebarStore((s) => s.closeRoleSheet);
   const makeRole = useAISidebarStore((s) => s.makeRole);
   const saveRole = useAISidebarStore((s) => s.saveRole);
+  const capabilities = useAISidebarStore((s) => s.runtimeCapabilities);
   const [fields, setFields] = useState<RoleFieldsV1>(blank);
 
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -163,7 +204,7 @@ export function RoleSheet() {
     let next: RoleFieldsV1 = blank;
     if (sheet.mode === 'edit') {
       const role = roles.find((r) => r.id === sheet.roleId);
-      if (role) next = { name: role.name, serves: role.serves, face: role.face, ...(role.runsOn ? { runsOn: role.runsOn } : {}), startsWithSkills: role.startsWithSkills, never: role.never, body: role.body, writesFirst: role.writesFirst !== false };
+      if (role) next = { name: role.name, serves: role.serves, face: role.face, ...(role.runsOn ? { runsOn: role.runsOn } : {}), startsWithSkills: role.startsWithSkills, never: role.never, body: role.body, writesFirst: role.writesFirst !== false, ...(role.takesMessages ? { takesMessages: role.takesMessages } : {}) };
     } else if (sheet.starter) {
       const s = STARTERS[sheet.starter];
       next = { name: s.name, face: s.face, startsWithSkills: s.startsWithSkills, never: s.never, body: s.body };
@@ -254,6 +295,13 @@ export function RoleSheet() {
               </div>
               <Switch id="role-writes-first" checked={fields.writesFirst !== false} onCheckedChange={(on) => set('writesFirst', on)} />
             </div>
+            <RoleTakesMessages
+              name={fields.name}
+              value={fields.takesMessages}
+              runtime={fields.runsOn?.runtime}
+              canRunUnattended={!fields.runsOn || capabilities[fields.runsOn.runtime]?.unattendedRun !== false}
+              onChange={(value) => set('takesMessages', value)}
+            />
           </DialogBody>
           <DialogFooter className={save?.error ? 'flex-wrap justify-between' : 'justify-between'}>
             {save?.error && <p role="alert" className="basis-full text-[12px] text-[var(--r-error)]">{save.error}</p>}
