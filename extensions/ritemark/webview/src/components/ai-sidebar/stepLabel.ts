@@ -220,6 +220,28 @@ export function visibleStepActivities(activities: AgentProgress[], workspacePath
   return visible;
 }
 
+/** #1322: how many of these steps the person said no to at the approval card. */
+export function declinedCount(activities: AgentProgress[]): number {
+  return activities.filter((activity) => activity.step?.status === 'declined').length;
+}
+
+/**
+ * #1322: the collapsed line of a turn's actions. A step the person said no to never counts as completed:
+ * "1 action · you said no", or "2 actions completed · you said no to 1" when some ran.
+ */
+export function actionsSummary(actions: number, declined: number): string | undefined {
+  const noun = (n: number) => `${n} action${n === 1 ? '' : 's'}`;
+  const refused = Math.min(Math.max(declined, 0), actions);
+  const done = actions - refused;
+  if (!refused) return done > 0 ? `${noun(done)} completed` : undefined;
+  return done > 0 ? `${noun(done)} completed · you said no to ${refused}` : `${noun(refused)} · you said no`;
+}
+
+/** #1322: a summary that names only what ran (a read count) still says the person said no to a step. */
+export function withDeclined(summary: string | undefined, declined: number): string | undefined {
+  return summary && declined > 0 ? `${summary} · you said no to ${declined}` : summary;
+}
+
 export function readSummary(activities: AgentProgress[], activeMs = 0): string | undefined {
   const paths = new Set<string>();
   for (const { step } of activities) {

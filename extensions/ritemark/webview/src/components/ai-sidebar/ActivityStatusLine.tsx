@@ -11,7 +11,7 @@ import { Button } from '../ui/button';
 import { Tooltip } from '../ui/tooltip';
 import { useActiveConversation, useAISidebarStore } from './store';
 import { activityHeadline } from './stepLabel';
-import { deriveActivityState, presentActivityState } from './activityState';
+import { deriveActivityState, presentActivityState, silentAfterNo } from './activityState';
 import { activeDurationMs } from './types';
 import { useReadyAlternative } from './TurnFailureCard';
 import {
@@ -110,9 +110,11 @@ export function ActivityStatusLine({ closesLiveStep = false, doneActions }: { cl
   // Sprint 194 (the Experience lead, 16 December 2026): a message a role wrote unasked has no "Done" under it, because
   // the person asked for nothing; its thumbs stay.
   const unasked = state === 'done' && last?.origin === 'role-first';
-  if (unasked) {
+  // #1323: after a step the person said no to, a turn with no words from the AI has no empty "Done" under it.
+  const quietAfterNo = state === 'done' && Boolean(last) && silentAfterNo(last);
+  if (unasked || quietAfterNo) {
     return doneActions ? (
-      <div className="flex min-h-6 items-center gap-1.5 px-1 text-[12px]" data-activity-state="done" data-unasked>
+      <div className="flex min-h-6 items-center gap-1.5 px-1 text-[12px]" data-activity-state="done" data-unasked={unasked || undefined} data-said-no={quietAfterNo || undefined}>
         {doneActions}
       </div>
     ) : null;

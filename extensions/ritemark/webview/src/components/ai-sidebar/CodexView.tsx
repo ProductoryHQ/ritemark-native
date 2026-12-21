@@ -8,7 +8,7 @@
 
 import { ActivityCard } from './ActivityCard';
 import { ActivityDetails } from './ActivityDetails';
-import { activityHeadline, readSummary, stepLabel, visibleStepActivities } from './stepLabel';
+import { actionsSummary, activityHeadline, declinedCount, readSummary, stepLabel, visibleStepActivities, withDeclined } from './stepLabel';
 import { LiveDeckSteps } from './LiveDeckSteps';
 import { useRef, useEffect, useState } from 'react';
 import { useAISidebarStore, useActiveConversation } from './store';
@@ -365,7 +365,9 @@ function ActivitySection({
   // that opens them says whose words they are (the Experience lead): "What ChatGPT said".
   const actions = activities.filter((activity) => activity.type !== 'error').length;
   const theirWords = actions < count ? `What ${runtimeLabel} said` : undefined;
-  const completed = actions > 0 ? `${actions} action${actions !== 1 ? 's' : ''} completed` : undefined;
+  // #1322: a step the person said no to is not counted as completed.
+  const declined = declinedCount(activities);
+  const completed = actionsSummary(actions, declined);
   const latestMessage = activityHeadline(activities[count - 1]);
 
   return (
@@ -389,7 +391,7 @@ function ActivitySection({
         <span className="text-[11px] opacity-50 truncate">
           {isRunning
             ? `${latestMessage}${count > 1 ? ` (${count} actions)` : ''}`
-            : theirWords ?? readSummary(activities, activeMs) ?? completed
+            : theirWords ?? withDeclined(readSummary(activities, activeMs), declined) ?? completed
           }
         </span>
       </button>
