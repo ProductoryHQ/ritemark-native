@@ -235,6 +235,54 @@
 .rh-file .rh-when { margin-left: auto; flex: none; font-size: 12px; color: var(--r-ink-muted); }
 .rh-all-documents { height: 24px; padding: 0; margin-top: 8px; font-size: 13px; color: var(--r-accent); }
 
+/* Sprint 193 (Track C): Between roles, right under Waiting for you. Rows on hairlines, as Last changed's; Stop and
+   Restart are quiet text buttons; a stopped row keeps its place in muted ink. Theme tokens only (Light and Dark). */
+.rh-sections > .rh-between:not(:first-child) { margin-top: 32px; }
+.rh-threads { list-style: none; margin: 6px 0 0; padding: 0; }
+.rh-threads > li + li { box-shadow: inset 0 1px var(--r-hairline); }
+.rh-thread-row { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.rh-desk .rh-thread-toggle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px;
+  margin: 0 -4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--r-ink-strong);
+  text-align: left;
+  font: 400 14px/20px var(--ritemark-ui-font-family);
+}
+.rh-desk .rh-thread-toggle:hover { background: var(--r-surface-soft); }
+.rh-thread-faces { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--r-ink-muted); }
+.rh-thread-copy { display: flex; flex-direction: column; min-width: 0; }
+.rh-thread-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.rh-thread-note { font: 400 13px/18px var(--ritemark-ui-font-family); color: var(--r-ink-muted); overflow-wrap: anywhere; }
+.rh-desk .rh-thread-action { flex: none; color: var(--r-ink-muted); font-weight: 500; }
+.rh-desk .rh-thread-action:hover { color: var(--r-ink-strong); }
+.rh-thread-state { flex: none; padding: 0 10px; font: 500 13px/28px var(--ritemark-ui-font-family); color: var(--r-ink-muted); }
+.rh-thread-stopped .rh-thread-line { color: var(--r-ink-muted); }
+.rh-thread-messages { padding: 4px 0 12px 32px; }
+.rh-thread-messages ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.rh-thread-message { display: flex; align-items: flex-start; gap: 10px; }
+.rh-thread-message-copy { flex: 1; min-width: 0; }
+.rh-thread-message-head { display: flex; align-items: baseline; gap: 8px; font: 600 13px/20px var(--ritemark-ui-font-family); color: var(--r-ink-strong); }
+.rh-thread-message-when { font-weight: 400; font-size: 12px; color: var(--r-ink-muted); }
+.rh-thread-message-text {
+  margin: 2px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--r-hairline-strong);
+  font: 400 14px/20px var(--ritemark-ui-font-family);
+  color: var(--r-ink-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rh-thread-restart { margin: 8px 0 0 20px; }
+.rh-all-threads { height: 24px; padding: 0; margin-top: 8px; font-size: 13px; color: var(--r-accent); }
+
 @container rh-desk (max-width: 407px) {
   .rh-file .rh-where { display: none; }
 }

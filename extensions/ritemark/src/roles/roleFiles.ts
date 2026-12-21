@@ -17,7 +17,7 @@ import { matterEngines, safeMatter } from '../utils/safeMatter';
 import { isRoleId, roleIdFromName } from './roleId';
 
 export { isRoleId, roleIdFromName };
-import type { RoleRunsOn } from './teamTypes';
+import { takesMessagesOf, type RoleRunsOn, type TakesMessages } from './teamTypes';
 import { isThinkingEffort } from '../runtime/thinkingEffort';
 export type { RoleRunsOn } from './teamTypes';
 import { isAgentId } from '../runtime/registry';
@@ -39,7 +39,7 @@ const yamlEngine = (matterEngines as {
 
 type Fields = Record<string, unknown>;
 
-const KNOWN_FIELDS = new Set(['name', 'serves', 'runsOn', 'startsWithSkills', 'never', 'getsWorkFrom', 'signedBy', 'face', 'writesFirst']);
+const KNOWN_FIELDS = new Set(['name', 'serves', 'runsOn', 'startsWithSkills', 'never', 'getsWorkFrom', 'signedBy', 'face', 'writesFirst', 'takesMessages']);
 
 export interface RoleFile {
   id: string;
@@ -55,6 +55,8 @@ export interface RoleFile {
   face: string;
   /** Sprint 194 R8: false = the role writes only when asked. Missing means true; only false is written. */
   writesFirst?: boolean;
+  /** Sprint 193 Track B: whether other roles' messages wake it. Missing or unknown means `wake`; `wake` isn't written. */
+  takesMessages?: TakesMessages;
   /** The role's instructions (Markdown after the frontmatter). */
   body: string;
   /** Fields Ritemark does not know, kept as written when it saves. */
@@ -175,6 +177,7 @@ export function parseRole(id: string, text: string): RoleFile {
     signedBy: str(fm, 'signedBy') || 'you',
     face: str(fm, 'face'),
     ...(fm.writesFirst === false || fm.writesFirst === 'false' ? { writesFirst: false } : {}),
+    ...(takesMessagesOf(fm.takesMessages) !== 'wake' ? { takesMessages: takesMessagesOf(fm.takesMessages) } : {}),
     body: parsed.content.replace(/^\n+/, ''),
     extra,
   };
@@ -194,6 +197,8 @@ export function serializeRole(role: RoleFile): string {
   fm.signedBy = role.signedBy || 'you';
   if (role.face) fm.face = role.face;
   if (role.writesFirst === false) fm.writesFirst = false;
+  const takesMessages = takesMessagesOf(role.takesMessages);
+  if (takesMessages !== 'wake') fm.takesMessages = takesMessages;
   for (const [k, v] of Object.entries(role.extra)) if (!KNOWN_FIELDS.has(k)) fm[k] = v;
   const yaml = yamlEngine.stringify(fm, { lineWidth: -1, noRefs: true }).replace(/\n+$/, '');
   const body = role.body.replace(/\r\n/g, '\n').replace(/^\n+/, '');
