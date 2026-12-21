@@ -8,7 +8,7 @@
 
 import { ActivityCard } from './ActivityCard';
 import { ActivityDetails } from './ActivityDetails';
-import { actionsSummary, activityHeadline, declinedCount, readSummary, stepLabel, visibleStepActivities, withDeclined } from './stepLabel';
+import { actionsSummary, declinedCount, readSummary, runningLine, stepLabel, visibleStepActivities, withDeclined } from './stepLabel';
 import { LiveDeckSteps } from './LiveDeckSteps';
 import { useRef, useEffect, useState } from 'react';
 import { useAISidebarStore, useActiveConversation } from './store';
@@ -136,6 +136,17 @@ export function getCompatibilityNotice(status: CodexSidebarStatus): {
   };
 }
 
+/**
+ * #1322 follow-up (the Chief of Staff): under a limit card, the provider's raw error ("Internal error: You exceeded
+ * your current quota…") is not kept as a row under "What OpenCode said"; the card already says it. Real steps stay,
+ * and any other failure keeps its error row.
+ */
+export function turnActivities(turn: Pick<CodexConversationTurn, 'activities' | 'result'>): CodexConversationTurn['activities'] {
+  return turn.result?.error && turn.result.errorKind === 'limit'
+    ? turn.activities.filter((activity) => activity.type !== 'error')
+    : turn.activities;
+}
+
 export function CodexTurn({
   turn,
   isMixedRuntime,
@@ -156,8 +167,9 @@ export function CodexTurn({
   onApprovePlan: (turnId: string) => void;
   onDiscardPlan: (turnId: string, feedback?: string) => void;
 }) {
-  const hasActivities = turn.activities.length > 0;
-  const hasNamedSteps = turn.activities.some((activity) => stepLabel(activity));
+  const activities = turnActivities(turn);
+  const hasActivities = activities.length > 0;
+  const hasNamedSteps = activities.some((activity) => stepLabel(activity));
   const rawPlanText = turn.planText || ((turn.result && !turn.result.error) ? turn.streamingText : '');
   const displayPlanText = extractPlanDisplayText(rawPlanText);
   // Only show plan cards when the user explicitly requested plan mode.
@@ -192,10 +204,10 @@ export function CodexTurn({
       )}
 
       {/* Collapsible activities */}
-      {hasNamedSteps && turn.isRunning && <ActivityDetails activities={turn.activities} running />}
+      {hasNamedSteps && turn.isRunning && <ActivityDetails activities={activities} running />}
       {hasActivities && !hasNamedSteps && (
         <ActivitySection
-          activities={turn.activities}
+          activities={activities}
           isRunning={turn.isRunning}
           runtimeLabel={runtimeLabel}
         />
@@ -279,7 +291,7 @@ export function CodexTurn({
 
       {hasNamedSteps && !turn.isRunning && (
         <ActivitySection
-          activities={turn.activities}
+          activities={activities}
           isRunning={false}
           runtimeLabel={runtimeLabel}
           activeMs={turn.result?.activityDurationMs}
@@ -368,7 +380,6 @@ function ActivitySection({
   // #1322: a step the person said no to is not counted as completed.
   const declined = declinedCount(activities);
   const completed = actionsSummary(actions, declined);
-  const latestMessage = activityHeadline(activities[count - 1]);
 
   return (
     <div className="rounded-md border border-transparent bg-transparent px-1">
@@ -390,7 +401,8 @@ function ActivitySection({
         )}
         <span className="text-[11px] opacity-50 truncate">
           {isRunning
-            ? `${latestMessage}${count > 1 ? ` (${count} actions)` : ''}`
+            // #1322 follow-up: the newest step that ran, with the no carried as the finished line does.
+            ? runningLine(activities)
             : theirWords ?? withDeclined(readSummary(activities, activeMs), declined) ?? completed
           }
         </span>

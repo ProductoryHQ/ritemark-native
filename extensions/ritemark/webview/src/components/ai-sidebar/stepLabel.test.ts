@@ -245,12 +245,13 @@ assert.deepEqual(visibleStepActivities([emptyThought, narration, assistantStart]
   const detail = (path: string, workspace?: string) => stepLabel(edit('completed', undefined, path), workspace)?.detail;
   assert.equal(detail(`${root}/drafts/chapter-2.md`, root), 'drafts/chapter-2.md');
   assert.equal(detail(`${root}/drafts/chapter-2.md`, `${root}/`), 'drafts/chapter-2.md');
-  assert.equal(detail('/Users/jane/Elsewhere/chapter-2.md', root), 'chapter-2.md', 'outside the project: the file name');
-  assert.equal(detail(`${root}/drafts/chapter-2.md`), 'chapter-2.md', 'no known project: the file name');
-  assert.equal(detail(`${root}-old/chapter-2.md`, root), 'chapter-2.md', 'a sibling folder is not the project');
+  assert.equal(detail(`${root}/chapter-2.md`, root), '', 'a file at the project top: the row already says its name');
+  assert.equal(detail('/Users/jane/Elsewhere/chapter-2.md', root), '', 'outside the project: the name only, so no details');
+  assert.equal(detail(`${root}/drafts/chapter-2.md`), '', 'no known project: the name only, so no details');
+  assert.equal(detail(`${root}-old/chapter-2.md`, root), '', 'a sibling folder is not the project: the name only');
   assert.equal(detail('C:\\Users\\jane\\book\\drafts\\chapter-2.md', 'c:\\Users\\jane\\book'), 'drafts/chapter-2.md');
   assert.equal(detail('drafts/chapter-2.md', root), 'drafts/chapter-2.md', 'already from the project folder');
-  assert.equal(detail('../secret/chapter-2.md', root), 'chapter-2.md');
+  assert.equal(detail('../secret/chapter-2.md', root), '');
   assert.equal(detail('Users/jane/Projects/book/drafts/chapter-2.md', root), 'drafts/chapter-2.md', 'the root without its leading slash, as seen live');
   const { projectPath } = await import('./stepLabel');
   assert.equal(projectPath(undefined, root), '');
@@ -258,7 +259,7 @@ assert.deepEqual(visibleStepActivities([emptyThought, narration, assistantStart]
     for (const file of ['/Users/jane/Projects/book/drafts/chapter-2.md', '/private/tmp/claude-501/edits1412/chapter-2.md', '/home/jane/chapter-2.md', 'C:\\Users\\jane\\chapter-2.md']) {
       for (const status of [undefined, 'completed', 'failed', 'declined'] as const) {
         const shown = stepLabel(edit(status, undefined, file), workspace)?.detail ?? '';
-        assert.ok(shown.endsWith('chapter-2.md') && !(workspace && shown.includes(workspace)), shown);
+        assert.ok((shown === '' || shown.endsWith('chapter-2.md')) && shown !== 'chapter-2.md' && !(workspace && shown.includes(workspace)), shown);
         assert.ok(!/^(?:[\\/]|Users[\\/]|private[\\/]|home[\\/]|[A-Z]:)/i.test(shown), `no path from the root in the details: ${shown}`);
       }
     }
@@ -314,5 +315,33 @@ assert.equal(declinedCount([
 assert.equal(withDeclined('Read 1 Word document · 8s', 1), 'Read 1 Word document · 8s · you said no to 1');
 assert.equal(withDeclined('Read 1 Word document', 0), 'Read 1 Word document');
 assert.equal(withDeclined(undefined, 1), undefined);
+
+// #1322 follow-up: the working line never takes a refused step's words.
+{
+  const { workingHeadline } = await import('./stepLabel');
+  const ran = progress({ id: 'w1', kind: 'edit', path: '/ws/chapter-2.md', status: 'completed' }, 'fileChange');
+  const refused = progress({ id: 'w2', kind: 'edit', change: 'delete', path: '/ws/old.md', status: 'declined' }, 'fileChange');
+  assert.equal(workingHeadline([ran, refused]), 'Changed chapter-2.md');
+  assert.equal(workingHeadline([refused]), '', 'nothing ran yet: plain Working');
+  assert.equal(workingHeadline([]), '');
+  const shellNo = progress({ id: 'w3', kind: 'shell', command: 'ls', status: 'declined' }, 'Bash');
+  assert.equal(workingHeadline([ran, refused, shellNo]), 'Changed chapter-2.md', 'every refused step is skipped');
+}
+
+// #1322 follow-up: a running turn's collapsed row names the newest step that ran and carries the no.
+{
+  const { runningLine } = await import('./stepLabel');
+  const ran = progress({ id: 'r1', kind: 'edit', path: '/ws/chapter-2.md', status: 'completed' }, 'fileChange');
+  const ran2 = progress({ id: 'r2', kind: 'edit', path: '/ws/notes.md', change: 'create', status: 'completed' }, 'fileChange');
+  const refused = progress({ id: 'r3', kind: 'edit', change: 'delete', path: '/ws/old.md', status: 'declined' }, 'fileChange');
+  const refused2 = progress({ id: 'r4', kind: 'edit', path: '/ws/a.md', status: 'declined' }, 'fileChange');
+  assert.equal(runningLine([ran, refused]), 'Changed chapter-2.md (1 action · you said no to 1)', 'ran + refused');
+  assert.equal(runningLine([refused]), 'You said no to deleting old.md', 'only refused');
+  assert.equal(runningLine([refused2, refused]), 'You said no to 2 actions', 'only refused, two');
+  assert.equal(runningLine([refused2, refused, { ...refused, step: { ...refused.step!, id: 'r5' } }]), 'You said no to 3 actions', 'only refused, three');
+  assert.equal(runningLine([ran]), 'Changed chapter-2.md', 'only ran: unchanged');
+  assert.equal(runningLine([ran, ran2]), 'Created notes.md (2 actions)', 'only ran: unchanged');
+  assert.doesNotMatch(runningLine([ran, refused]), /\(2 actions\)/, 'a count never sits next to a step that did not happen');
+}
 
 console.log('stepLabel tests passed.');
