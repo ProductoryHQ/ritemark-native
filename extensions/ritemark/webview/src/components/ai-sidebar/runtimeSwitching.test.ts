@@ -274,9 +274,9 @@ function testTranscriptRestorationUsesDurableBoundaryInsteadOfBanner() {
       [{
         turnId: 'turn-2',
         runtimeId: 'codex',
-        message: 'The previous agent did not return a saved answer. Some older messages were left out.',
+        message: "ChatGPT started over and doesn't see some older messages in this chat.",
       }],
-      'same-runtime fallback says only what was not carried over, never "Continuing with" (#1321)',
+      'same-runtime fallback says only what was not carried over, never "Continuing with" nor the unanswered line (#1321)',
     );
 
     // #1321: the history was carried over in full: no line at all.
@@ -285,7 +285,7 @@ function testTranscriptRestorationUsesDurableBoundaryInsteadOfBanner() {
       conversationId: 'conv-active',
       turnId: 'turn-3',
       runtimeId: 'gemini',
-      state: { mode: 'transcript-restored', truncated: false, unansweredPriorRequest: false },
+      state: { mode: 'transcript-restored', truncated: false, unansweredPriorRequest: true },
     });
     assert.equal(
       selectActiveConversation(useAISidebarStore.getState()).transcriptBoundaries.some(({ turnId }) => turnId === 'turn-3'),

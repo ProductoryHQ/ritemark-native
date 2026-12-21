@@ -318,6 +318,15 @@ async function run(): Promise<void> {
       unansweredPriorRequest: false,
     });
     assert.equal(geminiRestartRestored.revision, geminiRestart.revision, "Gemini's restart with the history carried over stays quiet");
+    const geminiRestartUnanswered = await controller.recordTranscriptRestored({
+      conversationId: firstRecord.conversationId,
+      bindingGeneration: firstRecord.bindingGeneration,
+      runtimeId: 'gemini',
+      turnId: 'gemini-restart',
+      truncated: false,
+      unansweredPriorRequest: true,
+    });
+    assert.equal(geminiRestartUnanswered.revision, geminiRestart.revision, 'an unanswered earlier request alone adds no line');
     const geminiRestartTruncated = await controller.recordTranscriptRestored({
       conversationId: firstRecord.conversationId,
       bindingGeneration: firstRecord.bindingGeneration,
@@ -330,7 +339,7 @@ async function run(): Promise<void> {
       geminiRestartTruncated.events
         .filter((event) => event.kind === 'boundary' && event.turnId === 'gemini-restart')
         .map((event) => event.kind === 'boundary' ? event.message : null),
-      ['Some older messages were left out.'],
+      ["Gemini started over and doesn't see some older messages in this chat."],
       'a restart that left part of the history out says only that, never "Continuing with"',
     );
     void geminiFinished;
