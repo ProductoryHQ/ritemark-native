@@ -112,7 +112,19 @@ assert.match(answer.text, /Checker wrote about Northwind follow-up/);
 const face = answer.querySelector('img')!.parentNode;
 assert.match(face.getAttribute('style') ?? '', /width:20px;height:20px/, 'the sender\'s 20px face');
 const cardLink = answer.querySelector('[data-role-message-card="n12abc"]')!;
-assert.equal(cardLink.tagName, 'BUTTON');
+// Inline in the header's sentence, so it wraps word by word: a link-role span right after "Checker wrote about ",
+// with no block or flex box around or on it.
+assert.equal(cardLink.tagName, 'SPAN');
+assert.equal(cardLink.getAttribute('role'), 'link');
+assert.equal(cardLink.getAttribute('tabindex'), '0');
+assert.match(cardLink.getAttribute('class') ?? '', /(^|\s)inline(\s|$)/);
+const sentence = cardLink.parentNode;
+assert.equal(sentence.tagName, 'SPAN');
+assert.equal(sentence.parentNode.hasAttribute('data-role-message-head'), true, 'the title sits in the header\'s own sentence');
+assert.match(sentence.innerHTML, /^Checker wrote about <span/, 'the title runs straight on from the words');
+for (const node of [cardLink, sentence]) {
+  assert.doesNotMatch(node.getAttribute('class') ?? '', /\b(block|inline-block|flex|inline-flex|grid)\b/, 'nothing makes the title its own block');
+}
 assert.equal(cardLink.text, 'Northwind follow-up');
 assert.equal(cardLink.getAttribute('aria-label'), 'Open the card Northwind follow-up');
 // In a narrow sidebar the header wraps instead of cutting the card name: no truncate or ellipsis anywhere in it, and
@@ -140,13 +152,18 @@ for (const node of [answer, ...answer.querySelectorAll('*')]) {
 // A message with no card: "Researcher wrote", no link; its line breaks kept.
 const plain = root.querySelector('[data-role-message="m-plain"]')!;
 assert.equal(plain.getAttribute('aria-label'), 'Researcher wrote');
-assert.equal(plain.querySelector('button'), null);
+assert.equal(plain.querySelector('[data-role-message-card]'), null);
 assert.match(plain.querySelector('[data-role-message-text]')!.getAttribute('class') ?? '', /whitespace-pre-wrap/);
 
 // The sent line: muted, the receiver's 16px face first, "Sent to Checker", a button with a name.
 const sent = root.querySelector('[data-sent-to-role="m-sent"]')!;
 assert.ok(sent);
 const sentButton = sent.querySelector('button')!;
+// The sent line's face and the received message's face share the role message's own left edge: no inset on either.
+const inset = /(^|\s)(px|pl|ml|mx|ps|ms)-(?!0(\s|$))\S+/;
+for (const node of [sent, sentButton, answer, head]) {
+  assert.doesNotMatch(node.getAttribute('class') ?? '', inset, `no left inset: ${node.getAttribute('class')}`);
+}
 assert.equal(sentButton.text.trim(), 'Sent to Checker');
 assert.equal(sentButton.getAttribute('aria-label'), 'Sent to Checker. Open the thread on Project home');
 assert.match(sentButton.getAttribute('class') ?? '', /text-\[var\(--r-ink-muted\)\]/);

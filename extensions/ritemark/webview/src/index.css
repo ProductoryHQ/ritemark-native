@@ -54,6 +54,7 @@
   a[href],
   .deck-wall [role="link"][data-href],
   .pv-now [role="link"][data-href],
+  [role="link"][data-role-message-card],
   label[for],
   summary,
   select,

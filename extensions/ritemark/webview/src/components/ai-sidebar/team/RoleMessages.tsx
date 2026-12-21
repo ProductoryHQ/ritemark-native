@@ -12,7 +12,9 @@ import { chatFontStyle } from '../ChatBubbles';
 import { FaceAvatar } from './FaceAvatar';
 import { roleWroteWords } from './roleMessagePlacement';
 
-const LINK = 'rm-focus-ring rounded-sm border-0 bg-transparent p-0 text-left font-medium text-[var(--r-ink-strong)] underline decoration-[var(--r-hairline-strong)] underline-offset-2 hover:text-[var(--r-accent)] hover:decoration-[var(--r-accent)]';
+const openCard = (cardId: string) => vscode.postMessage({ type: 'roles/openCard', cardId });
+
+const LINK = 'inline rm-focus-ring rounded-sm font-medium text-[var(--r-ink-strong)] underline decoration-[var(--r-hairline-strong)] underline-offset-2 hover:text-[var(--r-accent)] hover:decoration-[var(--r-accent)]';
 
 /** A message another role wrote to this one. */
 export function RoleMessageBubble({ message }: { message: RoleChatMessageV1 }) {
@@ -29,17 +31,25 @@ export function RoleMessageBubble({ message }: { message: RoleChatMessageV1 }) {
         {/* Wraps in a narrow sidebar, so the card name stays whole (the Experience lead); the face stays on the first line */}
         <span className="min-w-0 pt-px [overflow-wrap:anywhere]">
           {words.lead}
+          {/* Inline, so the line wraps word by word and the whole title stays the link (the Experience lead). A span with
+              the link role, not an <a href>: the webview host would treat a link's click as navigation. */}
           {words.card && cardId && (
-            <button
-              type="button"
+            <span
+              role="link"
+              tabIndex={0}
               data-role-message-card={cardId}
               aria-label={`Open the card ${words.card}`}
               title={`Open the card ${words.card}`}
               className={LINK}
-              onClick={() => vscode.postMessage({ type: 'roles/openCard', cardId })}
+              onClick={() => openCard(cardId)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                openCard(cardId);
+              }}
             >
               {words.card}
-            </button>
+            </span>
           )}
         </span>
       </div>
@@ -58,12 +68,13 @@ export function RoleMessageBubble({ message }: { message: RoleChatMessageV1 }) {
 export function SentToRoleLine({ message }: { message: RoleChatMessageV1 }) {
   const name = message.to.name;
   return (
-    <div data-sent-to-role={message.id} className="flex items-center px-1">
+    // Flush with the role's own messages and the received message's face (the Experience lead): no inset.
+    <div data-sent-to-role={message.id} className="flex items-center">
       <button
         type="button"
         aria-label={`Sent to ${name}. Open the thread on Project home`}
         title="Open the thread on Project home"
-        className="rm-focus-ring inline-flex items-center gap-1.5 rounded-sm border-0 bg-transparent px-1 py-0.5 text-[11px] leading-[1.4] text-[var(--r-ink-muted)] hover:text-[var(--r-accent)]"
+        className="rm-focus-ring inline-flex items-center gap-1.5 rounded-sm border-0 bg-transparent px-0 py-0.5 text-[11px] leading-[1.4] text-[var(--r-ink-muted)] hover:text-[var(--r-accent)]"
         onClick={() => vscode.postMessage({ type: 'roles/openThread', thread: message.thread })}
       >
         <FaceAvatar faceId={message.to.face} size={16} />
