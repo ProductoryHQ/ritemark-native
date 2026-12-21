@@ -615,6 +615,7 @@ function testDeclinedFileEditStep() {
   } as Parameters<typeof processAssistantMessage>[0], files, capture);
   const first = (id: string) => events.find((event) => event[5]?.id === id)?.[5];
   assert.deepEqual(first('toolu_edit_no'), { id: 'toolu_edit_no', kind: 'edit', path: '/ws/notes.md' }, 'the edit has a step from its start');
+  assert.equal(first('toolu_write_yes')?.change, 'create', 'a Write to a file that is not there makes it');
   markDeclinedToolUse('toolu_edit_no');
   processToolResultMessage({
     type: 'user',

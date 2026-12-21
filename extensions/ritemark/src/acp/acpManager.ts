@@ -799,6 +799,9 @@ export class AcpManager {
         if (kind) {
           let step: ToolStep = { id: update.toolCallId, kind, path: file, command: command ?? (kind === 'shell' ? tool : typeof raw?.pattern === 'string' ? raw.pattern : undefined) };
           if (kind === 'shell') step = commandStep(step, undefined, this.config.workspaceRoot, this.config.workspaceRoot);
+          // #1322: a refused delete or move says so ("You said no to deleting old.md").
+          const change = update.kind === 'delete' ? 'delete' : update.kind === 'move' ? 'move' : previous?.step.change;
+          if (kind === 'edit' && change) step = { ...step, change };
           const stepTool = documentTool ? 'read_document' : tool;
           if (update.status === 'completed' || update.status === 'failed') {
             const output = update.content?.length ? update.content : update.rawOutput;

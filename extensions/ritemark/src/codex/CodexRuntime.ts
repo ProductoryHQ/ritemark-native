@@ -165,8 +165,13 @@ export type CodexSidebarStatus = {
 /** #1322: a `fileChange` item's step (the first file it changes), so a no at the approval card reads as declined. */
 function fileChangeStep(item: { type?: string; id?: string; changes?: unknown }): ToolStep | undefined {
   if (item.type !== 'fileChange' || !item.id) return;
-  const first = Array.isArray(item.changes) ? (item.changes[0] as { path?: unknown } | undefined) : undefined;
-  return { id: item.id, kind: 'edit', path: typeof first?.path === 'string' && first.path ? first.path : undefined };
+  const first = Array.isArray(item.changes)
+    ? (item.changes[0] as { path?: unknown; kind?: { type?: unknown; move_path?: unknown } } | undefined)
+    : undefined;
+  const type = first?.kind?.type;
+  const change = type === 'add' ? 'create' : type === 'delete' ? 'delete'
+    : type === 'update' && typeof first?.kind?.move_path === 'string' && first.kind.move_path ? 'move' : undefined;
+  return { id: item.id, kind: 'edit', path: typeof first?.path === 'string' && first.path ? first.path : undefined, ...(change ? { change } : {}) };
 }
 export class CodexSession implements RuntimeSession {
   readonly agentId: AgentId = 'codex';

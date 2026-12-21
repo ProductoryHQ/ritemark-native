@@ -38,6 +38,7 @@ import type {
 import type { ExplicitThinkingEffort } from '../runtime/thinkingEffort';
 import { standaloneClaudeAuthenticationError } from '../runtime/runtimeErrorPresentation';
 import * as path from 'path';
+import { existsSync } from 'fs';
 import { traceClaude } from './agentTrace';
 import { claudeChangedFile, workspaceFilesOnly } from '../runtime/turnFiles';
 import { activeFileLines } from '../decks/currentSlide';
@@ -2091,7 +2092,8 @@ export function processAssistantMessage(
         } else {
           // #1322: a file change gets a step too, so a no at the approval card reaches the sidebar as declined.
           const changed = claudeChangedFile(block.name, block.input);
-          if (changed) step = { id: block.id, kind: 'edit', path: changed };
+          // A Write to a file that isn't there yet makes it: a no reads "You said no to creating notes.md".
+          if (changed) step = { id: block.id, kind: 'edit', path: changed, ...(block.name === 'Write' && path.isAbsolute(changed) && !existsSync(changed) ? { change: 'create' as const } : {}) };
         }
         if (step) {
           const steps = pendingSteps.get(filesModified) ?? new Map();

@@ -393,7 +393,7 @@ async function run() {
   // ── #1322: a file change the person said no to reads as declined, from the card's answer; an allowed one doesn't.
   {
     const { runtime, mock } = makeRuntime(['thread-a']);
-    const steps: Array<{ id: string; kind: string; status?: string; path?: string }> = [];
+    const steps: Array<{ id: string; kind: string; status?: string; path?: string; change?: string }> = [];
     const session = await openTurn(runtime, 'conv-a', {
       ...dummyConfig,
       onProgress: (p) => { if (p.step) steps.push(p.step); },
@@ -417,6 +417,12 @@ async function run() {
     assert.equal(last('p-no')?.status, 'declined', `got ${JSON.stringify(steps)}`);
     assert.equal(last('p-yes')?.status, 'completed');
     assert.equal(session._declinedItems.size, 0, 'each declined item is taken once');
+    // The kind of change comes with the item: a new file, a deleted one, a move.
+    for (const [kind, change] of [[{ type: 'add' }, 'create'], [{ type: 'delete' }, 'delete'], [{ type: 'update', move_path: '/ws/b.md' }, 'move']] as const) {
+      steps.length = 0;
+      mock.emit('item/started', { threadId: 'thread-a', turnId: 'turn-thread-a', item: { type: 'fileChange', id: `k-${change}`, changes: [{ path: '/ws/a.md', kind, diff: '' }], status: 'inProgress' } });
+      assert.equal(steps[0]?.change, change);
+    }
     console.log('✓ #1322: a rejected ChatGPT file change reads as declined');
   }
 

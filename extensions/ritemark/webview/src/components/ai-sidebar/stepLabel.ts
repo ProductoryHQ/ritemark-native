@@ -63,9 +63,11 @@ export function stepLabel(activity: AgentProgress) {
   const reason = step.warning?.trim();
   const detail = [path, command].filter(Boolean).join('\n');
   if (step.kind === 'edit') {
-    // #1322: a file change keeps the runtime's own row; only a no to it reads as a step of its own.
+    // #1322: a file change keeps the runtime's own row; only a no to it reads as a step of its own, in one plain
+    // sentence (the Experience lead): "You said no to changing chapter-2.md".
     if (!declined) return;
-    return { label: `You said no · change ${basename(path ?? '') || 'a file'}`, detail, warning, icon: 'file-text' as const };
+    const verb = step.change ? { create: 'creating', delete: 'deleting', move: 'moving' }[step.change] : 'changing';
+    return { label: `You said no to ${verb} ${basename(path ?? '') || 'a file'}`, detail, warning, icon: 'file-text' as const };
   }
   if (step.kind === 'shell') {
     const documents = activity.tool === 'Bash' && /\.(?:docx?|pdf|pptx?)(?=$|[\s"'\x60,;)\]])/i.test(command ?? '');

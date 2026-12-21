@@ -209,7 +209,10 @@ assert.deepEqual(visibleStepActivities([emptyThought, narration, assistantStart]
   const edit = (status?: ToolStep['status']) => progress({ id: 'p1', kind: 'edit', path: '/ws/notes.md', ...(status ? { status } : {}) }, 'fileChange');
   assert.equal(stepLabel(edit()), undefined, 'a running edit keeps its own words');
   assert.equal(stepLabel(edit('completed')), undefined, 'a finished edit keeps its own words');
-  assert.equal(stepLabel(edit('declined'))?.label, 'You said no · change notes.md');
+  assert.equal(stepLabel(edit('declined'))?.label, 'You said no to changing notes.md');
+  for (const [change, label] of [['create', 'You said no to creating notes.md'], ['delete', 'You said no to deleting notes.md'], ['move', 'You said no to moving notes.md']] as const) {
+    assert.equal(stepLabel(progress({ id: 'p1', kind: 'edit', path: '/ws/notes.md', status: 'declined', change }, 'fileChange'))?.label, label);
+  }
   assert.equal(stepLabel(edit('declined'))?.warning, false);
   const started = { ...edit(), type: 'tool_use' as const, message: 'Running: fileChange' };
   const merged = updateStep([started], { ...edit('declined'), type: 'done', message: 'Done: fileChange' });

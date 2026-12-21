@@ -10,6 +10,8 @@ export interface ToolStep {
   listing?: string[];
   /** `declined`: the person said no to this call at the approval card (#1230). */
   status?: 'completed' | 'failed' | 'declined';
+  /** An `edit` step's kind of change, when the runtime says (#1322): absent = a change to a file. */
+  change?: 'create' | 'delete' | 'move';
   warning?: string;
   units?: string;
 }

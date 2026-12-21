@@ -95,6 +95,8 @@ rl.on('line',(line)=>{
       // #1322: the person says no to one edit and yes to another; both edits are asked about.
       notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'e-no',title:'edit',status:'pending',kind:'edit',locations:[{path:'/ws/notes.md'}]}});
       notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'e-yes',title:'edit',status:'pending',kind:'edit',locations:[{path:'/ws/ok.md'}]}});
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'d1',title:'delete',status:'pending',kind:'delete',locations:[{path:'/ws/old.md'}]}});
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call_update',toolCallId:'d1',status:'failed'}});
       pending.set('perm-e1',()=>{
         send({jsonrpc:'2.0',id:'perm-e2',method:'session/request_permission',params:{sessionId:sid,toolCall:{toolCallId:'e-yes',title:'edit'},options:[{optionId:'yes',name:'Allow',kind:'allow_once'},{optionId:'no',name:'Reject',kind:'reject_once'}]}});
       });
@@ -342,6 +344,8 @@ async function run() {
     assert.equal(last('e-no')?.status, 'declined', `the refused edit reads as declined, got ${JSON.stringify(last('e-no'))}`);
     assert.equal(last('e-no')?.kind, 'edit');
     assert.equal(last('e-yes')?.status, 'completed', 'the allowed edit is not declined');
+    assert.equal(last('d1')?.change, 'delete', 'a delete keeps its kind of change to the end');
+    assert.equal(last('d1')?.status, 'failed', 'a delete nobody refused is not declined');
     mgr.dispose();
     console.log('✓ #1322: a rejected ACP edit reads as declined');
   }
