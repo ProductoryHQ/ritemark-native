@@ -47,8 +47,19 @@ printf 'Update the Telegram secrets for ProductoryHQ/ritemark-native too? [y/N] 
 IFS= read -r confirm || confirm=''
 case "$confirm" in
   y|Y|yes|YES)
+    # A command run through ssh gets no login profile, so Homebrew's folders are not on PATH and gh is not
+    # found (21 Dec 2026: the GitHub step failed this way twice). Look there before giving up.
+    if ! command -v gh >/dev/null 2>&1; then
+      for dir in ${RITEMARK_GH_SEARCH_DIRS:-/opt/homebrew/bin /usr/local/bin}; do  # tests pass their own folders
+        if [ -x "$dir/gh" ]; then PATH="$dir:$PATH"; break; fi
+      done
+    fi
+    if ! command -v gh >/dev/null 2>&1; then
+      echo "GitHub's gh tool isn't on this Mac's PATH, so the repository secrets were not set. Install it (brew install gh) and run this again." >&2
+      exit 1
+    fi
     if ! printf '%s' "$api_id" | gh secret set RITEMARK_TELEGRAM_API_ID --repo ProductoryHQ/ritemark-native >/dev/null 2>&1; then
-      echo "Could not set RITEMARK_TELEGRAM_API_ID in GitHub." >&2
+      echo "Could not set RITEMARK_TELEGRAM_API_ID in GitHub. Check that gh auth status works here; over SSH, unlock the keychain first (see the top of this script)." >&2
       exit 1
     fi
     if ! printf '%s' "$api_hash" | gh secret set RITEMARK_TELEGRAM_API_HASH --repo ProductoryHQ/ritemark-native >/dev/null 2>&1; then

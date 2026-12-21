@@ -237,6 +237,30 @@ source "$1"`;
   });
 });
 
+test('over ssh, with gh outside PATH, the GitHub step finds it in a Homebrew folder or says it is missing', { skip: process.platform === 'win32' }, () => {
+  fixture(dir => {
+    const file = path.join(dir, 'release.env').replace(/\\/g, '/');
+    const bin = path.join(dir, 'brew-bin');
+    const calls = path.join(dir, 'calls');
+    fs.mkdirSync(bin);
+    const run = (searchDirs: string) => spawnSync('/bin/bash', [path.join(scripts, 'set-telegram-app-identity.sh').replace(/\\/g, '/')], {
+      input: `${apiId}\n${apiHash}\ny\n`, encoding: 'utf8',
+      // PATH as a command run through ssh gets it: no Homebrew folder, so no gh.
+      env: { ...env, PATH: '/usr/bin:/bin', RITEMARK_RELEASE_ENV: file, RITEMARK_TEST_PIPED_INPUT: '1', RITEMARK_GH_SEARCH_DIRS: searchDirs },
+    });
+    const missing = run(path.join(dir, 'empty').replace(/\\/g, '/'));
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /gh tool isn't on this Mac's PATH/);
+    assertHidden(missing.stdout + missing.stderr);
+    // A stand-in gh in the Homebrew folder: records the secret names only, never contacts GitHub.
+    fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/bash\ncat >/dev/null\nprintf '%s\\n' "$3" >> "${calls.replace(/\\/g, '/')}"\n`, { mode: 0o755 });
+    const found = run(bin.replace(/\\/g, '/'));
+    assert.equal(found.status, 0, found.stdout + found.stderr);
+    assertHidden(found.stdout + found.stderr);
+    assert.equal(fs.readFileSync(calls, 'utf8'), 'RITEMARK_TELEGRAM_API_ID\nRITEMARK_TELEGRAM_API_HASH\n');
+  });
+});
+
 test('the helper refuses piped input without a terminal, so values are never echoed over a bare ssh', () => {
   const result = spawnSync('bash', [path.join(scripts, 'set-telegram-app-identity.sh').replace(/\\/g, '/')], {
     input: '12345\n' + '0'.repeat(32) + '\nn\n', encoding: 'utf8', env: { ...env, RITEMARK_RELEASE_ENV: '/nonexistent/release.env' },
