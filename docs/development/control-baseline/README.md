@@ -32,7 +32,7 @@ Run the script without `--compare` into an empty folder, open `<dir>/sheet.html`
 
 ## What the images depend on
 
-- **The Mac's display:** device pixels at 2×; a 1× screen draws other images.
+- **The Mac's display:** device pixels at 2×; a 1× screen draws other images. So the Mac mini, whose display is 1×, has its own set in `1x/`: the same states, captured there from main, which `control-states.mjs` uses by itself when the window's pixel ratio is 1 (Chief of Staff, 21 December 2026: the RC's check runs on the Mac mini, not as a MacBook step for Jarmo). The 1× set holds only states whose 2× image is approved here, so it approves nothing new; a change to a control's look retakes its images in both sets when both displays are at hand, and otherwise in the one the PR could reach, saying which in the PR.
 - **Focus emulation:** the script turns it on, so a hidden window draws its focus as a front one. A run with the window in front and one behind it should give the same images (S25; not run yet: a front run takes the screen).
 
 ## Where it runs
