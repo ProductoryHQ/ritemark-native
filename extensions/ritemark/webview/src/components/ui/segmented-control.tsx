@@ -16,12 +16,17 @@
 
 import * as React from 'react'
 import { cn } from '../../lib/utils'
+import { Tooltip } from './tooltip'
 
 export interface SegmentedOption {
   value: string
   label: React.ReactNode
   /** The `picture` variant's picture, drawn above the label. */
   picture?: React.ReactNode
+  /** This one choice can't be taken (Sprint 193: "Answer on its own" on an AI with no unattended run). */
+  disabled?: boolean
+  /** Why it can't: a tooltip over the choice. Its input lets the pointer through, so the hover reaches the cell. */
+  tip?: string
 }
 
 export interface SegmentedControlProps {
@@ -61,17 +66,20 @@ export function SegmentedControl({
         className
       )}
     >
-      {options.map((option) => (
-        <label key={option.value} className={cn('relative flex', picture ? 'flex-col items-stretch px-1.5 pb-2 pt-1.5' : 'items-center')}>
+      {options.map((option) => {
+        const off = disabled || Boolean(option.disabled)
+        const cell = (
+        <label key={option.value} className={cn('relative flex', picture ? 'flex-col items-stretch px-1.5 pb-2 pt-1.5' : 'items-center', option.disabled && !disabled && 'cursor-not-allowed opacity-50')}>
           <input
             type="radio"
             name={name}
             value={option.value}
             checked={value === option.value}
-            disabled={disabled}
+            disabled={off}
             onChange={() => onValueChange(option.value)}
             className={cn(
               'peer absolute inset-0 m-0 appearance-none outline-none rm-focus-ring transition-colors disabled:cursor-not-allowed',
+              option.tip && off && 'pointer-events-none',
               picture
                 ? 'rounded-[10px] checked:bg-accent-soft [&:not(:checked):not(:disabled)]:hover:bg-surface-soft'
                 : 'rounded-md checked:bg-surface checked:shadow-[0_0_0_1px_var(--r-hairline),0_1px_2px_rgba(30,27,75,0.06)] [&:not(:checked):not(:disabled)]:hover:bg-surface-soft'
@@ -90,7 +98,9 @@ export function SegmentedControl({
             {option.label}
           </span>
         </label>
-      ))}
+        )
+        return option.tip ? <Tooltip key={option.value} label={option.tip} side="top" asChild>{cell}</Tooltip> : cell
+      })}
     </div>
   )
 }
