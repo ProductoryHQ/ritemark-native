@@ -194,7 +194,8 @@ import { PhoneBots } from '../phone/phoneBots';
 import { RoleNameError, readRole, roleDir, saveRole } from '../roles/roleFiles';
 import { isRoleId } from '../roles/roleId';
 import { roleTaskSelection } from '../roles/roleTaskSelection';
-import type { RoleRunsOn } from '../roles/teamTypes';
+import type { RoleMessagesMessageV1, RoleRunsOn } from '../roles/teamTypes';
+import { cardIdsOf, roleChatMessages, withCardTitles } from '../roles/roleChatMessages';
 import { ROLES_LIST_WATCH_GLOBS, commentRoles, invalidateCommentRoles, roleChoice, roleFieldsFrom, rolesListMessage } from '../roles/rolesProtocol';
 import { RitemarkEditorProvider, chosenAI } from '../ritemarkEditor';
 import { STARTERS, type StarterId } from '../roles/starters';
@@ -478,6 +479,10 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
   private _quietDraftsListener: { dispose(): void } | undefined;
   /** Sprint 194 R8.3: the role whose chat the rail has in front, if any. */
   private _frontRoleId: string | undefined;
+  /** Sprint 193 (PR 2): the role whose chat asked for its messages with other roles; they are sent again when an inbox changes. */
+  private _messagesRoleId: string | undefined;
+  /** Sprint 193 (PR 2): the board's title for a card, for "Writer wrote about <card>"; null when it can't name it. */
+  private _cardTitle: ((cardId: string) => Promise<string | null>) | undefined;
   private readonly _conversationTitleGenerator: ConversationTitleGenerator;
   private _continuationHostSecretPromise: Promise<string> | null = null;
   /** Sprint 160 (#696): each sign-in card's line on the sheet ("didn't finish", "didn't open"), until the next sign-in. */
@@ -1052,6 +1057,32 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
           if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
           this._frontRoleId = typeof message.roleId === 'string' && isRoleId(message.roleId) ? message.roleId : undefined;
           void clearQuietForFront(this._frontRoleId, this._view?.visible === true);
+          break;
+        }
+        case 'roles/messages-request': {
+          // Sprint 193 (PR 2): a role's chat is in front; it shows that role's messages with other roles.
+          if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          this._messagesRoleId = typeof message.roleId === 'string' && isRoleId(message.roleId) ? message.roleId : undefined;
+          void this.refreshRoleMessages();
+          break;
+        }
+        case 'roles/openCard': {
+          // Sprint 193 (PR 2): the card a message between roles is about, opened as Sprint 194's step lines open it.
+          if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          if (typeof message.cardId === 'string' && /^[a-z0-9]{6}$/.test(message.cardId)) {
+            void Promise.resolve(vscode.commands.executeCommand('ritemark.roles.openStepCard', message.cardId))
+              .catch((error) => console.warn('[roles] open card failed', error));
+          }
+          break;
+        }
+        case 'roles/openThread': {
+          // Sprint 193 (PR 2): "Sent to Checker" opens the thread's row on Project home, unfolded (PR 4's command,
+          // called with the thread id as Home lists it: the messages' `thread`).
+          if (!this._isCurrentSidebarView(webviewView.webview, viewGeneration)) break;
+          const thread = typeof message.thread === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(message.thread) ? message.thread : null;
+          if (!thread) break;
+          void Promise.resolve(vscode.commands.executeCommand('ritemark.roles.openThread', thread))
+            .catch((error) => console.warn('[roles] open thread failed', error));
           break;
         }
         case 'roles/list-request': {
@@ -4423,6 +4454,36 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
 
   public setSourceReader(read: ReadSource): void {
     this._readSource = read;
+  }
+
+  /** Sprint 193 (PR 2): how the board names a card, for the messages between roles. */
+  public setCardTitleReader(read: (cardId: string) => Promise<string | null>): void {
+    this._cardTitle = read;
+  }
+
+  /**
+   * Sprint 193 (PR 2): send the role in front its messages from and to other roles, with names, faces and card
+   * titles. Called when its chat asks and whenever an inbox file changes.
+   */
+  public async refreshRoleMessages(): Promise<void> {
+    const roleId = this._messagesRoleId;
+    const root = this._roleProjectRoot();
+    const target = this._currentSidebarContext();
+    if (!roleId || !root || !target) return;
+    let messages = roleChatMessages(root, roleId);
+    const read = this._cardTitle;
+    if (read) {
+      const titles = new Map<string, string>();
+      await Promise.all(cardIdsOf(messages).map(async (id) => {
+        const title = await read(id).catch(() => null);
+        if (title) titles.set(id, title);
+      }));
+      messages = withCardTitles(messages, titles);
+    }
+    // The role in front may have changed while the board answered.
+    if (this._messagesRoleId !== roleId) return;
+    const payload: RoleMessagesMessageV1 = { type: 'roles/messages', roleId, messages };
+    void target.webview.postMessage(payload);
   }
 
   /** An ordinary click on a chat file link or path. */

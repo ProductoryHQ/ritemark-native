@@ -7,7 +7,7 @@ import type { AnswerFeedbackResult, AnswerReactionResult, AnswerReactionsMessage
  */
 
 import type { AgentId } from '../../../../src/agent/types';
-import type { RoleTurnContextMessageV1, RolesListMessageV1, TeamRoleV1 } from '../../../../src/roles/teamTypes';
+import type { RoleMessagesMessageV1, RoleTurnContextMessageV1, RolesListMessageV1, TeamRoleV1 } from '../../../../src/roles/teamTypes';
 import type { ReachSnapshotV1 } from '../../../../src/runtime/reach';
 import type { StartingPlacesByAgent, StartingReadyRequest } from '../../../../src/guidance/startingPlace';
 import type { ToolStep } from '../../../../src/runtime/toolStep';
@@ -626,6 +626,8 @@ export type ExtensionMessage =
   | { type: 'roles/save-failed'; requestId: string; message: string }
   | { type: 'roles/remove-failed'; roleId: string; message: string }
   | RoleTurnContextMessageV1
+  /** Sprint 193 (PR 2): the role in front's messages with other roles. */
+  | RoleMessagesMessageV1
   | ReachSnapshotV1
   | ({ type: 'codex-result'; turnId?: string; liveDeckSteps?: LiveDeckStep[]; status?: string; error?: string; errorKind?: RuntimeErrorKind; errorDetail?: RuntimeErrorDetail; rawError?: string } & ConversationScopedMessage)
   | ({ type: 'codex-approval'; approvalType: 'command' | 'fileChange'; requestId: string | number; command?: string; workingDir?: string; fileChanges?: Record<string, unknown> } & ConversationScopedMessage)
