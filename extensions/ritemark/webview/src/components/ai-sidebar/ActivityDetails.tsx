@@ -2,7 +2,7 @@
  * ActivityDetails — collapsible tool call list using native <details>/<summary>.
  */
 
-import { readSummary, stepLabel, visibleStepActivities } from './stepLabel';
+import { declinedCount, readSummary, stepLabel, visibleStepActivities, withDeclined } from './stepLabel';
 import { ActivityCard } from './ActivityCard';
 import { activeDurationMs } from './types';
 import { formatSeconds } from './activityState';
@@ -33,12 +33,15 @@ export function ActivityDetails({ activities, metrics, running }: ActivityDetail
   const duration = activeMs > 0 ? formatSeconds(activeMs / 1000) : null;
 
   const summaryParts = [`${stepCount} step${stepCount === 1 ? '' : 's'}`];
+  // #1322: the collapsed line says when the person said no to a step, as ChatGPT's and Gemini's do.
+  const declined = declinedCount(visible);
+  if (declined) summaryParts.push(declined === stepCount ? 'you said no' : `you said no to ${declined}`);
   if (duration) summaryParts.push(duration);
 
   return (
     <details className="mt-2 rounded-md border border-transparent text-[11px]">
       <summary className="cursor-pointer select-none text-[var(--r-ink-muted)] hover:text-[var(--r-ink-strong)]">
-        {readSummary(visible, activeMs) ?? `Activity (${summaryParts.join(' · ')})`}
+        {withDeclined(readSummary(visible, activeMs), declined) ?? `Activity (${summaryParts.join(' · ')})`}
       </summary>
       <div className="mt-1.5 ml-1 space-y-0.5 border-l border-[var(--r-hairline)] pl-2">
         {visible.map((a, i) => (
