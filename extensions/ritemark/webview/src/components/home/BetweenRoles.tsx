@@ -1,7 +1,7 @@
 /**
  * Sprint 193 (Track C): Project home's "Between roles", right under Waiting for you, shown only when a thread
  * between two roles exists (spec "The Between roles view"; the Experience lead, 21 December 2026).
- * - newest 5 rows, then Show all;
+ * - newest 5 rows, then Show all; once open, Show fewer in its place folds back to the newest 5;
  * - a row: the sender's face → the receiver's face, "Writer to Checker · Northwind follow-up · 4 messages", and
  *   Stop at the right (a quiet text button); a stopped row keeps its place in muted ink and reads "Stopped";
  * - a press on the row unfolds the thread in place, oldest first, each message with its face; in an unfolded
@@ -135,8 +135,11 @@ export function BetweenRoles({ threads, openThread, now }: { threads: HomeRoleTh
           <ThreadRow key={thread.id} thread={thread} open={open.has(thread.id)} onToggle={() => toggle(thread.id)} now={now} />
         ))}
       </ul>
-      {!showAll && threads.length > BETWEEN_ROLES_SHOWN && (
-        <Button variant="link" className="rh-all-threads" onClick={() => setShowAll(true)}>{words.showAll}</Button>
+      {/* Show all opens the list; in its place, Show fewer folds it back to the newest 5 (the Experience lead) */}
+      {threads.length > BETWEEN_ROLES_SHOWN && (
+        <Button variant="link" className="rh-all-threads" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+          {showAll ? words.showFewer : words.showAll}
+        </Button>
       )}
     </section>
   )

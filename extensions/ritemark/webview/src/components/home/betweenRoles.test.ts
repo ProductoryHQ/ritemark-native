@@ -4,6 +4,8 @@
  * a stopped row's "Stopped" and its 6-message note; a waiting message's note; a thread unfolded by
  * `ritemark.roles.openThread`, oldest first with faces; Restart only in an unfolded stopped thread.
  *
+ * Show fewer folds an open list back to 5; a later waiting day is in the person's locale.
+ *
  * Run: npx tsx --tsconfig webview/tsconfig.json webview/src/components/home/betweenRoles.test.ts
  */
 import assert from 'node:assert/strict'
@@ -23,7 +25,7 @@ const { createElement } = React
 const { renderToStaticMarkup } = await import('react-dom/server')
 const { parse } = await import('node-html-parser')
 const { HomeView } = await import('./HomePage')
-const { threadLine, threadNotes } = await import('./homeWords')
+const { homeDate, threadLine, threadNotes } = await import('./homeWords')
 
 const now = new Date(2026, 11, 21, 12, 0).getTime()
 const at = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
@@ -114,7 +116,10 @@ assert.equal(threadLine({ fromName: 'Editor', toName: 'Writer', cardTitle: null,
   // A deep link to the sixth shows them all, the sixth unfolded
   const linked = render(home({ betweenRoles: many, openThread: { id: 't5', at: 1 } }))
   assert.equal(linked.querySelectorAll('.rh-thread').length, 7)
-  assert.equal(linked.querySelector('.rh-all-threads'), null)
+  const fewer = linked.querySelector('.rh-all-threads')!
+  assert.equal(words(fewer), 'Show fewer', 'the open list: Show fewer where Show all was')
+  assert.equal(fewer.getAttribute('aria-expanded'), 'true')
+  assert.equal(root.querySelector('.rh-all-threads')!.getAttribute('aria-expanded'), 'false')
   assert.equal(linked.querySelector('[data-thread="t5"] .rh-thread-toggle')!.getAttribute('aria-expanded'), 'true')
 }
 
@@ -159,6 +164,12 @@ assert.equal(threadLine({ fromName: 'Editor', toName: 'Writer', cardTitle: null,
   const waiting = render(home({ betweenRoles: [thread('t1', { waitsUntil: '2026-12-22', waitingCount: 1 })] }))
   assert.deepEqual(waiting.querySelectorAll('.rh-thread-note').map(words), ['One message waits until tomorrow.'])
   assert.deepEqual(threadNotes({ stopped: false, atLimit: false, waitsUntil: '2026-12-22', waitingCount: 2 }, now), ['2 messages wait until tomorrow.'])
+  // A later day in the person's own locale, with Home's date format (no English weekday or month written in)
+  const later = new Date(2026, 11, 24).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
+  assert.deepEqual(threadNotes({ stopped: false, atLimit: false, waitsUntil: '2026-12-24', waitingCount: 1 }, now), [`One message waits until ${later}.`])
+  assert.equal(homeDate(new Date(2026, 11, 24)), later)
+  const nextYear = new Date(2027, 0, 4).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+  assert.deepEqual(threadNotes({ stopped: false, atLimit: false, waitsUntil: '2027-01-04', waitingCount: 1 }, now), [`One message waits until ${nextYear}.`], 'another year says the year')
 }
 
 // The tooltips' words (Radix renders them only when open, so they are checked as the words they are given)

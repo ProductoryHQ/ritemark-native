@@ -113,7 +113,12 @@ export function whenWords(iso: string, now: number, precision: 'minutes' | 'days
   if (days < 7) return `${days} days ago`
   if (days < 14) return 'last week'
   if (days < 60) return `${Math.floor(days / 7)} weeks ago`
-  return new Date(then).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+  return homeDate(new Date(then), true)
+}
+
+/** Home's dates in the person's own locale ("22 December", "December 22"), with the year when asked. */
+export function homeDate(at: Date, withYear = false): string {
+  return at.toLocaleDateString(undefined, withYear ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long' })
 }
 
 /**
@@ -344,6 +349,7 @@ export const BETWEEN_ROLES_WORDS = {
   stopped: 'Stopped',
   restart: 'Restart',
   showAll: 'Show all',
+  showFewer: 'Show fewer',
   /** The limit the Development manager set (16 December): `THREAD_HOP_LIMIT` in `roleThreads.ts`. */
   limit: 6,
 }
@@ -384,7 +390,7 @@ export function threadNotes(
     const [y, m, d] = thread.waitsUntil.split('-').map(Number)
     const when = thread.waitsUntil === tomorrow
       ? 'tomorrow'
-      : new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+      : homeDate(new Date(y, m - 1, d), y !== today.getFullYear())
     notes.push(thread.waitingCount === 1 ? `One message waits until ${when}.` : `${thread.waitingCount} messages wait until ${when}.`)
   }
   return notes
