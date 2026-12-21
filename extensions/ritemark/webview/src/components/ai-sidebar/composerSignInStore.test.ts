@@ -264,3 +264,87 @@ for (const runtime of ['gemini', 'opencode'] as const) {
   }
 }
 console.log('composer sign-in store tests passed');
+
+function limitChat() {
+  reset();
+  claudeReady();
+  state().selectRuntimeModel('claude-code', 'previous-claude-model');
+  const chat = state().conversations[chatId];
+  useAISidebarStore.setState({
+    codexModels: [{ id: 'alternate-model', label: 'Alternate', description: '' }],
+    conversations: {
+      ...state().conversations,
+      [chatId]: {
+        ...chat,
+        agentConversation: [{
+          id: 'limited-turn', conversationId: chatId, userPrompt: text, timestamp: 1,
+          isRunning: false, isPlan: false, planHandled: false, activities: [],
+          result: { error: 'At limit', errorKind: 'limit', errorDetail: { limit: 'plan' }, text: '', filesModified: [] },
+        }] as typeof chat.agentConversation,
+      },
+    },
+  });
+  posted.length = 0;
+}
+
+limitChat();
+assert.equal(state().startLimitSignIn('older-turn'), false);
+assert.equal(state().startLimitSignIn('limited-turn'), true);
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'codex');
+assert.equal(state().conversations[chatId].pendingRuntime.modelId, 'alternate-model');
+assert.equal(state().composerFill?.text, text);
+assert.equal(state().composerSignIn?.text, text);
+assert.equal(state().composerSignIn?.ready, false);
+assert.equal(state().startLimitSignIn('limited-turn'), false);
+assert.equal(posted.filter(m => m.type === 'composer:sign-in').length, 1);
+sendIfReady();
+assert.equal(sent().length, 0);
+const limitReady = result('ready');
+readReady();
+state().handleExtensionMessage(limitReady);
+assert.equal(state().composerSignIn?.ready, true);
+sendIfReady('previous composer draft');
+assert.equal(state().composerSignIn?.ready, true, 'wait for the card fill to render');
+sendIfReady();
+sendIfReady();
+assert.deepEqual(sent().map(m => [m.agentId, m.displayPrompt]), [['codex', text.trim()]]);
+assert.equal(state().composerSignIn, null);
+assert.equal(state().limitSignInFailures[chatId], undefined);
+
+for (const outcome of ['cancel', 'stopped', 'failed', 'timed-out', 'could-not-start'] as const) {
+  limitChat();
+  assert.equal(state().startLimitSignIn('limited-turn'), true);
+  const oldReady = result('ready');
+  if (outcome === 'cancel') state().cancelComposerSignIn();
+  else state().handleExtensionMessage(result(outcome));
+  assert.equal(state().composerSignIn, null);
+  assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'claude-code');
+  assert.equal(state().conversations[chatId].pendingRuntime.modelId, 'previous-claude-model');
+  assert.deepEqual(state().limitSignInFailures[chatId], { turnId: 'limited-turn', runtimeId: 'codex' });
+  assert.equal(state().composerSignInFailure, null, 'the card owns the failure line');
+  assert.equal(state().composerDrafts[chatId], text);
+  state().handleExtensionMessage(oldReady);
+  sendIfReady();
+  assert.equal(sent().length, 0);
+  assert.equal(state().startLimitSignIn('limited-turn'), true);
+  assert.equal(state().limitSignInFailures[chatId], undefined);
+}
+
+limitChat();
+assert.equal(state().startLimitSignIn('limited-turn'), true);
+useAISidebarStore.setState({ conversations: { ...state().conversations, other: createConversationState('other') } });
+state().switchConversation('other');
+assert.equal(state().composerSignIn, null);
+assert.equal(state().conversations[chatId].pendingRuntime.runtimeId, 'claude-code');
+assert.equal(state().conversations[chatId].pendingRuntime.modelId, 'previous-claude-model');
+assert.equal(state().activeConversationId, 'other');
+
+limitChat();
+state().handleExtensionMessage({ type: 'codex:status', status: { ...codexStatus, state: 'disabled' } });
+assert.equal(state().startLimitSignIn('limited-turn'), true);
+assert.equal(state().composerSignIn?.runtimeId, 'gemini');
+state().handleExtensionMessage({ type: 'gemini:availability', availability: geminiReady });
+state().handleExtensionMessage(result('ready'));
+state().sendAfterComposerSignIn(text, false, () => state().sendGeminiMessage(text.trim()));
+assert.deepEqual(sent().map(m => [m.agentId, m.displayPrompt]), [['gemini', text.trim()]]);
+console.log('limit card sign-in store tests passed');

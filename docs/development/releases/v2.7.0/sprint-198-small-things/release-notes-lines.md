@@ -4,6 +4,8 @@ Draft by the Development manager, 18 December 2026, written by the `release-note
 
 ## Smaller changes
 
+- **Keep going when Claude's limit runs out.** Choose **Continue with ChatGPT**, sign in, and your message goes to ChatGPT. Any ChatGPT plan works, free included.
+- **Feedback after a limit takes one press.** The form already says what happened; add more if you like.
 - **See what each AI can use.** Settings › AI accounts shows one table with what Claude, ChatGPT, Gemini and OpenCode can each reach: Ritemark's own tools, your project's skills and each AI's own connectors. Each AI still manages its own.
 - **Waiting for you names who answered.** When a role answers a comment, Home says "Checker replied in Handover proposal", with the role's face.
 - **Gemini installed with Homebrew works.** Ritemark finds it and checks Google's signature. Before this, it said Gemini wasn't installed.

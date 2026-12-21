@@ -30,3 +30,15 @@ export function composerSendMode(
   return allKnownAndNoneReady(availabilities)
     && canSignInFromComposer(runtimeId, availabilities) ? 'sign-in-and-send' : 'send';
 }
+
+/** Claude is signed in, but cannot take this turn while its plan is at its limit. */
+export function limitSignInAlternative(availabilities: RuntimeAvailabilities): 'codex' | 'gemini' | undefined {
+  const alternatives: RuntimeAvailabilities = {
+    ...availabilities,
+    'claude-code': { state: 'disabled', usable: false, detail: null },
+  };
+  if (composerSendMode('codex', alternatives, false) === 'sign-in-and-send') return 'codex';
+  if (['disabled', 'not-installed', 'broken'].includes(alternatives.codex.state)
+    && !alternatives.gemini.getAgent
+    && composerSendMode('gemini', alternatives, false) === 'sign-in-and-send') return 'gemini';
+}

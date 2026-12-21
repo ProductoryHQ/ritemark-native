@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { composerSendMode, firstSignInRuntime } from './composerSignIn';
+import { composerSendMode, firstSignInRuntime, limitSignInAlternative } from './composerSignIn';
 import type { RuntimeAvailability } from './runtimeAvailability';
 
 const unavailable: RuntimeAvailability = { state: 'not-installed', usable: false, detail: null };
@@ -36,4 +36,17 @@ for (const availabilities of [
 const openCodeOff = { ...allSignedOut, opencode: { ...unavailable, state: 'disabled' } as const };
 assert.equal(firstSignInRuntime(openCodeOff), 'codex');
 assert.equal(composerSendMode('codex', openCodeOff, false), 'sign-in-and-send');
+
+const limitedClaude = { ...allSignedOut, 'claude-code': ready };
+assert.equal(limitSignInAlternative(limitedClaude), 'codex');
+assert.equal(limitSignInAlternative({ ...limitedClaude, codex: { ...signedOut, state: 'auth-in-progress' } }), 'codex');
+assert.equal(limitSignInAlternative({ ...limitedClaude, codex: unavailable }), 'gemini');
+assert.equal(limitSignInAlternative({ ...limitedClaude, codex: unavailable, gemini: { ...signedOut, getAgent: true } }), undefined);
+assert.equal(limitSignInAlternative({ ...limitedClaude, codex: unavailable, gemini: unavailable }), undefined);
+assert.equal(limitSignInAlternative({ ...limitedClaude, gemini: ready }), undefined);
+assert.equal(limitSignInAlternative({ ...limitedClaude, opencode: ready }), undefined);
+assert.equal(limitSignInAlternative({ ...limitedClaude, codex: ready }), undefined);
+assert.equal(limitSignInAlternative({ ...limitedClaude, codex: checking }), undefined);
+assert.equal(limitSignInAlternative({ ...limitedClaude, gemini: probeError }), undefined);
+assert.equal(limitSignInAlternative({ ...limitedClaude, codex: unavailable, gemini: unavailable, 'claude-code': signedOut }), undefined);
 console.log('composer sign-in modes passed');

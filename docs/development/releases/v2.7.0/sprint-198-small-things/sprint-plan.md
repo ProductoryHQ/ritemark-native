@@ -1,6 +1,6 @@
 # Sprint 198 · Small things, and the runtimes
 
-**Status: APPROVED by the Development manager, 18 December 2026.** The 2.7 release plan is approved by Jarmo ("jah kinnitan", 16 December), and this sprint is in it (`docs/development/releases/v2.7.0/release-plan.md`, row 198), so the Development manager approves and starts it (cross-repo rule 7). Three issues found after the release plan are taken by the Chief of Staff's word. #1373 waits for Jarmo's (see "Added after the release plan").<br>
+**Status: APPROVED by the Development manager, 18 December 2026.** The 2.7 release plan is approved by Jarmo ("jah kinnitan", 16 December), and this sprint is in it (`docs/development/releases/v2.7.0/release-plan.md`, row 198), so the Development manager approves and starts it (cross-repo rule 7). Three issues found after the release plan are taken by the Chief of Staff's word. #1373 was approved by Jarmo for 2.7 on 21 December (see "Added after the release plan").<br>
 **Release:** v2.7.0, Team A. Each piece is its own PR, landed in between Sprints 195–197 (release plan, Order 2).<br>
 **Branch:** `plan-198-small-things` for this plan; each PR on its own branch `sprint-198-<topic>` off `main`.<br>
 **Tier:** shell-tier are:
@@ -30,7 +30,7 @@ Everything else is extension-tier.
 **Still open:**
 - **PR 8 (#541, #703):** starts after 1 January, with Jarmo's key and Windows PC.
 - **#1345:** the real-pointer check is on the 2.7 RC checklist, using the MacBook's trackpad. CDP input showed that the webview gets no event on a one-jump exit. If a real pointer also leaves the tooltip open, the fix is the Experience lead's workbench patch.
-- **#1373:** waits for Jarmo.
+- **#1373:** approved on 21 December; implemented on `sprint-198-limit-signin`; Development manager review, full QA and screen checks pending.
 - **ACP SDK 2.x:** moved to the 2.8 row (`research/acp-sdk-2.md`).
 - **#1321:** the Agents team's.
 
@@ -131,11 +131,11 @@ The issue leaves the way open. Either VS Code's text search skips cloud-only fil
 - **#1345:** a tooltip in the AI column stays open when the pointer leaves the column in one jump. Fix it in the shared tooltip.
 - **#1354:** a skill added while a role's sheet is open doesn't show in that sheet until it is reopened. The triage routine already opened agent PR #1356 for it; that PR is reviewed and finished, not rebuilt.
 
-**Proposed, waiting for Jarmo (a new user path, so a scope change under rule 7; the Chief of Staff asks him, recommending yes):**
+**Taken (Jarmo, 21 December 2026):**
 - **#1373: the usage-limit card offers the other AI even when it isn't signed in yet.**
   - Why: newcomers stop at Claude's usage limit. In week 51, 2 of 5 first senders hit it 11 times (User lead).
-  - The card offers **Sign in to ChatGPT and continue**, through Sprint 196's shared sign-in.
-  - The feedback form opened from a failure card comes pre-filled.
+  - The newest Claude plan-limit card offers **Continue with ChatGPT**, through Sprint 196's shared sign-in, or Gemini when ChatGPT cannot be offered and Gemini is installed.
+  - The feedback form opened from a plan-limit or busy card comes pre-filled.
 
 ## Tests
 
@@ -148,7 +148,7 @@ The issue leaves the way open. Either VS Code's text search skips cloud-only fil
 - PRs 1–6 are merged, each with its Review record.
 - PR 7 is merged or moved to 2.8 on the roadmap.
 - PR 8's code is merged, and its live check is done with Jarmo.
-- #1346, #1345 and #1354 are merged. #1373 is merged if Jarmo takes it.
+- #1346, #1345 and #1354 are merged. #1373 is merged.
 - The release notes' lines are in `release-notes-lines.md`.
 
 ## The Experience lead's answers (18 December 2026)

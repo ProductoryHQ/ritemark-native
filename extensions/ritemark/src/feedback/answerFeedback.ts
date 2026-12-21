@@ -1,4 +1,5 @@
 import type { AgentId } from '../agent/types';
+import { failureFeedbackPrefill } from './feedbackQuoteSafety';
 import type { FeedbackEvent } from '../analytics/consent';
 import { isConversationId, type AssistantMessageEventV1, type ConversationRecordV1 } from '../conversations/types';
 import type { GuidanceStore } from '../guidance/guidanceStore';
@@ -24,12 +25,20 @@ function decodeReference(raw: unknown): AnswerFeedbackTarget | null {
   return { conversationId, turnId };
 }
 
-export function decodeSidebarFeedbackOpen(raw: unknown): OpenAnswerFeedbackMessage['options'] | null {
-  const { from, kind, turn, withAnswer, text, quote } = recordOf(raw);
+type SidebarFeedbackOpenOptions = Exclude<OpenAnswerFeedbackMessage['options'], { from: 'failure_card' }>
+  | { from: 'failure_card'; quote?: { title: string; line: string }; text?: string };
+
+export function decodeSidebarFeedbackOpen(raw: unknown): SidebarFeedbackOpenOptions | null {
+  const { from, kind, turn, withAnswer, text, quote, failure } = recordOf(raw);
   if (from === 'failure_card') {
     const { title, line } = recordOf(quote);
     // The sheet independently validates the quote's contents and bounds.
-    return typeof title === 'string' && typeof line === 'string' ? { from, quote: { title, line } } : { from };
+    const prefill = failureFeedbackPrefill(failure);
+    return {
+      from,
+      ...(typeof title === 'string' && typeof line === 'string' ? { quote: { title, line } } : {}),
+      ...(prefill ? { text: prefill } : {}),
+    };
   }
   if (from !== 'thumb' || kind !== 'ai-issue' || withAnswer !== true || typeof text !== 'string' || text.length > MAX_FEEDBACK_TEXT) return null;
   const ref = decodeReference(turn);

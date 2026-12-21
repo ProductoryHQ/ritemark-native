@@ -232,3 +232,23 @@ test('Add this answer resolves the selected completed turn, never the chat’s l
   });
   assert.deepEqual(decodeSidebarFeedbackOpen({ from: 'failure_card' }), { from: 'failure_card' });
 });
+
+test('failure feedback derives its prefill from the runtime and limit allow-list', () => {
+  for (const [runtimeId, name, plan] of [
+    ['claude-code', 'Claude', "I hit Claude's usage limit."],
+    ['codex', 'ChatGPT', "I hit ChatGPT's usage limit."],
+    ['gemini', 'Gemini', "I hit Gemini's usage limit."],
+    ['opencode', 'OpenCode', "I hit a model's usage limit in OpenCode."],
+  ]) {
+    for (const [limit, line] of [['plan', plan], ['busy', `${name} was busy and turned my request away.`]]) {
+      assert.deepEqual(decodeSidebarFeedbackOpen({
+        from: 'failure_card', failure: { runtimeId, limit, model: 'private-model', path: '/private/file' }, text: 'untrusted text',
+      }), { from: 'failure_card', text: line + '\n' });
+    }
+  }
+  for (const failure of [undefined, null, { runtimeId: 'other', limit: 'plan' },
+    { runtimeId: 'claude-code', limit: 'quota' }, { runtimeId: 'codex', limit: 'credits' },
+    { runtimeId: 'constructor', limit: 'busy' }, { runtimeId: 'gemini' }]) {
+    assert.deepEqual(decodeSidebarFeedbackOpen({ from: 'failure_card', failure, text: 'untrusted text' }), { from: 'failure_card' });
+  }
+});
