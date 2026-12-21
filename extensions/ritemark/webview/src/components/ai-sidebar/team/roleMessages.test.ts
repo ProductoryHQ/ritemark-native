@@ -115,6 +115,16 @@ const cardLink = answer.querySelector('[data-role-message-card="n12abc"]')!;
 assert.equal(cardLink.tagName, 'BUTTON');
 assert.equal(cardLink.text, 'Northwind follow-up');
 assert.equal(cardLink.getAttribute('aria-label'), 'Open the card Northwind follow-up');
+// In a narrow sidebar the header wraps instead of cutting the card name: no truncate or ellipsis anywhere in it, and
+// the face stays top-aligned on the first line.
+const head = answer.querySelector('[data-role-message-head]')!;
+for (const node of [head, ...head.querySelectorAll('*')]) {
+  const cls = node.getAttribute('class') ?? '';
+  assert.doesNotMatch(cls, /\b(truncate|text-ellipsis|whitespace-nowrap|line-clamp-\d+)\b/, `the header wraps: ${cls}`);
+  assert.doesNotMatch(node.getAttribute('style') ?? '', /text-overflow|white-space:\s*nowrap/);
+}
+assert.match(head.getAttribute('class') ?? '', /\bitems-start\b/, 'the face is top-aligned');
+assert.equal(head.firstChild && (head.childNodes[0] as unknown as { querySelector(s: string): unknown }).querySelector('img') !== null, true, 'the face comes first');
 const quote = answer.querySelector('[data-role-message-text]')!;
 assert.equal(quote.tagName, 'BLOCKQUOTE');
 assert.equal(quote.text, 'Two numbers are off.');

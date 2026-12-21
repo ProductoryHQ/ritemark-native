@@ -24,9 +24,10 @@ export function RoleMessageBubble({ message }: { message: RoleChatMessageV1 }) {
       aria-label={`${words.lead}${words.card ?? ''}`}
       className="flex flex-col items-start gap-1.5"
     >
-      <div className="flex min-w-0 max-w-full items-center gap-1.5 text-[12px] leading-[1.45] text-[var(--r-ink-muted)]">
+      <div data-role-message-head className="flex min-w-0 max-w-full items-start gap-1.5 text-[12px] leading-[1.45] text-[var(--r-ink-muted)]">
         <FaceAvatar faceId={message.from.face} size={20} />
-        <span className="min-w-0 truncate">
+        {/* Wraps in a narrow sidebar, so the card name stays whole (the Experience lead); the face stays on the first line */}
+        <span className="min-w-0 pt-px [overflow-wrap:anywhere]">
           {words.lead}
           {words.card && cardId && (
             <button
