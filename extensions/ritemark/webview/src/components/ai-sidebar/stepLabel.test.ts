@@ -204,21 +204,39 @@ const narration: AgentProgress = { ...emptyThought, message: 'I will check the a
 const assistantStart: AgentProgress = { ...emptyThought, type: 'tool_use', tool: 'agentMessage' };
 assert.deepEqual(visibleStepActivities([emptyThought, narration, assistantStart], undefined, true), [narration]);
 
-// #1322: a file change keeps the runtime's own row; a no to it reads as a no, and its start and end merge into one row.
+// #1322: a file change names only its file, as a read does; a no to it is one plain sentence; its start and end are one row.
 {
-  const edit = (status?: ToolStep['status']) => progress({ id: 'p1', kind: 'edit', path: '/ws/notes.md', ...(status ? { status } : {}) }, 'fileChange');
-  assert.equal(stepLabel(edit()), undefined, 'a running edit keeps its own words');
-  assert.equal(stepLabel(edit('completed')), undefined, 'a finished edit keeps its own words');
+  const edit = (status?: ToolStep['status'], change?: ToolStep['change'], path = '/ws/notes.md') =>
+    progress({ id: 'p1', kind: 'edit', path, ...(status ? { status } : {}), ...(change ? { change } : {}) }, 'fileChange');
+  assert.equal(stepLabel(edit())?.label, 'Changing notes.md');
+  assert.equal(stepLabel(edit('completed'))?.label, 'Changed notes.md');
+  assert.equal(stepLabel(edit('completed', 'create'))?.label, 'Created notes.md');
+  assert.equal(stepLabel(edit('completed', 'delete'))?.label, 'Deleted notes.md');
+  assert.equal(stepLabel(edit('completed', 'move'))?.label, 'Moved notes.md');
+  assert.equal(stepLabel(edit('failed'))?.label, "Couldn't change notes.md");
   assert.equal(stepLabel(edit('declined'))?.label, 'You said no to changing notes.md');
-  for (const [change, label] of [['create', 'You said no to creating notes.md'], ['delete', 'You said no to deleting notes.md'], ['move', 'You said no to moving notes.md']] as const) {
-    assert.equal(stepLabel(progress({ id: 'p1', kind: 'edit', path: '/ws/notes.md', status: 'declined', change }, 'fileChange'))?.label, label);
-  }
   assert.equal(stepLabel(edit('declined'))?.warning, false);
-  const started = { ...edit(), type: 'tool_use' as const, message: 'Running: fileChange' };
+  for (const [change, label] of [['create', 'You said no to creating notes.md'], ['delete', 'You said no to deleting notes.md'], ['move', 'You said no to moving notes.md']] as const) {
+    assert.equal(stepLabel(edit('declined', change))?.label, label);
+  }
+  // The row never shows where the project sits on the computer (seen live: "private/tmp/…/chapter-2.md").
+  const roots = ['/Users/jane/Projects/book', '/private/tmp/claude-501/edits1412', 'C:\\Users\\jane\\book', '/home/jane/book'];
+  for (const root of roots) {
+    const file = root.includes('\\') ? `${root}\\chapter-2.md` : `${root}/chapter-2.md`;
+    for (const status of [undefined, 'completed', 'failed', 'declined'] as const) {
+      for (const change of [undefined, 'create', 'delete', 'move'] as const) {
+        const label = stepLabel(edit(status, change, file))?.label ?? '';
+        assert.ok(label.endsWith('chapter-2.md'), label);
+        assert.ok(!label.includes(root) && !/(?:^|\s)(?:[\\/]|Users[\\/]|private[\\/]|home[\\/]|[A-Z]:)/.test(label), `no path from the root: ${label}`);
+      }
+    }
+  }
+  // A step without a path names the activity's file, and never more of it.
+  assert.equal(stepLabel({ ...progress({ id: 'p1', kind: 'edit' }, 'edit'), file: '/Users/jane/book/chapter-2.md' })?.label, 'Changing chapter-2.md');
+  const started = { ...edit(), type: 'tool_use' as const, message: '/private/tmp/edits1412/notes.md' };
   const merged = updateStep([started], { ...edit('declined'), type: 'done', message: 'Done: fileChange' });
   assert.equal(merged.length, 1, 'one row per change');
   assert.equal(merged[0].step?.status, 'declined');
-  assert.equal(merged[0].message, 'Done: fileChange', 'the row says it ended');
   const failed = updateStep([started], { ...edit('failed'), message: '' });
   const again = updateStep(failed, { ...edit('completed'), step: { id: 'p2', kind: 'edit', path: '/ws/notes.md', status: 'completed' }, message: '' });
   assert.deepEqual(visibleStepActivities(again).map((a) => a.step?.id), ['p1', 'p2'], 'an edit is not hidden as a retried attempt');

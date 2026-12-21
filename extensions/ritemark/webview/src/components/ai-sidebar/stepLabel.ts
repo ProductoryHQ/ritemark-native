@@ -56,18 +56,24 @@ export function stepLabel(activity: AgentProgress) {
   const step = stepOf(activity);
   if (!step) return;
   const { command, status } = step;
-  const path = step.path?.trim() ? step.path : step.kind === 'read' ? activity.file : undefined;
+  const path = step.path?.trim() ? step.path : step.kind === 'read' || step.kind === 'edit' ? activity.file : undefined;
   const warning = status === 'failed';
   // #1230: the person said no at the approval card. A neutral row: no warning mark, no fix to try.
   const declined = status === 'declined';
   const reason = step.warning?.trim();
   const detail = [path, command].filter(Boolean).join('\n');
   if (step.kind === 'edit') {
-    // #1322: a file change keeps the runtime's own row; only a no to it reads as a step of its own, in one plain
-    // sentence (the Experience lead): "You said no to changing chapter-2.md".
-    if (!declined) return;
-    const verb = step.change ? { create: 'creating', delete: 'deleting', move: 'moving' }[step.change] : 'changing';
-    return { label: `You said no to ${verb} ${basename(path ?? '') || 'a file'}`, detail, warning, icon: 'file-text' as const };
+    // #1322: a file change names only its file, as a read does ("Read chapter-2.md"): never the runtime's own words,
+    // which can hold the whole path from the computer's root. A no is one plain sentence (the Experience lead):
+    // "You said no to changing chapter-2.md".
+    const name = basename(path ?? '') || 'a file';
+    const verbs = { create: ['creating', 'Creating', 'Created', 'create'], delete: ['deleting', 'Deleting', 'Deleted', 'delete'],
+      move: ['moving', 'Moving', 'Moved', 'move'], change: ['changing', 'Changing', 'Changed', 'change'] } as const;
+    const [noun, running, done, verb] = verbs[step.change ?? 'change'];
+    const label = declined ? `You said no to ${noun} ${name}`
+      : warning ? `Couldn't ${verb} ${name}`
+      : `${status === 'completed' ? done : running} ${name}`;
+    return { label, detail, warning, icon: 'file-text' as const };
   }
   if (step.kind === 'shell') {
     const documents = activity.tool === 'Bash' && /\.(?:docx?|pdf|pptx?)(?=$|[\s"'\x60,;)\]])/i.test(command ?? '');
@@ -120,8 +126,6 @@ export function updateStep(activities: AgentProgress[], incoming: AgentProgress)
   const next = [...activities];
   next[index] = {
     ...previous,
-    // #1322: a file change has no step label, so its row shows the runtime's latest words (ChatGPT's "Done: fileChange").
-    ...(step.kind === 'edit' ? { type: incoming.type, message: incoming.message || previous.message } : {}),
     step: {
       ...step,
       path: step.path ?? previous.step?.path ?? incoming.file,
