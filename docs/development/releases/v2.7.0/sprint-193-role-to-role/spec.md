@@ -23,7 +23,7 @@ Status: pencil, 21 December 2026, by the Agents team. It follows `sprint-plan.md
 
 ### `takesMessages` in `role.md` (Track B)
 
-- New field, one of `wake`, `wait`, `off`. Added to `KNOWN_FIELDS` in `roleFiles.ts` and to `teamTypes.ts`. A missing field means `wake` (the Development manager, 21 December 2026, question 4: within the approved release plan, line 42). Folder consent still gates any wake.
+- New field, one of `wake`, `wait`, `off`. Added to `KNOWN_FIELDS` in `roleFiles.ts` and to `teamTypes.ts`. A missing field means `wake` (Jarmo, 21 December 2026, relayed by the Chief of Staff: "the correct answer to agent writing to each other is: Answer on its own"; the Development manager had approved the same default the same day, within the release plan's line 42). Folder consent still gates any wake.
 - On the role's card, a segmented control *(EL)* **Messages from other roles**: Answer on its own · Wait for me · Off. Under it a help line that follows the choice: "Writer answers when another role writes to it." / "Messages wait until you open Writer's chat." / "Other roles can't write to Writer." On an AI with no unattended run, "Answer on its own" is disabled with the tooltip "Gemini can't work on its own yet, so messages wait for you."
 - The core reads it through `readRole`; Track B owns the field, its parsing and the switch.
 
