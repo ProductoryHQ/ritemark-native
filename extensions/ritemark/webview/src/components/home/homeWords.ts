@@ -332,3 +332,60 @@ export function startCards(decksEnabled: boolean): StartCard[] {
   ]
   return decksEnabled ? cards : cards.filter((card) => card.kind !== 'deck')
 }
+
+/**
+ * Sprint 193 (Track C): Between roles' words. Those the Experience lead wrote (21 December 2026) are exact: the
+ * row's line, Stop and its tip, "Stopped", Restart and its tip, and the two row notes. Always "messages", never "hops".
+ */
+export const BETWEEN_ROLES_WORDS = {
+  heading: 'Between roles',
+  stop: 'Stop',
+  stopTip: 'Stop this thread. Neither role writes in it again.',
+  stopped: 'Stopped',
+  restart: 'Restart',
+  showAll: 'Show all',
+  /** The limit the Development manager set (16 December): `THREAD_HOP_LIMIT` in `roleThreads.ts`. */
+  limit: 6,
+}
+
+/** How many rows Between roles shows before "Show all". */
+export const BETWEEN_ROLES_SHOWN = 5
+
+type ThreadNames = { fromName: string; toName: string; cardTitle: string | null }
+
+/** "Writer to Checker · Northwind follow-up · 4 messages"; with no card the middle part goes. */
+export function threadLine(thread: ThreadNames & { count: number }): string {
+  const parts = [`${thread.fromName} to ${thread.toName}`]
+  if (thread.cardTitle) parts.push(thread.cardTitle)
+  parts.push(thread.count === 1 ? '1 message' : `${thread.count} messages`)
+  return parts.join(' · ')
+}
+
+export const restartTip = (fromName: string, toName: string) =>
+  `Let ${fromName} and ${toName} write in this thread again, up to ${BETWEEN_ROLES_WORDS.limit} more messages.`
+
+const threadName = (thread: ThreadNames) => `${thread.fromName} to ${thread.toName}${thread.cardTitle ? `, ${thread.cardTitle}` : ''}`
+/** The buttons' accessible names start with their visible word, then say which thread. */
+export const stopLabel = (thread: ThreadNames) => `${BETWEEN_ROLES_WORDS.stop} the thread ${threadName(thread)}`
+export const restartLabel = (thread: ThreadNames) => `${BETWEEN_ROLES_WORDS.restart} the thread ${threadName(thread)}`
+
+const dayOf = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
+
+/** The notes under a row: the limit reached, and a message that waits for a later day. */
+export function threadNotes(
+  thread: { stopped: boolean; atLimit: boolean; waitsUntil: string | null; waitingCount: number },
+  now: number,
+): string[] {
+  const notes: string[] = []
+  if (thread.stopped && thread.atLimit) notes.push(`Stopped after ${BETWEEN_ROLES_WORDS.limit} messages. Read it and decide what’s next.`)
+  if (thread.waitsUntil && thread.waitingCount > 0) {
+    const today = new Date(now)
+    const tomorrow = dayOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1))
+    const [y, m, d] = thread.waitsUntil.split('-').map(Number)
+    const when = thread.waitsUntil === tomorrow
+      ? 'tomorrow'
+      : new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+    notes.push(thread.waitingCount === 1 ? `One message waits until ${when}.` : `${thread.waitingCount} messages wait until ${when}.`)
+  }
+  return notes
+}
