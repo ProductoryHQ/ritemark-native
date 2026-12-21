@@ -1102,6 +1102,14 @@ async function main(): Promise<void> {
       const waiting = readInbox(project, 'checker').find((m) => m.text === 'eleventh')!;
       assert.equal(waiting.waitsUntil, '2026-12-22');
       assert.equal(listThreads(project).find((t) => t.thread === waiting.thread)?.waitsUntil, '2026-12-22');
+
+      // Review of #1411: a message spills to tomorrow only. Once tomorrow is full too, it is refused and nothing is written.
+      for (let i = 0; i < 9; i++) assert.match((await runTool(send, { to: 'checker', text: `t${i}` }, ctx(asWriter))).text, /is sent tomorrow\.$/);
+      const countBefore = readInbox(project, 'checker').length;
+      r = await runTool(send, { to: 'checker', text: 'the day after' }, ctx(asWriter));
+      assert.equal(r.isError, true);
+      assert.equal(r.text, "Writer has sent 10 messages today and tomorrow's are taken too. Try again tomorrow.");
+      assert.equal(readInbox(project, 'checker').length, countBefore);
     } finally {
       fs.rmSync(project, { recursive: true, force: true });
     }
