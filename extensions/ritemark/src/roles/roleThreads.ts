@@ -1,0 +1,172 @@
+/**
+ * Sprint 193: threads between roles, read from the inbox files themselves.
+ *
+ * Nothing else is stored. A thread is the set of message files that share a `thread` id, in every
+ * role's inbox. Stopped = any of them is `dropped`. The hop limit counts from the last restart.
+ * Phone messages (`from: "@phone"`) are not threads between roles and are left out.
+ */
+import { listRoles } from './roleFiles';
+import { localDay, readInbox, updateInboxMessage, writtenDay, type InboxMessage } from './roleInbox';
+
+/** A thread stops after this many messages since its start or last restart (the Development manager, 16 December). */
+export const THREAD_HOP_LIMIT = 6;
+/** At most this many messages a day from one role (sprint plan, MVP 3). */
+export const ROLE_DAILY_MESSAGES = 10;
+/** At most this many messages a day between roles in one folder. */
+export const PROJECT_DAILY_MESSAGES = 30;
+
+export type ThreadMessage = InboxMessage & { path: string; day: string };
+
+export interface RoleThread {
+  thread: string;
+  /** Who started it. */
+  from: string;
+  /** Who it was first sent to. */
+  to: string;
+  card?: string;
+  /** Oldest first. */
+  messages: ThreadMessage[];
+  stopped: boolean;
+  /** Messages since the start or the last restart. */
+  hopsSinceRestart: number;
+  /** A message in it waits for a later day (over a sender's cap). */
+  waitsUntil?: string;
+}
+
+/** Every message between roles in the folder, oldest first. */
+export function allRoleMessages(projectRoot: string): ThreadMessage[] {
+  const out: ThreadMessage[] = [];
+  for (const entry of listRoles(projectRoot)) {
+    for (const msg of readInbox(projectRoot, entry.ok === true ? entry.role.id : entry.id)) {
+      if (msg.from === '@phone') continue;
+      const day = msg.waitsUntil ?? writtenDay(msg.path) ?? '';
+      out.push({ ...msg, day });
+    }
+  }
+  return out.sort((a, b) => basename(a.path).localeCompare(basename(b.path)));
+}
+
+function basename(file: string): string {
+  return file.slice(Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\')) + 1);
+}
+
+function threadOf(thread: string, messages: ThreadMessage[]): RoleThread {
+  const first = messages[0];
+  const restartedAt = Math.max(0, ...messages.map((m) => m.restartedAtHop ?? 0));
+  const highest = Math.max(0, ...messages.map((m) => m.hop));
+  const waiting = messages.map((m) => m.waitsUntil).filter((d): d is string => !!d).sort().pop();
+  return {
+    thread,
+    from: first.from,
+    to: first.to,
+    ...(first.card ? { card: first.card } : {}),
+    messages,
+    stopped: messages.some((m) => m.status === 'dropped'),
+    hopsSinceRestart: highest - restartedAt,
+    ...(waiting ? { waitsUntil: waiting } : {}),
+  };
+}
+
+/** Every thread, newest activity first. */
+export function listThreads(projectRoot: string): RoleThread[] {
+  const byThread = new Map<string, ThreadMessage[]>();
+  for (const msg of allRoleMessages(projectRoot)) {
+    const list = byThread.get(msg.thread) ?? [];
+    list.push(msg);
+    byThread.set(msg.thread, list);
+  }
+  return [...byThread.entries()]
+    .map(([thread, messages]) => threadOf(thread, messages))
+    .sort((a, b) => basename(b.messages[b.messages.length - 1].path).localeCompare(basename(a.messages[a.messages.length - 1].path)));
+}
+
+export function readThread(projectRoot: string, thread: string): RoleThread | null {
+  const messages = allRoleMessages(projectRoot).filter((m) => m.thread === thread);
+  return messages.length ? threadOf(thread, messages) : null;
+}
+
+export function isStopped(projectRoot: string, thread: string): boolean {
+  return readThread(projectRoot, thread)?.stopped ?? false;
+}
+
+/** The person stops a thread: every message in it becomes `dropped`. */
+export function stopThread(projectRoot: string, thread: string): boolean {
+  const current = readThread(projectRoot, thread);
+  if (!current) return false;
+  let changed = false;
+  for (const msg of current.messages) {
+    if (msg.status !== 'dropped' && updateInboxMessage(projectRoot, msg.path, { status: 'dropped' })) changed = true;
+  }
+  return changed || current.stopped;
+}
+
+/** The person restarts a stopped thread: its messages are `read` again, and it gets THREAD_HOP_LIMIT more. */
+export function restartThread(projectRoot: string, thread: string): boolean {
+  const current = readThread(projectRoot, thread);
+  if (!current || !current.stopped) return false;
+  const highest = Math.max(0, ...current.messages.map((m) => m.hop));
+  const newest = current.messages[current.messages.length - 1];
+  let ok = true;
+  for (const msg of current.messages) {
+    if (msg.status !== 'dropped') continue;
+    ok = updateInboxMessage(projectRoot, msg.path, { status: 'read' }) && ok;
+  }
+  ok = updateInboxMessage(projectRoot, newest.path, { restartedAtHop: highest }) && ok;
+  return ok;
+}
+
+export interface SendCheck {
+  ok: true;
+  thread?: string;
+  hop: number;
+  /** Over a cap: the day the message counts for. */
+  waitsUntil?: string;
+}
+
+export interface SendRefusal {
+  ok: false;
+  reason: 'reply-unknown' | 'stopped' | 'hops';
+}
+
+/**
+ * The rules a new message passes before it is written: the thread it joins, its hop, and whether it
+ * waits for a later day. `replyTo` is a message file name (its stem) or a thread id.
+ */
+export function checkSend(
+  projectRoot: string,
+  input: { from: string; replyTo?: string },
+  now: Date = new Date(),
+): SendCheck | SendRefusal {
+  const all = allRoleMessages(projectRoot);
+  let thread: string | undefined;
+  let hop = 1;
+  if (input.replyTo) {
+    const key = input.replyTo.replace(/\.md$/, '');
+    const answered = all.find((m) => basename(m.path).replace(/\.md$/, '') === key) ?? all.find((m) => m.thread === key);
+    if (!answered) return { ok: false, reason: 'reply-unknown' };
+    thread = answered.thread;
+    const current = threadOf(thread, all.filter((m) => m.thread === thread));
+    if (current.stopped) return { ok: false, reason: 'stopped' };
+    if (current.hopsSinceRestart >= THREAD_HOP_LIMIT) return { ok: false, reason: 'hops' };
+    hop = Math.max(...current.messages.map((m) => m.hop)) + 1;
+  }
+  const day = dayWithRoom(all, input.from, now);
+  return { ok: true, ...(thread ? { thread } : {}), hop, ...(day !== localDay(now) ? { waitsUntil: day } : {}) };
+}
+
+/** The first day, from today, on which both the sender's and the folder's caps have room. */
+function dayWithRoom(all: ThreadMessage[], from: string, now: Date): string {
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  for (let i = 0; i < 366; i++) {
+    const day = localDay(at);
+    const onDay = all.filter((m) => m.day === day);
+    if (onDay.filter((m) => m.from === from).length < ROLE_DAILY_MESSAGES && onDay.length < PROJECT_DAILY_MESSAGES) return day;
+    at.setDate(at.getDate() + 1);
+  }
+  return localDay(at);
+}
+
+/** How many messages a role has counted for a day (for words). */
+export function sentOn(projectRoot: string, from: string, day: string): number {
+  return allRoleMessages(projectRoot).filter((m) => m.from === from && m.day === day).length;
+}
