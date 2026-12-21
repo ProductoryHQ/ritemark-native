@@ -95,3 +95,35 @@ export interface RoleTurnContextMessageV1 {
 }
 
 export type StarterIdV1 = 'writer' | 'researcher' | 'checker';
+
+/** Sprint 193 (PR 2): one side of a message between roles, as a role's chat shows it. */
+export interface RoleChatPartyV1 {
+  id: string;
+  name: string;
+  face: string;
+}
+
+/**
+ * Sprint 193 (PR 2): a message between roles in a role's chat. `in`: another role wrote to this role (a quoted
+ * message on the left). `out`: this role wrote to another (the muted "Sent to" line).
+ */
+export interface RoleChatMessageV1 {
+  /** The message file's name without `.md`. */
+  id: string;
+  thread: string;
+  /** When it was written (ms), from its file name. */
+  at: number;
+  direction: 'in' | 'out';
+  from: RoleChatPartyV1;
+  to: RoleChatPartyV1;
+  /** The card it is about; `title` is absent when the board can't name it. */
+  card?: { id: string; title?: string };
+  text: string;
+}
+
+/** Sprint 193 (PR 2): the messages from and to one role, oldest first, for its chats. */
+export interface RoleMessagesMessageV1 {
+  type: 'roles/messages';
+  roleId: string;
+  messages: RoleChatMessageV1[];
+}
