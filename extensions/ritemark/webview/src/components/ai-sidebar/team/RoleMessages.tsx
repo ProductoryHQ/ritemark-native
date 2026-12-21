@@ -10,6 +10,7 @@ import { vscode } from '../../../lib/vscode';
 import type { RoleChatMessageV1 } from '../../../../../src/roles/teamTypes';
 import { chatFontStyle } from '../ChatBubbles';
 import { FaceAvatar } from './FaceAvatar';
+import { Tooltip } from '../../ui/tooltip';
 import { roleWroteWords } from './roleMessagePlacement';
 
 const openCard = (cardId: string) => vscode.postMessage({ type: 'roles/openCard', cardId });
@@ -34,12 +35,12 @@ export function RoleMessageBubble({ message }: { message: RoleChatMessageV1 }) {
           {/* Inline, so the line wraps word by word and the whole title stays the link (the Experience lead). A span with
               the link role, not an <a href>: the webview host would treat a link's click as navigation. */}
           {words.card && cardId && (
+            <Tooltip label={`Open the card ${words.card}`} asChild>
             <span
               role="link"
               tabIndex={0}
               data-role-message-card={cardId}
               aria-label={`Open the card ${words.card}`}
-              title={`Open the card ${words.card}`}
               className={LINK}
               onClick={() => openCard(cardId)}
               onKeyDown={(event) => {
@@ -50,6 +51,7 @@ export function RoleMessageBubble({ message }: { message: RoleChatMessageV1 }) {
             >
               {words.card}
             </span>
+            </Tooltip>
           )}
         </span>
       </div>
@@ -70,16 +72,17 @@ export function SentToRoleLine({ message }: { message: RoleChatMessageV1 }) {
   return (
     // Flush with the role's own messages and the received message's face (the Experience lead): no inset.
     <div data-sent-to-role={message.id} className="flex items-center">
+      <Tooltip label="Open the thread on Project home" asChild>
       <button
         type="button"
         aria-label={`Sent to ${name}. Open the thread on Project home`}
-        title="Open the thread on Project home"
         className="rm-focus-ring inline-flex items-center gap-1.5 rounded-sm border-0 bg-transparent px-0 py-0.5 text-[11px] leading-[1.4] text-[var(--r-ink-muted)] hover:text-[var(--r-accent)]"
         onClick={() => vscode.postMessage({ type: 'roles/openThread', thread: message.thread })}
       >
         <FaceAvatar faceId={message.to.face} size={16} />
         <span>Sent to {name}</span>
       </button>
+      </Tooltip>
     </div>
   );
 }
