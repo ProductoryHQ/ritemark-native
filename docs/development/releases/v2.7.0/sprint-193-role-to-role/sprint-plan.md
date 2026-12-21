@@ -20,13 +20,13 @@ A role can send a message to another role in the same folder, whichever AI each 
 
 ## What Claude and Codex do today (borrow, don't invent)
 
-Checked on 16 December 2026 against the versions Ritemark bundles: the Claude Agent SDK 0.3.337 (`node_modules/@anthropic-ai/claude-agent-sdk`) and Codex 0.174.0 (`binaries/agents/manifest.json`).
+Checked on 16 December 2026 against the Claude Agent SDK 0.3.337 and Codex 0.174.0, and again on 21 December 2026 against the versions main now bundles (#1384): the Claude Agent SDK 0.3.352 (`node_modules/@anthropic-ai/claude-agent-sdk`) and Codex 0.179.0 (`binaries/agents/manifest.json`). Every name cited below is unchanged; only line numbers moved (`sdk-tools.d.ts:811`, `sdk.d.ts:11317`).
 
 **Claude Code.**
 
-- Tools: `Agent` starts a sub-agent and can give it a `name`, which "makes it addressable via SendMessage({to: name}) while running" (`sdk-tools.d.ts:794`). `SendMessage` sends to a named sub-agent, a teammate, or another session of the same user. `ListAgents` lists who can be reached. `TaskStop` stops one.
+- Tools: `Agent` starts a sub-agent and can give it a `name`, which "makes it addressable via SendMessage({to: name}) while running" (`sdk-tools.d.ts:811`). `SendMessage` sends to a named sub-agent, a teammate, or another session of the same user. `ListAgents` lists who can be reached. `TaskStop` stops one.
 - Addressing is by name. A name is only a label: the receiving session decides how much the message counts.
-- Inbound messages from other sessions have a setting, `crossSessionInbound` (`sdk.d.ts:10534`): `accept` delivers, `hold` parks the message for the person's review without letting Claude act, and `refuse` opts out. When it's unset, a message is held whenever the sender's permission mode differs from the receiver's.
+- Inbound messages from other sessions have a setting, `crossSessionInbound` (`sdk.d.ts:11317`): `accept` delivers, `hold` parks the message for the person's review without letting Claude act, and `refuse` opts out. When it's unset, a message is held whenever the sender's permission mode differs from the receiver's.
 - A delivered message is framed as a notification, not as the user's words. The receiving model is told that a peer cannot grant permissions, and that a peer's ask never counts as the user's approval. (This session works this way: the Chief of Staff's message that asked for this draft arrived so.)
 - Lifetime: a sub-agent lives inside one session; a peer session lives as long as its process does. Nothing is kept in the user's folder.
 
