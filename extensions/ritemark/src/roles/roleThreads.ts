@@ -125,7 +125,8 @@ export interface SendCheck {
 
 export interface SendRefusal {
   ok: false;
-  reason: 'reply-unknown' | 'stopped' | 'hops';
+  /** `full`: today and tomorrow are both at a cap (review of #1411: a message spills to tomorrow only). */
+  reason: 'reply-unknown' | 'stopped' | 'hops' | 'full';
 }
 
 /**
@@ -151,19 +152,24 @@ export function checkSend(
     hop = Math.max(...current.messages.map((m) => m.hop)) + 1;
   }
   const day = dayWithRoom(all, input.from, now);
+  if (!day) return { ok: false, reason: 'full' };
   return { ok: true, ...(thread ? { thread } : {}), hop, ...(day !== localDay(now) ? { waitsUntil: day } : {}) };
 }
 
-/** The first day, from today, on which both the sender's and the folder's caps have room. */
-function dayWithRoom(all: ThreadMessage[], from: string, now: Date): string {
+/**
+ * Today, or tomorrow when today is at the sender's or the folder's cap; null when tomorrow is full too.
+ * A message spills one day at most, so a runaway role can't queue messages that eat the next days' quota
+ * (review of #1411).
+ */
+function dayWithRoom(all: ThreadMessage[], from: string, now: Date): string | null {
   const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-  for (let i = 0; i < 366; i++) {
+  for (let i = 0; i < 2; i++) {
     const day = localDay(at);
     const onDay = all.filter((m) => m.day === day);
     if (onDay.filter((m) => m.from === from).length < ROLE_DAILY_MESSAGES && onDay.length < PROJECT_DAILY_MESSAGES) return day;
     at.setDate(at.getDate() + 1);
   }
-  return localDay(at);
+  return null;
 }
 
 /** How many messages a role has counted for a day (for words). */

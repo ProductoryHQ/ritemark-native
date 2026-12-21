@@ -972,6 +972,7 @@ export function createRolesToolGroup(
         if (!check.ok) {
           if (check.reason === 'hops') return { text: `This thread has had ${THREAD_HOP_LIMIT} messages. Stop here and ask the person.`, isError: true };
           if (check.reason === 'stopped') return { text: 'The person stopped this thread. Neither role writes in it again.', isError: true };
+          if (check.reason === 'full') return { text: `${host()?.roleName?.(roleId) ?? roleId} has sent ${ROLE_DAILY_MESSAGES} messages today and tomorrow's are taken too. Try again tomorrow.`, isError: true };
           return { text: `There is no message ${replyTo} to answer. Leave reply_to out to start a new thread.`, isError: true };
         }
         const thread = check.thread ?? `${at.toISOString().replace(/:/g, '-')}-${roleId}`;
