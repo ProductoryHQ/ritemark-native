@@ -153,7 +153,7 @@ assert.equal(
 // A4. ChatGPT: a plan's usage limit, with its reset time in the AI's own words.
 assert.deepEqual(
   classifyRuntimeError('codex', "You've hit your usage limit. Upgrade to Plus to continue using Codex, or try again at 3:05 PM.", { code: 'usageLimitExceeded' }),
-  { kind: 'limit', sentence: "You've used ChatGPT's limit for now. It resets at 3:05 PM.", detail: { limit: 'plan', resetsAt: 'at 3:05 PM' } },
+  { kind: 'limit', sentence: "You've used ChatGPT's limit for now. It can answer again at 3:05 PM.", detail: { limit: 'plan', resetsAt: 'at 3:05 PM' } },
 );
 assert.deepEqual(
   classifyRuntimeError('codex', "You've hit your usage limit. Try again later.")?.detail,
@@ -321,7 +321,7 @@ assert.equal(trustedBillingUrl('anthropic'), 'https://console.anthropic.com/sett
 assert.equal(trustedBillingUrl('google'), undefined);
 assert.deepEqual(turnFailureCard({ runtimeId: 'codex', kind: 'limit', detail: { limit: 'plan', resetsAt: 'at 3:05 PM' }, sentence: '' }), {
   title: "You've used ChatGPT's limit for now",
-  message: 'It resets at 3:05 PM.',
+  message: 'It can answer again at 3:05 PM.',
 }, 'no other AI ready: no button');
 assert.deepEqual(turnFailureCard({ runtimeId: 'codex', kind: 'limit', detail: { limit: 'plan' }, sentence: '', readyAlternative: 'claude-code' }), {
   title: "You've used ChatGPT's limit for now",
@@ -589,16 +589,16 @@ console.log('runtimeErrorPresentation: Sprint 139 card copy passes');
   const model = 'google/gemini-3.8-flash';
   assert.deepEqual(card({ limit: 'plan', model, retryAt: '2026-11-16T13:12:00.000Z' }), {
     title: "You've used Gemini 3.8 Flash's limit for now",
-    message: 'It can answer again after 3:12 PM. Until then, use another model.',
+    message: 'It can answer again at 3:12 PM. Until then, use another model.',
   }, "with a time, in the person's own format; no other model and no other AI: no button");
   assert.equal(card({ limit: 'plan', model, retryAt: '2026-11-16T13:00:41.000Z' })?.message,
     'It can answer again in a minute. Until then, use another model.', 'under two minutes');
   assert.equal(card({ limit: 'plan', model, retryAt: '2026-11-16T13:01:59.000Z' })?.message,
     'It can answer again in a minute. Until then, use another model.');
   assert.equal(card({ limit: 'plan', model, retryAt: '2026-11-16T13:02:00.000Z' })?.message,
-    'It can answer again after 3:12 PM. Until then, use another model.', 'two minutes is a time');
+    'It can answer again at 3:12 PM. Until then, use another model.', 'two minutes is a time');
   assert.equal(card({ limit: 'plan', model, retryAt: '2026-11-16T12:59:00.000Z' })?.message,
-    'It can answer again after 3:12 PM. Until then, use another model.', 'a time already past is never "in a minute"');
+    'It can answer again at 3:12 PM. Until then, use another model.', 'a time already past is never "in a minute"');
   assert.equal(card({ limit: 'plan', model })?.message, 'Try again later, or use another model.', 'no time');
   assert.equal(card({ limit: 'plan', model: 'google/gemini-unlisted' })?.title, "You've used this model's limit for now", 'the label unknown');
   assert.equal(card({ limit: 'plan' })?.title, "You've used this model's limit for now", 'no model');

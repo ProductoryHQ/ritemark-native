@@ -12,7 +12,7 @@ const action = {
 for (const resetsAt of [undefined, 'at 3:05 PM']) {
   assert.deepEqual(turnFailureCard({ ...limit, detail: { limit: 'plan', resetsAt }, signInAlternative: 'codex' }), {
     title: "You've used Claude's limit for now",
-    message: (resetsAt ? 'It resets at 3:05 PM.' : 'Try again later.')
+    message: (resetsAt ? 'It can answer again at 3:05 PM.' : 'Try again later.')
       + ' To keep going now, sign in to ChatGPT. Any ChatGPT plan works, free included.',
     action,
   });

@@ -287,14 +287,14 @@ function modelLimitTitle(names: ModelNames | undefined, modelId: string | undefi
 }
 
 /**
- * When the model can answer again: after the time the service gave, in the person's own format; "in a
+ * When the model can answer again: at the time the service gave, in the person's own format; "in a
  * minute" when that is under two minutes away; with no time, "Try again later".
  */
 function modelLimitBody(retryAt: string | undefined, now: number, formatTime: (iso: string) => string): string {
   if (!retryAt) return MODEL_LIMIT_NO_TIME;
   const msLeft = Date.parse(retryAt) - now;
   if (msLeft > 0 && msLeft < 120_000) return 'It can answer again in a minute. Until then, use another model.';
-  return `It can answer again after ${formatTime(retryAt)}. Until then, use another model.`;
+  return `It can answer again at ${formatTime(retryAt)}. Until then, use another model.`;
 }
 
 /** The model card's switch, which the usage-limit card offers too (one copy of its words). */
@@ -425,7 +425,7 @@ export function failureSentence(input: {
         return `${modelLimitTitle(input.names, detail.model)}. ${MODEL_LIMIT_NO_TIME}`;
       }
       if (detail.limit === 'plan') {
-        return `You've used ${name}'s limit for now. ${detail.resetsAt ? `It resets ${detail.resetsAt}.` : 'Try again later.'}`;
+        return `You've used ${name}'s limit for now. ${detail.resetsAt ? `It can answer again ${detail.resetsAt}.` : 'Try again later.'}`;
       }
       if (detail.limit === 'busy') return `${busyTitle(name)}. ${BUSY_BODY}`;
       const reason = limitReason(detail);
@@ -566,7 +566,7 @@ export function turnFailureCard(input: {
         const alternative = input.readyAlternative && input.readyAlternative !== input.runtimeId ? input.readyAlternative : undefined;
         const signIn = input.runtimeId === 'claude-code' && !alternative
           && (input.signInAlternative === 'codex' || input.signInAlternative === 'gemini') ? input.signInAlternative : undefined;
-        const reset = detail.resetsAt ? `It resets ${detail.resetsAt}.` : 'Try again later.';
+        const reset = detail.resetsAt ? `It can answer again ${detail.resetsAt}.` : 'Try again later.';
         const next = signIn === 'codex'
           ? ' To keep going now, sign in to ChatGPT. Any ChatGPT plan works, free included.'
           : signIn === 'gemini' ? ' To keep going now, sign in to Gemini with your Google account.' : '';
