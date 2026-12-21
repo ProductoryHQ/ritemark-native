@@ -27,6 +27,7 @@ import {
 } from './types';
 import type { ConversationRolloutMode } from './ConversationCutoverState';
 import { AGENTS, type AgentId } from '../agent/types';
+import { isAgentId } from '../runtime/registry';
 import type { RuntimeContinuationDescriptorV1 } from '../runtime/continuation';
 import type { RuntimeFailureKind } from '../runtime/runtimeErrorPresentation';
 import { LegacyConversationMigrator, type LegacyConversationCandidateV1 } from './LegacyConversationMigrator';
@@ -420,7 +421,17 @@ export class ConversationController {
     return record;
   }
 
-  /** Persist the one-time truthful transcript boundary for a fresh session. */
+  /**
+   * Persist the one-time truthful transcript boundary for a fresh session.
+   *
+   * #1321: a person's own switch of AI already wrote "Continuing with …" when the
+   * turn was accepted (`persistAcceptedTurn`), so this adds nothing then. Without a
+   * switch the runtime only restarted its own session: carried over in full, the
+   * chat stays quiet; with older messages left out, it says so in one line. An
+   * unanswered earlier request is not mentioned: the person already sees no answer
+   * came (Experience lead, 21 December 2026). `unansweredPriorRequest` is kept in
+   * the input for the callers but no longer shapes the words.
+   */
   async recordTranscriptRestored(input: {
     conversationId: string;
     bindingGeneration: number;
@@ -440,13 +451,7 @@ export class ConversationController {
             && event.boundaryKind === 'context-restored',
         );
         if (alreadyRecorded) return null;
-        const details = [
-          `Continuing with ${AGENTS[input.runtimeId].label}. Previous messages were included as context.`,
-          ...(input.unansweredPriorRequest
-            ? ['The previous agent did not return a saved answer. Your earlier request was included as context.']
-            : []),
-          ...(input.truncated ? ['Some older messages were left out.'] : []),
-        ];
+        if (!input.truncated) return null;
         return {
           appendEvents: [{
             kind: 'boundary',
@@ -456,7 +461,7 @@ export class ConversationController {
             occurredAt: this.now().toISOString(),
             runtimeId: input.runtimeId,
             boundaryKind: 'context-restored',
-            message: details.join(' '),
+            message: `${AGENTS[input.runtimeId].label} started over and doesn't see some older messages in this chat.`,
           }],
         };
       },
@@ -949,19 +954,12 @@ export class ConversationController {
               (candidate) => candidate.kind === 'user-message' && candidate.turnId === priorTurnId,
             )
           : undefined;
-        const priorRuntime = priorUser?.runtimeId === 'claude-code'
-          || priorUser?.runtimeId === 'codex'
-          || priorUser?.runtimeId === 'opencode'
-          ? priorUser.runtimeId
-          : null;
+        const priorRuntime = priorUser && isAgentId(priorUser.runtimeId) ? priorUser.runtimeId : null;
         const latestUser = [...current.events].reverse().find(
           (candidate) => candidate.kind === 'user-message',
         );
-        const latestRuntime = latestUser?.runtimeId === 'claude-code'
-          || latestUser?.runtimeId === 'codex'
-          || latestUser?.runtimeId === 'opencode'
-          ? latestUser.runtimeId
-          : null;
+        // #1321: Gemini counts too, so a switch to or from it gets its line here (the restart path writes none).
+        const latestRuntime = latestUser && isAgentId(latestUser.runtimeId) ? latestUser.runtimeId : null;
         const runtimeChanged = latestRuntime !== null && latestRuntime !== request.agentId;
         // R9: runtime selection itself is intentionally quiet. Persist exactly
         // one boundary when the first message is actually sent with the newly
