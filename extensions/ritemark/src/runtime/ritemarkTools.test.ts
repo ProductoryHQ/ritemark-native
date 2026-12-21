@@ -1102,6 +1102,31 @@ async function main(): Promise<void> {
       const waiting = readInbox(project, 'checker').find((m) => m.text === 'eleventh')!;
       assert.equal(waiting.waitsUntil, '2026-12-22');
       assert.equal(listThreads(project).find((t) => t.thread === waiting.thread)?.waitsUntil, '2026-12-22');
+
+      // PR 3: "Answer on its own" books a wake when the folder allows runs; "Wait for me" holds the message and wakes nothing.
+      const { listRoleSteps } = await import('../roles/roleSteps');
+      now = new Date(2026, 11, 23, 10, 0);
+      role('waiter', 'Waiter', 'takesMessages: wait\n');
+      r = await runTool(send, { to: 'waiter', text: 'When you can.' }, ctx(asChecker));
+      assert.equal(r.text.replace(/ \(thread .*\)$/, ''), "Sent to Waiter. It reads it when the person opens Waiter's chat.");
+      assert.equal(readInbox(project, 'waiter')[0].status, 'held');
+      assert.equal(listRoleSteps(project, 'waiter').length, 0);
+      const before193 = listRoleSteps(project, 'checker').length;
+      r = await runTool(send, { to: 'checker', text: 'Wake up.' }, ctx(asWriter));
+      const woke = listRoleSteps(project, 'checker');
+      assert.equal(woke.length, before193 + 1);
+      assert.equal(woke[woke.length - 1].what, "Answer Writer's message");
+      assert.equal(woke[woke.length - 1].by, 'codex', "the receiver wakes on its own AI");
+
+      // A run woken by a message answers in its own thread only.
+      const wakeThread = readInbox(project, 'checker').find((m) => m.text === 'Wake up.')!;
+      const wokenByMessage = new BrowserTurnPage('step:checker/w');
+      wokenByMessage.roleId = 'checker';
+      wokenByMessage.stepRun = { stepId: 'w', thread: wakeThread.thread };
+      r = await runTool(send, { to: 'writer', text: 'A new subject.' }, ctx(wokenByMessage));
+      assert.equal(r.text, 'A run woken by a message answers only in its own thread. Use reply_to with that message.');
+      r = await runTool(send, { to: 'writer', text: 'Answer.', reply_to: path.basename(wakeThread.path) }, ctx(wokenByMessage));
+      assert.match(r.text, /^Sent to Writer/);
     } finally {
       fs.rmSync(project, { recursive: true, force: true });
     }

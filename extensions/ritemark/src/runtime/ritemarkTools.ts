@@ -56,6 +56,7 @@ import { StepError, bookStep, stepTimeWords } from '../roles/roleSteps';
 import { askStepConsent } from '../roles/stepConsent';
 import { isRoleId, listRoles, readRole, type RoleFile } from '../roles/roleFiles';
 import { localDay, writeInboxMessage } from '../roles/roleInbox';
+import { bookMessageWake } from '../roles/messageWake';
 import { PROJECT_DAILY_MESSAGES, ROLE_DAILY_MESSAGES, THREAD_HOP_LIMIT, checkSend, sentOn } from '../roles/roleThreads';
 
 export interface ToolResult {
@@ -950,7 +951,9 @@ export function createRolesToolGroup(
       async run(args, context) {
         const roleId = context.browserPage?.roleId;
         if (!roleId) return { text: 'Only a role can write to another role. This chat is not running as a role.', isError: true };
-        if (context.browserPage?.stepRun) return { text: 'A booked step does not write to other roles.', isError: true };
+        // Sprint 193 (PR 3): a run woken by a message answers in its own thread only; other booked steps don't write to roles.
+        const wokenThread = context.browserPage?.stepRun?.thread;
+        if (context.browserPage?.stepRun && !wokenThread) return { text: 'A booked step does not write to other roles.', isError: true };
         const workspace = host()?.workspacePath();
         if (!workspace) return { text: 'Open a project folder first.', isError: true };
         const to = String(args.to);
@@ -974,7 +977,11 @@ export function createRolesToolGroup(
           if (check.reason === 'stopped') return { text: 'The person stopped this thread. Neither role writes in it again.', isError: true };
           return { text: `There is no message ${replyTo} to answer. Leave reply_to out to start a new thread.`, isError: true };
         }
+        if (wokenThread && check.thread !== wokenThread) {
+          return { text: 'A run woken by a message answers only in its own thread. Use reply_to with that message.', isError: true };
+        }
         const thread = check.thread ?? `${at.toISOString().replace(/:/g, '-')}-${roleId}`;
+        const takes = takesMessagesOf(target.role);
         writeInboxMessage(workspace, {
           from: roleId,
           to,
@@ -982,11 +989,27 @@ export function createRolesToolGroup(
           thread,
           ...(replyTo ? { reply_to: replyTo } : {}),
           hop: check.hop,
-          status: 'new',
+          // "Wait for me": the message waits for the person to open the role's chat.
+          status: takes === 'wait' ? 'held' : 'new',
           ...(check.waitsUntil ? { waitsUntil: check.waitsUntil } : {}),
           text: String(args.text),
         });
         const name = target.role.name;
+        // "Answer on its own": wake the role through a booked step, only where the folder allows runs while the person is away.
+        if (takes === 'wake' && host()?.consent() === 'granted') {
+          try {
+            bookMessageWake(workspace, {
+              roleId: to,
+              runtime: target.role.runsOn?.runtime ?? context.runtimeId,
+              thread,
+              senderName: host()?.roleName?.(roleId) ?? roleId,
+              ...(card ? { card } : {}),
+              ...(check.waitsUntil ? { waitsUntil: check.waitsUntil } : {}),
+            }, at);
+          } catch (error) {
+            console.warn('[Ritemark] a message could not wake its role:', error);
+          }
+        }
         if (check.waitsUntil) {
           const own = host()?.roleName?.(roleId) ?? roleId;
           const when = check.waitsUntil === localDay(new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1, 12)) ? 'tomorrow' : `on ${check.waitsUntil}`;
@@ -995,6 +1018,7 @@ export function createRolesToolGroup(
             ? `${own} has sent ${ROLE_DAILY_MESSAGES} messages today. This one is sent ${when}.`
             : `The roles in this folder have sent ${PROJECT_DAILY_MESSAGES} messages today. This one is sent ${when}.` };
         }
+        if (takes === 'wait') return { text: `Sent to ${name}. It reads it when the person opens ${name}'s chat. (thread ${thread})` };
         return { text: `Sent to ${name}. It reads it on its next turn. (thread ${thread})` };
       },
     }];
