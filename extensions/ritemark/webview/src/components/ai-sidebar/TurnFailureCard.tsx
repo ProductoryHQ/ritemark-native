@@ -117,7 +117,6 @@ export function TurnFailureCard({
   const pending = useAISidebarStore((s) => s.composerSignIn);
   const failure = useAISidebarStore((s) => s.limitSignInFailures[conversation.id]);
   const startLimitSignIn = useAISidebarStore((s) => s.startLimitSignIn);
-  const cancelSignIn = useAISidebarStore((s) => s.cancelComposerSignIn);
   const isOnline = useAISidebarStore((s) => s.isOnline);
   const waiting = allowSignIn && pending?.conversationId === conversation.id
     && pending.limitRecovery?.turnId === turnId ? pending : undefined;
@@ -189,15 +188,10 @@ export function TurnFailureCard({
         feedback={!card.done}
         feedbackContext={feedbackContext}
         // Experience lead, 21 Dec: ChatGPT's sign-in already shows in the message box ("Open the page again",
-        // "Signing in…"), so the card keeps only its Waiting button. Gemini signs in from Settings, so its row stays.
+        // "Signing in…"), so the card keeps only its Waiting button. Gemini signs in from Settings: the card says
+        // so, and the box's "Signing in…" stays the one way to stop (no second Cancel).
         actionDetail={waiting && waiting.runtimeId !== 'codex' ? {
           line: `Finish signing in to ${aiName(waiting.runtimeId)} in Settings.`,
-          action: {
-            label: 'Cancel',
-            tooltip: `Stop signing in to ${aiName(waiting.runtimeId)}.`,
-            variant: 'ghost',
-            onAction: cancelSignIn,
-          },
         } : failedSignIn ? { line: `${aiName(failedSignIn.runtimeId)} sign-in didn't finish.` } : undefined}
         title={card.title}
         message={card.message}
