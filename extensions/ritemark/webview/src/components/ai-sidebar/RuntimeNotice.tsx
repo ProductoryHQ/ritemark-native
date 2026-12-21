@@ -96,7 +96,7 @@ export function RuntimeNotice({
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-xs font-semibold leading-5 text-[var(--r-ink-strong)]">{title}</div>
-          <div className="mt-0.5 text-[11px] leading-[1.45] text-[var(--r-ink-muted)]">{message}</div>
+          <div className="mt-0.5 text-pretty text-[11px] leading-[1.45] text-[var(--r-ink-muted)]">{message}</div>
           {detail && <div className="mt-0.5 text-[11px] leading-[1.45] text-[var(--r-ink-muted)]">{detail}</div>}
         </div>
       </div>

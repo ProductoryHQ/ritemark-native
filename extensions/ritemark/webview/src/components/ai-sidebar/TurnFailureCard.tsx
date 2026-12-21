@@ -188,8 +188,10 @@ export function TurnFailureCard({
       <RuntimeNotice
         feedback={!card.done}
         feedbackContext={feedbackContext}
-        actionDetail={waiting ? {
-          line: waiting.runtimeId === 'codex' ? 'Finish signing in in your browser.' : 'Finish signing in in Settings.',
+        // Experience lead, 21 Dec: ChatGPT's sign-in already shows in the message box ("Open the page again",
+        // "Signing in…"), so the card keeps only its Waiting button. Gemini signs in from Settings, so its row stays.
+        actionDetail={waiting && waiting.runtimeId !== 'codex' ? {
+          line: `Finish signing in to ${aiName(waiting.runtimeId)} in Settings.`,
           action: {
             label: 'Cancel',
             tooltip: `Stop signing in to ${aiName(waiting.runtimeId)}.`,

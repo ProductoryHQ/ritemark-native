@@ -166,8 +166,10 @@ test('Claude plan-limit card starts and cancels the existing ChatGPT sign-in, an
   assert.equal(useAISidebarStore.getState().composerSignIn?.runtimeId, 'codex');
   assert.ok(button('Waiting for ChatGPT…')?.hasAttribute('disabled'));
   assert.ok(button('Waiting for ChatGPT…')?.querySelector('.animate-spin'));
-  assert.match(container.textContent ?? '', /Finish signing in in your browser./);
-  click('Cancel');
+  // ChatGPT's sign-in shows in the message box, so the card keeps only its Waiting button (Experience lead, 21 Dec).
+  assert.doesNotMatch(container.textContent ?? '', /Finish signing in/);
+  assert.equal(button('Cancel'), undefined);
+  flushSync(() => useAISidebarStore.getState().cancelComposerSignIn());
   assert.ok(button('Continue with ChatGPT'));
   assert.match(container.textContent ?? '', /ChatGPT sign-in didn't finish./);
   assert.equal(useAISidebarStore.getState().conversations[chat.id].pendingRuntime.modelId, 'previous-model');
