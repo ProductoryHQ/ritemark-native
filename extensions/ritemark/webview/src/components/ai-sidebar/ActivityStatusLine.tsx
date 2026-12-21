@@ -10,7 +10,7 @@ import { Icon } from '../ui/Icon';
 import { Button } from '../ui/button';
 import { Tooltip } from '../ui/tooltip';
 import { useActiveConversation, useAISidebarStore } from './store';
-import { activityHeadline } from './stepLabel';
+import { workingHeadline } from './stepLabel';
 import { deriveActivityState, presentActivityState, silentAfterNo } from './activityState';
 import { activeDurationMs } from './types';
 import { useReadyAlternative } from './TurnFailureCard';
@@ -59,7 +59,8 @@ export function ActivityStatusLine({ closesLiveStep = false, doneActions }: { cl
   const activeSeconds = activeMs === undefined ? undefined : activeMs / 1000;
   const waitedSeconds = metrics?.waitedMs ? metrics.waitedMs / 1000 : undefined;
   const liveActivity = last?.isRunning
-    ? activityHeadline(last.activities[last.activities.length - 1]).slice(0, 80)
+    // #1322: a step the person said no to never becomes the working line.
+    ? workingHeadline(last.activities).slice(0, 80)
     : undefined;
   const runningSubagents = last?.isRunning && 'subagents' in last
     ? ((last as { subagents?: Array<{ status: string }> }).subagents?.filter((x) => x.status === 'running').length ?? 0)

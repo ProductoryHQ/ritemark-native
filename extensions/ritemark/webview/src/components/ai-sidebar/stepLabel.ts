@@ -99,7 +99,9 @@ export function stepLabel(activity: AgentProgress, workspacePath?: string) {
     const label = declined ? `You said no to ${noun} ${target}`
       : warning ? `Couldn't ${verb} ${basename(path ?? '') || 'a file'}`
       : `${status === 'completed' ? done : running} ${target}`;
-    return { label, detail: projectPath(path, workspacePath), warning, icon: 'file-text' as const };
+    // The details add only what the row doesn't say: a file in a subfolder ("drafts/chapter-2.md"), never its name again.
+    const where = projectPath(path, workspacePath);
+    return { label, detail: where && where !== basename(path ?? '') ? where : '', warning, icon: 'file-text' as const };
   }
   if (step.kind === 'shell') {
     const documents = activity.tool === 'Bash' && /\.(?:docx?|pdf|pptx?)(?=$|[\s"'\x60,;)\]])/i.test(command ?? '');
@@ -317,6 +319,17 @@ export function thinkingText(markdown: string): string {
     .replace(/\[(?=[^\]\n]*$)/, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * #1322: the working line's words come from the last step that ran, never from one the person said no to:
+ * "Working — Changed chapter-2.md", or plain "Working…" while nothing else has happened yet.
+ */
+export function workingHeadline(activities: AgentProgress[]): string {
+  for (let index = activities.length - 1; index >= 0; index--) {
+    if (activities[index].step?.status !== 'declined') return activityHeadline(activities[index]);
+  }
+  return '';
 }
 
 export function activityHeadline(activity?: AgentProgress): string {
