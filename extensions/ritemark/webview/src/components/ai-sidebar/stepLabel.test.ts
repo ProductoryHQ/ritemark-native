@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { toolStepResult, type ToolStep } from '../../../../src/runtime/toolStep';
-import { readSummary, stepLabel, stepMark, thinkingText, updateStep, visibleStepActivities } from './stepLabel';
+import { projectPath, readSummary, stepLabel, stepMark, thinkingText, updateStep, visibleStepActivities } from './stepLabel';
 import type { AgentProgress } from './types';
 
 function progress(step: ToolStep, tool = 'read_document'): AgentProgress {
@@ -228,6 +228,37 @@ assert.deepEqual(visibleStepActivities([emptyThought, narration, assistantStart]
         const label = stepLabel(edit(status, change, file))?.label ?? '';
         assert.ok(label.endsWith('chapter-2.md'), label);
         assert.ok(!label.includes(root) && !/(?:^|\s)(?:[\\/]|Users[\\/]|private[\\/]|home[\\/]|[A-Z]:)/.test(label), `no path from the root: ${label}`);
+      }
+    }
+  }
+  // A move names its destination folder only; a failure names the file.
+  const move = (status?: ToolStep['status']) => stepLabel(progress({ id: 'm1', kind: 'edit', change: 'move', path: '/Users/jane/book/old.md', to: '/Users/jane/book/archive/old.md', ...(status ? { status } : {}) }, 'fileChange'))?.label;
+  assert.equal(move(), 'Moving old.md to archive');
+  assert.equal(move('completed'), 'Moved old.md to archive');
+  assert.equal(move('declined'), 'You said no to moving old.md to archive');
+  assert.equal(move('failed'), "Couldn't move old.md");
+  assert.equal(stepLabel(edit('failed', 'create'))?.label, "Couldn't create notes.md");
+  assert.equal(stepLabel(edit('failed', 'delete'))?.label, "Couldn't delete notes.md");
+  assert.equal(stepLabel(edit('completed', 'move'))?.label, 'Moved notes.md', 'a move without a known destination names the file only');
+  // The details show the path from the project folder; outside it, the file name only. Never the root.
+  const root = '/Users/jane/Projects/book';
+  const detail = (path: string, workspace?: string) => stepLabel(edit('completed', undefined, path), workspace)?.detail;
+  assert.equal(detail(`${root}/drafts/chapter-2.md`, root), 'drafts/chapter-2.md');
+  assert.equal(detail(`${root}/drafts/chapter-2.md`, `${root}/`), 'drafts/chapter-2.md');
+  assert.equal(detail('/Users/jane/Elsewhere/chapter-2.md', root), 'chapter-2.md', 'outside the project: the file name');
+  assert.equal(detail(`${root}/drafts/chapter-2.md`), 'chapter-2.md', 'no known project: the file name');
+  assert.equal(detail(`${root}-old/chapter-2.md`, root), 'chapter-2.md', 'a sibling folder is not the project');
+  assert.equal(detail('C:\\Users\\jane\\book\\drafts\\chapter-2.md', 'c:\\Users\\jane\\book'), 'drafts/chapter-2.md');
+  assert.equal(detail('drafts/chapter-2.md', root), 'drafts/chapter-2.md', 'already from the project folder');
+  assert.equal(detail('../secret/chapter-2.md', root), 'chapter-2.md');
+  assert.equal(detail('Users/jane/Projects/book/drafts/chapter-2.md', root), 'drafts/chapter-2.md', 'the root without its leading slash, as seen live');
+  assert.equal(projectPath(undefined, root), '');
+  for (const workspace of [undefined, root, '/private/tmp/claude-501/edits1412']) {
+    for (const file of ['/Users/jane/Projects/book/drafts/chapter-2.md', '/private/tmp/claude-501/edits1412/chapter-2.md', '/home/jane/chapter-2.md', 'C:\\Users\\jane\\chapter-2.md']) {
+      for (const status of [undefined, 'completed', 'failed', 'declined'] as const) {
+        const shown = stepLabel(edit(status, undefined, file), workspace)?.detail ?? '';
+        assert.ok(shown.endsWith('chapter-2.md') && !(workspace && shown.includes(workspace)), shown);
+        assert.ok(!/^(?:[\\/]|Users[\\/]|private[\\/]|home[\\/]|[A-Z]:)/i.test(shown), `no path from the root in the details: ${shown}`);
       }
     }
   }

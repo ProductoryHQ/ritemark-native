@@ -52,7 +52,30 @@ export function stepMark(status: ToolStep['status'], warning: boolean): 'warning
   return 'circle-notch';
 }
 
-export function stepLabel(activity: AgentProgress) {
+/**
+ * #1322: a file's path from the project folder ("drafts/chapter-2.md"), for a row's details. Outside the project, or
+ * when the project folder isn't known, the file name only: never the path from the computer's root.
+ */
+export function projectPath(path: string | undefined, workspacePath?: string): string {
+  const file = (path ?? '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!file) return '';
+  const absolute = /^(?:\/|[a-z]:\/)/i.test(file);
+  const root = workspacePath?.trim().replace(/\\/g, '/').replace(/\/+$/, '');
+  if (!absolute) {
+    // Seen live: an agent's path with the root's leading slash dropped ("private/tmp/…/chapter-2.md").
+    const bare = root?.replace(/^\//, '');
+    if (bare && file.startsWith(bare + '/')) return file.slice(bare.length + 1);
+    return file.split('/').includes('..') ? basename(file) : file;
+  }
+  if (root) {
+    const windows = /^[a-z]:\//i.test(root);
+    const inside = windows ? file.toLowerCase().startsWith(root.toLowerCase() + '/') : file.startsWith(root + '/');
+    if (inside) return file.slice(root.length + 1);
+  }
+  return basename(file);
+}
+
+export function stepLabel(activity: AgentProgress, workspacePath?: string) {
   const step = stepOf(activity);
   if (!step) return;
   const { command, status } = step;
@@ -66,14 +89,17 @@ export function stepLabel(activity: AgentProgress) {
     // #1322: a file change names only its file, as a read does ("Read chapter-2.md"): never the runtime's own words,
     // which can hold the whole path from the computer's root. A no is one plain sentence (the Experience lead):
     // "You said no to changing chapter-2.md".
-    const name = basename(path ?? '') || 'a file';
+    // The row's details show the path from the project folder ("drafts/chapter-2.md"), never the full disk path.
+    // A move names only its destination folder (the Experience lead): "Moved old.md to archive".
+    const destination = step.change === 'move' && step.to ? basename(step.to.replace(/[/\\]+[^/\\]*$/, '')) : '';
+    const target = `${basename(path ?? '') || 'a file'}${destination ? ` to ${destination}` : ''}`;
     const verbs = { create: ['creating', 'Creating', 'Created', 'create'], delete: ['deleting', 'Deleting', 'Deleted', 'delete'],
       move: ['moving', 'Moving', 'Moved', 'move'], change: ['changing', 'Changing', 'Changed', 'change'] } as const;
     const [noun, running, done, verb] = verbs[step.change ?? 'change'];
-    const label = declined ? `You said no to ${noun} ${name}`
-      : warning ? `Couldn't ${verb} ${name}`
-      : `${status === 'completed' ? done : running} ${name}`;
-    return { label, detail, warning, icon: 'file-text' as const };
+    const label = declined ? `You said no to ${noun} ${target}`
+      : warning ? `Couldn't ${verb} ${basename(path ?? '') || 'a file'}`
+      : `${status === 'completed' ? done : running} ${target}`;
+    return { label, detail: projectPath(path, workspacePath), warning, icon: 'file-text' as const };
   }
   if (step.kind === 'shell') {
     const documents = activity.tool === 'Bash' && /\.(?:docx?|pdf|pptx?)(?=$|[\s"'\x60,;)\]])/i.test(command ?? '');

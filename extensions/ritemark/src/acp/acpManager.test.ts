@@ -97,6 +97,8 @@ rl.on('line',(line)=>{
       notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'e-yes',title:'edit',status:'pending',kind:'edit',locations:[{path:'/ws/ok.md'}]}});
       notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'d1',title:'delete',status:'pending',kind:'delete',locations:[{path:'/ws/old.md'}]}});
       notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call_update',toolCallId:'d1',status:'failed'}});
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'m1',title:'move',status:'pending',kind:'move',locations:[{path:'/ws/old.md'},{path:'/ws/archive/old.md'}]}});
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call_update',toolCallId:'m1',status:'completed'}});
       pending.set('perm-e1',()=>{
         send({jsonrpc:'2.0',id:'perm-e2',method:'session/request_permission',params:{sessionId:sid,toolCall:{toolCallId:'e-yes',title:'edit'},options:[{optionId:'yes',name:'Allow',kind:'allow_once'},{optionId:'no',name:'Reject',kind:'reject_once'}]}});
       });
@@ -346,6 +348,8 @@ async function run() {
     assert.equal(last('e-yes')?.status, 'completed', 'the allowed edit is not declined');
     assert.equal(last('d1')?.change, 'delete', 'a delete keeps its kind of change to the end');
     assert.equal(last('d1')?.status, 'failed', 'a delete nobody refused is not declined');
+    assert.equal(last('m1')?.change, 'move');
+    assert.equal(last('m1')?.to, '/ws/archive/old.md', 'a move keeps where to, to the end');
     mgr.dispose();
     console.log('✓ #1322: a rejected ACP edit reads as declined');
   }

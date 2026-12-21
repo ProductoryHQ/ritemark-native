@@ -171,7 +171,8 @@ function fileChangeStep(item: { type?: string; id?: string; changes?: unknown })
   const type = first?.kind?.type;
   const change = type === 'add' ? 'create' : type === 'delete' ? 'delete'
     : type === 'update' && typeof first?.kind?.move_path === 'string' && first.kind.move_path ? 'move' : undefined;
-  return { id: item.id, kind: 'edit', path: typeof first?.path === 'string' && first.path ? first.path : undefined, ...(change ? { change } : {}) };
+  const to = change === 'move' ? first?.kind?.move_path as string : undefined;
+  return { id: item.id, kind: 'edit', path: typeof first?.path === 'string' && first.path ? first.path : undefined, ...(change ? { change } : {}), ...(to ? { to } : {}) };
 }
 export class CodexSession implements RuntimeSession {
   readonly agentId: AgentId = 'codex';

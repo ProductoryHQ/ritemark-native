@@ -393,7 +393,7 @@ async function run() {
   // ── #1322: a file change the person said no to reads as declined, from the card's answer; an allowed one doesn't.
   {
     const { runtime, mock } = makeRuntime(['thread-a']);
-    const steps: Array<{ id: string; kind: string; status?: string; path?: string; change?: string }> = [];
+    const steps: Array<{ id: string; kind: string; status?: string; path?: string; change?: string; to?: string }> = [];
     const session = await openTurn(runtime, 'conv-a', {
       ...dummyConfig,
       onProgress: (p) => { if (p.step) steps.push(p.step); },
@@ -422,6 +422,7 @@ async function run() {
       steps.length = 0;
       mock.emit('item/started', { threadId: 'thread-a', turnId: 'turn-thread-a', item: { type: 'fileChange', id: `k-${change}`, changes: [{ path: '/ws/a.md', kind, diff: '' }], status: 'inProgress' } });
       assert.equal(steps[0]?.change, change);
+      assert.equal(steps[0]?.to, change === 'move' ? '/ws/b.md' : undefined, 'a move carries where to');
     }
     console.log('✓ #1322: a rejected ChatGPT file change reads as declined');
   }
