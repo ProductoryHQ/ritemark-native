@@ -31,7 +31,7 @@ function notify(m,p){ send({jsonrpc:'2.0',method:m,params:p}); }
 const pending=new Map();
 rl.on('line',(line)=>{
   let msg; try{ msg=JSON.parse(line);}catch{return;}
-  if(msg.id==='perm1'&&!msg.method){ const next=pending.get('perm1'); pending.delete('perm1'); if(next) next(); return; }
+  if(typeof msg.id==='string'&&msg.id.startsWith('perm')&&!msg.method){ const next=pending.get(msg.id); pending.delete(msg.id); if(next) next(); return; }
   if(msg.method==='initialize'){
     result(msg.id,{protocolVersion:1,agentCapabilities:{},authMethods:[],agentInfo:{name:'Scripted',version:'0'}});
   } else if(msg.method==='session/new'){
@@ -89,6 +89,25 @@ rl.on('line',(line)=>{
         result(msg.id,{stopReason:'end_turn',usage:{inputTokens:5,outputTokens:3,totalTokens:8}});
       });
       send({jsonrpc:'2.0',id:'perm1',method:'session/request_permission',params:{sessionId:sid,toolCall:{toolCallId:'ls1',title:'ls'},options:[{optionId:'no',name:'Reject',kind:'reject_once'}]}});
+      return;
+    }
+    if(process.env.AGENT_DECLINE_EDIT==='1'){
+      // #1322: the person says no to one edit and yes to another; both edits are asked about.
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'e-no',title:'edit',status:'pending',kind:'edit',locations:[{path:'/ws/notes.md'}]}});
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'e-yes',title:'edit',status:'pending',kind:'edit',locations:[{path:'/ws/ok.md'}]}});
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'d1',title:'delete',status:'pending',kind:'delete',locations:[{path:'/ws/old.md'}]}});
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call_update',toolCallId:'d1',status:'failed'}});
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call',toolCallId:'m1',title:'move',status:'pending',kind:'move',locations:[{path:'/ws/old.md'},{path:'/ws/archive/old.md'}]}});
+      notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call_update',toolCallId:'m1',status:'completed'}});
+      pending.set('perm-e1',()=>{
+        send({jsonrpc:'2.0',id:'perm-e2',method:'session/request_permission',params:{sessionId:sid,toolCall:{toolCallId:'e-yes',title:'edit'},options:[{optionId:'yes',name:'Allow',kind:'allow_once'},{optionId:'no',name:'Reject',kind:'reject_once'}]}});
+      });
+      pending.set('perm-e2',()=>{
+        notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call_update',toolCallId:'e-no',status:'failed',rawOutput:{error:'Permission denied'}}});
+        notify('session/update',{sessionId:sid,update:{sessionUpdate:'tool_call_update',toolCallId:'e-yes',status:'completed'}});
+        result(msg.id,{stopReason:'end_turn',usage:{inputTokens:5,outputTokens:3,totalTokens:8}});
+      });
+      send({jsonrpc:'2.0',id:'perm-e1',method:'session/request_permission',params:{sessionId:sid,toolCall:{toolCallId:'e-no',title:'edit'},options:[{optionId:'yes',name:'Allow',kind:'allow_once'},{optionId:'no',name:'Reject',kind:'reject_once'}]}});
       return;
     }
     if(process.env.AGENT_EMPTY==='1'){
@@ -301,6 +320,38 @@ async function run() {
     assert.equal(last('ls2')?.status, 'failed', 'a listing that failed on its own stays failed');
     mgr.dispose();
     console.log('✓ #1230: a rejected ACP call reads as declined');
+  }
+
+  // ── #1322: an edit the person said no to reads as declined; an allowed edit doesn't ──
+  {
+    const events: AgentProgress[] = [];
+    let mgr: AcpManager | undefined;
+    mgr = new AcpManager({
+      binaryPath: process.execPath,
+      args: [writeAgentScript()],
+      workspaceRoot: os.tmpdir(),
+      byokEnv: { AGENT_DECLINE_EDIT: '1' },
+      requestPermission: async (params) => {
+        const approved = params.toolCall?.toolCallId === 'e-yes';
+        if (!approved) mgr?.markDeclined(params.sessionId as string, params.toolCall?.toolCallId);
+        return { outcome: { outcome: 'selected', optionId: approved ? 'yes' : 'no' } };
+      },
+      approveWrite: async () => true,
+      onProgress: (p) => events.push(p),
+      fsBackend: fakeBackend,
+    });
+    const sid = await mgr.start();
+    await mgr.prompt(sid, 'fix the notes');
+    const last = (id: string) => events.filter(({ step }) => step?.id === id).pop()?.step;
+    assert.equal(last('e-no')?.status, 'declined', `the refused edit reads as declined, got ${JSON.stringify(last('e-no'))}`);
+    assert.equal(last('e-no')?.kind, 'edit');
+    assert.equal(last('e-yes')?.status, 'completed', 'the allowed edit is not declined');
+    assert.equal(last('d1')?.change, 'delete', 'a delete keeps its kind of change to the end');
+    assert.equal(last('d1')?.status, 'failed', 'a delete nobody refused is not declined');
+    assert.equal(last('m1')?.change, 'move');
+    assert.equal(last('m1')?.to, '/ws/archive/old.md', 'a move keeps where to, to the end');
+    mgr.dispose();
+    console.log('✓ #1322: a rejected ACP edit reads as declined');
   }
 
   // ── 0-token end_turn with empty content → soft error (audit R-1) ──

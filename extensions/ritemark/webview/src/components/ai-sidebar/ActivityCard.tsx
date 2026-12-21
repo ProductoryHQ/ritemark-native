@@ -7,6 +7,7 @@ import { Button } from '../ui/button';
 import { Tooltip } from '../ui/tooltip';
 import { isHiddenToolActivity, stepLabel, stepMark, thinkingText } from './stepLabel';
 import { Icon } from '../ui/Icon';
+import { useAISidebarStore } from './store';
 import type { AgentProgress } from './types';
 
 const iconMap: Record<string, React.ReactNode> = {
@@ -55,7 +56,9 @@ interface ActivityCardProps {
 }
 
 export function ActivityCard({ activity }: ActivityCardProps) {
-  const step = stepLabel(activity);
+  // #1322: an edit row's details show the path from the project folder, never the full disk path.
+  const workspacePath = useAISidebarStore((state) => state.workspacePath);
+  const step = stepLabel(activity, workspacePath);
   const [expanded, setExpanded] = useState(false);
   const id = useId();
   if (isHiddenToolActivity(activity)) return null;

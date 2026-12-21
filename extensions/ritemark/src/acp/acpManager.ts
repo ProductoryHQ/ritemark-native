@@ -816,7 +816,7 @@ export class AcpManager {
         const start = update.sessionUpdate === 'tool_call';
         if (start) state.sawContentThisTurn = true;
         const previous = state.toolSteps.get(update.toolCallId);
-        const raw = update.rawInput as { path?: unknown; filePath?: unknown; command?: unknown; pattern?: unknown; tool?: unknown } | undefined;
+        const raw = update.rawInput as { path?: unknown; filePath?: unknown; command?: unknown; pattern?: unknown; tool?: unknown; destination?: unknown; newPath?: unknown } | undefined;
         const tool = update.title ?? previous?.tool ?? '';
         const documentTool = isDocumentReadTool(tool) || (typeof raw?.tool === 'string' && isDocumentReadTool(raw.tool));
         const inputPath = raw?.path ?? raw?.filePath;
@@ -827,10 +827,19 @@ export class AcpManager {
         else if (update.kind === 'execute' || /^(?:bash|terminal)(?:$|[ :])/i.test(tool) || command) kind = 'shell';
         else if (/^(?:glob|ls|list)(?:$|[ :])/i.test(tool) || (update.kind === 'read' && file && !documentStepKind(file) && /[\\/]$/.test(file))) kind = 'folder';
         else if (update.kind === 'read') kind = 'read';
+        // #1322: a file change gets a step too, so a no at the approval card reaches the sidebar as declined.
+        else if (update.kind === 'edit' || update.kind === 'delete' || update.kind === 'move') kind = 'edit';
 
         if (kind) {
           let step: ToolStep = { id: update.toolCallId, kind, path: file, command: command ?? (kind === 'shell' ? tool : typeof raw?.pattern === 'string' ? raw.pattern : undefined) };
           if (kind === 'shell') step = commandStep(step, undefined, this.config.workspaceRoot, this.config.workspaceRoot);
+          // #1322: a refused delete or move says so ("You said no to deleting old.md").
+          const change = update.kind === 'delete' ? 'delete' : update.kind === 'move' ? 'move' : previous?.step.change;
+          if (kind === 'edit' && change) step = { ...step, change };
+          // A move's destination: the second location, or the agent's own input name for it.
+          const to = [update.locations?.[1]?.path, raw?.destination, raw?.newPath].find((value): value is string => typeof value === 'string' && !!value)
+            ?? previous?.step.to;
+          if (kind === 'edit' && change === 'move' && to) step = { ...step, to };
           const stepTool = documentTool ? 'read_document' : tool;
           if (update.status === 'completed' || update.status === 'failed') {
             const output = update.content?.length ? update.content : update.rawOutput;

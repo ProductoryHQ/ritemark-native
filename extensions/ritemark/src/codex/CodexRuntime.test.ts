@@ -390,6 +390,43 @@ async function run() {
     console.log('✓ #1230: a rejected Codex command reads as declined');
   }
 
+  // ── #1322: a file change the person said no to reads as declined, from the card's answer; an allowed one doesn't.
+  {
+    const { runtime, mock } = makeRuntime(['thread-a']);
+    const steps: Array<{ id: string; kind: string; status?: string; path?: string; change?: string; to?: string }> = [];
+    const session = await openTurn(runtime, 'conv-a', {
+      ...dummyConfig,
+      onProgress: (p) => { if (p.step) steps.push(p.step); },
+      onApprovalRequest: () => {},
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (runtime as any)._appServer.sendApprovalResponse = () => {};
+    mock.emit('turn/started', { threadId: 'thread-a', turn: { id: 'turn-thread-a' } });
+    const change = (file: string) => [{ path: `/ws/${file}`, kind: { type: 'update', move_path: null }, diff: '' }];
+    mock.emit('item/started', { threadId: 'thread-a', turnId: 'turn-thread-a', item: { type: 'fileChange', id: 'p-no', changes: change('notes.md'), status: 'inProgress' } });
+    mock.emit('server-request', { id: 8, method: CODEX_APPROVAL_METHODS.fileChange, params: { threadId: 'thread-a', turnId: 'turn-thread-a', itemId: 'p-no' } });
+    session.respondToApproval('codex-8', false, false);
+    // The app-server's own status is not trusted for the no: the card's answer is.
+    mock.emit('item/completed', { threadId: 'thread-a', item: { type: 'fileChange', id: 'p-no', status: 'failed', changes: change('notes.md') } });
+    mock.emit('item/started', { threadId: 'thread-a', turnId: 'turn-thread-a', item: { type: 'fileChange', id: 'p-yes', changes: change('ok.md'), status: 'inProgress' } });
+    mock.emit('server-request', { id: 9, method: CODEX_APPROVAL_METHODS.fileChange, params: { threadId: 'thread-a', turnId: 'turn-thread-a', itemId: 'p-yes' } });
+    session.respondToApproval('codex-9', true, false);
+    mock.emit('item/completed', { threadId: 'thread-a', item: { type: 'fileChange', id: 'p-yes', status: 'completed', changes: change('ok.md') } });
+    const last = (id: string) => steps.filter((step) => step.id === id).pop();
+    assert.deepEqual(steps.find((step) => step.id === 'p-no'), { id: 'p-no', kind: 'edit', path: '/ws/notes.md' }, 'the change has a step from its start');
+    assert.equal(last('p-no')?.status, 'declined', `got ${JSON.stringify(steps)}`);
+    assert.equal(last('p-yes')?.status, 'completed');
+    assert.equal(session._declinedItems.size, 0, 'each declined item is taken once');
+    // The kind of change comes with the item: a new file, a deleted one, a move.
+    for (const [kind, change] of [[{ type: 'add' }, 'create'], [{ type: 'delete' }, 'delete'], [{ type: 'update', move_path: '/ws/b.md' }, 'move']] as const) {
+      steps.length = 0;
+      mock.emit('item/started', { threadId: 'thread-a', turnId: 'turn-thread-a', item: { type: 'fileChange', id: `k-${change}`, changes: [{ path: '/ws/a.md', kind, diff: '' }], status: 'inProgress' } });
+      assert.equal(steps[0]?.change, change);
+      assert.equal(steps[0]?.to, change === 'move' ? '/ws/b.md' : undefined, 'a move carries where to');
+    }
+    console.log('✓ #1322: a rejected ChatGPT file change reads as declined');
+  }
+
   // ── Test 7c: Sprint 155 — the turn reports the files its completed file
   // changes changed (the bundled app-server's `fileChange` item), never a
   // command's, a declined patch's or a read's.

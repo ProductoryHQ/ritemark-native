@@ -204,6 +204,76 @@ const narration: AgentProgress = { ...emptyThought, message: 'I will check the a
 const assistantStart: AgentProgress = { ...emptyThought, type: 'tool_use', tool: 'agentMessage' };
 assert.deepEqual(visibleStepActivities([emptyThought, narration, assistantStart], undefined, true), [narration]);
 
+// #1322: a file change names only its file, as a read does; a no to it is one plain sentence; its start and end are one row.
+{
+  const edit = (status?: ToolStep['status'], change?: ToolStep['change'], path = '/ws/notes.md') =>
+    progress({ id: 'p1', kind: 'edit', path, ...(status ? { status } : {}), ...(change ? { change } : {}) }, 'fileChange');
+  assert.equal(stepLabel(edit())?.label, 'Changing notes.md');
+  assert.equal(stepLabel(edit('completed'))?.label, 'Changed notes.md');
+  assert.equal(stepLabel(edit('completed', 'create'))?.label, 'Created notes.md');
+  assert.equal(stepLabel(edit('completed', 'delete'))?.label, 'Deleted notes.md');
+  assert.equal(stepLabel(edit('completed', 'move'))?.label, 'Moved notes.md');
+  assert.equal(stepLabel(edit('failed'))?.label, "Couldn't change notes.md");
+  assert.equal(stepLabel(edit('declined'))?.label, 'You said no to changing notes.md');
+  assert.equal(stepLabel(edit('declined'))?.warning, false);
+  for (const [change, label] of [['create', 'You said no to creating notes.md'], ['delete', 'You said no to deleting notes.md'], ['move', 'You said no to moving notes.md']] as const) {
+    assert.equal(stepLabel(edit('declined', change))?.label, label);
+  }
+  // The row never shows where the project sits on the computer (seen live: "private/tmp/…/chapter-2.md").
+  const roots = ['/Users/jane/Projects/book', '/private/tmp/claude-501/edits1412', 'C:\\Users\\jane\\book', '/home/jane/book'];
+  for (const root of roots) {
+    const file = root.includes('\\') ? `${root}\\chapter-2.md` : `${root}/chapter-2.md`;
+    for (const status of [undefined, 'completed', 'failed', 'declined'] as const) {
+      for (const change of [undefined, 'create', 'delete', 'move'] as const) {
+        const label = stepLabel(edit(status, change, file))?.label ?? '';
+        assert.ok(label.endsWith('chapter-2.md'), label);
+        assert.ok(!label.includes(root) && !/(?:^|\s)(?:[\\/]|Users[\\/]|private[\\/]|home[\\/]|[A-Z]:)/.test(label), `no path from the root: ${label}`);
+      }
+    }
+  }
+  // A move names its destination folder only; a failure names the file.
+  const move = (status?: ToolStep['status']) => stepLabel(progress({ id: 'm1', kind: 'edit', change: 'move', path: '/Users/jane/book/old.md', to: '/Users/jane/book/archive/old.md', ...(status ? { status } : {}) }, 'fileChange'))?.label;
+  assert.equal(move(), 'Moving old.md to archive');
+  assert.equal(move('completed'), 'Moved old.md to archive');
+  assert.equal(move('declined'), 'You said no to moving old.md to archive');
+  assert.equal(move('failed'), "Couldn't move old.md");
+  assert.equal(stepLabel(edit('failed', 'create'))?.label, "Couldn't create notes.md");
+  assert.equal(stepLabel(edit('failed', 'delete'))?.label, "Couldn't delete notes.md");
+  assert.equal(stepLabel(edit('completed', 'move'))?.label, 'Moved notes.md', 'a move without a known destination names the file only');
+  // The details show the path from the project folder; outside it, the file name only. Never the root.
+  const root = '/Users/jane/Projects/book';
+  const detail = (path: string, workspace?: string) => stepLabel(edit('completed', undefined, path), workspace)?.detail;
+  assert.equal(detail(`${root}/drafts/chapter-2.md`, root), 'drafts/chapter-2.md');
+  assert.equal(detail(`${root}/drafts/chapter-2.md`, `${root}/`), 'drafts/chapter-2.md');
+  assert.equal(detail('/Users/jane/Elsewhere/chapter-2.md', root), 'chapter-2.md', 'outside the project: the file name');
+  assert.equal(detail(`${root}/drafts/chapter-2.md`), 'chapter-2.md', 'no known project: the file name');
+  assert.equal(detail(`${root}-old/chapter-2.md`, root), 'chapter-2.md', 'a sibling folder is not the project');
+  assert.equal(detail('C:\\Users\\jane\\book\\drafts\\chapter-2.md', 'c:\\Users\\jane\\book'), 'drafts/chapter-2.md');
+  assert.equal(detail('drafts/chapter-2.md', root), 'drafts/chapter-2.md', 'already from the project folder');
+  assert.equal(detail('../secret/chapter-2.md', root), 'chapter-2.md');
+  assert.equal(detail('Users/jane/Projects/book/drafts/chapter-2.md', root), 'drafts/chapter-2.md', 'the root without its leading slash, as seen live');
+  const { projectPath } = await import('./stepLabel');
+  assert.equal(projectPath(undefined, root), '');
+  for (const workspace of [undefined, root, '/private/tmp/claude-501/edits1412']) {
+    for (const file of ['/Users/jane/Projects/book/drafts/chapter-2.md', '/private/tmp/claude-501/edits1412/chapter-2.md', '/home/jane/chapter-2.md', 'C:\\Users\\jane\\chapter-2.md']) {
+      for (const status of [undefined, 'completed', 'failed', 'declined'] as const) {
+        const shown = stepLabel(edit(status, undefined, file), workspace)?.detail ?? '';
+        assert.ok(shown.endsWith('chapter-2.md') && !(workspace && shown.includes(workspace)), shown);
+        assert.ok(!/^(?:[\\/]|Users[\\/]|private[\\/]|home[\\/]|[A-Z]:)/i.test(shown), `no path from the root in the details: ${shown}`);
+      }
+    }
+  }
+  // A step without a path names the activity's file, and never more of it.
+  assert.equal(stepLabel({ ...progress({ id: 'p1', kind: 'edit' }, 'edit'), file: '/Users/jane/book/chapter-2.md' })?.label, 'Changing chapter-2.md');
+  const started = { ...edit(), type: 'tool_use' as const, message: '/private/tmp/edits1412/notes.md' };
+  const merged = updateStep([started], { ...edit('declined'), type: 'done', message: 'Done: fileChange' });
+  assert.equal(merged.length, 1, 'one row per change');
+  assert.equal(merged[0].step?.status, 'declined');
+  const failed = updateStep([started], { ...edit('failed'), message: '' });
+  const again = updateStep(failed, { ...edit('completed'), step: { id: 'p2', kind: 'edit', path: '/ws/notes.md', status: 'completed' }, message: '' });
+  assert.deepEqual(visibleStepActivities(again).map((a) => a.step?.id), ['p1', 'p2'], 'an edit is not hidden as a retried attempt');
+}
+
 // #1230: a call the person said no to reads as a no: no warning mark, no fix to try.
 for (const [step, tool, label] of [
   [{ id: 'no-folder', kind: 'folder', path: 'CONTENT/articles', status: 'declined' }, 'Glob', 'You said no · look in articles'],

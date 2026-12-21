@@ -3,12 +3,17 @@ import { documentReadWarnings, type DocumentReadReason } from '../documents/docu
 /** Display data shared by the runtime progress events and the sidebar. */
 export interface ToolStep {
   id: string;
-  kind: 'read' | 'folder' | 'shell';
+  /** `edit`: a call that changes a file (#1322). It carries only the call's id and outcome, so a no to it reads as declined. */
+  kind: 'read' | 'folder' | 'shell' | 'edit';
   path?: string;
   command?: string;
   listing?: string[];
   /** `declined`: the person said no to this call at the approval card (#1230). */
   status?: 'completed' | 'failed' | 'declined';
+  /** An `edit` step's kind of change, when the runtime says (#1322): absent = a change to a file. */
+  change?: 'create' | 'delete' | 'move';
+  /** A move's destination path, when the runtime says (#1322): the row names only its folder ("Moved old.md to archive"). */
+  to?: string;
   warning?: string;
   units?: string;
 }

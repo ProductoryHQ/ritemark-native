@@ -161,6 +161,19 @@ export type CodexSidebarStatus = {
  * chat B toggling browser control (or switching Auto↔Ask) nulled chat A's
  * thread id and silently destroyed A's entire context.
  */
+
+/** #1322: a `fileChange` item's step (the first file it changes), so a no at the approval card reads as declined. */
+function fileChangeStep(item: { type?: string; id?: string; changes?: unknown }): ToolStep | undefined {
+  if (item.type !== 'fileChange' || !item.id) return;
+  const first = Array.isArray(item.changes)
+    ? (item.changes[0] as { path?: unknown; kind?: { type?: unknown; move_path?: unknown } } | undefined)
+    : undefined;
+  const type = first?.kind?.type;
+  const change = type === 'add' ? 'create' : type === 'delete' ? 'delete'
+    : type === 'update' && typeof first?.kind?.move_path === 'string' && first.kind.move_path ? 'move' : undefined;
+  const to = change === 'move' ? first?.kind?.move_path as string : undefined;
+  return { id: item.id, kind: 'edit', path: typeof first?.path === 'string' && first.path ? first.path : undefined, ...(change ? { change } : {}), ...(to ? { to } : {}) };
+}
 export class CodexSession implements RuntimeSession {
   readonly agentId: AgentId = 'codex';
 
@@ -1053,7 +1066,7 @@ export class CodexRuntime implements AgentRuntime {
           const step: ToolStep | undefined = itemType === 'commandExecution'
             ? commandStep({ id: params.item.id, kind: 'shell', command: params.item.command },
               params.item.commandActions ?? params.item.parsed_cmd, params.item.cwd, config.workspacePath)
-            : undefined;
+            : fileChangeStep(params.item);
           config.onProgress({ type: 'tool_use', message: label, tool: itemType, timestamp: Date.now(), ...(step ? { step } : {}) });
         }
       },
@@ -1120,11 +1133,14 @@ export class CodexRuntime implements AgentRuntime {
           ? commandStep({ id: item.id, kind: 'shell', command: item.command },
             item.commandActions ?? item.parsed_cmd, item.cwd, config.workspacePath)
           : undefined;
-        const step = command && (declined ? declinedStep(command) : toolStepResult(command,
+        const edit = fileChangeStep(item);
+        const step = command ? (declined ? declinedStep(command) : toolStepResult(command,
           // Only rg --files and find emit one path per line.
           command.kind === 'folder' && /^(?:rg\s+--files\b|find\s)/.test(item.command ?? '')
             ? item.aggregatedOutput : undefined,
-          item.status !== 'completed'));
+          item.status !== 'completed'))
+          // #1322: a patch the person said no to reads as declined, from the card's own answer.
+          : edit && (declined ? declinedStep(edit) : toolStepResult(edit, undefined, item.status !== 'completed'));
         config.onProgress({ type: 'done', message: `Done: ${itemType}`, tool: itemType, timestamp: Date.now(), ...(step ? { step } : {}) });
       }
     });

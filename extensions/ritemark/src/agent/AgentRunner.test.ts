@@ -601,10 +601,40 @@ function testDeclinedToolUseStep() {
   assert.equal(last('toolu_fail')?.status, 'failed');
 }
 
+// #1322: a file edit the person said no to at the card reaches the sidebar as declined; an allowed one doesn't.
+function testDeclinedFileEditStep() {
+  const files: string[] = [];
+  const events: Array<Parameters<Parameters<typeof processAssistantMessage>[2]>> = [];
+  const capture: Parameters<typeof processAssistantMessage>[2] = (...event) => events.push(event);
+  processAssistantMessage({
+    type: 'assistant',
+    message: { content: [
+      { type: 'tool_use', id: 'toolu_edit_no', name: 'Edit', input: { file_path: '/ws/notes.md', old_string: 'a', new_string: 'b' } },
+      { type: 'tool_use', id: 'toolu_write_yes', name: 'Write', input: { file_path: '/ws/new.md', content: 'x' } },
+    ] },
+  } as Parameters<typeof processAssistantMessage>[0], files, capture);
+  const first = (id: string) => events.find((event) => event[5]?.id === id)?.[5];
+  assert.deepEqual(first('toolu_edit_no'), { id: 'toolu_edit_no', kind: 'edit', path: '/ws/notes.md' }, 'the edit has a step from its start');
+  assert.equal(first('toolu_write_yes')?.change, 'create', 'a Write to a file that is not there makes it');
+  markDeclinedToolUse('toolu_edit_no');
+  processToolResultMessage({
+    type: 'user',
+    message: { content: [
+      { type: 'tool_result', tool_use_id: 'toolu_edit_no', is_error: true, content: 'User rejected this action.' },
+      { type: 'tool_result', tool_use_id: 'toolu_write_yes', is_error: false, content: 'File written' },
+    ] },
+  } as Parameters<typeof processToolResultMessage>[0], files, capture);
+  const last = (id: string) => events.filter((event) => event[5]?.id === id).pop()?.[5];
+  assert.equal(last('toolu_edit_no')?.status, 'declined');
+  assert.equal(last('toolu_write_yes')?.status, 'completed');
+  assert.deepEqual(files, ['/ws/new.md'], 'only the allowed write changed a file');
+}
+
 async function main() {
   testWriteCompletionCallback();
   testDocumentStepEvents();
   testDeclinedToolUseStep();
+  testDeclinedFileEditStep();
   testCanonicalModelIdentityMatching();
   testDefaultSettingSources();
   testDefaultToolsIncludePlanAndQuestionLifecycle();

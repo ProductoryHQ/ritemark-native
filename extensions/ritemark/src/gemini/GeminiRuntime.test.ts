@@ -122,6 +122,23 @@ async function permissions(): Promise<void> {
     assert.deepEqual((await handle({ title: 'x', kind: 'other', name: 'run_command', rawInput: { CommandLine: 'make' } })).outcome, REJECT, 'run_command by name');
     runtime.dispose();
   }
+  // #1322: a file edit the person said no to on the card is marked declined; an allowed one is not.
+  {
+    const runtime = gemini();
+    const { asked, handle, declined } = withSession(runtime, 'ask', false);
+    assert.deepEqual((await handle({ ...INSIDE, toolCallId: 'edit-no' })).outcome, REJECT, 'a refused edit does not run');
+    assert.equal(asked.length, 1, 'the edit was asked about on the card');
+    assert.deepEqual(declined, ['ses-g:edit-no'], 'the refused edit is marked declined');
+    runtime.dispose();
+  }
+  {
+    const runtime = gemini();
+    const { asked, handle, declined } = withSession(runtime, 'ask', true);
+    assert.deepEqual((await handle({ ...INSIDE, toolCallId: 'edit-yes' })).outcome, ALLOW);
+    assert.equal(asked.length, 1);
+    assert.deepEqual(declined, [], 'an allowed edit is not marked declined');
+    runtime.dispose();
+  }
   // Outside the project: refused in Auto and in Ask, and nobody is asked (run 06).
   for (const mode of ['auto', 'ask'] as const) {
     const runtime = gemini();
