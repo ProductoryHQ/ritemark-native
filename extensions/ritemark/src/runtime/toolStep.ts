@@ -3,7 +3,8 @@ import { documentReadWarnings, type DocumentReadReason } from '../documents/docu
 /** Display data shared by the runtime progress events and the sidebar. */
 export interface ToolStep {
   id: string;
-  kind: 'read' | 'folder' | 'shell';
+  /** `edit`: a call that changes a file (#1322). It carries only the call's id and outcome, so a no to it reads as declined. */
+  kind: 'read' | 'folder' | 'shell' | 'edit';
   path?: string;
   command?: string;
   listing?: string[];

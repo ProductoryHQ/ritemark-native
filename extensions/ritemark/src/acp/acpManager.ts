@@ -793,6 +793,8 @@ export class AcpManager {
         else if (update.kind === 'execute' || /^(?:bash|terminal)(?:$|[ :])/i.test(tool) || command) kind = 'shell';
         else if (/^(?:glob|ls|list)(?:$|[ :])/i.test(tool) || (update.kind === 'read' && file && !documentStepKind(file) && /[\\/]$/.test(file))) kind = 'folder';
         else if (update.kind === 'read') kind = 'read';
+        // #1322: a file change gets a step too, so a no at the approval card reaches the sidebar as declined.
+        else if (update.kind === 'edit' || update.kind === 'delete' || update.kind === 'move') kind = 'edit';
 
         if (kind) {
           let step: ToolStep = { id: update.toolCallId, kind, path: file, command: command ?? (kind === 'shell' ? tool : typeof raw?.pattern === 'string' ? raw.pattern : undefined) };

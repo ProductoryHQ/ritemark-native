@@ -62,6 +62,11 @@ export function stepLabel(activity: AgentProgress) {
   const declined = status === 'declined';
   const reason = step.warning?.trim();
   const detail = [path, command].filter(Boolean).join('\n');
+  if (step.kind === 'edit') {
+    // #1322: a file change keeps the runtime's own row; only a no to it reads as a step of its own.
+    if (!declined) return;
+    return { label: `You said no · change ${basename(path ?? '') || 'a file'}`, detail, warning, icon: 'file-text' as const };
+  }
   if (step.kind === 'shell') {
     const documents = activity.tool === 'Bash' && /\.(?:docx?|pdf|pptx?)(?=$|[\s"'\x60,;)\]])/i.test(command ?? '');
     if (declined) return { label: 'You said no · run a command', detail, warning, icon: 'terminal' as const };
@@ -113,6 +118,8 @@ export function updateStep(activities: AgentProgress[], incoming: AgentProgress)
   const next = [...activities];
   next[index] = {
     ...previous,
+    // #1322: a file change has no step label, so its row shows the runtime's latest words (ChatGPT's "Done: fileChange").
+    ...(step.kind === 'edit' ? { type: incoming.type, message: incoming.message || previous.message } : {}),
     step: {
       ...step,
       path: step.path ?? previous.step?.path ?? incoming.file,
@@ -134,7 +141,8 @@ export function isTurnLifecycleActivity(activity: AgentProgress): boolean {
 
 function retryKey(activity: AgentProgress, workspacePath?: string): string | undefined {
   const { step } = activity;
-  if (!step) return;
+  // #1322: file changes are not retried reads or listings; each one stays on the record.
+  if (!step || step.kind === 'edit') return;
   if (step.kind === 'shell') return step.command ? JSON.stringify([step.kind, step.command]) : undefined;
   const target = step.path?.trim() || activity.file?.trim();
   if (target) {

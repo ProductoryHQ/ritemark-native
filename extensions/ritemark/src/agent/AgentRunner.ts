@@ -2088,6 +2088,10 @@ export function processAssistantMessage(
           step = { id: block.id, kind: 'folder', path: target, command: typeof input?.pattern === 'string' ? input.pattern : undefined };
         } else if (block.name === 'Bash') {
           step = { id: block.id, kind: 'shell', command: typeof input?.command === 'string' ? input.command : undefined };
+        } else {
+          // #1322: a file change gets a step too, so a no at the approval card reaches the sidebar as declined.
+          const changed = claudeChangedFile(block.name, block.input);
+          if (changed) step = { id: block.id, kind: 'edit', path: changed };
         }
         if (step) {
           const steps = pendingSteps.get(filesModified) ?? new Map();
