@@ -128,6 +128,65 @@ test('the model switched success card has no failure link', () => {
   assert.doesNotMatch(container.textContent ?? '', /Tell us about this/);
 });
 
+test('Claude plan-limit card starts and cancels the existing ChatGPT sign-in, and reports a limit', () => {
+  const turn = {
+    id: 'limited', userPrompt: 'Rewrite this paragraph', timestamp: 1, isRunning: false,
+    result: { error: 'At limit', errorKind: 'limit', errorDetail: { limit: 'plan' } },
+  } as const;
+  const chat = createConversationState('limit-chat', {
+    selectedAgent: 'claude-code', selectedModel: 'previous-model',
+    pendingRuntime: { runtimeId: 'claude-code', modelId: 'previous-model', mode: 'auto' },
+    agentConversation: [turn as never],
+  });
+  const hydrated = { phase: 'ready', error: null, refreshing: false } as const;
+  useAISidebarStore.setState({
+    activeConversationId: chat.id, conversations: { [chat.id]: chat }, isOnline: true,
+    runtimeHydration: { 'claude-code': hydrated, codex: hydrated, opencode: hydrated, gemini: hydrated },
+    setupStatus: { state: 'ready', cliInstalled: true, runnable: true, authenticated: true, authMethod: 'claude-oauth', diagnostics: [], repairAction: null, error: null },
+    codexStatus: { ...useAISidebarStore.getState().codexStatus, enabled: true, state: 'needs-auth' },
+    codexModels: [{ id: 'alternate-model', label: 'Alternate', description: '' }],
+    geminiAvailability: { state: 'not-installed', usable: false, detail: null },
+    opencodeEnabled: false,
+  });
+  const props = {
+    runtimeId: 'claude-code', error: 'At limit', errorKind: 'limit', errorDetail: { limit: 'plan' },
+    isLatest: true, userPrompt: turn.userPrompt, turnId: turn.id,
+  } as const;
+  const button = (label: string) => Array.from(container.querySelectorAll('button')).find(node => node.textContent === label);
+  const click = (label: string) => {
+    const node = button(label);
+    assert.ok(node, label);
+    const event = document.createEvent('MouseEvent');
+    event.initEvent('click', true, true);
+    flushSync(() => node.dispatchEvent(event));
+  };
+  render(React.createElement(TurnFailureCard, props));
+  assert.match(container.textContent ?? '', /Try again later. To keep going now, sign in to ChatGPT. Any ChatGPT plan works, free included./);
+  click('Continue with ChatGPT');
+  assert.equal(useAISidebarStore.getState().composerSignIn?.runtimeId, 'codex');
+  assert.ok(button('Waiting for ChatGPT…')?.hasAttribute('disabled'));
+  assert.ok(button('Waiting for ChatGPT…')?.querySelector('.animate-spin'));
+  // ChatGPT's sign-in shows in the message box, so the card keeps only its Waiting button (Experience lead, 21 Dec).
+  assert.doesNotMatch(container.textContent ?? '', /Finish signing in/);
+  assert.equal(button('Cancel'), undefined);
+  flushSync(() => useAISidebarStore.getState().cancelComposerSignIn());
+  assert.ok(button('Continue with ChatGPT'));
+  assert.match(container.textContent ?? '', /ChatGPT sign-in didn't finish./);
+  assert.equal(useAISidebarStore.getState().conversations[chat.id].pendingRuntime.modelId, 'previous-model');
+  messages.length = 0;
+  openFeedback();
+  assert.deepEqual(messages, [{
+    type: 'agent:openFeedback', options: {
+      from: 'failure_card',
+      quote: { title: "You've used Claude's limit for now", line: 'Try again later. To keep going now, sign in to ChatGPT. Any ChatGPT plan works, free included.' },
+      failure: { runtimeId: 'claude-code', limit: 'plan' },
+    },
+  }]);
+  render(React.createElement(TurnFailureCard, { ...props, isLatest: false }));
+  assert.equal(button('Continue with ChatGPT'), undefined);
+  assert.doesNotMatch(container.textContent ?? '', /sign in to ChatGPT/);
+});
+
 test.after(() => root.unmount());
 
 test('the extension test runner includes both feedback suites', () => {

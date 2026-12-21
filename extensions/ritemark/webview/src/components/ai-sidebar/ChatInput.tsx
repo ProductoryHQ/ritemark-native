@@ -582,30 +582,34 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
       .map((m) => discoveredAgents.find((a) => a.id === m.agentId)?.filePath)
       .filter((p): p is string => !!p);
 
+    // A card-started sign-in replays the failed turn's words, even if a different
+    // draft had attachments in the composer when the card was pressed.
+    const sendAttachments = afterSignIn && overridePrompt !== undefined
+      ? undefined : attachments.length > 0 ? attachments : undefined;
     if (isOpenCode) {
       sendOpenCodeMessage(
         prompt,
-        attachments.length > 0 ? attachments : undefined,
+        sendAttachments,
         { skipActiveFile: hideActiveFile, slideAtSend },
       );
     } else if (isGemini) {
       // Sprint 180 PR 6: Gemini's turn, on OpenCode's ACP path
       sendGeminiMessage(
         prompt,
-        attachments.length > 0 ? attachments : undefined,
+        sendAttachments,
         { skipActiveFile: hideActiveFile, slideAtSend },
       );
     } else if (isCodex) {
       sendCodexMessage(
         prompt,
-        attachments.length > 0 ? attachments : undefined,
+        sendAttachments,
         pendingRuntime.mode,
         skipBrowserContext,
         hideActiveFile,
         slideAtSend,
       );
     } else {
-      sendAgentMessage(prompt, attachments.length > 0 ? attachments : undefined, { skipActiveFile: hideActiveFile, skipBrowserContext, hiddenContext, mentionedAgentPaths: mentionedAgentPaths.length > 0 ? mentionedAgentPaths : undefined, slideAtSend });
+      sendAgentMessage(prompt, sendAttachments, { skipActiveFile: hideActiveFile, skipBrowserContext, hiddenContext, mentionedAgentPaths: mentionedAgentPaths.length > 0 ? mentionedAgentPaths : undefined, slideAtSend });
     }
     setValue('');
     setAttachments([]);
@@ -622,7 +626,7 @@ export function ChatInput({ onReport, menuBoundary, notice }: ChatInputProps) {
 
   useEffect(() => {
     if (!pendingSignIn?.ready || isLoading || !isRuntimeOperational) return;
-    sendAfterSignIn(value, dictating, () => handleSend(undefined, true));
+    sendAfterSignIn(value, dictating, () => handleSend(pendingSignIn.limitRecovery ? pendingSignIn.text.trim() : undefined, true));
   }, [pendingSignIn, isLoading, isRuntimeOperational, sendAfterSignIn, value, dictating, handleSend]);
 
   function stopSignIn() {

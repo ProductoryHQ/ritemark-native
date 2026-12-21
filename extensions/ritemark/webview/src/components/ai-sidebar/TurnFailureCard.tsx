@@ -13,6 +13,7 @@ import { Icon, type PhosphorIconName } from '../ui/Icon';
 import { FailureFeedbackLink } from './FailureFeedbackLink';
 import { RuntimeNotice } from './RuntimeNotice';
 import { useActiveConversation, useAISidebarStore } from './store';
+import { limitSignInAlternative } from './composerSignIn';
 import { defaultCodexModelId } from './modelPresentation';
 import { anotherOpenCodeModel, deriveRuntimeAvailabilities, listReadyAlternatives, openCodeLabel, resolveAvailableRuntimeModel, stillLimitedOpenCodeModels } from './runtimeAvailability';
 import { vscode } from '../../lib/vscode';
@@ -35,9 +36,10 @@ const ACTION_ICONS: Record<string, PhosphorIconName> = {
 /**
  * Another AI that is ready now, with the model this chat would use with it, or
  * null. The signed-out card's Use ChatGPT and the plan limit's Continue with
- * both take it, so the two offer the same AI the same way.
+ * both take it, so the two offer the same AI the same way. Claude's newest
+ * plan-limit card can also ask for a composer-sign-in alternative if none is ready.
  */
-export function useReadyAlternative(runtimeId: AgentId): { runtimeId: AgentId; modelId: string } | null {
+export function useReadyAlternative(runtimeId: AgentId, allowSignIn = false): { runtimeId: AgentId; modelId: string; signIn?: true } | null {
   // Sprint 180 PR 6: Gemini's readiness, as the host sends it
   const geminiAvailability = useAISidebarStore((s) => s.geminiAvailability);
   const runtimeHydration = useAISidebarStore((s) => s.runtimeHydration);
@@ -51,7 +53,7 @@ export function useReadyAlternative(runtimeId: AgentId): { runtimeId: AgentId; m
   const codexModels = useAISidebarStore((s) => s.codexModels);
   const conversation = useActiveConversation();
 
-  const candidate = listReadyAlternatives(deriveRuntimeAvailabilities({
+  const availabilities = deriveRuntimeAvailabilities({
     runtimeHydration,
     geminiAvailability: geminiAvailability ?? undefined,
     setupStatus,
@@ -59,7 +61,10 @@ export function useReadyAlternative(runtimeId: AgentId): { runtimeId: AgentId; m
     opencodeEnabled,
     acpProviders,
     byokProviderModels,
-  }), runtimeId)[0] ?? null;
+  });
+  const ready = listReadyAlternatives(availabilities, runtimeId)[0];
+  const signIn = !ready && allowSignIn ? limitSignInAlternative(availabilities) : undefined;
+  const candidate = ready ?? signIn;
   if (!candidate) return null;
   const modelId = resolveAvailableRuntimeModel(candidate, {
     claude: conversation.selectedModel,
@@ -73,7 +78,7 @@ export function useReadyAlternative(runtimeId: AgentId): { runtimeId: AgentId; m
     acpProviders,
     gemini: geminiModels,
   });
-  return modelId ? { runtimeId: candidate, modelId } : null;
+  return signIn ? { runtimeId: signIn, modelId: modelId ?? '', signIn: true } : modelId ? { runtimeId: candidate, modelId } : null;
 }
 
 export function TurnFailureCard({
@@ -83,6 +88,7 @@ export function TurnFailureCard({
   errorDetail,
   isLatest,
   userPrompt,
+  turnId,
 }: {
   runtimeId: AgentId;
   error: string;
@@ -92,6 +98,7 @@ export function TurnFailureCard({
   isLatest: boolean;
   /** Sprint 143 (#544): the turn's message, which the busy card's Continue with puts back in the box. */
   userPrompt?: string;
+  turnId?: string;
 }) {
   const models = useAISidebarStore((s) => s.models);
   const codexModels = useAISidebarStore((s) => s.codexModels);
@@ -104,7 +111,18 @@ export function TurnFailureCard({
   const startLogin = useAISidebarStore((s) => s.startLogin);
   const openApiKeySettings = useAISidebarStore((s) => s.openApiKeySettings);
   const conversation = useActiveConversation();
-  const readyAlternative = useReadyAlternative(runtimeId);
+  const allowSignIn = isLatest && runtimeId === 'claude-code' && errorKind === 'limit'
+    && errorDetail?.limit === 'plan' && Boolean(turnId && userPrompt?.trim());
+  const readyAlternative = useReadyAlternative(runtimeId, allowSignIn);
+  const pending = useAISidebarStore((s) => s.composerSignIn);
+  const failure = useAISidebarStore((s) => s.limitSignInFailures[conversation.id]);
+  const startLimitSignIn = useAISidebarStore((s) => s.startLimitSignIn);
+  const isOnline = useAISidebarStore((s) => s.isOnline);
+  const waiting = allowSignIn && pending?.conversationId === conversation.id
+    && pending.limitRecovery?.turnId === turnId ? pending : undefined;
+  const failedSignIn = allowSignIn && failure?.turnId === turnId ? failure : undefined;
+  const feedbackContext = errorKind === 'limit' && (errorDetail?.limit === 'plan' || errorDetail?.limit === 'busy')
+    ? { runtimeId, limit: errorDetail.limit } : undefined;
 
   const names: ModelNames = {
     label: (id) => runtimeId === 'claude-code'
@@ -146,7 +164,8 @@ export function TurnFailureCard({
     names,
     fallbackModel,
     switchedTo: alreadySwitched,
-    readyAlternative: readyAlternative?.runtimeId,
+    readyAlternative: waiting || readyAlternative?.signIn ? undefined : readyAlternative?.runtimeId,
+    signInAlternative: waiting?.runtimeId ?? (readyAlternative?.signIn ? readyAlternative.runtimeId : undefined),
   });
 
   if (!card) {
@@ -167,16 +186,27 @@ export function TurnFailureCard({
     <div data-turn-failure={errorKind}>
       <RuntimeNotice
         feedback={!card.done}
+        feedbackContext={feedbackContext}
+        // Experience lead, 21 Dec: ChatGPT's sign-in already shows in the message box ("Open the page again",
+        // "Signing in…"), so the card keeps only its Waiting button. Gemini signs in from Settings: the card says
+        // so, and the box's "Signing in…" stays the one way to stop (no second Cancel).
+        actionDetail={waiting && waiting.runtimeId !== 'codex' ? {
+          line: `Finish signing in to ${aiName(waiting.runtimeId)} in Settings.`,
+        } : failedSignIn ? { line: `${aiName(failedSignIn.runtimeId)} sign-in didn't finish.` } : undefined}
         title={card.title}
         message={card.message}
         tone={card.done ? 'success' : 'warning'}
         primaryAction={action ? {
-          label: action.label,
-          icon: ACTION_ICONS[action.kind] ?? 'arrow-square-out',
+          label: waiting ? `Waiting for ${aiName(waiting.runtimeId)}…` : action.label,
+          icon: waiting ? 'circle-notch' : ACTION_ICONS[action.kind] ?? 'arrow-square-out',
+          spinning: Boolean(waiting),
+          disabled: Boolean(waiting || (action.kind === 'use-runtime' && action.signIn && (pending || !isOnline))),
           tooltip: action.tooltip,
           onAction: () => {
             if (action.kind === 'use-model') {
               selectRuntimeModel(runtimeId, action.modelId);
+            } else if (action.kind === 'use-runtime' && action.signIn && turnId) {
+              startLimitSignIn(turnId);
             } else if (action.kind === 'use-runtime' && readyAlternative && action.carryMessage) {
               // Sprint 143 (#544, R3a): the busy card's Continue with, as the waiting line's.
               continueWithAlternative(readyAlternative.runtimeId, readyAlternative.modelId, userPrompt ?? '');

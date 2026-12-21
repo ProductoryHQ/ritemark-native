@@ -18,7 +18,7 @@ import { defaultCodexModelId } from './modelPresentation';
 import { RUNTIME_LABELS } from '../../../../src/runtime/availability';
 import { isAgentId, RUNTIME_ORDER } from '../../../../src/runtime/registry';
 import { deriveRuntimeAvailabilities, resolveAvailableRuntimeModel, type RuntimeAvailabilities } from './runtimeAvailability';
-import { composerSendMode, firstSignInRuntime, hasUnknownReadiness } from './composerSignIn';
+import { composerSendMode, firstSignInRuntime, hasUnknownReadiness, limitSignInAlternative } from './composerSignIn';
 import { dictationHoldsSend } from './dictatedText';
 import type { ComposerSignInRequest, ComposerSignInResult } from '../../../../src/views/agentSidebarProtocol';
 import { vscode } from '../../lib/vscode';
@@ -287,7 +287,20 @@ interface RuntimeModelSelectionOptions {
   confirmed?: boolean;
   forRole?: boolean;
   effort?: ThinkingEffort;
+  limitSignInTurnId?: string;
 }
+
+interface LimitSignInRecovery {
+  turnId: string;
+  previousRuntime: PendingRuntimeSelection;
+}
+
+type ComposerSignIn = Omit<ComposerSignInRequest, 'type'> & {
+  text: string;
+  ready: boolean;
+  browserOpened: boolean;
+  limitRecovery?: LimitSignInRecovery;
+};
 
 type RoleSheetState =
   | { mode: 'make'; starter?: StarterIdV1 }
@@ -494,9 +507,11 @@ interface AISidebarState {
   /** Dispatch the head item when the target conversation is truly ready. */
   maybeDrainQueue: (conversationId: string) => void;
   setComposerDraft: (conversationId: string, text: string) => void;
-  composerSignIn: (Omit<ComposerSignInRequest, 'type'> & { text: string; ready: boolean; browserOpened: boolean }) | null;
+  composerSignIn: ComposerSignIn | null;
+  limitSignInFailures: Record<string, { turnId: string; runtimeId: AgentId }>;
+  startLimitSignIn: (turnId: string, confirmed?: boolean) => boolean;
   composerSignInFailure: Exclude<ComposerSignInResult['outcome'], 'ready' | 'stopped'> | null;
-  startComposerSignIn: (text: string, dictating: boolean) => boolean;
+  startComposerSignIn: (text: string, dictating: boolean, limitRecovery?: LimitSignInRecovery) => boolean;
   cancelComposerSignIn: () => void;
   reopenComposerSignIn: () => void;
   sendAfterComposerSignIn: (text: string, dictating: boolean, send: () => void) => void;
@@ -838,6 +853,36 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         pendingRuntime: { ...chat.pendingRuntime, runtimeId, modelId: selection.pendingRuntime.modelId },
       } : {}),
     }));
+  }
+
+  function finishComposerSignIn(pending: ComposerSignIn, outcome: Exclude<ComposerSignInResult['outcome'], 'ready'>): void {
+    const { conversationId, runtimeId, limitRecovery } = pending;
+    const state = get();
+    set({
+      composerSignIn: null,
+      composerSignInFailure: limitRecovery || outcome === 'stopped' ? null : outcome,
+      ...(limitRecovery ? {
+        limitSignInFailures: { ...state.limitSignInFailures, [conversationId]: { turnId: limitRecovery.turnId, runtimeId } },
+      } : {}),
+    });
+    const chat = get().conversations[conversationId];
+    if (limitRecovery && chat?.pendingRuntime.runtimeId === runtimeId) {
+      const previous = limitRecovery.previousRuntime;
+      if (get().activeConversationId === conversationId) {
+        get().selectRuntimeModel(previous.runtimeId, previous.modelId, { forSignIn: true, confirmed: true });
+      } else {
+        // Switching chats also stops sign-in. Restore the departed chat without selecting it in the host.
+        patchConversation(conversationId, () => ({ selectedAgent: previous.runtimeId, pendingRuntime: previous }));
+        const summary = get().hostConversations.find((item) => item.conversationId === conversationId);
+        if (summary && get().conversationRolloutMode !== 'legacy' && previous.modelId) {
+          postConversationRequest({
+            type: 'conversation/set-composer-preference', conversationId,
+            bindingGeneration: summary.bindingGeneration, agentId: previous.runtimeId, modelId: previous.modelId,
+          });
+        }
+      }
+    }
+    followReadyChatDefault();
   }
 
   /** Patch the last turn of a conversation's Claude transcript. */
@@ -1736,16 +1781,46 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
 
     composerSignIn: null,
     composerSignInFailure: null,
-    startComposerSignIn: (text, dictating) => {
+    limitSignInFailures: {},
+    startLimitSignIn: (turnId, confirmed) => {
+      const state = get();
+      const chat = activeConversation();
+      if (!chat || state.composerSignIn || !state.isOnline || conversationIsBusy(chat)) return false;
+      const turn = chat.agentConversation[chat.agentConversation.length - 1];
+      const lastOther = chat.codexConversation[chat.codexConversation.length - 1];
+      if (!turn || turn.id !== turnId || (lastOther && lastOther.timestamp > turn.timestamp)
+        || turn.result?.errorKind !== 'limit' || turn.result.errorDetail?.limit !== 'plan'
+        || !turn.userPrompt.trim()) return false;
+      const runtimeId = limitSignInAlternative(composerAvailabilities(state));
+      if (!runtimeId) return false;
+      const modelId = resolveAvailableRuntimeModel(runtimeId, {
+        claude: chat.selectedModel, codex: chat.codexSelectedModel, opencode: chat.opencodeSelectedModel,
+        gemini: chat.geminiSelectedModel,
+      }, {
+        claude: state.models, codex: state.codexModels, opencode: state.byokProviderModels,
+        acpProviders: state.acpProviders, gemini: state.geminiModels,
+      }) ?? '';
+      const limitRecovery = { turnId, previousRuntime: chat.pendingRuntime };
+      get().selectRuntimeModel(runtimeId, modelId, { forSignIn: true, confirmed, limitSignInTurnId: turnId });
+      if (get().backgroundSwitch?.options?.limitSignInTurnId === turnId
+        || get().conversations[chat.id]?.pendingRuntime.runtimeId !== runtimeId) return false;
+      if (!get().startComposerSignIn(turn.userPrompt, false, limitRecovery)) return false;
+      get().fillComposer(turn.userPrompt, turn.userPrompt.length);
+      return true;
+    },
+    startComposerSignIn: (text, dictating, limitRecovery) => {
       const state = get();
       const chat = activeConversation();
       if (!chat || state.composerSignIn || !state.isOnline || !text.trim()
         || dictationHoldsSend(dictating, false)) return false;
       const runtimeId = chat.pendingRuntime.runtimeId;
-      if (composerSendMode(runtimeId, composerAvailabilities(state), false) !== 'sign-in-and-send') return false;
+      const availabilities = composerAvailabilities(state);
+      if (limitRecovery ? limitSignInAlternative(availabilities) !== runtimeId
+        : composerSendMode(runtimeId, availabilities, false) !== 'sign-in-and-send') return false;
       const request = { requestId: generateId(), conversationId: chat.id, runtimeId };
       set({
-        composerSignIn: { ...request, text, ready: false, browserOpened: false },
+        composerSignIn: { ...request, text, ready: false, browserOpened: false, ...(limitRecovery ? { limitRecovery } : {}) },
+        ...(limitRecovery ? { limitSignInFailures: Object.fromEntries(Object.entries(state.limitSignInFailures).filter(([id]) => id !== chat.id)) } : {}),
         composerSignInFailure: null,
         composerDrafts: setSlot(state.composerDrafts, chat.id, text),
       });
@@ -1756,11 +1831,10 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       const pending = get().composerSignIn;
       if (!pending) return;
       const { requestId, conversationId, runtimeId } = pending;
-      set({ composerSignIn: null });
+      finishComposerSignIn(pending, 'stopped');
       if (!pending.ready) vscode.postMessage({
         type: 'composer:cancel-sign-in', requestId, conversationId, runtimeId,
       } satisfies ComposerSignInRequest);
-      followReadyChatDefault();
     },
     reopenComposerSignIn: () => {
       const pending = get().composerSignIn;
@@ -1778,6 +1852,9 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         || !state.isOnline || dictationHoldsSend(dictating, false)
         || !composerAvailabilities(state)[pending.runtimeId].usable) return;
       const unchanged = pending.text === text;
+      // The card fills the composer asynchronously. A fast sign-in can finish before that fill renders, so
+      // wait only while the fill is still pending; after it, changed words end the sign-in and stay as a draft.
+      if (pending.limitRecovery && !unchanged && state.composerFill?.conversationId === chat.id) return;
       set({
         composerSignIn: null,
         composerDrafts: unchanged ? clearSlot(state.composerDrafts, chat.id) : setSlot(state.composerDrafts, chat.id, text),
@@ -1886,7 +1963,8 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
       const pending = get().backgroundSwitch;
       set({ backgroundSwitch: null });
       if (pending && pending.conversationId === get().activeConversationId) {
-        get().selectRuntimeModel(pending.runtimeId, pending.modelId, { ...pending.options, confirmed: true });
+        if (pending.options?.limitSignInTurnId) get().startLimitSignIn(pending.options.limitSignInTurnId, true);
+        else get().selectRuntimeModel(pending.runtimeId, pending.modelId, { ...pending.options, confirmed: true });
       }
     },
     cancelBackgroundSwitch: () => set({ backgroundSwitch: null }),
@@ -3113,10 +3191,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           if (message.type === 'composer:sign-in-browser-state') {
             if (pending.runtimeId === 'codex') set({ composerSignIn: { ...pending, browserOpened: message.opened } });
           } else if (message.outcome === 'ready') set({ composerSignIn: { ...pending, ready: true, browserOpened: false } });
-          else set({
-            composerSignIn: null,
-            composerSignInFailure: message.outcome === 'stopped' ? null : message.outcome,
-          });
+          else finishComposerSignIn(pending, message.outcome);
           break;
         }
         case 'agent:answerReactionResult':

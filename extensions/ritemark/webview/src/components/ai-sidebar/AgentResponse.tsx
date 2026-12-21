@@ -223,6 +223,8 @@ export function AgentResponse({ turn }: AgentResponseProps) {
           errorKind={result.errorKind}
           errorDetail={result.errorDetail}
           isLatest={isLatest}
+          turnId={turn.id}
+          userPrompt={turn.userPrompt}
         />
         <ActivityDetails activities={activities} metrics={result.metrics} />
       </div>

@@ -1,3 +1,5 @@
+import type { FailureFeedbackContext } from './feedbackQuoteSafety';
+
 /** Messages between the shared AI turn footer and its host. */
 export interface AnswerFeedbackTarget {
   conversationId: string;
@@ -40,7 +42,7 @@ export interface OpenAnswerFeedbackMessage {
   requestId?: number;
   options:
     | { from: 'thumb'; kind: 'ai-issue'; turn: AnswerFeedbackTarget; withAnswer: true; text: string }
-    | { from: 'failure_card'; quote?: { title: string; line: string } };
+    | { from: 'failure_card'; quote?: { title: string; line: string }; failure?: FailureFeedbackContext };
 }
 
 export type FeedbackSheetOutcome = 'sent' | 'mailed' | 'cancelled';

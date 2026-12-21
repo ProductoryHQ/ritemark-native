@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { FailureFeedbackContext } from '../../../../src/feedback/feedbackQuoteSafety';
 import { FailureFeedbackLink } from './FailureFeedbackLink';
 import { Button } from '../ui/button';
 import { Icon, type PhosphorIconName } from '../ui/Icon';
@@ -11,6 +12,7 @@ export interface RuntimeNoticeAction {
   icon?: PhosphorIconName;
   onAction: () => void;
   disabled?: boolean;
+  spinning?: boolean;
   /** Sprint 139 (#376): every button says what it does, or why it can't be pressed. */
   tooltip: string;
   /**
@@ -32,6 +34,8 @@ interface RuntimeNoticeProps {
   secondaryAction?: RuntimeNoticeAction;
   statusLabel?: string;
   feedback?: boolean;
+  feedbackContext?: FailureFeedbackContext;
+  actionDetail?: { line: string; action?: RuntimeNoticeAction };
   detail?: string;
 }
 
@@ -44,6 +48,8 @@ export function RuntimeNotice({
   secondaryAction,
   statusLabel,
   feedback = false,
+  feedbackContext,
+  actionDetail,
   detail,
 }: RuntimeNoticeProps) {
   const visual = {
@@ -90,7 +96,7 @@ export function RuntimeNotice({
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-xs font-semibold leading-5 text-[var(--r-ink-strong)]">{title}</div>
-          <div className="mt-0.5 text-[11px] leading-[1.45] text-[var(--r-ink-muted)]">{message}</div>
+          <div className="mt-0.5 text-pretty text-[11px] leading-[1.45] text-[var(--r-ink-muted)]">{message}</div>
           {detail && <div className="mt-0.5 text-[11px] leading-[1.45] text-[var(--r-ink-muted)]">{detail}</div>}
         </div>
       </div>
@@ -109,10 +115,17 @@ export function RuntimeNotice({
               title={title}
               message={message}
               feedback={feedback}
+              feedbackContext={feedbackContext}
               primaryAction={primaryAction}
               secondaryAction={secondaryAction}
               className={statusLabel ? 'mt-1' : ''}
             />
+          )}
+          {actionDetail && (
+            <div className="mt-1 flex items-center justify-between gap-1">
+              <p role="status" className="text-[11px] leading-snug text-[var(--r-ink-muted)]">{actionDetail.line}</p>
+              {actionDetail.action && <NoticeButton action={actionDetail.action} kind="secondary" wide={false} />}
+            </div>
           )}
         </div>
       )}
@@ -167,6 +180,7 @@ interface RuntimeNoticeActionsProps {
   title: string;
   message: string;
   feedback: boolean;
+  feedbackContext?: FailureFeedbackContext;
   primaryAction?: RuntimeNoticeAction;
   secondaryAction?: RuntimeNoticeAction;
   className?: string;
@@ -186,7 +200,7 @@ function NoticeButton({ action, kind, wide }: { action: RuntimeNoticeAction; kin
         onClick={action.onAction}
         disabled={action.disabled}
       >
-        {action.icon && <Icon name={action.icon} size={12} tone="inherit" />}
+        {action.icon && <Icon name={action.icon} size={12} tone="inherit" className={action.spinning ? 'animate-spin' : undefined} />}
         {action.label}
       </Button>
     </Tooltip>
@@ -195,10 +209,10 @@ function NoticeButton({ action, kind, wide }: { action: RuntimeNoticeAction; kin
 
 /** The notice footer's actions, on one line or stacked; the shared rule for every notice (exported for its tests). */
 export const RuntimeNoticeActions = forwardRef<HTMLDivElement, RuntimeNoticeActionsProps>(function RuntimeNoticeActions(
-  { stacked, title, message, feedback, primaryAction, secondaryAction, className = '' },
+  { stacked, title, message, feedback, feedbackContext, primaryAction, secondaryAction, className = '' },
   ref,
 ) {
-  const feedbackLink = feedback ? <FailureFeedbackLink title={title} line={message} /> : null;
+  const feedbackLink = feedback ? <FailureFeedbackLink title={title} line={message} failure={feedbackContext} /> : null;
   if (stacked) {
     return (
       <div ref={ref} data-notice-actions="stacked" className={`flex w-full flex-col items-stretch gap-1 ${className}`}>

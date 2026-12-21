@@ -450,7 +450,7 @@ export type TurnFailureAction =
   | { kind: 'open-key-settings'; label: string; tooltip: string }
   | { kind: 'use-model'; label: string; tooltip: string; modelId: string }
   /** `carryMessage` (Sprint 143, the busy card): the failed message goes back in the box after the switch. */
-  | { kind: 'use-runtime'; label: string; tooltip: string; runtimeId: AgentId; carryMessage?: true }
+  | { kind: 'use-runtime'; label: string; tooltip: string; runtimeId: AgentId; carryMessage?: true; signIn?: true }
   | { kind: 'open-billing'; label: string; tooltip: string; url: string }
   /** Sprint 180 PR 5: a page of Google's own (google.com only), named by the failure: Gemini's appeal and verification. */
   | { kind: 'open-link'; label: string; tooltip: string; url: string };
@@ -482,6 +482,8 @@ export function turnFailureCard(input: {
   fallbackModel?: string;
   switchedTo?: string;
   readyAlternative?: AgentId;
+  /** A signed-out alternative eligible for composer sign-in after Claude reaches its limit. */
+  signInAlternative?: AgentId;
   /** Sprint 143: how a time of day is written; the person's own format by default (tests pass a fixed one). */
   formatTime?: (iso: string) => string;
   /** Sprint 160: the time now, for "in a minute" (tests pass a fixed one). */
@@ -562,10 +564,22 @@ export function turnFailureCard(input: {
       }
       if (detail.limit === 'plan') {
         const alternative = input.readyAlternative && input.readyAlternative !== input.runtimeId ? input.readyAlternative : undefined;
+        const signIn = input.runtimeId === 'claude-code' && !alternative
+          && (input.signInAlternative === 'codex' || input.signInAlternative === 'gemini') ? input.signInAlternative : undefined;
+        const reset = detail.resetsAt ? `It resets ${detail.resetsAt}.` : 'Try again later.';
+        const next = signIn === 'codex'
+          ? ' To keep going now, sign in to ChatGPT. Any ChatGPT plan works, free included.'
+          : signIn === 'gemini' ? ' To keep going now, sign in to Gemini with your Google account.' : '';
         return {
           title: `You've used ${name}'s limit for now`,
-          message: detail.resetsAt ? `It resets ${detail.resetsAt}.` : 'Try again later.',
-          ...(alternative ? { action: continueWithRuntime(alternative) } : {}),
+          message: reset + next,
+          ...(alternative ? { action: continueWithRuntime(alternative) } : signIn ? {
+            action: {
+              ...continueWithRuntime(signIn),
+              tooltip: `Sign in to ${aiName(signIn)}, then continue this chat with it.`,
+              signIn: true,
+            },
+          } : {}),
         };
       }
       const page = detail.billing ? BILLING_PAGES[detail.billing] : undefined;

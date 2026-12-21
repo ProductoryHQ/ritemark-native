@@ -1,3 +1,7 @@
+import type { AgentId } from '../agent/types';
+import { isAgentId } from '../runtime/registry';
+import { aiName } from '../runtime/turnFailureCopy';
+
 const webAddress = /\b[a-z][a-z\d+.-]*:\/\/[^\s"'“”‘’«»<>()[\]{},;]+/giu;
 
 /** Check the original visible words before bounding or forwarding a card quote. */
@@ -34,9 +38,25 @@ export function isSafeFailureFeedbackPart(part: string): boolean {
   return !rootedPath.test(outsideUrls) && !nestedPath.test(outsideUrls) && !fileInDirectory.test(outsideUrls);
 }
 
-export function failureFeedbackOptions(title: string, line: string) {
+export interface FailureFeedbackContext {
+  runtimeId: AgentId;
+  limit: 'plan' | 'busy';
+}
+
+/** The host derives the initial message solely from these two allow-listed fields. */
+export function failureFeedbackPrefill(raw: unknown): string | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+  const { runtimeId, limit } = raw as Record<string, unknown>;
+  if (!isAgentId(runtimeId)) return;
+  if (limit === 'busy') return `${aiName(runtimeId)} was busy and turned my request away.\n`;
+  if (limit === 'plan') return runtimeId === 'opencode'
+    ? "I hit a model's usage limit in OpenCode.\n"
+    : `I hit ${aiName(runtimeId)}'s usage limit.\n`;
+}
+
+export function failureFeedbackOptions(title: string, line: string, failure?: FailureFeedbackContext) {
   const quote = [title, line].every(isSafeFailureFeedbackPart) ? { title, line } : undefined;
-  return { from: 'failure_card' as const, ...(quote ? { quote } : {}) };
+  return { from: 'failure_card' as const, ...(quote ? { quote } : {}), ...(failure ? { failure } : {}) };
 }
 
 /** A preview can ask to quote only the failure its own host last posted. */
