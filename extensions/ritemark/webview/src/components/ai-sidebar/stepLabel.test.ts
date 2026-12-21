@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { toolStepResult, type ToolStep } from '../../../../src/runtime/toolStep';
 import { readSummary, stepLabel, stepMark, thinkingText, updateStep, visibleStepActivities } from './stepLabel';
-import { projectPath } from './stepLabel';
 import type { AgentProgress } from './types';
 
 function progress(step: ToolStep, tool = 'read_document'): AgentProgress {
@@ -253,6 +252,7 @@ assert.deepEqual(visibleStepActivities([emptyThought, narration, assistantStart]
   assert.equal(detail('drafts/chapter-2.md', root), 'drafts/chapter-2.md', 'already from the project folder');
   assert.equal(detail('../secret/chapter-2.md', root), 'chapter-2.md');
   assert.equal(detail('Users/jane/Projects/book/drafts/chapter-2.md', root), 'drafts/chapter-2.md', 'the root without its leading slash, as seen live');
+  const { projectPath } = await import('./stepLabel');
   assert.equal(projectPath(undefined, root), '');
   for (const workspace of [undefined, root, '/private/tmp/claude-501/edits1412']) {
     for (const file of ['/Users/jane/Projects/book/drafts/chapter-2.md', '/private/tmp/claude-501/edits1412/chapter-2.md', '/home/jane/chapter-2.md', 'C:\\Users\\jane\\chapter-2.md']) {
