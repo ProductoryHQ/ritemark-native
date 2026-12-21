@@ -216,14 +216,13 @@ async function run(): Promise<void> {
       truncated: false,
       unansweredPriorRequest: false,
     });
-    const restoredBoundary = transcriptRestored.events.find(
-      (event) => event.kind === 'boundary' && event.boundaryKind === 'context-restored',
-    );
+    // #1321: the same AI restarted its own session and the history was carried over: the chat stays quiet.
     assert.equal(
-      restoredBoundary?.kind === 'boundary' ? restoredBoundary.message : null,
-      'Continuing with ChatGPT. Previous messages were included as context.',
-      'fallback disclosure is one compact durable line associated with the next turn',
+      transcriptRestored.events.some((event) => event.kind === 'boundary' && event.boundaryKind === 'context-restored'),
+      false,
+      'a restart with the history carried over writes no line',
     );
+    assert.equal(transcriptRestored.revision, completedFirst.revision, 'a quiet restart does not touch the record');
     await controller.activateRuntimeContinuation({
       conversationId: firstRecord.conversationId,
       bindingGeneration: firstRecord.bindingGeneration,
@@ -266,6 +265,90 @@ async function run(): Promise<void> {
       runtimeId: 'claude-code',
       turnId: 'quiet-runtime-switch',
       text: 'Claude continued successfully.',
+      status: 'completed',
+    });
+
+    // #1321: a switch to Gemini the person made keeps its line; Gemini's own restart afterwards stays quiet.
+    const geminiSwitch = await controller.acceptRuntimeTurn({
+      conversationId: firstRecord.conversationId,
+      turnId: 'gemini-switch',
+      agentId: 'gemini',
+      text: 'Continue with Gemini',
+    });
+    const geminiSwitchBoundaries = geminiSwitch.events.filter(
+      (event) => event.kind === 'boundary' && event.turnId === 'gemini-switch' && event.boundaryKind === 'context-restored',
+    );
+    assert.deepEqual(
+      geminiSwitchBoundaries.map((event) => event.kind === 'boundary' ? event.message : null),
+      ['Continuing with Gemini. Previous messages were included as context.'],
+      'a switch to Gemini the person made says so once',
+    );
+    const geminiSwitchRestored = await controller.recordTranscriptRestored({
+      conversationId: firstRecord.conversationId,
+      bindingGeneration: firstRecord.bindingGeneration,
+      runtimeId: 'gemini',
+      turnId: 'gemini-switch',
+      truncated: false,
+      unansweredPriorRequest: false,
+    });
+    assert.equal(geminiSwitchRestored.revision, geminiSwitch.revision, 'the adapter report after a switch adds no second line');
+    const geminiFinished = await controller.completeRuntimeTurn({
+      conversationId: firstRecord.conversationId,
+      bindingGeneration: firstRecord.bindingGeneration,
+      runtimeId: 'gemini',
+      turnId: 'gemini-switch',
+      text: 'Gemini continued.',
+      status: 'completed',
+    });
+    const geminiRestart = await controller.acceptRuntimeTurn({
+      conversationId: firstRecord.conversationId,
+      turnId: 'gemini-restart',
+      agentId: 'gemini',
+      text: 'The role changed; go on',
+    });
+    assert.equal(geminiRestart.events.some(
+      (event) => event.kind === 'boundary' && event.turnId === 'gemini-restart',
+    ), false, 'staying with Gemini writes no switch line');
+    const geminiRestartRestored = await controller.recordTranscriptRestored({
+      conversationId: firstRecord.conversationId,
+      bindingGeneration: firstRecord.bindingGeneration,
+      runtimeId: 'gemini',
+      turnId: 'gemini-restart',
+      truncated: false,
+      unansweredPriorRequest: false,
+    });
+    assert.equal(geminiRestartRestored.revision, geminiRestart.revision, "Gemini's restart with the history carried over stays quiet");
+    const geminiRestartUnanswered = await controller.recordTranscriptRestored({
+      conversationId: firstRecord.conversationId,
+      bindingGeneration: firstRecord.bindingGeneration,
+      runtimeId: 'gemini',
+      turnId: 'gemini-restart',
+      truncated: false,
+      unansweredPriorRequest: true,
+    });
+    assert.equal(geminiRestartUnanswered.revision, geminiRestart.revision, 'an unanswered earlier request alone adds no line');
+    const geminiRestartTruncated = await controller.recordTranscriptRestored({
+      conversationId: firstRecord.conversationId,
+      bindingGeneration: firstRecord.bindingGeneration,
+      runtimeId: 'gemini',
+      turnId: 'gemini-restart',
+      truncated: true,
+      unansweredPriorRequest: false,
+    });
+    assert.deepEqual(
+      geminiRestartTruncated.events
+        .filter((event) => event.kind === 'boundary' && event.turnId === 'gemini-restart')
+        .map((event) => event.kind === 'boundary' ? event.message : null),
+      ["Gemini started over and doesn't see some older messages in this chat."],
+      'a restart that left part of the history out says only that, never "Continuing with"',
+    );
+    void geminiFinished;
+    await controller.completeRuntimeTurn({
+      conversationId: firstRecord.conversationId,
+      bindingGeneration: firstRecord.bindingGeneration,
+      runtimeId: 'gemini',
+      turnId: 'gemini-restart',
+      text: 'Gemini went on.',
       status: 'completed',
     });
 
