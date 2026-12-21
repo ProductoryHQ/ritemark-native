@@ -223,7 +223,7 @@ export class BrowserTurnPage {
    * Sprint 194 (R3, R4): set only on a woken step's own holder. The board tools then only read (and ask), book_step
    * refuses, and drop_step records why the step no longer matters here for the host to save.
    */
-  stepRun?: { stepId: string; cardId?: string; dropped?: string; /** Sprint 194 R7: the question ask_user left on a card. */ asked?: string; /** Counts an OpenCode tool call against the run's tool turns (PR 4b). */ spend?: () => boolean };
+  stepRun?: { stepId: string; cardId?: string; dropped?: string; /** Sprint 194 R7: the question ask_user left on a card. */ asked?: string; /** Counts an OpenCode tool call against the run's tool turns (PR 4b). */ spend?: () => boolean; /** Sprint 193: the thread a run woken by a message may answer in. */ thread?: string };
 
   /** Sprint 195: an unattended phone turn, distinct from a booked step. */
   phoneRun?: { updateId: number; holdDraftApproval?: boolean; asked?: { text: string; options?: string[]; cardId?: string; askAt?: string }; spend?: () => boolean };

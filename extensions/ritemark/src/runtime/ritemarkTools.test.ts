@@ -1102,6 +1102,61 @@ async function main(): Promise<void> {
       const waiting = readInbox(project, 'checker').find((m) => m.text === 'eleventh')!;
       assert.equal(waiting.waitsUntil, '2026-12-22');
       assert.equal(listThreads(project).find((t) => t.thread === waiting.thread)?.waitsUntil, '2026-12-22');
+
+      // Review of #1411: a message spills to tomorrow only. Once tomorrow is full too, it is refused and nothing is written.
+      for (let i = 0; i < 9; i++) assert.match((await runTool(send, { to: 'checker', text: `t${i}` }, ctx(asWriter))).text, /is sent tomorrow\.$/);
+      const countBefore = readInbox(project, 'checker').length;
+      r = await runTool(send, { to: 'checker', text: 'the day after' }, ctx(asWriter));
+      assert.equal(r.isError, true);
+      assert.equal(r.text, "Writer has sent 10 messages today and tomorrow's are taken too. Try again tomorrow.");
+      assert.equal(readInbox(project, 'checker').length, countBefore);
+      // PR 3: "Answer on its own" books a wake when the folder allows runs; "Wait for me" holds the message and wakes nothing.
+      const { listRoleSteps } = await import('../roles/roleSteps');
+      now = new Date(2026, 11, 23, 10, 0);
+      role('waiter', 'Waiter', 'takesMessages: wait\n');
+      r = await runTool(send, { to: 'waiter', text: 'When you can.' }, ctx(asChecker));
+      assert.equal(r.text.replace(/ \(thread .*\)$/, ''), "Sent to Waiter. It reads it when the person opens Waiter's chat.");
+      assert.equal(readInbox(project, 'waiter')[0].status, 'held');
+      assert.equal(listRoleSteps(project, 'waiter').length, 0);
+      const before193 = listRoleSteps(project, 'checker').length;
+      r = await runTool(send, { to: 'checker', text: 'Wake up.' }, ctx(asWriter));
+      const woke = listRoleSteps(project, 'checker');
+      assert.equal(woke.length, before193 + 1);
+      assert.equal(woke[woke.length - 1].what, "Answer Writer's message");
+      assert.equal(woke[woke.length - 1].by, 'codex', "the receiver wakes on its own AI");
+
+      // A folder that hasn't answered is asked in the chat, as book_step asks; the wake is booked and waits for the answer.
+      {
+        const { setStepConsentAsker, stepConsentWords } = await import('../roles/stepConsent');
+        const asked: Array<{ line?: string; roleName: string }> = [];
+        setStepConsentAsker((q) => { asked.push(q); return true; });
+        const undecidedHost = { ...host, consent: () => 'undecided' as const };
+        const undecided = tools.createRolesToolGroup(() => undecidedHost, () => board, () => now).tools.find((t) => t.name === 'message_role')!;
+        const steps = listRoleSteps(project, 'checker').length;
+        const asWriterInChat = new BrowserTurnPage('c-w2');
+        asWriterInChat.roleId = 'writer';
+        asWriterInChat.conversationId = 'conv-writer';
+        r = await runTool(undecided, { to: 'checker', text: 'May I?' }, ctx(asWriterInChat));
+        setStepConsentAsker(null);
+        assert.match(r.text, /^Sent to Checker\. The person is asked in this chat whether roles may run while they're away/);
+        assert.equal(asked.length, 1);
+        assert.equal(stepConsentWords(asked[0] as never).line, 'Writer wrote to Checker. Checker can answer on its own.');
+        assert.equal(listRoleSteps(project, 'checker').length, steps + 1);
+        // The person's own turn with Checker answers the messages, so the wake closes without a line.
+        const { takeWaitingSteps } = await import('../roles/roleSteps');
+        assert.deepEqual(takeWaitingSteps(project, 'checker', { now: new Date(2026, 11, 23, 11, 0), canRunAlone: false }), []);
+        assert.equal(listRoleSteps(project, 'checker').filter((s) => s.status === 'booked' && s.extra.thread).length, 0);
+      }
+
+      // A run woken by a message answers in its own thread only.
+      const wakeThread = readInbox(project, 'checker').find((m) => m.text === 'Wake up.')!;
+      const wokenByMessage = new BrowserTurnPage('step:checker/w');
+      wokenByMessage.roleId = 'checker';
+      wokenByMessage.stepRun = { stepId: 'w', thread: wakeThread.thread };
+      r = await runTool(send, { to: 'writer', text: 'A new subject.' }, ctx(wokenByMessage));
+      assert.equal(r.text, 'A run woken by a message answers only in its own thread. Use reply_to with that message.');
+      r = await runTool(send, { to: 'writer', text: 'Answer.', reply_to: path.basename(wakeThread.path) }, ctx(wokenByMessage));
+      assert.match(r.text, /^Sent to Writer/);
     } finally {
       fs.rmSync(project, { recursive: true, force: true });
     }

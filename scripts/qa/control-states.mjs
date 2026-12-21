@@ -30,7 +30,7 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { unmatchedApprovedImages } from './control-states-baseline.mjs';
+import { approvedFolder, unmatchedApprovedImages } from './control-states-baseline.mjs';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -427,6 +427,11 @@ async function reach(cell) {
 // The window's pixel ratio at the start: a capture at another ratio (a display that slept or a window moved to another
 // screen) would compare as a different image, so it fails that state with the reason instead
 const RATIO = await page.evaluate('devicePixelRatio');
+// The approved set for this display: control-baseline/ is a Mac's at 2×, control-baseline/1x/ the Mac mini's at 1×
+const approved = baseline ? approvedFolder(baseline, RATIO) : undefined;
+if (approved && approved !== baseline) {
+	console.log(`Comparing with the 1× set: ${approved}`);
+}
 async function capture(cell, file) {
 	const ratio = await page.evaluate('devicePixelRatio');
 	if (ratio !== RATIO) {
@@ -506,7 +511,7 @@ if (baseline) {
 		for (const cell of cells) {
 			const file = `${name}-${cell.name}.png`;
 			const nowPath = join(out, file);
-			const thenPath = join(baseline, file);
+			const thenPath = join(approved, file);
 			if (!existsSync(nowPath)) {
 				differing++;
 				console.log(`MISSING  ${file}: not captured`);
@@ -554,10 +559,10 @@ if (baseline) {
 	}
 	// An approved image no cell made: its state was deleted or renamed, and the check would pass without it
 	const expected = themes.flatMap(name => cells.map(cell => `${name}-${cell.name}.png`));
-	for (const file of unmatchedApprovedImages(baseline, expected, { themes, allThemes: Object.keys(THEME_LABEL), only })) {
+	for (const file of unmatchedApprovedImages(approved, expected, { themes, allThemes: Object.keys(THEME_LABEL), only })) {
 		unmatched++;
 		console.log(`NO STATE ${file}: an approved image with no state in the catalogue (bring the state back, or remove the image with the change)`);
-		rows.push({ file, unmatched: true, then: readFileSync(join(baseline, file)).toString('base64') });
+		rows.push({ file, unmatched: true, then: readFileSync(join(approved, file)).toString('base64') });
 	}
 	const image = data => `<img src="data:image/png;base64,${data}" onload="this.style.width = this.naturalWidth / 2 + 'px'">`;
 	writeFileSync(join(out, 'compare.html'), `<!doctype html><meta charset="utf-8"><title>Control states compared</title>
