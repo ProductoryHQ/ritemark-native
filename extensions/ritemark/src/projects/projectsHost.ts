@@ -26,6 +26,7 @@ import { ProjectList, sameProject } from './ProjectList';
 import { projectWindowsDir, ProjectWindow } from './projectWindows';
 import { ProjectSwitcher } from './switchProject';
 import { WaitingReader } from './waiting';
+import { isThreadId } from './protocol';
 import { pickerFolder } from '../utils/dialogDefaults';
 import { isEnabled } from '../features/featureGate';
 
@@ -233,6 +234,12 @@ export function registerProjects(deps: ProjectsHostDependencies): ProjectsHost {
     }),
     registerPlaceClicks({ home: revealHome, board: deps.taskBoard.showBoard }),
     vscode.commands.registerCommand('ritemark.openHome', revealHome),
+    // Sprint 193 (Track C): Project home with one thread of Between roles unfolded (the "Sent to Checker" line's link)
+    vscode.commands.registerCommand('ritemark.roles.openThread', async (thread?: unknown) => {
+      if (!home) return;
+      if (isThreadId(thread)) await home.openThread(thread, { viewColumn: vscode.ViewColumn.One });
+      else await revealHome();
+    }),
     // File ▸ Switch project (R8): Home's projects list, its search ready for typing.
     vscode.commands.registerCommand('ritemark.projects.switch', async () => {
       await revealHome();
