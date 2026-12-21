@@ -60,16 +60,26 @@ export const RELEASE_TIMEOUT_MS = 10_000
  * discard: drop the words still coming (the comment box's cancel); without it, the document still takes them, even
  * after the timeout lets go of the busy claim.
  */
+const REAL_TIMERS = {
+  setTimeout: (run: () => void, ms: number): unknown => setTimeout(run, ms),
+  clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout> | undefined),
+}
+
 export function releaseDictationAfter(
   candidate: DictationOwner,
   settled: (message: Message) => boolean,
-  { discard = true, timeoutMs = RELEASE_TIMEOUT_MS }: { discard?: boolean; timeoutMs?: number } = {},
+  { discard = true, timeoutMs = RELEASE_TIMEOUT_MS, timers = REAL_TIMERS }: {
+    discard?: boolean
+    timeoutMs?: number
+    /** Tests pass a fake clock, so the timeout never races a loaded machine (#1417's CI, 21 Dec 2026). */
+    timers?: { setTimeout: (run: () => void, ms: number) => unknown; clearTimeout: (handle: unknown) => void }
+  } = {},
 ): void {
   if (discard) candidate.discarding = true
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let timer: unknown
   let stopListening = () => {}
   const done = () => {
-    clearTimeout(timer)
+    timers.clearTimeout(timer)
     stopListening()
     releaseDictation(candidate)
   }
@@ -81,8 +91,8 @@ export function releaseDictationAfter(
     lateDocumentWords = true
   }
   const arm = () => {
-    clearTimeout(timer)
-    timer = setTimeout(silent, timeoutMs)
+    timers.clearTimeout(timer)
+    timer = timers.setTimeout(silent, timeoutMs)
   }
   const unsubscribe = onMessage(message => {
     if (settled(message)) {

@@ -154,6 +154,38 @@ try {
   assert.equal(rt.name, 'Checker');
   assert.deepEqual(rt.extra, { a: 1 });
 
+  // ── Sprint 193 Track B: takesMessages. Missing or invalid is wake; wake isn't written; wait and off are kept ──
+  const takes = (line: string) => parseRole('writer', `---\nname: Writer\n${line}---\n`);
+  assert.equal(takes('').takesMessages, undefined, 'missing reads as wake (no field)');
+  assert.equal(takes('takesMessages: sometimes\n').takesMessages, undefined, 'invalid reads as wake');
+  assert.equal(takes('takesMessages: wake\n').takesMessages, undefined, 'wake is the default');
+  assert.deepEqual(takes('takesMessages: sometimes\n').extra, {}, 'an invalid value is not kept as an unknown field');
+  for (const value of ['wait', 'off'] as const) {
+    const role = takes(`takesMessages: ${value}\n`);
+    assert.equal(role.takesMessages, value);
+    // js-yaml quotes `off` (a YAML 1.1 boolean) when it writes; a hand-written bare `off` still reads as the word.
+    assert.match(serializeRole(role), new RegExp(`^takesMessages: '?${value}'?$`, 'm'));
+    assert.equal(parseRole('writer', serializeRole(role)).takesMessages, value, `${value} round-trips`);
+  }
+  assert.doesNotMatch(serializeRole({ ...takes(''), takesMessages: 'wake' }), /takesMessages/, 'wake is not written');
+  assert.doesNotMatch(serializeRole(takes('takesMessages: sometimes\n')), /takesMessages/, 'an invalid value is dropped on save');
+  // The sheet's field: a known value is sent on, anything else leaves the saved one.
+  assert.equal(roleFieldsFrom({ name: 'Writer', takesMessages: 'off' }, isAgentId)?.takesMessages, 'off');
+  assert.equal(roleFieldsFrom({ name: 'Writer', takesMessages: 'wake' }, isAgentId)?.takesMessages, 'wake');
+  assert.ok(!('takesMessages' in roleFieldsFrom({ name: 'Writer', takesMessages: 'loud' }, isAgentId)!));
+  assert.ok(!('takesMessages' in roleFieldsFrom({ name: 'Writer' }, isAgentId)!));
+  {
+    const p = project('takes-messages');
+    const id = saveRole(p, { ...takes('takesMessages: off\n'), id: undefined });
+    assert.equal(rolesListMessage(p).roles.find((r) => r.id === id)?.takesMessages, 'off');
+    const saved = readRole(p, id);
+    assert.ok(saved.ok);
+    // Choosing "Answer on its own" on the sheet writes the file without the field.
+    saveRole(p, { ...saved.role, ...roleFieldsFrom({ name: 'Writer', takesMessages: 'wake' }, isAgentId)! });
+    assert.doesNotMatch(fs.readFileSync(path.join(p, '.agents', 'roles', id, 'role.md'), 'utf8'), /takesMessages/);
+    assert.equal(rolesListMessage(p).roles.find((r) => r.id === id)?.takesMessages, 'wake');
+  }
+
   // ── Broken files: shown with a note, never dropped or deleted ──
   const p3 = project('broken');
   const roles3 = path.join(p3, '.agents', 'roles');

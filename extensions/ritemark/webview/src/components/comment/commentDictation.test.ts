@@ -189,26 +189,45 @@ try {
   assert.equal(dictationTargetsDocument(), false)
   assert.ok(mic() && !mic()!.disabled, 'the comment mic is free again once the host is idle')
 
+  // A fake clock: the release timeout runs on it, never on the machine's (the real-time version flaked on CI, #1417)
+  let now = 0
+  let nextId = 0
+  const due: { at: number; run: () => void; id: number }[] = []
+  const clock = {
+    setTimeout: (run: () => void, ms: number) => { const id = ++nextId; due.push({ at: now + ms, run, id }); return id },
+    clearTimeout: (id: unknown) => { const i = due.findIndex(t => t.id === id); if (i >= 0) due.splice(i, 1) },
+  }
+  const nextDue = () => due.filter(t => t.at <= now).sort((a, b) => a.at - b.at)[0]
+  const advance = (ms: number) => act(async () => {
+    now += ms
+    for (let next = nextDue(); next; next = nextDue()) {
+      due.splice(due.indexOf(next), 1)
+      next.run()
+    }
+  })
+
   // Review of #1296, 3: a host that never answers lets go of the dictation after the timeout
   const stuck = { document: false, discarding: false }
   assert.equal(claimDictation(stuck), true)
-  releaseDictationAfter(stuck, () => false, { timeoutMs: 20 })
-  assert.equal(ownsDictation(stuck), true)
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)) })
+  releaseDictationAfter(stuck, () => false, { timeoutMs: 20, timers: clock })
+  await advance(19)
+  assert.equal(ownsDictation(stuck), true, 'held until the timeout')
+  await advance(1)
   assert.equal(ownsDictation(stuck), false, 'released after the timeout')
   releaseDictation(stuck)
 
   // Delta review of #1296: the timeout measures the host's silence, and the document keeps its late words after it
-  const wait = (ms: number) => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)) })
   const page = { document: true, discarding: false }
   assert.equal(claimDictation(page), true)
-  releaseDictationAfter(page, message => message.type === 'dictation:status' && (message as { status?: string }).status === 'idle', { discard: false, timeoutMs: 30 })
+  releaseDictationAfter(page, message => message.type === 'dictation:status' && (message as { status?: string }).status === 'idle', { discard: false, timeoutMs: 30, timers: clock })
   for (let i = 0; i < 5; i++) {
-    await wait(15)
+    await advance(29)
     await host('status', { status: 'finishing' })
   }
   assert.equal(ownsDictation(page), true, 'a host still talking keeps the claim, however long transcription takes')
-  await wait(50)
+  await advance(29)
+  assert.equal(ownsDictation(page), true, 'still held one tick before the timeout')
+  await advance(1)
   assert.equal(ownsDictation(page), false, 'a silent host lets go of the busy claim')
   await host('transcription', { text: 'words after the timeout' })
   assert.equal(dictationTargetsDocument(), true, 'a transcription after the timeout still lands in the document')

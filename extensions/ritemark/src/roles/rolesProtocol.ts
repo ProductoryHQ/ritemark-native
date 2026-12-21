@@ -7,7 +7,7 @@ import { listRoles, readNotes, type RoleEntry } from './roleFiles';
 import { listFolderSkills } from '../agent/discovery';
 import type { AgentId } from '../agent/types';
 import { isThinkingEffort } from '../runtime/thinkingEffort';
-import type { RoleFieldsV1, RoleRunsOn, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 } from './teamTypes';
+import { TAKES_MESSAGES, takesMessagesOf, type RoleFieldsV1, type RoleRunsOn, type RolesListMessageV1, type TakesMessages, type TeamRoleV1, type UnreadableRoleV1 } from './teamTypes';
 
 export type { RoleFieldsV1, RolesListMessageV1, TeamRoleV1, UnreadableRoleV1 };
 
@@ -27,7 +27,7 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
     if ('cloudOnly' in entry) {
       roles.push({
         id: entry.id, name: entry.id, cloudOnly: true, face: '', startsWithSkills: [],
-        never: '', body: '', notesCount: 0, notesTruncated: false, writesFirst: true,
+        never: '', body: '', notesCount: 0, notesTruncated: false, writesFirst: true, takesMessages: 'wake',
       });
       continue;
     }
@@ -51,6 +51,7 @@ export function rolesListMessage(projectRoot: string | undefined, entries?: Role
       ...(date ? { lastNoteDate: date } : {}),
       notesTruncated: notes.truncated,
       writesFirst: role.writesFirst !== false,
+      takesMessages: takesMessagesOf(role.takesMessages),
       ...(quietDrafts(role.id) ? { quietDrafts: quietDrafts(role.id) } : {}),
     });
   }
@@ -85,6 +86,8 @@ export function roleFieldsFrom(value: unknown, isAgentId: (v: unknown) => v is A
     body: typeof v.body === 'string' ? v.body.slice(0, MAX_BODY) : '',
     // Never an explicit undefined: the host spreads these over the saved role, and that would wipe it.
     ...(typeof v.writesFirst === 'boolean' ? { writesFirst: v.writesFirst } : {}),
+    // Same: only a known value is sent on; anything else leaves the saved one.
+    ...(TAKES_MESSAGES.includes(v.takesMessages as TakesMessages) ? { takesMessages: v.takesMessages as TakesMessages } : {}),
   };
 }
 
