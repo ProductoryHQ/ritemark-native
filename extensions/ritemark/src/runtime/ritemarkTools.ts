@@ -20,7 +20,7 @@
  * into each runtime's own wiring.
  */
 
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { z } from 'zod';
 import type { AgentId } from '../agent/types';
 import {
@@ -56,6 +56,7 @@ import { StepError, bookStep, stepTimeWords } from '../roles/roleSteps';
 import { askStepConsent } from '../roles/stepConsent';
 import { isRoleId, listRoles, readRole, type RoleFile } from '../roles/roleFiles';
 import { localDay, writeInboxMessage } from '../roles/roleInbox';
+import { bookMessageWake } from '../roles/messageWake';
 import { PROJECT_DAILY_MESSAGES, ROLE_DAILY_MESSAGES, THREAD_HOP_LIMIT, checkSend, sentOn } from '../roles/roleThreads';
 
 export interface ToolResult {
@@ -950,7 +951,9 @@ export function createRolesToolGroup(
       async run(args, context) {
         const roleId = context.browserPage?.roleId;
         if (!roleId) return { text: 'Only a role can write to another role. This chat is not running as a role.', isError: true };
-        if (context.browserPage?.stepRun) return { text: 'A booked step does not write to other roles.', isError: true };
+        // Sprint 193 (PR 3): a run woken by a message answers in its own thread only; other booked steps don't write to roles.
+        const wokenThread = context.browserPage?.stepRun?.thread;
+        if (context.browserPage?.stepRun && !wokenThread) return { text: 'A booked step does not write to other roles.', isError: true };
         const workspace = host()?.workspacePath();
         if (!workspace) return { text: 'Open a project folder first.', isError: true };
         const to = String(args.to);
@@ -975,7 +978,12 @@ export function createRolesToolGroup(
           if (check.reason === 'full') return { text: `${host()?.roleName?.(roleId) ?? roleId} has sent ${ROLE_DAILY_MESSAGES} messages today and tomorrow's are taken too. Try again tomorrow.`, isError: true };
           return { text: `There is no message ${replyTo} to answer. Leave reply_to out to start a new thread.`, isError: true };
         }
-        const thread = check.thread ?? `${at.toISOString().replace(/:/g, '-')}-${roleId}`;
+        if (wokenThread && check.thread !== wokenThread) {
+          return { text: 'A run woken by a message answers only in its own thread. Use reply_to with that message.', isError: true };
+        }
+        // A new thread's id is unique even for two threads started in the same millisecond.
+        const thread = check.thread ?? `${at.toISOString().replace(/:/g, '-')}-${roleId}-${randomBytes(3).toString('hex')}`;
+        const takes = takesMessagesOf(target.role);
         writeInboxMessage(workspace, {
           from: roleId,
           to,
@@ -983,11 +991,41 @@ export function createRolesToolGroup(
           thread,
           ...(replyTo ? { reply_to: replyTo } : {}),
           hop: check.hop,
-          status: 'new',
+          // "Wait for me": the message waits for the person to open the role's chat.
+          status: takes === 'wait' ? 'held' : 'new',
           ...(check.waitsUntil ? { waitsUntil: check.waitsUntil } : {}),
           text: String(args.text),
         });
         const name = target.role.name;
+        // "Answer on its own": wake the role through a booked step. It runs only once the folder allows runs while the
+        // person is away; a folder that hasn't answered is asked in this chat, as book_step asks (Sprint 194 R2).
+        const consent = host()?.consent();
+        let asked = false;
+        if (takes === 'wake' && consent !== 'declined') {
+          try {
+            const woke = bookMessageWake(workspace, {
+              roleId: to,
+              runtime: target.role.runsOn?.runtime ?? context.runtimeId,
+              thread,
+              senderName: host()?.roleName?.(roleId) ?? roleId,
+              ...(card ? { card } : {}),
+              ...(check.waitsUntil ? { waitsUntil: check.waitsUntil } : {}),
+            }, at);
+            const conversationId = conversationOf(context);
+            if (woke && consent === 'undecided' && conversationId) {
+              asked = askStepConsent({
+                conversationId,
+                roleName: name,
+                when: 'now',
+                what: woke.what,
+                // The Experience lead's words, 21 December 2026.
+                line: `${host()?.roleName?.(roleId) ?? roleId} wrote to ${name}. ${name} can answer on its own.`,
+              });
+            }
+          } catch (error) {
+            console.warn('[Ritemark] a message could not wake its role:', error);
+          }
+        }
         if (check.waitsUntil) {
           const own = host()?.roleName?.(roleId) ?? roleId;
           const when = check.waitsUntil === localDay(new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1, 12)) ? 'tomorrow' : `on ${check.waitsUntil}`;
@@ -996,6 +1034,8 @@ export function createRolesToolGroup(
             ? `${own} has sent ${ROLE_DAILY_MESSAGES} messages today. This one is sent ${when}.`
             : `The roles in this folder have sent ${PROJECT_DAILY_MESSAGES} messages today. This one is sent ${when}.` };
         }
+        if (takes === 'wait') return { text: `Sent to ${name}. It reads it when the person opens ${name}'s chat. (thread ${thread})` };
+        if (asked) return { text: `Sent to ${name}. The person is asked in this chat whether roles may run while they're away; until then ${name} reads it when they open its chat. (thread ${thread})` };
         return { text: `Sent to ${name}. It reads it on its next turn. (thread ${thread})` };
       },
     }];
