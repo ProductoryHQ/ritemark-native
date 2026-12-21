@@ -25,6 +25,9 @@ import { continuationPresentation } from './continuationPresentation';
 import { takeTurnReveal, useTurnRevealVersion } from './turnReveal';
 import { Icon } from '../ui/Icon';
 import { roleStepLine } from './team/teamModel';
+import { RoleChatMessage } from './team/RoleMessages';
+import { roleMessagesBetween } from './team/roleMessagePlacement';
+import { useChatRoleMessages } from './team/useRoleMessages';
 import { Button } from '../ui/button';
 import { Tooltip } from '../ui/tooltip';
 
@@ -130,6 +133,8 @@ export function UnifiedConversationView() {
     return context && name ? roleStepLine(name, context) : null;
   });
   const roleStep = roleStepTurnId && roleStepLineText ? { turnId: roleStepTurnId, line: roleStepLineText } : null;
+  // Sprint 193 (PR 2): messages between this role and other roles, at their time between the turns
+  const roleMessages = useChatRoleMessages(activeConversation.id);
   const codexStatus = useAISidebarStore((s) => s.codexStatus);
   const dismissedCodexNoticeKey = useAISidebarStore((s) => s.dismissedCodexNoticeKey);
   const dismissCodexNotice = useAISidebarStore((s) => s.dismissCodexNotice);
@@ -281,6 +286,9 @@ export function UnifiedConversationView() {
         {sentToBetween(sentTo, -Infinity, merged[0]?.turn.timestamp ?? Infinity).map((note) => (
           <SentToNote key={`sent:${note.conversationId}:${note.at}`} note={note} />
         ))}
+        {roleMessagesBetween(roleMessages, -Infinity, merged[0]?.turn.timestamp ?? Infinity).map((message) => (
+          <RoleChatMessage key={`role-message:${message.id}`} message={message} />
+        ))}
         {merged.map((item, index) => {
           const boundaries = transcriptBoundaries.filter((boundary) => boundary.turnId === item.turn.id);
           const olderAnswer = index !== merged.length - 1 && hasFeedback(item.turn);
@@ -333,6 +341,9 @@ export function UnifiedConversationView() {
               </div>
               {sentToBetween(sentTo, item.turn.timestamp, merged[index + 1]?.turn.timestamp ?? Infinity).map((note) => (
                 <SentToNote key={`sent:${note.conversationId}:${note.at}`} note={note} />
+              ))}
+              {roleMessagesBetween(roleMessages, item.turn.timestamp, merged[index + 1]?.turn.timestamp ?? Infinity).map((message) => (
+                <RoleChatMessage key={`role-message:${message.id}`} message={message} />
               ))}
             </Fragment>
           );

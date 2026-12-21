@@ -39,6 +39,7 @@ import { START_EXTRAS_GRACE_MS, START_SLOW_AFTER_MS, startLook } from './startLo
 import { RuntimeNotice } from './RuntimeNotice';
 import { RoleCardSlot, TeamNotice } from './team/RoleCard';
 import { RoleSheet } from './team/RoleSheet';
+import { useChatRoleMessages, useRoleMessagesRequest } from './team/useRoleMessages';
 import { StartFailure, StartingLook } from './StartingLook';
 import { AI_STARTING_MARK_ID } from '../../../../src/views/aiStartingMark';
 
@@ -48,12 +49,16 @@ export function AISidebar() {
   const ready = useAISidebarStore((s) => s.ready);
   const dismissCurrentPlan = useAISidebarStore((s) => s.dismissCurrentPlan);
   const {
+    id: activeChatId,
     selectedAgent,
     dismissedCurrentPlanKey,
     agentConversation,
     codexConversation,
     legacyConversation,
   } = useActiveConversation();
+  // Sprint 193 (PR 2): a role's chat shows its messages with other roles, even before its first turn.
+  useRoleMessagesRequest();
+  const chatRoleMessages = useChatRoleMessages(activeChatId);
 
   // Mounted here, not inside ChatInput, so the status bar's "Report AI issue"
   // reaches a live dialog in EVERY sidebar state — onboarding, agent setup,
@@ -359,7 +364,7 @@ export function AISidebar() {
               {/* On empty chats, the card and starting points scroll together. */}
               <div className={`flex-1 min-h-0 flex flex-col ${hasAnyRuntimeConversation ? 'overflow-hidden' : 'overflow-y-auto'}`}>
                 <RoleCardSlot />
-                {agentConversation.length > 0 || codexConversation.length > 0
+                {agentConversation.length > 0 || codexConversation.length > 0 || chatRoleMessages.length > 0
                   ? <UnifiedConversationView />
                   : legacyConversation !== null
                   ? <LegacyConversationView />
