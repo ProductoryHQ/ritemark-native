@@ -17,8 +17,9 @@ export function continuationPresentation(
   notice: ConversationContinuationNotice,
 ): ContinuationPresentation {
   if (notice.mode === 'context-unavailable') {
+    // #1321: the history could not be carried over to the new session (Experience lead, 18 December 2026).
     return {
-      title: 'You can read this conversation, but the agent can’t use its earlier context.',
+      title: `${runtimeLabels[notice.runtimeId]} started over and doesn't see the earlier messages in this chat.`,
       details: [],
     };
   }
