@@ -311,6 +311,18 @@ assert.deepEqual(sent().map(m => [m.agentId, m.displayPrompt]), [['codex', text.
 assert.equal(state().composerSignIn, null);
 assert.equal(state().limitSignInFailures[chatId], undefined);
 
+// Once the card's fill has rendered, words that differ at ready end the sign-in and stay as the draft:
+// nothing is sent and the box never stays in sign-in mode (Chief of Staff review, 21 Dec).
+limitChat();
+assert.equal(state().startLimitSignIn('limited-turn'), true);
+state().takeComposerFill();
+state().handleExtensionMessage(result('ready'));
+readReady();
+sendIfReady('edited words');
+assert.equal(state().composerSignIn, null);
+assert.equal(state().composerDrafts[chatId], 'edited words');
+assert.equal(sent().length, 0);
+
 for (const outcome of ['cancel', 'stopped', 'failed', 'timed-out', 'could-not-start'] as const) {
   limitChat();
   assert.equal(state().startLimitSignIn('limited-turn'), true);

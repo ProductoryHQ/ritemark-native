@@ -1852,8 +1852,9 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
         || !state.isOnline || dictationHoldsSend(dictating, false)
         || !composerAvailabilities(state)[pending.runtimeId].usable) return;
       const unchanged = pending.text === text;
-      // The card fills the composer asynchronously. A fast sign-in can finish before that fill renders.
-      if (pending.limitRecovery && !unchanged) return;
+      // The card fills the composer asynchronously. A fast sign-in can finish before that fill renders, so
+      // wait only while the fill is still pending; after it, changed words end the sign-in and stay as a draft.
+      if (pending.limitRecovery && !unchanged && state.composerFill?.conversationId === chat.id) return;
       set({
         composerSignIn: null,
         composerDrafts: unchanged ? clearSlot(state.composerDrafts, chat.id) : setSlot(state.composerDrafts, chat.id, text),
