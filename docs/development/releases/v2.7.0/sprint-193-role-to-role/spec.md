@@ -17,7 +17,8 @@ Status: pencil, 21 December 2026, by the Agents team. It follows `sprint-plan.md
 
 - Stop sets `status: dropped` on every message file of that thread, in every role's inbox. Nothing else is stored.
 - A thread is stopped when any of its files is `dropped`. `message_role` refuses to write in a stopped thread, and a stopped thread wakes no one.
-- Restart sets the dropped files back to `read`; only the person restarts, from the Between roles view.
+- Restart sets the dropped files back to `read` and writes `restartedAtHop: <the thread's highest hop>` on its newest file; only the person restarts, from the Between roles view.
+- The hop limit is counted from the last restart: a message is refused when its hop would be more than the highest `restartedAtHop` in the thread (0 if none) plus 6. So a thread stopped at 6 gets 6 more.
 - One helper owns this, `src/roles/roleThreads.ts`: `listThreads(projectRoot)` (every thread, newest first, with from, to, card, hop count, last time and stopped), `stopThread(projectRoot, thread)`, `restartThread(projectRoot, thread)`, `isStopped(projectRoot, thread)`. Track C uses it; the core uses `isStopped`.
 
 ### `takesMessages` in `role.md` (Track B)
@@ -50,7 +51,7 @@ Status: pencil, 21 December 2026, by the Agents team. It follows `sprint-plan.md
 - Each row: sender's face → receiver's face, "Writer to Checker · Northwind follow-up · 4 messages" (no card: drop the middle; always "messages", never "hops"), and Stop at the right: a quiet text button, tooltip "Stop this thread. Neither role writes in it again." A stopped row keeps its place in muted ink and reads "Stopped" where Stop was.
 - Clicking a row unfolds the thread in place, oldest first, each message with its face.
 - Row notes for the person: "Stopped after 6 messages. Read it and decide what's next." and "One message waits until tomorrow."
-- Restart: the plan says the person can restart a stopped thread; where it sits is a question back to the Experience lead before PR 4.
+- *(EL)* Restart shows only in the unfolded stopped thread, under its last message, never on the folded row (which keeps "Stopped" alone): the same quiet text button as Stop, tooltip "Let Writer and Checker write in this thread again, up to 6 more messages." After Restart the row shows Stop again. The PR 4 shots include a stopped-then-restarted row.
 - Built on `roleThreads.ts` and a watcher on `.agents/roles/*/inbox/`.
 
 ## Tests that pin the promises
