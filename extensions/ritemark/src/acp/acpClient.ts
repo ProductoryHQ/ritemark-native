@@ -401,8 +401,9 @@ export class AcpClient {
         if (!line) {
           return;
         }
-        this.trace?.('stdio:stderr', 'message', line);
-        this.config.onStderr?.(line);
+        // A handler decides what of stderr is traced (OpenCode's own log lines are not).
+        if (this.config.onStderr) this.config.onStderr(line);
+        else this.trace?.('stdio:stderr', 'message', line);
       });
     }
 

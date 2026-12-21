@@ -532,6 +532,11 @@ export function activate(context: vscode.ExtensionContext) {
   });
 
   unifiedViewProvider.setSourceReader((request) => projectSearch.host.readDocument(request));
+  // Sprint 193 (PR 2): "Writer wrote about <card>" in a role's chat names the card as the board does
+  unifiedViewProvider.setCardTitleReader(async (cardId) => {
+    if (!isEnabled('task-board')) return null;
+    return (await taskBoard?.store?.get(cardId))?.title ?? null;
+  });
   // Sprint 194 R9: a Scheduled step's Open card in the Toolbox
   context.subscriptions.push(vscode.commands.registerCommand('ritemark.roles.openStepCard', async (cardId: unknown) => {
     if (typeof cardId === 'string' && /^[a-z0-9]{6}$/.test(cardId) && isEnabled('task-board')) {
@@ -733,6 +738,21 @@ export function activate(context: vscode.ExtensionContext) {
     roleStepsWatcher.onDidChange(refreshSteps);
     roleStepsWatcher.onDidDelete(refreshSteps);
     context.subscriptions.push(roleStepsWatcher);
+    // Sprint 193 (PR 2): a role's chat shows its messages with other roles; a message written, read or stopped changes them
+    const roleInboxWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(workspacePath, '.agents/roles/*/inbox/*.md')
+    );
+    // A turn marks several messages read at once: one refresh for the lot
+    let roleInboxTimer: ReturnType<typeof setTimeout> | undefined;
+    const refreshRoleMessages = () => {
+      if (roleInboxTimer) clearTimeout(roleInboxTimer);
+      roleInboxTimer = setTimeout(() => { roleInboxTimer = undefined; void unifiedViewProvider.refreshRoleMessages(); }, 200);
+    };
+    context.subscriptions.push({ dispose: () => { if (roleInboxTimer) clearTimeout(roleInboxTimer); } });
+    roleInboxWatcher.onDidCreate(refreshRoleMessages);
+    roleInboxWatcher.onDidChange(refreshRoleMessages);
+    roleInboxWatcher.onDidDelete(refreshRoleMessages);
+    context.subscriptions.push(roleInboxWatcher);
   }
 
   // User-side: ~/.claude/ is outside the workspace, so VS Code's watcher won't see it.

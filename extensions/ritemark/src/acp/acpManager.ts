@@ -36,6 +36,7 @@ import type { AcpAdvertisedFs, AcpPromptImage } from './acpClient';
 import { AcpFsProxy, type AcpFsBackend, type AcpWriteApproval } from './acpFsProxy';
 import { traceAcp } from './acpTrace';
 import { AcpTurnChanges } from './acpTurnChanges';
+import { isOpenCodeLogLine, openCodeProviderLimit } from './openCodeLog';
 import type { ExplicitThinkingEffort, ThinkingEffortCapability } from '../runtime/thinkingEffort';
 import { isExplicitThinkingEffort } from '../runtime/thinkingEffort';
 import * as path from 'path';
@@ -155,6 +156,8 @@ interface AcpSessionState {
   initialThoughtLevel: string | null;
   /** Avoid re-applying the same model and accidentally recapturing an override as Auto. */
   currentModel: string | null;
+  /** The provider's quota or rate limit OpenCode logged during this turn, while it retried in silence. */
+  providerLimitError?: string;
 }
 
 function thoughtLevelOption(options: SessionConfigOption[]): SessionConfigOption | undefined {
@@ -405,7 +408,7 @@ export class AcpManager {
       ...(this.config.clientInfo ? { clientInfo: this.config.clientInfo } : {}),
       handlers,
       onExit: (code, signal) => this.handleExit(code, signal),
-      onStderr: (line) => traceAcp('manager', 'stderr', line),
+      onStderr: (line) => this.handleStderr(line),
       trace: traceAcp,
     });
     this.client = client;
@@ -486,6 +489,35 @@ export class AcpManager {
     return this.sessions.get(sessionId)?.lastMessage.text.trim() ?? '';
   }
 
+  /**
+   * The provider's quota or rate limit OpenCode logged during this turn, if any. OpenCode retries a 429 in
+   * silence, so a turn that goes quiet after one ends with the provider's words, not "did not respond".
+   */
+  providerLimitError(sessionId: string): string | undefined {
+    return this.sessions.get(sessionId)?.providerLimitError;
+  }
+
+  /**
+   * OpenCode's stderr. Its own log lines (on stderr through `OPENCODE_PRINT_LOGS`, and still in its own log
+   * file) are not traced: only a provider's quota or rate limit is read from them, kept for its session's turn,
+   * and traced by its ids alone.
+   */
+  private handleStderr(line: string): void {
+    if (this.config.openCodePermission === false || !isOpenCodeLogLine(line)) {
+      traceAcp('manager', 'stderr', line);
+      return;
+    }
+    const limit = openCodeProviderLimit(line);
+    if (!limit) return;
+    const active = [...this.sessions.values()].filter((state) => state.turn && !state.turn.cancelled);
+    const state = limit.sessionId
+      ? active.find((candidate) => candidate.sessionId === limit.sessionId)
+      : active.length === 1 ? active[0] : undefined;
+    if (!state) return;
+    state.providerLimitError = limit.message;
+    traceAcp('manager', 'provider-limit', { sessionId: state.sessionId, providerId: limit.providerId, modelId: limit.modelId });
+  }
+
   /** Sprint 155: the files the turn's completed edits changed (never its reads). */
   turnFilesModified(sessionId: string): string[] {
     return this.sessions.get(sessionId)?.turnChanges.files() ?? [];
@@ -532,6 +564,7 @@ export class AcpManager {
     if (state.turn) throw new Error('An ACP prompt is already running for this session');
 
     state.sawContentThisTurn = false;
+    state.providerLimitError = undefined;
     state.thoughtBuffer = '';
     state.lastMessage = { id: null, text: '' };
     state.turnChanges.reset();
@@ -673,7 +706,8 @@ export class AcpManager {
       ...process.env,
       ...this.config.byokEnv,
       ...(managedPath ? { PATH: managedPath } : {}),
-      ...(this.config.openCodePermission === false ? {} : { OPENCODE_PERMISSION }),
+      // OpenCode's log also on stderr (it keeps its log file too): a provider's quota or rate limit is read from it.
+      ...(this.config.openCodePermission === false ? {} : { OPENCODE_PERMISSION, OPENCODE_PRINT_LOGS: '1' }),
     };
   }
 

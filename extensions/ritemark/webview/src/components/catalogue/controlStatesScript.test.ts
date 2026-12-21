@@ -33,8 +33,12 @@ assert.match(source, /process\.exit\(bad \? 1 : 0\)/, 'the exit code is 1 or 0, 
 assert.doesNotMatch(source, /process\.exit\((?:differing|failures\.length|bad)\)/, 'no count as an exit code')
 
 // ── An approved image with no state: a fixture folder ─────────────────────────
-const { unmatchedApprovedImages } = await import(pathToFileURL(join(QA, 'control-states-baseline.mjs')).href)
+const { approvedFolder, unmatchedApprovedImages } = await import(pathToFileURL(join(QA, 'control-states-baseline.mjs')).href)
 const folder = mkdtempSync(join(tmpdir(), 'rm-control-baseline-'))
+// The Mac mini's 1× display compares with control-baseline/1x/ when it exists; a 2× display, or no 1× set, keeps the root
+assert.equal(approvedFolder('/b', 1, (p: string) => p === join('/b', '1x')), join('/b', '1x'), 'a 1× window uses the 1× set')
+assert.equal(approvedFolder('/b', 2, () => true), '/b', 'a 2× window uses the Mac set')
+assert.equal(approvedFolder('/b', 1, () => false), '/b', 'with no 1× set, a 1× window compares with the root and fails on size, as before')
 try {
   for (const file of ['light-button-default-rest.png', 'dark-button-default-rest.png', 'light-gone-default-rest.png', 'dark-gone-default-rest.png', 'README.md']) {
     writeFileSync(join(folder, file), '')
@@ -65,7 +69,8 @@ try {
 } finally {
   rmSync(folder, { recursive: true, force: true })
 }
-assert.match(source, /unmatchedApprovedImages\(baseline, expected, \{ themes, allThemes: Object\.keys\(THEME_LABEL\), only \}\)/, 'the comparison asks for them')
+assert.match(source, /const approved = baseline \? approvedFolder\(baseline, RATIO\) : undefined/, 'the comparison picks the set for the window\'s pixel ratio')
+assert.match(source, /unmatchedApprovedImages\(approved, expected, \{ themes, allThemes: Object\.keys\(THEME_LABEL\), only \}\)/, 'the comparison asks for them')
 assert.match(source, /const bad = differing \+ unmatched \+/, 'and fails on them')
 
 console.log('controlStatesScript.test.ts: all assertions passed')

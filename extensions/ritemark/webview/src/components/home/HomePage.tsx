@@ -3,6 +3,7 @@
  * - the cover (Ritemark's picture, or the project's own) with Change image;
  * - the project's mark and name, the folder it works in (opens Documents), its line;
  * - Waiting for you, with what waits in the other projects;
+ * - Between roles: the threads roles write to each other, with Stop and Restart (Sprint 193, `BetweenRoles.tsx`);
  * - at most one guidance card under it, chosen by the host: the ready request,
  *   Quick Look, What moved, or the open-source card;
  * - Start something: Text, Table, Deck (flag `decks`), Web page;
@@ -29,6 +30,7 @@ import { FaceAvatar } from '../ai-sidebar/team/FaceAvatar'
 import { send } from './homeClient'
 import { usePageDrawn } from '../../lib/pageDrawn'
 import { GuidanceCard } from './GuidanceCards'
+import { BetweenRoles } from './BetweenRoles'
 import './home.css'
 
 function useNow(intervalMs = 60_000): number {
@@ -376,6 +378,8 @@ export function HomeView({ state, coverDefault, now }: { state: HomeState; cover
   const hasGuidance = state.guidance != null
   const start = <StartSomething key="start" state={state} lead={!hasWaiting} calm={!hasGuidance} />
   const guidance = <GuidanceCard key="guidance" guidance={state.guidance} whatMoved={<WhatMoved state={state} />} />
+  // Sprint 193 (Track C): right under Waiting for you, only when a thread between roles exists
+  const between = <BetweenRoles key="between" threads={state.betweenRoles ?? []} openThread={state.openThread} now={now} />
   return (
     <div className="rh-desk">
       <div className="rh-fit">
@@ -400,7 +404,7 @@ export function HomeView({ state, coverDefault, now }: { state: HomeState; cover
         )}
         <div className="rh-sections">
           {/* The guidance card always sits directly before Start something. */}
-          {hasWaiting ? [waiting, guidance, start] : [guidance, start]}
+          {hasWaiting ? [waiting, between, guidance, start] : [between, guidance, start]}
           {state.empty ? <DropFiles /> : <LastChanged state={state} now={now} />}
         </div>
       </main>

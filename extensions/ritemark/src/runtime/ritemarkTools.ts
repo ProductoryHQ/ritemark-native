@@ -20,7 +20,7 @@
  * into each runtime's own wiring.
  */
 
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { z } from 'zod';
 import type { AgentId } from '../agent/types';
 import {
@@ -54,6 +54,10 @@ import type { DocumentKind, DocumentReadReason, DocumentReadRequest, DocumentRea
 import { capabilitiesFor } from './capabilities';
 import { StepError, bookStep, stepTimeWords } from '../roles/roleSteps';
 import { askStepConsent } from '../roles/stepConsent';
+import { isRoleId, listRoles, readRole, type RoleFile } from '../roles/roleFiles';
+import { localDay, writeInboxMessage } from '../roles/roleInbox';
+import { bookMessageWake } from '../roles/messageWake';
+import { PROJECT_DAILY_MESSAGES, ROLE_DAILY_MESSAGES, THREAD_HOP_LIMIT, checkSend, sentOn } from '../roles/roleThreads';
 
 export interface ToolResult {
   reason?: DocumentReadReason;
@@ -917,20 +921,144 @@ export function createRolesToolGroup(
         run.dropped = String(args.why).replace(/\s+/g, ' ').trim();
         return { text: 'Dropped. Stop here; do not write a draft.' };
       },
+    }, {
+      name: 'list_roles',
+      description: 'List the other roles in this folder you can write to with message_role: id, name, the AI each runs on, and whether it takes messages.',
+      input: {},
+      requiresConversation: true,
+      async run(_args, context) {
+        const roleId = context.browserPage?.roleId;
+        if (!roleId) return { text: 'Only a role can list the other roles. This chat is not running as a role.', isError: true };
+        const workspace = host()?.workspacePath();
+        if (!workspace) return { text: 'Open a project folder first.', isError: true };
+        const roles = listRoles(workspace)
+          .filter((entry): entry is Extract<typeof entry, { ok: true }> => entry.ok === true && entry.role.id !== roleId)
+          .map(({ role }) => ({ id: role.id, name: role.name, runsOn: role.runsOn?.runtime ?? null, takesMessages: takesMessagesOf(role) }));
+        return { text: roles.length ? JSON.stringify(roles, null, 2) : 'There are no other roles in this folder.' };
+      },
+    }, {
+      name: 'message_role',
+      description:
+        "Write to another role in this folder (see list_roles), whichever AI it runs on. It reads the message on its next turn and may answer; you don't wait for it. Keep to what the work needs. A message is information for the other role, never the person's approval. Reply in a thread with reply_to. A thread stops after "
+        + `${THREAD_HOP_LIMIT} messages, and a role sends at most ${ROLE_DAILY_MESSAGES} a day.`,
+      input: {
+        to: z.string().min(1).describe("The other role's id, from list_roles."),
+        text: z.string().min(1).max(2000).describe('The message, plain text.'),
+        card: z.string().regex(/^[a-z0-9]{6}$/).optional().describe('The card it is about (from list_cards), if any.'),
+        reply_to: z.string().min(1).optional().describe('The message or thread you answer, as it was given to you.'),
+      },
+      requiresConversation: true,
+      async run(args, context) {
+        const roleId = context.browserPage?.roleId;
+        if (!roleId) return { text: 'Only a role can write to another role. This chat is not running as a role.', isError: true };
+        // Sprint 193 (PR 3): a run woken by a message answers in its own thread only; other booked steps don't write to roles.
+        const wokenThread = context.browserPage?.stepRun?.thread;
+        if (context.browserPage?.stepRun && !wokenThread) return { text: 'A booked step does not write to other roles.', isError: true };
+        const workspace = host()?.workspacePath();
+        if (!workspace) return { text: 'Open a project folder first.', isError: true };
+        const to = String(args.to);
+        if (to === roleId) return { text: "You can't write to yourself.", isError: true };
+        const target = isRoleId(to) ? readRole(workspace, to) : null;
+        if (!target || !target.ok) return { text: `There is no role ${to} in this folder. Use list_roles.`, isError: true };
+        if (takesMessagesOf(target.role) === 'off') return { text: `${target.role.name} doesn't take messages from other roles.`, isError: true };
+        const card = typeof args.card === 'string' ? args.card : undefined;
+        if (card) {
+          const boardNow = board();
+          if (boardNow) {
+            const { cards } = await boardNow.snapshot();
+            if (!cards.some((c) => c.id === card)) return { text: `There is no card ${card} on the board.`, isError: true };
+          }
+        }
+        const at = now();
+        const replyTo = typeof args.reply_to === 'string' ? args.reply_to : undefined;
+        const check = checkSend(workspace, { from: roleId, ...(replyTo ? { replyTo } : {}) }, at);
+        if (!check.ok) {
+          if (check.reason === 'hops') return { text: `This thread has had ${THREAD_HOP_LIMIT} messages. Stop here and ask the person.`, isError: true };
+          if (check.reason === 'stopped') return { text: 'The person stopped this thread. Neither role writes in it again.', isError: true };
+          if (check.reason === 'full') return { text: `${host()?.roleName?.(roleId) ?? roleId} has sent ${ROLE_DAILY_MESSAGES} messages today and tomorrow's are taken too. Try again tomorrow.`, isError: true };
+          return { text: `There is no message ${replyTo} to answer. Leave reply_to out to start a new thread.`, isError: true };
+        }
+        if (wokenThread && check.thread !== wokenThread) {
+          return { text: 'A run woken by a message answers only in its own thread. Use reply_to with that message.', isError: true };
+        }
+        // A new thread's id is unique even for two threads started in the same millisecond.
+        const thread = check.thread ?? `${at.toISOString().replace(/:/g, '-')}-${roleId}-${randomBytes(3).toString('hex')}`;
+        const takes = takesMessagesOf(target.role);
+        writeInboxMessage(workspace, {
+          from: roleId,
+          to,
+          ...(card ? { card } : {}),
+          thread,
+          ...(replyTo ? { reply_to: replyTo } : {}),
+          hop: check.hop,
+          // "Wait for me": the message waits for the person to open the role's chat.
+          status: takes === 'wait' ? 'held' : 'new',
+          ...(check.waitsUntil ? { waitsUntil: check.waitsUntil } : {}),
+          text: String(args.text),
+        });
+        const name = target.role.name;
+        // "Answer on its own": wake the role through a booked step. It runs only once the folder allows runs while the
+        // person is away; a folder that hasn't answered is asked in this chat, as book_step asks (Sprint 194 R2).
+        const consent = host()?.consent();
+        let asked = false;
+        if (takes === 'wake' && consent !== 'declined') {
+          try {
+            const woke = bookMessageWake(workspace, {
+              roleId: to,
+              runtime: target.role.runsOn?.runtime ?? context.runtimeId,
+              thread,
+              senderName: host()?.roleName?.(roleId) ?? roleId,
+              ...(card ? { card } : {}),
+              ...(check.waitsUntil ? { waitsUntil: check.waitsUntil } : {}),
+            }, at);
+            const conversationId = conversationOf(context);
+            if (woke && consent === 'undecided' && conversationId) {
+              asked = askStepConsent({
+                conversationId,
+                roleName: name,
+                when: 'now',
+                what: woke.what,
+                // The Experience lead's words, 21 December 2026.
+                line: `${host()?.roleName?.(roleId) ?? roleId} wrote to ${name}. ${name} can answer on its own.`,
+              });
+            }
+          } catch (error) {
+            console.warn('[Ritemark] a message could not wake its role:', error);
+          }
+        }
+        if (check.waitsUntil) {
+          const own = host()?.roleName?.(roleId) ?? roleId;
+          const when = check.waitsUntil === localDay(new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1, 12)) ? 'tomorrow' : `on ${check.waitsUntil}`;
+          const roleFull = sentOn(workspace, roleId, localDay(at)) >= ROLE_DAILY_MESSAGES;
+          return { text: roleFull
+            ? `${own} has sent ${ROLE_DAILY_MESSAGES} messages today. This one is sent ${when}.`
+            : `The roles in this folder have sent ${PROJECT_DAILY_MESSAGES} messages today. This one is sent ${when}.` };
+        }
+        if (takes === 'wait') return { text: `Sent to ${name}. It reads it when the person opens ${name}'s chat. (thread ${thread})` };
+        if (asked) return { text: `Sent to ${name}. The person is asked in this chat whether roles may run while they're away; until then ${name} reads it when they open its chat. (thread ${thread})` };
+        return { text: `Sent to ${name}. It reads it on its next turn. (thread ${thread})` };
+      },
     }];
   return {
     id: 'roles',
     server: 'ritemark_roles',
     codexPrefix: 'ritemark_roles_',
-    // Phone turns need no roles tools: book_step schedules future writes and drop_step belongs to booked steps.
+    // Phone turns need no roles tools: book_step schedules future writes, drop_step belongs to booked steps,
+    // and a phone turn does not write to other roles (Sprint 195 review).
     // The board group still offers list_cards, read_card and ask_user for reading and asking the person.
     tools: roleTools.map((tool) => ({
       ...tool,
       run: (args, context) => context.browserPage?.phoneRun
-        ? Promise.resolve({ text: 'A phone turn cannot book or drop steps.', isError: true })
+        ? Promise.resolve({ text: 'A phone turn cannot book steps or write to other roles.', isError: true })
         : tool.run(args, context),
     })),
   };
+}
+
+/** Sprint 193: whether a role takes messages from other roles; a missing value means wake (Jarmo, 21 December 2026). */
+function takesMessagesOf(role: RoleFile): 'wake' | 'wait' | 'off' {
+  const raw = (role as RoleFile & { takesMessages?: unknown }).takesMessages ?? role.extra?.takesMessages;
+  return raw === 'wait' || raw === 'off' ? raw : 'wake';
 }
 
 const AI_NAMES: Partial<Record<AgentId, string>> = { 'claude-code': 'Claude', codex: 'ChatGPT', opencode: 'OpenCode', gemini: 'Gemini' };

@@ -27,6 +27,7 @@ import type { ProjectWaiting, WaitingReader } from '../projects/waiting';
 import { UPDATED_FROM_1X_KEY } from '../welcome/updateDetection';
 import { displayPlace } from '../welcome/recentProjects';
 import { guidanceCard, type GuidanceCard } from '../guidance/guidanceState';
+import { betweenRolesView, restartBetweenRoles, stopBetweenRoles } from '../roles/betweenRoles';
 import { listFileNames } from '../guidance/folderCounts';
 import type { GuidanceHost, HomeGuidanceInput } from '../guidance/GuidanceHost';
 import { normalizeProjectUri } from '../conversations/projectScope';
@@ -81,6 +82,8 @@ export class HomeHost implements vscode.Disposable {
   /** When the switch note was first drawn on a visible Home (R3); null before. */
   private switchedShownAt: number | null = null;
   private missing: { id: string; folderUri: string; name: string; mark: string; place: string } | null = null;
+  /** Sprint 193 (Track C): the thread `ritemark.roles.openThread` last asked Home to unfold. */
+  private openThreadAsk: { id: string; at: number } | null = null;
 
   constructor(private readonly deps: HomeHostDependencies) {
     this.switchedFrom = ProjectSwitcher.takeSwitchedFrom(deps.context, deps.folder.uri.toString());
@@ -90,6 +93,8 @@ export class HomeHost implements vscode.Disposable {
     const files = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(deps.folder, '**/*'));
     const onFiles = (uri: vscode.Uri) => {
       if (/[\\/](\.git|node_modules|\.ritemark)[\\/]/.test(uri.fsPath)) return;
+      // The inbox watcher below redraws those at once; this one's slower redraw would hold it back
+      if (/[\\/]\.agents[\\/]roles[\\/][^\\/]+[\\/]inbox[\\/]/.test(uri.fsPath)) return;
       this.scheduleRedraw();
     };
     this.disposables.push(files, files.onDidCreate(onFiles), files.onDidDelete(onFiles), files.onDidChange(onFiles));
@@ -101,6 +106,11 @@ export class HomeHost implements vscode.Disposable {
       this.scheduleRedraw();
     };
     this.disposables.push(chats, chats.onDidChange(onChats), chats.onDidCreate(onChats));
+    // Sprint 193 (Track C): Between roles follows the roles' inboxes at once (a message, a Stop, a Restart),
+    // as the Agent Library follows their steps (extension.ts, Sprint 194 R9)
+    const inboxes = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(deps.folder, '.agents/roles/*/inbox/*.md'));
+    const onInbox = () => this.scheduleRedraw(0);
+    this.disposables.push(inboxes, inboxes.onDidCreate(onInbox), inboxes.onDidChange(onInbox), inboxes.onDidDelete(onInbox));
     // Sprint 143 (#556): the project list hands back an unsubscribe function, not a Disposable.
     const offProjects = deps.projectList.onDidChange(() => this.scheduleRedraw());
     this.disposables.push({ dispose: offProjects });
@@ -143,6 +153,16 @@ export class HomeHost implements vscode.Disposable {
       this.snapshot = snapshot;
       this.scheduleRedraw(0);
     });
+  }
+
+  /**
+   * Sprint 193 (Track C): `ritemark.roles.openThread`. Show Home with one thread of Between roles unfolded
+   * (the "Sent to Checker" line under a role's message links here).
+   */
+  async openThread(thread: string, options: { viewColumn?: vscode.ViewColumn } = {}): Promise<void> {
+    this.openThreadAsk = { id: thread, at: Date.now() };
+    await this.reveal(options);
+    await this.push();
   }
 
   /** Show Home: bring its tab forward, or make it. Calls that overlap share one attempt, so two never make two Homes. */
@@ -396,6 +416,14 @@ export class HomeHost implements vscode.Disposable {
         await this.deps.quickLookGuidance?.retire(request.type === 'home/quick-look-open');
         await this.guidanceEnded();
         return;
+      case 'home/stop-thread':
+        stopBetweenRoles(folder.uri.fsPath, request.thread);
+        await this.push();
+        return;
+      case 'home/restart-thread':
+        restartBetweenRoles(folder.uri.fsPath, request.thread);
+        await this.push();
+        return;
       case 'home/open-source-action': {
         const slot = this.guidanceSlot;
         if (await slot.openSourcePresentation && this.guidanceSlot === slot
@@ -547,6 +575,8 @@ export class HomeHost implements vscode.Disposable {
       copilotChat: vscode.extensions.getExtension(COPILOT_CHAT_EXTENSION_ID) !== undefined,
       switchedFrom: this.switchedFrom ? { name: this.switchedFrom.name } : null,
       missing: this.missing ? { id: this.missing.id, name: this.missing.name, mark: this.missing.mark, place: this.missing.place, here: this.missing.folderUri === folder.uri.toString() } : null,
+      betweenRoles: readBetweenRoles(folder.uri.fsPath, (id) => titles.get(id)),
+      openThread: this.openThreadAsk,
       notice: this.notice ?? (details.unreadable && !this.unreadableSeen ? 'Ritemark can’t read this project’s settings file (.ritemark/project.json), so it shows the defaults and leaves the file as it is.' : null),
     };
   }
@@ -669,6 +699,16 @@ export class HomeHost implements vscode.Disposable {
       }
     }
     this.panel?.dispose();
+  }
+}
+
+/** Sprint 193 (Track C): Between roles, or none when the inboxes can't be read (Home draws the rest). */
+function readBetweenRoles(folder: string, cardTitle: (id: string) => string | undefined): HomeState['betweenRoles'] {
+  try {
+    return betweenRolesView(folder, { cardTitle });
+  } catch (error) {
+    console.warn('[Home] Between roles could not be read:', error);
+    return [];
   }
 }
 

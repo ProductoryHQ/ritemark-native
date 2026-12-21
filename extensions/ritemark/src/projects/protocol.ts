@@ -124,6 +124,48 @@ export type HomeGuidance =
 
 export type OpenSourceAction = 'star' | 'discussions' | 'dismiss';
 
+/** Sprint 193 (Track C): one message of a thread between roles, unfolded on Project home. Drawn as text. */
+export interface HomeThreadMessage {
+  /** The sender's role id. */
+  from: string;
+  /** The sender's name (its id when the role is gone). */
+  fromName: string;
+  /** The sender's face id; null for the default face. */
+  face: string | null;
+  text: string;
+  /** When it was written (ISO); null when the file name doesn't say. */
+  time: string | null;
+}
+
+/** Sprint 193 (Track C): a thread between two roles, a row of Between roles. */
+export interface HomeRoleThread {
+  /** The thread id (its first message's file stem). */
+  id: string;
+  from: string;
+  to: string;
+  fromName: string;
+  toName: string;
+  fromFace: string | null;
+  toFace: string | null;
+  card: string | null;
+  /** The card's title from the board; null when there is no card or it isn't known (the row leaves it out). */
+  cardTitle: string | null;
+  /** Every message in the thread: the row's "4 messages". */
+  count: number;
+  /** Messages since the start or the last restart (the limit counts these). */
+  hopsSinceRestart: number;
+  /** No role writes in it: the person stopped it, or it reached the limit. */
+  stopped: boolean;
+  /** It reached the limit since its start or last restart: "Stopped after 6 messages." */
+  atLimit: boolean;
+  /** The first later day a message in it waits for (YYYY-MM-DD); null when none waits. */
+  waitsUntil: string | null;
+  /** How many of its messages wait for a later day. */
+  waitingCount: number;
+  /** Oldest first. */
+  messages: HomeThreadMessage[];
+}
+
 export interface HomeState {
   platform: HomePlatform;
   project: HomeProject;
@@ -149,6 +191,13 @@ export interface HomeState {
   missing: { id: string; name: string; mark: string; place: string; here: boolean } | null;
   /** One line at the top: a file that can't be read, a change that couldn't be saved. */
   notice: string | null;
+  /** Sprint 193 (Track C): every thread between roles, newest first; the section shows only when one exists. */
+  betweenRoles?: HomeRoleThread[];
+  /**
+   * Sprint 193 (Track C): `ritemark.roles.openThread` asked for this thread, unfolded; `at` tells one ask from
+   * the next, so the page unfolds it once and then leaves it to the person.
+   */
+  openThread?: { id: string; at: number } | null;
 }
 
 /** Host → Home. */
@@ -188,7 +237,10 @@ export type HomeRequest =
   | { type: 'home/save-keys'; keys: Partial<Record<HomeKeyName, string>>; from: SignInFrom }
   | { type: 'home/open-source-action'; action: OpenSourceAction }
   | { type: 'home/quick-look-open' }
-  | { type: 'home/quick-look-dismiss' };
+  | { type: 'home/quick-look-dismiss' }
+  // Sprint 193 (Track C): Between roles' Stop and Restart
+  | { type: 'home/stop-thread'; thread: string }
+  | { type: 'home/restart-thread'; thread: string };
 
 /** Host → Home: OpenCode's keys were saved, or why not (the welcome's sheet, shared). */
 export type HomeKeysSaved = { type: 'home/keys-saved'; ok: boolean; message: string | null };
@@ -247,6 +299,8 @@ const HOME_AI_IDS: readonly HomeAiId[] = RUNTIME_ORDER.filter((id) => capabiliti
 const HOME_AI_LIST = `${HOME_AI_IDS.slice(0, -1).join(', ')} or ${HOME_AI_IDS[HOME_AI_IDS.length - 1]}`;
 const HOME_KEY_NAMES: readonly HomeKeyName[] = ['google-ai-key', 'openai-api-key', 'anthropic-api-key', 'openrouter-api-key'];
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[a-z]+:[A-Za-z0-9_-]{1,128}$/.test(value);
+/** A thread id is its first message's file stem: an ISO time with dashes, a sequence and a role id. */
+export const isThreadId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(value);
 
 export function decodeHomeRequest(raw: unknown): Decoded<HomeRequest> {
   if (!isObject(raw) || typeof raw.type !== 'string') return { ok: false, reason: 'not a Home request' };
@@ -308,6 +362,12 @@ export function decodeHomeRequest(raw: unknown): Decoded<HomeRequest> {
       if (problem) return fail(problem);
       if (!isId(raw.id)) return fail('id is not one Home sent');
       return { ok: true, request: { type: raw.type, id: raw.id } };
+    case 'home/stop-thread':
+    case 'home/restart-thread':
+      problem = check(['thread']);
+      if (problem) return fail(problem);
+      if (!isThreadId(raw.thread)) return fail('thread is not one Home sent');
+      return { ok: true, request: { type: raw.type, thread: raw.thread } };
     case 'home/start':
       problem = check(['kind']);
       if (problem) return fail(problem);

@@ -3,7 +3,7 @@
  * two-axis policy migration (policyOf).
  */
 import assert from 'node:assert/strict';
-import { deriveActivityState, presentActivityState, formatSeconds } from './activityState';
+import { deriveActivityState, presentActivityState, formatSeconds, silentAfterNo } from './activityState';
 import { createConversationState, policyOf } from './conversationState';
 import { decodeRuntimeRetry } from './lifecycle';
 import type { ConversationState } from './conversationState';
@@ -154,6 +154,19 @@ assert.equal(presentActivityState('running', {})?.label, 'Working…', 'when the
   assert.deepEqual(decodeRuntimeRetry({ busy: true, retryAt: now + 5 * 3_600_000 }, now), { busy: true }, 'a wait hours away is nonsense, not counted');
   assert.deepEqual(decodeRuntimeRetry({ busy: false, attempt: 'x' }, now), { busy: false });
   assert.equal(decodeRuntimeRetry({ attempt: 1 }, now), null);
+}
+
+
+// #1323: a turn whose only outcome is a step the person said no to, with no words from the AI, gets no empty "Done".
+{
+  const no = { type: 'tool_use', message: 'ls articles', timestamp: 1, step: { id: 's', kind: 'folder', path: 'articles', status: 'declined' } } as const;
+  const ran = { ...no, step: { ...no.step, status: 'completed' } } as const;
+  assert.equal(silentAfterNo(codexTurn({ runtime: 'gemini', activities: [no], result: { status: 'completed' } })), true, 'Gemini: no words after a no');
+  assert.equal(silentAfterNo(codexTurn({ activities: [no], streamingText: '  \n', result: { status: 'completed' } })), true, 'ChatGPT: blank words');
+  assert.equal(silentAfterNo(codexTurn({ activities: [no], streamingText: "I didn't run it.", result: { status: 'completed' } })), false, 'the AI answered');
+  assert.equal(silentAfterNo(codexTurn({ activities: [ran], result: { status: 'completed' } })), false, 'nothing was refused');
+  assert.equal(silentAfterNo(agentTurn({ activities: [no], result: { text: '', filesModified: [] } })), true, 'Claude: no words after a no');
+  assert.equal(silentAfterNo(agentTurn({ activities: [no], result: { text: 'Okay, I left it.', filesModified: [] } })), false, 'Claude answered');
 }
 
 console.log('activityState + policyOf tests passed.');

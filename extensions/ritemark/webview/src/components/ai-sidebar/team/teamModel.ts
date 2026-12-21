@@ -3,7 +3,7 @@
  * read it without React.
  */
 import type { ConversationSummaryV1 } from '../../../../../src/conversations/types';
-import type { TeamRoleV1 } from '../../../../../src/roles/teamTypes';
+import { takesMessagesOf, type TakesMessages, type TeamRoleV1 } from '../../../../../src/roles/teamTypes';
 
 /** After this many faces the section scrolls inside itself. */
 export const TEAM_SCROLL_AFTER = 6;
@@ -138,4 +138,37 @@ export function roleLine(role: Pick<TeamRoleV1, 'id' | 'body'>): string {
   if (!first) return 'A role on your team';
   const sentence = first.split(/(?<=[.!?])\s/)[0].replace(/[.!?]$/, '');
   return sentence.length > 48 ? `${sentence.slice(0, 47).trimEnd()}…` : sentence;
+}
+
+/** Sprint 193 Track B: the card's "Messages from other roles" control. */
+export const TAKES_MESSAGES_LABEL = 'Messages from other roles';
+
+export const TAKES_MESSAGES_CHOICES: ReadonlyArray<{ value: TakesMessages; label: string }> = [
+  { value: 'wake', label: 'Answer on its own' },
+  { value: 'wait', label: 'Wait for me' },
+  { value: 'off', label: 'Off' },
+];
+
+/** The help line under the control, with the role's name in it. */
+export function takesMessagesLine(name: string, value: TakesMessages): string {
+  const who = name.trim();
+  switch (value) {
+    case 'wait': return `Messages wait until you open ${who || 'this role'}'s chat.`;
+    case 'off': return `Other roles can't write to ${who || 'this role'}.`;
+    default: return `${who || 'This role'} answers when another role writes to it.`;
+  }
+}
+
+/** Why "Answer on its own" is off on an AI with no unattended run (Gemini today). */
+export function takesMessagesWakeTip(aiLabel: string): string {
+  return `${aiLabel} can't work on its own yet, so messages wait for you.`;
+}
+
+/**
+ * What the control shows. On an AI with no unattended run a saved `wake` waits for the person (the core does the
+ * same), so the control shows "Wait for me" without rewriting the file; choosing an AI that can run brings it back.
+ */
+export function takesMessagesShown(value: unknown, canRunUnattended: boolean): TakesMessages {
+  const saved = takesMessagesOf(value);
+  return saved === 'wake' && !canRunUnattended ? 'wait' : saved;
 }

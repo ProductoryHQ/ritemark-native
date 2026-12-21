@@ -27,9 +27,11 @@ import type { RitemarkToolsInjector } from '../../runtime/RitemarkToolsInjector'
 import type { RoleRunsOn } from '../../roles/teamTypes';
 import type { ThinkingEffort } from '../../runtime/thinkingEffort';
 import { lastDraftHash, saveStep, type RoleStep } from '../../roles/roleSteps';
+import { wakeThreadOf } from '../../roles/messageWake';
+import { markRoleMessagesRead, takeRoleMessages } from '../../roles/roleThreads';
 import type { BlockedActionDetail, TaskResult } from '../ScheduledTask';
 import { checkStepWrite, draftPathFor, ensureDraftsDir, PHONE_DRAFTS_DIR, sameRealFile, sha256OfFile, type StepWriteRefusal } from '../stepWrite';
-import { STEP_MAX_TOOL_TURNS, draftedLine, stepPrompt, stepTaskId, phoneDay, phoneTaskId, reservePhoneTurn, releasePhoneTurn, type PhoneRunMemory } from '../stepRun';
+import { STEP_MAX_TOOL_TURNS, draftedLine, messageWakePrompt, stepPrompt, stepTaskId, phoneDay, phoneTaskId, reservePhoneTurn, releasePhoneTurn, type PhoneRunMemory } from '../stepRun';
 
 /** Claude's built-in tools in a woken step: reading, and the two writes the approval checks. */
 export const STEP_CLAUDE_TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit'] as const;
@@ -119,24 +121,40 @@ export async function runStep(
 
   const page = new BrowserTurnPage(`step:${step.roleId}/${step.id}`);
   page.roleId = step.roleId;
-  page.stepRun = { stepId: step.id, ...(step.card ? { cardId: step.card } : {}) };
+  // Sprint 193 (PR 3): a step another role's message booked answers in its own thread only.
+  const thread = wakeThreadOf(step);
+  page.stepRun = { stepId: step.id, ...(step.card ? { cardId: step.card } : {}), ...(thread ? { thread } : {}) };
+  // Seen, not yet read: they become read once the run has started, so a run that can't start leaves them for the chat.
+  const messages = thread ? takeRoleMessages(workspace, step.roleId, new Date(), { mark: false }) : null;
+  if (thread && !messages?.count) {
+    // Read already (the person opened the chat, or another wake ran): nothing to answer.
+    saveStep(workspace, { ...step, status: 'done', extra: { ...step.extra, ran: startedAt, note: 'messages already read' } });
+    return finish({ kind: 'cannot-run', reason: 'messages-already-read' });
+  }
 
   const turn = await runUnattendedTurn({
     workspace, runtimeId, role, page, draft, expectedHash, runId, deps,
-    extraSystemPrompt: [role.context, stepPrompt({
-      what: step.what,
-      booked: step.booked || 'an earlier day',
-      ...(step.card ? { cardId: step.card } : {}),
-      ...(draft ? { draftPath: path.relative(workspace, draft) } : {}),
-      late: options.late,
-    })].join('\n\n'),
-    prompt: 'Run the step you booked now.',
+    extraSystemPrompt: [role.context, thread
+      ? messageWakePrompt({
+        senderName: step.what.replace(/^Answer (.+)'s message$/, '$1'),
+        ...(step.card ? { cardId: step.card } : {}),
+        ...(draft ? { draftPath: path.relative(workspace, draft) } : {}),
+      })
+      : stepPrompt({
+        what: step.what,
+        booked: step.booked || 'an earlier day',
+        ...(step.card ? { cardId: step.card } : {}),
+        ...(draft ? { draftPath: path.relative(workspace, draft) } : {}),
+        late: options.late,
+      })].join('\n\n'),
+    prompt: messages?.count ? messages.text : 'Run the step you booked now.',
   });
   if (turn.kind !== 'completed') {
     saveStep(workspace, { ...step, status: 'done', extra: { ...step.extra, ran: startedAt, note: 'the AI could not start' } });
     return finish({ kind: 'cannot-run', reason: 'agent-runtime-unavailable' }, turn.kind === 'cannot-run' ? { errorMessage: turn.error } : {});
   }
   refused.push(...turn.refused);
+  if (messages?.count) markRoleMessagesRead(workspace, messages.paths);
   const { hashBefore, hashAfter, turnResult } = turn;
 
   if (page.stepRun!.dropped) {

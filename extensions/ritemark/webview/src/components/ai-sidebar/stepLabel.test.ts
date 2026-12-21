@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { toolStepResult, type ToolStep } from '../../../../src/runtime/toolStep';
-import { readSummary, stepLabel, stepMark, thinkingText, updateStep, visibleStepActivities } from './stepLabel';
+import { actionsSummary, declinedCount, readSummary, stepLabel, stepMark, thinkingText, updateStep, visibleStepActivities, withDeclined } from './stepLabel';
 import type { AgentProgress } from './types';
 
 function progress(step: ToolStep, tool = 'read_document'): AgentProgress {
@@ -297,5 +297,22 @@ assert.equal(stepMark('failed', true), 'warning');
 }
 assert.equal(stepLabel(progress({ id: 'still-failed', kind: 'folder', path: 'Missing', status: 'failed' }, 'Glob'))?.label,
   "Couldn't look in Missing · check that the folder exists and you can open it");
+
+
+// #1322: a step the person said no to is never counted as completed.
+assert.equal(actionsSummary(1, 1), '1 action · you said no');
+assert.equal(actionsSummary(2, 2), '2 actions · you said no');
+assert.equal(actionsSummary(3, 1), '2 actions completed · you said no to 1');
+assert.equal(actionsSummary(2, 0), '2 actions completed');
+assert.equal(actionsSummary(1, 0), '1 action completed');
+assert.equal(actionsSummary(0, 0), undefined);
+assert.equal(declinedCount([
+  progress({ id: 'n1', kind: 'folder', path: 'articles', status: 'declined' }, 'Glob'),
+  progress({ id: 'y1', kind: 'shell', command: 'ls', status: 'completed' }, 'Bash'),
+  progress({ id: 'f1', kind: 'read', path: 'a.md', status: 'failed' }, 'Read'),
+]), 1);
+assert.equal(withDeclined('Read 1 Word document · 8s', 1), 'Read 1 Word document · 8s · you said no to 1');
+assert.equal(withDeclined('Read 1 Word document', 0), 'Read 1 Word document');
+assert.equal(withDeclined(undefined, 1), undefined);
 
 console.log('stepLabel tests passed.');

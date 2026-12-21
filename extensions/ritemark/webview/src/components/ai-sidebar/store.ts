@@ -61,7 +61,7 @@ import {
 import { clearSlot, setSlot, type ComposerSlots } from './composerQueue';
 import { roleDefaultModel } from './team/roleRunsOn';
 import { roleIdOfConversation } from './team/teamModel';
-import type { RoleRunsOn, RoleFieldsV1, RoleSkill, StarterIdV1, TeamRoleV1, UnreadableRoleV1 } from '../../../../src/roles/teamTypes';
+import type { RoleMessagesMessageV1, RoleRunsOn, RoleFieldsV1, RoleSkill, StarterIdV1, TeamRoleV1, UnreadableRoleV1 } from '../../../../src/roles/teamTypes';
 import {
   enqueueItem,
   removeItem as removeQueueItem,
@@ -428,6 +428,8 @@ interface AISidebarState {
   reachByConversation: Record<string, Partial<Record<AgentId, Array<{ kind: string; name: string; description?: string; hint?: string; origin: 'ritemark' | 'project' | 'ai-own' }>>>>;
   /** Sprint 186 R3: per chat, what its latest role turn read first; `turnId` places the step at the top of that turn. */
   roleTurnContexts: Record<string, { roleId: string; turnId?: string; notesCount?: number; notesTruncated?: boolean; startsWithSkills?: string[]; unreadable?: string }>;
+  /** Sprint 193 (PR 2): the messages between roles of the role whose chat asked for them (`roles/messages-request`). */
+  roleMessages: RoleMessagesMessageV1 | null;
   /** Open a role's latest chat, or a new one; `fresh` always starts a new one; `fill` puts words in its box. */
   openRoleChat: (roleId: string, options?: { fresh?: boolean; fill?: string }) => void;
   /**
@@ -1519,6 +1521,7 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
     roleCardOpen: false,
     roleSave: null,
     roleTurnContexts: {},
+    roleMessages: null,
     reachByConversation: {},
     composerModelLabel: '',
     teamNotice: null,
@@ -3295,13 +3298,31 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           const conversation = current.conversations[message.conversationId];
           if (!conversation) break;
           if (message.state.mode === 'transcript-restored' && message.turnId) {
-            const details = [
-              `Continuing with ${RUNTIME_LABELS[message.runtimeId]}. Previous messages were included as context.`,
-              ...(message.state.unansweredPriorRequest === true
-                ? ['The previous agent did not return a saved answer.']
-                : []),
-              ...(message.state.truncated === true ? ['Some older messages were left out.'] : []),
-            ];
+            // #1321: "Continuing with …" only for a switch of AI the person made, which
+            // `withRuntimeSwitchBoundary` already marked on this turn. A runtime that only
+            // restarted its own session stays quiet when the history was carried over in
+            // full, and says one line when older messages were left out. An unanswered
+            // earlier request is not mentioned: the person already sees no answer came.
+            const turnId = message.turnId;
+            const label = RUNTIME_LABELS[message.runtimeId];
+            const switched = conversation.transcriptBoundaries.some((boundary) => boundary.turnId === turnId);
+            const details = switched
+              ? [
+                  `Continuing with ${label}. Previous messages were included as context.`,
+                  ...(message.state.truncated === true ? ['Some older messages were left out.'] : []),
+                ]
+              : message.state.truncated === true
+                ? [`${label} started over and doesn't see some older messages in this chat.`]
+                : [];
+            if (details.length === 0) {
+              set({
+                conversations: {
+                  ...current.conversations,
+                  [message.conversationId]: { ...conversation, continuationNotice: null },
+                },
+              });
+              break;
+            }
             set({
               conversations: {
                 ...current.conversations,
@@ -4348,6 +4369,12 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
             teamUnreadable: Array.isArray(message.unreadable) ? message.unreadable : [],
             roleSkills: Array.isArray(message.skills) ? message.skills : [],
           });
+          break;
+
+        case 'roles/messages':
+          if (typeof message.roleId === 'string' && Array.isArray(message.messages)) {
+            set({ roleMessages: { type: 'roles/messages', roleId: message.roleId, messages: message.messages } });
+          }
           break;
 
         case 'roles/loaded': {

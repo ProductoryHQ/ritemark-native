@@ -315,6 +315,36 @@ async function main(): Promise<void> {
     fs.rmSync(root, { recursive: true, force: true });
   }
 
+  // Sprint 193 (Track C): Between roles' Stop and Restart through Home's message handler
+  {
+    const { decodeHomeRequest } = await import('../projects/protocol');
+    const { readThread } = await import('../roles/roleThreads');
+    const { home } = host();
+    const internal = home as unknown as { deps: { folder: unknown }; handle(request: unknown): Promise<void> };
+    const root = makeTempDir('rm-home-threads-');
+    internal.deps.folder = { uri: { fsPath: root, toString: () => `file://${root}` }, name: 'Northwind', index: 0 };
+    const thread = '2026-12-21T09-01-00.000Z-000000-writer';
+    for (const [to, from, hop, minute] of [['checker', 'writer', 1, '01'], ['writer', 'checker', 2, '02']] as const) {
+      fs.mkdirSync(path.join(root, '.agents', 'roles', to, 'inbox'), { recursive: true });
+      fs.writeFileSync(path.join(root, '.agents', 'roles', to, 'role.md'), `---\nname: ${to}\n---\n`);
+      fs.writeFileSync(path.join(root, '.agents', 'roles', to, 'inbox', `2026-12-21T09-${minute}-00.000Z-000000-${from}.md`),
+        `---\nfrom: ${from}\nto: ${to}\nthread: ${thread}\nhop: ${hop}\nstatus: read\n---\nHello`);
+    }
+    const run = async (raw: unknown) => {
+      const decoded = decodeHomeRequest(raw);
+      assert.ok(decoded.ok, `decoded ${JSON.stringify(raw)}`);
+      await internal.handle(decoded.request);
+    };
+    await run({ type: 'home/stop-thread', thread });
+    assert.equal(readThread(root, thread)?.stopped, true, 'Stop drops the thread');
+    await run({ type: 'home/restart-thread', thread });
+    assert.equal(readThread(root, thread)?.stopped, false, 'Restart lets the roles write again');
+    assert.equal(readThread(root, thread)?.hopsSinceRestart, 0);
+    assert.equal(decodeHomeRequest({ type: 'home/stop-thread', thread: '../outside' }).ok, false, 'a thread id is a file stem, nothing else');
+    assert.equal(decodeHomeRequest({ type: 'home/stop-thread', thread, extra: 1 }).ok, false);
+    home.dispose();
+  }
+
   console.log('HomePanel tests passed');
 }
 

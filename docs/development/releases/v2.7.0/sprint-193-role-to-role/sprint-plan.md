@@ -5,7 +5,7 @@ Release: v2.7.0 (`release-plan.md`, approved by Jarmo on 16 December 2026: "jah 
 Release tier: extension (see Tier below)
 Owner: Agents team
 Branch: sprint-193-role-to-role
-Status: DRAFT, waiting for the Development manager's approval. Written as a pencil draft in ritemark-dev `agents-team/drafts/2026-12-16-role-to-role.md` on 16 December 2026 and moved here when 2.7 opened. It runs after Sprint 194, whose wake path it reuses (release plan, Order 1).
+Status: APPROVED by the Development manager, 21 December 2026 (plan at b4d14d564). Was: Written as a pencil draft in ritemark-dev `agents-team/drafts/2026-12-16-role-to-role.md` on 16 December 2026 and moved here when 2.7 opened. It runs after Sprint 194, whose wake path it reuses (release plan, Order 1).
 
 ## Goal
 
@@ -20,13 +20,13 @@ A role can send a message to another role in the same folder, whichever AI each 
 
 ## What Claude and Codex do today (borrow, don't invent)
 
-Checked on 16 December 2026 against the versions Ritemark bundles: the Claude Agent SDK 0.3.337 (`node_modules/@anthropic-ai/claude-agent-sdk`) and Codex 0.174.0 (`binaries/agents/manifest.json`).
+Checked on 16 December 2026 against the Claude Agent SDK 0.3.337 and Codex 0.174.0, and again on 21 December 2026 against the versions main now bundles (#1384): the Claude Agent SDK 0.3.352 (`node_modules/@anthropic-ai/claude-agent-sdk`) and Codex 0.179.0 (`binaries/agents/manifest.json`). Every name cited below is unchanged; only line numbers moved (`sdk-tools.d.ts:811`, `sdk.d.ts:11317`).
 
 **Claude Code.**
 
-- Tools: `Agent` starts a sub-agent and can give it a `name`, which "makes it addressable via SendMessage({to: name}) while running" (`sdk-tools.d.ts:794`). `SendMessage` sends to a named sub-agent, a teammate, or another session of the same user. `ListAgents` lists who can be reached. `TaskStop` stops one.
+- Tools: `Agent` starts a sub-agent and can give it a `name`, which "makes it addressable via SendMessage({to: name}) while running" (`sdk-tools.d.ts:811`). `SendMessage` sends to a named sub-agent, a teammate, or another session of the same user. `ListAgents` lists who can be reached. `TaskStop` stops one.
 - Addressing is by name. A name is only a label: the receiving session decides how much the message counts.
-- Inbound messages from other sessions have a setting, `crossSessionInbound` (`sdk.d.ts:10534`): `accept` delivers, `hold` parks the message for the person's review without letting Claude act, and `refuse` opts out. When it's unset, a message is held whenever the sender's permission mode differs from the receiver's.
+- Inbound messages from other sessions have a setting, `crossSessionInbound` (`sdk.d.ts:11317`): `accept` delivers, `hold` parks the message for the person's review without letting Claude act, and `refuse` opts out. When it's unset, a message is held whenever the sender's permission mode differs from the receiver's.
 - A delivered message is framed as a notification, not as the user's words. The receiving model is told that a peer cannot grant permissions, and that a peer's ask never counts as the user's approval. (This session works this way: the Chief of Staff's message that asked for this draft arrived so.)
 - Lifetime: a sub-agent lives inside one session; a peer session lives as long as its process does. Nothing is kept in the user's folder.
 
@@ -139,6 +139,6 @@ Extension-tier: everything is in `out/**/*.js`, `media/webview.js` and `package.
 ## Approval
 
 - [x] The 2.7 release plan carries this sprint (Jarmo, 16 December 2026: "jah kinnitan")
-- [ ] The Development manager approves this sprint plan
-- [ ] The Experience lead's words (question 1)
+- [x] The Development manager approves this sprint plan (21 December 2026: "Sprint 193 plan APPROVED"; Q4 `takesMessages` defaults to `wake`, within release-plan line 42; PR 3 and any PR touching roleTurn.ts's frame are High tier; the "Jarmo said yes, delete the folder" test is a merge condition for PR 2)
+- [x] The Experience lead's words (question 1), 21 December 2026, in spec.md
 - [x] The Development manager's decisions on questions 2 and 3 (16 December)

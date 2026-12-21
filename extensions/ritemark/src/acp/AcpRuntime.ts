@@ -288,16 +288,22 @@ export class AcpSession implements RuntimeSession {
       clearTimeout(quietTimer);
       clearTimeout(ceilingTimer);
     };
+    // OpenCode retries a provider's quota or rate limit in silence; when it logged one this turn, the turn ends
+    // with the provider's own words (the usage-limit card), not "did not respond".
+    const providerLimit = (): Error | undefined => {
+      const said = manager.providerLimitError?.(this.acpSessionId);
+      return said ? new Error(said) : undefined;
+    };
     const onActivity = () => {
       clearTimeout(quietTimer);
       if (finished || abort.signal.aborted || approvals > 0 || toolsRunning) return;
       quietTimer = setTimeout(() => {
-        stop(Object.assign(new Error(`${this.agentName} did not respond`), { code: ACP_QUIET_STREAM_ERROR }));
+        stop(providerLimit() ?? Object.assign(new Error(`${this.agentName} did not respond`), { code: ACP_QUIET_STREAM_ERROR }));
       }, this._quietStreamMs);
     };
 
     const ceilingTimer = setTimeout(() => {
-      stop(new Error(`${this.agentName} did not respond within ${ceilingMinutes} minutes. The selected model or provider may be unavailable or rate-limited — try again, or pick a different model.`));
+      stop(providerLimit() ?? new Error(`${this.agentName} did not respond within ${ceilingMinutes} minutes. The selected model or provider may be unavailable or rate-limited — try again, or pick a different model.`));
     }, ceilingMs);
     onActivity();
     let stoppedByUser = false;
