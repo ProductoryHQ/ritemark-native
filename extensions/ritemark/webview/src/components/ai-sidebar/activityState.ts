@@ -14,6 +14,7 @@
 import type { ConversationState } from './conversationState';
 import { isConversationRunning } from './conversationState';
 import { backgroundStatusLabel } from './backgroundWork';
+import type { AgentConversationTurn, CodexConversationTurn } from './types';
 
 export type ConversationActivityState =
   | 'idle'
@@ -87,6 +88,15 @@ export function deriveActivityState(c: ConversationState): ConversationActivityS
   if (status === 'interrupted' || status === 'cancelled') return 'cancelled';
   if (status && status !== 'success' && status !== 'completed') return 'failed';
   return 'done';
+}
+
+/**
+ * #1323: the turn ended with a step the person said no to and no words from the AI. A plain "Done" under it reads as
+ * finished with nothing; the collapsed step line already says "you said no", so the status line adds nothing.
+ */
+export function silentAfterNo(turn: AgentConversationTurn | CodexConversationTurn): boolean {
+  const text = 'streamingText' in turn ? turn.streamingText : turn.result?.text || turn.assistantText || '';
+  return !text.trim() && turn.activities.some((activity) => activity.step?.status === 'declined');
 }
 
 export interface ActivityStatusPresentation {
