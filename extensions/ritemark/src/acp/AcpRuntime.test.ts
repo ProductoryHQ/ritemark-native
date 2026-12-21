@@ -484,7 +484,7 @@ async function testQuietStream(mode: 'silent' | 'stuck-cancel' | 'busy' | 'progr
  * ACP, so its log, on stderr, is the only word in time. The fields between `modelID` and `error.error` are the ones
  * OpenCode 1.19.6 writes for a `stream error`.
  */
-const OPENCODE_QUOTA_LOG_LINE = 'timestamp=2026-12-20T09:41:07.512Z level=ERROR run=3f9c1a2b message="stream error" providerID=google modelID=gemini-3.8-flash session.id=fake small=false agent=build mode=primary error.error="AI_RetryError: Failed after 3 attempts. Last error: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits."';
+const OPENCODE_QUOTA_LOG_LINE = 'timestamp=2026-12-20T09:41:07.512Z level=ERROR run=3f9c1a2b message="stream error" providerID=google modelID=example-model session.id=fake small=false agent=build mode=primary error.error="AI_RetryError: Failed after 3 attempts. Last error: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits."';
 
 /** A provider's quota in OpenCode's log ends a quiet turn with the usage-limit card naming Google, not "did not respond". */
 async function testProviderLimitFromLog(mode: 'quota' | 'other-error'): Promise<void> {
@@ -521,7 +521,7 @@ async function testProviderLimitFromLog(mode: 'quota' | 'other-error'): Promise<
     assert.equal(reported?.status, 'error');
     const presentation = presentRuntimeError('opencode', reported?.error, undefined, {
       ...(reported?.errorCode ? { code: reported.errorCode } : {}),
-      turnModel: 'opencode:google/gemini-3.8-flash',
+      turnModel: 'opencode:google/example-model',
     });
     assert.ok(presentation);
     const card = turnFailureCard({ runtimeId: 'opencode', kind: presentation.errorKind, detail: presentation.errorDetail, sentence: presentation.message });

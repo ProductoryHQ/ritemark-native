@@ -7,7 +7,7 @@
  * quiet window has ended the turn as "did not respond". The provider's words reach Ritemark earlier only
  * in OpenCode's log, which `OPENCODE_PRINT_LOGS=1` also writes to stderr (besides its own log file):
  *
- *   level=ERROR message="stream error" providerID=google modelID=gemini-3.8-flash session.id=ses_…
+ *   level=ERROR message="stream error" providerID=google modelID=example-model session.id=ses_…
  *   error.error="AI_RetryError: Failed after 3 attempts. Last error: You exceeded your current quota…"
  *
  * Only that line is read, only its ids and its error text are kept, and only when the text is a quota or

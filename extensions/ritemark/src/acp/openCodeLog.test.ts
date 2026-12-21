@@ -6,12 +6,12 @@ import { isOpenCodeLogLine, openCodeProviderLimit } from './openCodeLog';
 
 // Built from OpenCode's log line seen live in 2.7 (Google's quota had run out); the fields between `modelID` and
 // `error.error` are the ones OpenCode 1.19.6 writes for a `stream error`.
-const GOOGLE_QUOTA = 'timestamp=2026-12-20T09:41:07.512Z level=ERROR run=3f9c1a2b message="stream error" providerID=google modelID=gemini-3.8-flash session.id=ses_4d1 small=false agent=build mode=primary error.error="AI_RetryError: Failed after 3 attempts. Last error: You exceeded your current quota, please check your plan and billing details."';
+const GOOGLE_QUOTA = 'timestamp=2026-12-20T09:41:07.512Z level=ERROR run=3f9c1a2b message="stream error" providerID=google modelID=example-model session.id=ses_4d1 small=false agent=build mode=primary error.error="AI_RetryError: Failed after 3 attempts. Last error: You exceeded your current quota, please check your plan and billing details."';
 
 assert.deepEqual(openCodeProviderLimit(GOOGLE_QUOTA), {
   sessionId: 'ses_4d1',
   providerId: 'google',
-  modelId: 'gemini-3.8-flash',
+  modelId: 'example-model',
   message: 'You exceeded your current quota, please check your plan and billing details.',
 });
 console.log("✓ Google's quota is read from OpenCode's stream error line");
