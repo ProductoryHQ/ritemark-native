@@ -23,7 +23,7 @@
   <a href="https://github.com/ProductoryHQ/ritemark-native/discussions">Discussions</a>
 </p>
 
-![Ritemark 2.5 with a shift handover brief open, and ChatGPT's answer beside it naming the three documents in the folder, with a microphone in the prompt box](docs/assets/readme/ritemark-2.5-chatgpt-answer.jpg)
+![Ritemark 2.7 with a project's Home open: under Between roles, the Writer asks the Checker to check a proposal's figures, with Stop beside the conversation, and the Writer's card offers Text Writer from Telegram](docs/assets/readme/ritemark-2.7-between-roles.jpg)
 
 ## What Ritemark is
 
@@ -31,13 +31,16 @@ Your notes, transcripts, sources and drafts sit in one folder. In Ritemark, Chat
 
 Your documents stay plain Markdown files on your computer, and you need no Ritemark account. Ritemark works with any ChatGPT account, Free included, or a paid Claude plan. It is free and open source, for Mac and Windows.
 
-## New in 2.5: Gemini on your own Google plan
+## New in 2.7: write to your roles from your phone
 
-You can now use Gemini in Ritemark, with the Google plan you already pay for, such as Google AI Pro. Sign in with your Google account, and Gemini works on your documents in chat, just like ChatGPT and Claude, and asks before it changes a file. You can also speak your question to the AI instead of typing it: your words appear in the prompt box, and your voice is turned into text on your own computer. 2.5 also names a new document after its first heading, shows the AI's mode in words (Asks first, Auto, Plans first) and tidies the prompt box. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
+You can now write to your roles from your phone, and your roles can write to each other. Each role can be a contact in your Telegram: scan a QR code in Ritemark, then write to the role, send it a voice note or answer its question with "yes". It answers while your computer is open, and nothing goes out of your folder or gets deleted without you. Ritemark uses the Telegram API. A Writer can ask a Checker to check a draft, and Project home's **Between roles** shows every conversation between your roles, with **Stop**. A role can also come back to a task by itself when it said it would. [Read the latest release notes](https://github.com/ProductoryHQ/ritemark-native/releases/latest).
 
 ## What you can do
 
 - **Your AI in your documents.** ChatGPT or Claude works directly in your files, on its own sheet beside the document. Speak your question instead of typing it, and your voice stays on your computer. With **Plans first**, it shows its plan and changes nothing until you approve.
+- **Roles you give work to.** Add a Writer, a Researcher or a Checker, and give it a task, a chat message or a comment. Each role keeps its own notes in your folder.
+- **Roles on your phone.** Each role can be a contact in your Telegram. Write to it, send a voice note or say yes from your phone while your computer is open.
+- **Ready skills.** New projects start with skills for your client's Word and PowerPoint templates, meeting memos, returned Word files and second opinions.
 - **Projects with their own Home.** Each folder you work in is a project with its own Home: what waits for you, what changed last, and where to start.
 - **Slides.** Make a deck as you write a document, present it, and publish a page every participant can work through. Turn on **Update on every save**, and the page follows your deck.
 - **Task board.** Give a task to your AI, keep working, and review what comes back before you call it done.
