@@ -5,7 +5,7 @@ Release: v2.7.0 (`release-plan.md`, approved by Jarmo on 16 December 2026: "jah 
 Release tier: extension (see Tier below)
 Owner: Agents team
 Branch: sprint-193-role-to-role
-Status: DRAFT, waiting for the Development manager's approval. Written as a pencil draft in ritemark-dev `agents-team/drafts/2026-12-16-role-to-role.md` on 16 December 2026 and moved here when 2.7 opened. It runs after Sprint 194, whose wake path it reuses (release plan, Order 1).
+Status: APPROVED by the Development manager, 21 December 2026 (plan at b4d14d564). Was: Written as a pencil draft in ritemark-dev `agents-team/drafts/2026-12-16-role-to-role.md` on 16 December 2026 and moved here when 2.7 opened. It runs after Sprint 194, whose wake path it reuses (release plan, Order 1).
 
 ## Goal
 
@@ -139,6 +139,6 @@ Extension-tier: everything is in `out/**/*.js`, `media/webview.js` and `package.
 ## Approval
 
 - [x] The 2.7 release plan carries this sprint (Jarmo, 16 December 2026: "jah kinnitan")
-- [ ] The Development manager approves this sprint plan
-- [ ] The Experience lead's words (question 1)
+- [x] The Development manager approves this sprint plan (21 December 2026: "Sprint 193 plan APPROVED"; Q4 `takesMessages` defaults to `wake`, within release-plan line 42; PR 3 and any PR touching roleTurn.ts's frame are High tier; the "Jarmo said yes, delete the folder" test is a merge condition for PR 2)
+- [x] The Experience lead's words (question 1), 21 December 2026, in spec.md
 - [x] The Development manager's decisions on questions 2 and 3 (16 December)
