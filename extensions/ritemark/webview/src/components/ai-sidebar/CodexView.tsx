@@ -8,7 +8,7 @@
 
 import { ActivityCard } from './ActivityCard';
 import { ActivityDetails } from './ActivityDetails';
-import { actionsSummary, activityHeadline, declinedCount, readSummary, stepLabel, visibleStepActivities, withDeclined } from './stepLabel';
+import { actionsSummary, declinedCount, readSummary, runningLine, stepLabel, visibleStepActivities, withDeclined } from './stepLabel';
 import { LiveDeckSteps } from './LiveDeckSteps';
 import { useRef, useEffect, useState } from 'react';
 import { useAISidebarStore, useActiveConversation } from './store';
@@ -380,7 +380,6 @@ function ActivitySection({
   // #1322: a step the person said no to is not counted as completed.
   const declined = declinedCount(activities);
   const completed = actionsSummary(actions, declined);
-  const latestMessage = activityHeadline(activities[count - 1]);
 
   return (
     <div className="rounded-md border border-transparent bg-transparent px-1">
@@ -402,7 +401,8 @@ function ActivitySection({
         )}
         <span className="text-[11px] opacity-50 truncate">
           {isRunning
-            ? `${latestMessage}${count > 1 ? ` (${count} actions)` : ''}`
+            // #1322 follow-up: the newest step that ran, with the no carried as the finished line does.
+            ? runningLine(activities)
             : theirWords ?? withDeclined(readSummary(activities, activeMs), declined) ?? completed
           }
         </span>

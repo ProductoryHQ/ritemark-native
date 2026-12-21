@@ -328,4 +328,19 @@ assert.equal(withDeclined(undefined, 1), undefined);
   assert.equal(workingHeadline([ran, refused, shellNo]), 'Changed chapter-2.md', 'every refused step is skipped');
 }
 
+// #1322 follow-up: a running turn's collapsed row names the newest step that ran and carries the no.
+{
+  const { runningLine } = await import('./stepLabel');
+  const ran = progress({ id: 'r1', kind: 'edit', path: '/ws/chapter-2.md', status: 'completed' }, 'fileChange');
+  const ran2 = progress({ id: 'r2', kind: 'edit', path: '/ws/notes.md', change: 'create', status: 'completed' }, 'fileChange');
+  const refused = progress({ id: 'r3', kind: 'edit', change: 'delete', path: '/ws/old.md', status: 'declined' }, 'fileChange');
+  const refused2 = progress({ id: 'r4', kind: 'edit', path: '/ws/a.md', status: 'declined' }, 'fileChange');
+  assert.equal(runningLine([ran, refused]), 'Changed chapter-2.md (1 action · you said no to 1)', 'ran + refused');
+  assert.equal(runningLine([refused]), 'You said no to deleting old.md', 'only refused');
+  assert.equal(runningLine([refused2, refused]), 'You said no to deleting old.md (2 actions · you said no)', 'only refused, two');
+  assert.equal(runningLine([ran]), 'Changed chapter-2.md', 'only ran: unchanged');
+  assert.equal(runningLine([ran, ran2]), 'Created notes.md (2 actions)', 'only ran: unchanged');
+  assert.doesNotMatch(runningLine([ran, refused]), /\(2 actions\)/, 'a count never sits next to a step that did not happen');
+}
+
 console.log('stepLabel tests passed.');
