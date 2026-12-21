@@ -3295,13 +3295,29 @@ export const useAISidebarStore = create<AISidebarState>((set, get) => {
           const conversation = current.conversations[message.conversationId];
           if (!conversation) break;
           if (message.state.mode === 'transcript-restored' && message.turnId) {
+            // #1321: "Continuing with …" only for a switch of AI the person made, which
+            // `withRuntimeSwitchBoundary` already marked on this turn. A runtime that only
+            // restarted its own session with the history carried over stays quiet.
+            const turnId = message.turnId;
+            const switched = conversation.transcriptBoundaries.some((boundary) => boundary.turnId === turnId);
             const details = [
-              `Continuing with ${RUNTIME_LABELS[message.runtimeId]}. Previous messages were included as context.`,
+              ...(switched
+                ? [`Continuing with ${RUNTIME_LABELS[message.runtimeId]}. Previous messages were included as context.`]
+                : []),
               ...(message.state.unansweredPriorRequest === true
                 ? ['The previous agent did not return a saved answer.']
                 : []),
               ...(message.state.truncated === true ? ['Some older messages were left out.'] : []),
             ];
+            if (details.length === 0) {
+              set({
+                conversations: {
+                  ...current.conversations,
+                  [message.conversationId]: { ...conversation, continuationNotice: null },
+                },
+              });
+              break;
+            }
             set({
               conversations: {
                 ...current.conversations,
