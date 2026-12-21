@@ -185,6 +185,7 @@ import {
 import { buildNormalizedContextPack } from '../conversations/contextPack';
 import { roleSignedDrafts } from '../phone/signDraft';
 import { roleSessionIsStale, roleTurnFor, withRoleContext } from '../roles/roleTurn';
+import { takeRoleMessages } from '../roles/roleThreads';
 import { takeWaitingSteps } from '../roles/roleSteps';
 import { clearQuietForFront, onQuietDraftsChanged, setRoleMessagePoster } from '../roles/writesFirst';
 import { decideStepConsent, setStepConsentAsker, stepConsentWords } from '../roles/stepConsent';
@@ -1511,6 +1512,13 @@ export class UnifiedViewProvider implements vscode.WebviewViewProvider {
               }
             } catch (error) {
               console.warn('[Ritemark] booked steps could not be read:', error);
+            }
+            // Sprint 193 (PR 2): messages from other roles are read first, framed as information, never the person's word.
+            try {
+              const messages = takeRoleMessages(this._workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '', roleTurn.roleId);
+              if (messages.count) prompt = `${messages.text}\n\n${prompt}`;
+            } catch (error) {
+              console.warn('[Ritemark] messages from other roles could not be read:', error);
             }
           }
 
