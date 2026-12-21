@@ -274,9 +274,23 @@ function testTranscriptRestorationUsesDurableBoundaryInsteadOfBanner() {
       [{
         turnId: 'turn-2',
         runtimeId: 'codex',
-        message: 'Continuing with ChatGPT. Previous messages were included as context. The previous agent did not return a saved answer. Some older messages were left out.',
+        message: "ChatGPT started over and doesn't see some older messages in this chat.",
       }],
-      'same-runtime fallback renders its compact boundary immediately without waiting for a reload',
+      'same-runtime fallback says only what was not carried over, never "Continuing with" nor the unanswered line (#1321)',
+    );
+
+    // #1321: the history was carried over in full: no line at all.
+    useAISidebarStore.getState().handleExtensionMessage({
+      type: 'conversation/continuation-state',
+      conversationId: 'conv-active',
+      turnId: 'turn-3',
+      runtimeId: 'gemini',
+      state: { mode: 'transcript-restored', truncated: false, unansweredPriorRequest: true },
+    });
+    assert.equal(
+      selectActiveConversation(useAISidebarStore.getState()).transcriptBoundaries.some(({ turnId }) => turnId === 'turn-3'),
+      false,
+      "Gemini's restart with the history carried over stays quiet",
     );
 
     useAISidebarStore.getState().handleExtensionMessage({
@@ -293,6 +307,35 @@ function testTranscriptRestorationUsesDurableBoundaryInsteadOfBanner() {
     });
     useAISidebarStore.getState().dismissContinuationNotice('conv-active');
     assert.equal(selectActiveConversation(useAISidebarStore.getState()).continuationNotice, null);
+  } finally {
+    resetStore();
+  }
+}
+
+function testPersonMadeSwitchKeepsContinuingLine() {
+  try {
+    // #1321: the person's own switch marked the turn (withRuntimeSwitchBoundary); the adapter's report keeps the line.
+    seedActiveConversation({
+      transcriptBoundaries: [{
+        id: 'runtime-switch-turn-9',
+        turnId: 'turn-9',
+        runtimeId: 'gemini',
+        timestamp: 1,
+        message: 'Continuing with Gemini. Previous messages were included as context.',
+      }],
+    });
+    useAISidebarStore.getState().handleExtensionMessage({
+      type: 'conversation/continuation-state',
+      conversationId: 'conv-active',
+      turnId: 'turn-9',
+      runtimeId: 'gemini',
+      state: { mode: 'transcript-restored', truncated: false, unansweredPriorRequest: false },
+    });
+    assert.deepEqual(
+      selectActiveConversation(useAISidebarStore.getState()).transcriptBoundaries.map(({ turnId, message }) => ({ turnId, message })),
+      [{ turnId: 'turn-9', message: 'Continuing with Gemini. Previous messages were included as context.' }],
+      'a switch the person made keeps one "Continuing with" line',
+    );
   } finally {
     resetStore();
   }
@@ -767,6 +810,7 @@ function main() {
   testCancelRequestIsNoOpWhenNeitherRuntimeIsRunning();
   testCrossRuntimeChangeIsAnImmediateHandoffForNonEmptyConversation();
   testTranscriptRestorationUsesDurableBoundaryInsteadOfBanner();
+  testPersonMadeSwitchKeepsContinuingLine();
   testFailedRuntimeCanBeStoppedAndHandedToAnotherAgent();
   testOpenCodeLeavesCanonicalHandoffContextToHost();
   testOpenCodeTransmitsAttachmentsAndHonoursActiveFileRemoval();
