@@ -1017,7 +1017,8 @@ export function createRolesToolGroup(
                 roleName: name,
                 when: 'now',
                 what: woke.what,
-                line: `${name} would answer this message on its own.`,
+                // The Experience lead's words, 21 December 2026.
+                line: `${host()?.roleName?.(roleId) ?? roleId} wrote to ${name}. ${name} can answer on its own.`,
               });
             }
           } catch (error) {

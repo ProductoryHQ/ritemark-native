@@ -1133,7 +1133,7 @@ async function main(): Promise<void> {
         setStepConsentAsker(null);
         assert.match(r.text, /^Sent to Checker\. The person is asked in this chat whether roles may run while they're away/);
         assert.equal(asked.length, 1);
-        assert.equal(stepConsentWords(asked[0] as never).line, 'Checker would answer this message on its own.');
+        assert.equal(stepConsentWords(asked[0] as never).line, 'Writer wrote to Checker. Checker can answer on its own.');
         assert.equal(listRoleSteps(project, 'checker').length, steps + 1);
         // The person's own turn with Checker answers the messages, so the wake closes without a line.
         const { takeWaitingSteps } = await import('../roles/roleSteps');
