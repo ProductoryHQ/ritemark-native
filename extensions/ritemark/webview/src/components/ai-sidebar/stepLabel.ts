@@ -335,7 +335,7 @@ export function workingHeadline(activities: AgentProgress[]): string {
 /**
  * #1322 follow-up (the Experience lead): a running turn's collapsed step row names the newest step that ran and
  * carries the no as the finished line does: "Changed chapter-2.md (1 action · you said no to 1)". If nothing ran yet,
- * the refused step's own sentence: "You said no to deleting old.md". A count never sits next to a step that didn't happen.
+ * the refused step's own sentence ("You said no to deleting old.md"), or "You said no to 2 actions" for more. A count never sits next to a step that didn't happen.
  */
 export function runningLine(activities: AgentProgress[]): string {
   const count = activities.length;
@@ -346,7 +346,9 @@ export function runningLine(activities: AgentProgress[]): string {
   const tally = actionsSummary(actions, declined)?.replace(' completed', '');
   const ran = workingHeadline(activities);
   if (ran) return `${ran}${tally ? ` (${tally})` : ''}`;
-  return `${newest}${count > 1 && tally ? ` (${tally})` : ''}`;
+  // Nothing ran: one no reads as its own sentence; more read as one count (the Experience lead): "You said no to 2 actions".
+  if (declined > 1) return `You said no to ${declined} actions`;
+  return activityHeadline(activities.find((activity) => activity.step?.status === 'declined')) || newest;
 }
 
 export function activityHeadline(activity?: AgentProgress): string {
