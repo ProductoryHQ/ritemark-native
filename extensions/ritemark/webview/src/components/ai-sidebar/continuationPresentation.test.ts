@@ -7,8 +7,17 @@ const contextUnavailable = continuationPresentation({
   truncated: false,
   unansweredPriorRequest: false,
 });
-assert.equal(contextUnavailable.title, 'You can read this conversation, but the agent can’t use its earlier context.');
+assert.equal(contextUnavailable.title, "ChatGPT started over and doesn't see the earlier messages in this chat.");
 assert.deepEqual(contextUnavailable.details, []);
+
+// #1321: the history could not be carried over: the Experience lead's words, with the runtime's name.
+const geminiLost = continuationPresentation({
+  mode: 'context-unavailable',
+  runtimeId: 'gemini',
+  truncated: false,
+  unansweredPriorRequest: false,
+});
+assert.equal(geminiLost.title, "Gemini started over and doesn't see the earlier messages in this chat.");
 
 const unavailable = continuationPresentation({
   mode: 'runtime-unavailable',
