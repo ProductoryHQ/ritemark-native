@@ -204,6 +204,23 @@ const narration: AgentProgress = { ...emptyThought, message: 'I will check the a
 const assistantStart: AgentProgress = { ...emptyThought, type: 'tool_use', tool: 'agentMessage' };
 assert.deepEqual(visibleStepActivities([emptyThought, narration, assistantStart], undefined, true), [narration]);
 
+// #1322: a file change keeps the runtime's own row; a no to it reads as a no, and its start and end merge into one row.
+{
+  const edit = (status?: ToolStep['status']) => progress({ id: 'p1', kind: 'edit', path: '/ws/notes.md', ...(status ? { status } : {}) }, 'fileChange');
+  assert.equal(stepLabel(edit()), undefined, 'a running edit keeps its own words');
+  assert.equal(stepLabel(edit('completed')), undefined, 'a finished edit keeps its own words');
+  assert.equal(stepLabel(edit('declined'))?.label, 'You said no · change notes.md');
+  assert.equal(stepLabel(edit('declined'))?.warning, false);
+  const started = { ...edit(), type: 'tool_use' as const, message: 'Running: fileChange' };
+  const merged = updateStep([started], { ...edit('declined'), type: 'done', message: 'Done: fileChange' });
+  assert.equal(merged.length, 1, 'one row per change');
+  assert.equal(merged[0].step?.status, 'declined');
+  assert.equal(merged[0].message, 'Done: fileChange', 'the row says it ended');
+  const failed = updateStep([started], { ...edit('failed'), message: '' });
+  const again = updateStep(failed, { ...edit('completed'), step: { id: 'p2', kind: 'edit', path: '/ws/notes.md', status: 'completed' }, message: '' });
+  assert.deepEqual(visibleStepActivities(again).map((a) => a.step?.id), ['p1', 'p2'], 'an edit is not hidden as a retried attempt');
+}
+
 // #1230: a call the person said no to reads as a no: no warning mark, no fix to try.
 for (const [step, tool, label] of [
   [{ id: 'no-folder', kind: 'folder', path: 'CONTENT/articles', status: 'declined' }, 'Glob', 'You said no · look in articles'],
@@ -227,22 +244,5 @@ assert.equal(stepMark('failed', true), 'warning');
 }
 assert.equal(stepLabel(progress({ id: 'still-failed', kind: 'folder', path: 'Missing', status: 'failed' }, 'Glob'))?.label,
   "Couldn't look in Missing · check that the folder exists and you can open it");
-
-// #1322: a file change keeps the runtime's own row; a no to it reads as a no, and its start and end merge into one row.
-{
-  const edit = (status?: ToolStep['status']) => progress({ id: 'p1', kind: 'edit', path: '/ws/notes.md', ...(status ? { status } : {}) }, 'fileChange');
-  assert.equal(stepLabel(edit()), undefined, 'a running edit keeps its own words');
-  assert.equal(stepLabel(edit('completed')), undefined, 'a finished edit keeps its own words');
-  assert.equal(stepLabel(edit('declined'))?.label, 'You said no · change notes.md');
-  assert.equal(stepLabel(edit('declined'))?.warning, false);
-  const started = { ...edit(), type: 'tool_use' as const, message: 'Running: fileChange' };
-  const merged = updateStep([started], { ...edit('declined'), type: 'done', message: 'Done: fileChange' });
-  assert.equal(merged.length, 1, 'one row per change');
-  assert.equal(merged[0].step?.status, 'declined');
-  assert.equal(merged[0].message, 'Done: fileChange', 'the row says it ended');
-  const failed = updateStep([started], { ...edit('failed'), message: '' });
-  const again = updateStep(failed, { ...edit('completed'), step: { id: 'p2', kind: 'edit', path: '/ws/notes.md', status: 'completed' }, message: '' });
-  assert.deepEqual(visibleStepActivities(again).map((a) => a.step?.id), ['p1', 'p2'], 'an edit is not hidden as a retried attempt');
-}
 
 console.log('stepLabel tests passed.');
