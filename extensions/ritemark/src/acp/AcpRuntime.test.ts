@@ -479,6 +479,70 @@ async function testQuietStream(mode: 'silent' | 'stuck-cancel' | 'busy' | 'progr
   }
 }
 
+/**
+ * OpenCode's log line when Google's quota ran out (seen live, 2.7): OpenCode retries in silence and sends nothing over
+ * ACP, so its log, on stderr, is the only word in time. The fields between `modelID` and `error.error` are the ones
+ * OpenCode 1.19.6 writes for a `stream error`.
+ */
+const OPENCODE_QUOTA_LOG_LINE = 'timestamp=2026-12-20T09:41:07.512Z level=ERROR run=3f9c1a2b message="stream error" providerID=google modelID=gemini-3.8-flash session.id=fake small=false agent=build mode=primary error.error="AI_RetryError: Failed after 3 attempts. Last error: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits."';
+
+/** A provider's quota in OpenCode's log ends a quiet turn with the usage-limit card naming Google, not "did not respond". */
+async function testProviderLimitFromLog(mode: 'quota' | 'other-error'): Promise<void> {
+  const line = mode === 'quota'
+    ? OPENCODE_QUOTA_LOG_LINE
+    : OPENCODE_QUOTA_LOG_LINE.replace(/error\.error=".*"$/, 'error.error="AI_APICallError: Internal server error"');
+  const script = `
+    const send = (message) => console.log(JSON.stringify({ jsonrpc: '2.0', ...message }));
+    require('node:readline').createInterface({ input: process.stdin }).on('line', (raw) => {
+      const { id, method } = JSON.parse(raw);
+      if (method === 'initialize') send({ id, result: { protocolVersion: 1, agentCapabilities: {} } });
+      if (method === 'session/new') send({ id, result: { sessionId: 'fake', configOptions: [] } });
+      if (method === 'session/prompt') console.error(${JSON.stringify(line)});
+    });
+  `;
+  const runtime = new AcpRuntime();
+  let reported: Parameters<NonNullable<RuntimeSessionConfig['onCodexComplete']>>[0] | undefined;
+  const config: RuntimeSessionConfig = { ...dummyConfig, onCodexComplete: (result) => { reported = result; } };
+  const manager = new AcpManager({
+    binaryPath: process.execPath,
+    args: ['-e', script],
+    workspaceRoot: os.tmpdir(),
+    requestPermission: async () => ({ outcome: { outcome: 'cancelled' } }),
+    approveWrite: async () => true,
+    onProgress: () => {},
+  }, 15);
+  try {
+    const sessionId = await manager.start();
+    const session = new AcpSession('conv-limit', sessionId, config, runtime, undefined, 150);
+    (runtime as any)._manager = manager;
+    (runtime as any)._sessions.set(session.conversationId, session);
+    (runtime as any)._sessionsByAcpId.set(sessionId, session);
+    await session.prompt({ prompt: 'hi' });
+    assert.equal(reported?.status, 'error');
+    const presentation = presentRuntimeError('opencode', reported?.error, undefined, {
+      ...(reported?.errorCode ? { code: reported.errorCode } : {}),
+      turnModel: 'opencode:google/gemini-3.8-flash',
+    });
+    assert.ok(presentation);
+    const card = turnFailureCard({ runtimeId: 'opencode', kind: presentation.errorKind, detail: presentation.errorDetail, sentence: presentation.message });
+    if (mode === 'quota') {
+      assert.doesNotMatch(reported?.error ?? '', /did not respond/, 'the provider said why');
+      assert.doesNotMatch(reported?.error ?? '', /AI_RetryError|Failed after/, "the AI SDK's wrapper is not the provider's words");
+      assert.equal(presentation.errorKind, 'limit');
+      assert.deepEqual(presentation.errorDetail, { billing: 'google', limit: 'quota' });
+      assert.equal(card?.title, 'Google stopped this request');
+      assert.match(card?.message ?? '', /^Your Gemini API key has reached its quota\. Add credits in Google AI Studio/);
+      assert.doesNotMatch(`${presentation.message} ${card?.title} ${card?.message}`, /couldn't finish|Send your message again|did not respond/);
+    } else {
+      // Any other stream error is not read from the log: the quiet turn reads as before.
+      assert.equal(reported?.errorCode, ACP_QUIET_STREAM_ERROR);
+      assert.deepEqual(card, { title: "OpenCode couldn't finish this request", message: 'Send your message again.' });
+    }
+  } finally {
+    runtime.dispose();
+  }
+}
+
 /** Sprint 186 R9 (review of #1265): an ACP session's commands reach its own chat only. */
 async function testAvailableCommandsRouteToTheirOwnChat(): Promise<void> {
   const runtime = new AcpRuntime();
@@ -498,6 +562,10 @@ async function run() {
   for (const mode of ['silent', 'stuck-cancel', 'busy', 'progress', 'permission', 'permission-ceiling', 'tool', 'tool-ceiling', 'prepare-drain', 'prepare-hang', 'prepare-late', 'stop-prepare', 'stop-model'] as const) {
     await testQuietStream(mode);
     console.log(`✓ ACP quiet-stream fixture: ${mode}`);
+  }
+  for (const mode of ['quota', 'other-error'] as const) {
+    await testProviderLimitFromLog(mode);
+    console.log(`✓ OpenCode's logged provider limit: ${mode}`);
   }
   // Test 1: AcpRuntime structurally satisfies AgentRuntime
   {
