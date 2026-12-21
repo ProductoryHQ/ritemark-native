@@ -1118,6 +1118,29 @@ async function main(): Promise<void> {
       assert.equal(woke[woke.length - 1].what, "Answer Writer's message");
       assert.equal(woke[woke.length - 1].by, 'codex', "the receiver wakes on its own AI");
 
+      // A folder that hasn't answered is asked in the chat, as book_step asks; the wake is booked and waits for the answer.
+      {
+        const { setStepConsentAsker, stepConsentWords } = await import('../roles/stepConsent');
+        const asked: Array<{ line?: string; roleName: string }> = [];
+        setStepConsentAsker((q) => { asked.push(q); return true; });
+        const undecidedHost = { ...host, consent: () => 'undecided' as const };
+        const undecided = tools.createRolesToolGroup(() => undecidedHost, () => board, () => now).tools.find((t) => t.name === 'message_role')!;
+        const steps = listRoleSteps(project, 'checker').length;
+        const asWriterInChat = new BrowserTurnPage('c-w2');
+        asWriterInChat.roleId = 'writer';
+        asWriterInChat.conversationId = 'conv-writer';
+        r = await runTool(undecided, { to: 'checker', text: 'May I?' }, ctx(asWriterInChat));
+        setStepConsentAsker(null);
+        assert.match(r.text, /^Sent to Checker\. The person is asked in this chat whether roles may run while they're away/);
+        assert.equal(asked.length, 1);
+        assert.equal(stepConsentWords(asked[0] as never).line, 'Checker would answer this message on its own.');
+        assert.equal(listRoleSteps(project, 'checker').length, steps + 1);
+        // The person's own turn with Checker answers the messages, so the wake closes without a line.
+        const { takeWaitingSteps } = await import('../roles/roleSteps');
+        assert.deepEqual(takeWaitingSteps(project, 'checker', { now: new Date(2026, 11, 23, 11, 0), canRunAlone: false }), []);
+        assert.equal(listRoleSteps(project, 'checker').filter((s) => s.status === 'booked' && s.extra.thread).length, 0);
+      }
+
       // A run woken by a message answers in its own thread only.
       const wakeThread = readInbox(project, 'checker').find((m) => m.text === 'Wake up.')!;
       const wokenByMessage = new BrowserTurnPage('step:checker/w');

@@ -270,6 +270,11 @@ export function takeWaitingSteps(
     if (step.status !== 'booked' || step.extra.ran) continue;
     const dueFor = now.getTime() - Date.parse(step.when);
     if (dueFor < 0 || (options.canRunAlone && dueFor < grace)) continue;
+    // Sprint 193: a wake another role's message booked is answered in this turn through the messages themselves.
+    if (typeof step.extra.thread === 'string') {
+      saveStep(projectRoot, { ...step, status: 'done', extra: { ...step.extra, ran: localIso(now), withPerson: true } });
+      continue;
+    }
     const day = new Date(step.when).toLocaleDateString('en-GB', { weekday: 'long' });
     lines.push(`This was due on ${day}: ${step.what.replace(/[.!?]+$/, '')}.`);
     saveStep(projectRoot, { ...step, status: 'done', extra: { ...step.extra, ran: localIso(now), withPerson: true } });
