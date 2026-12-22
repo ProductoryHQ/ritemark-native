@@ -90,6 +90,7 @@ export function initDaemon(
     setWritesFirstMemory(context.workspaceState);
     stepScheduler = createStepScheduler({
       workspace: workspacePath,
+      secrets: context.secrets,
       store,
       memory: context.workspaceState,
       consentGranted: () => consentOf() === 'granted',
