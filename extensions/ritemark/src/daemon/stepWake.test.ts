@@ -831,6 +831,31 @@ async function main(): Promise<void> {
       const stale = bookMessageWake(pm, { roleId: 'checker', runtime: 'claude-code', thread: 't4', senderName: 'Writer' }, wednesday)!;
       const none = await runStep(pm, stale, { late: false }, fakeDeps([], { approved: [], refused: [], recorded: [] }));
       assert.equal(none.outcome.kind, 'cannot-run');
+
+      // The person's provider keys reach a woken run as they reach the chat (live check, 22 December: without them a
+      // woken OpenCode run failed with "model not found"); an OpenCode turn's own error is kept, and its messages stay
+      // for the chat.
+      writeInboxMessage(pm, { from: 'writer', to: 'checker', thread: 't5', hop: 1, status: 'new', text: 'Check the figures.' });
+      const wake5 = bookMessageWake(pm, { roleId: 'checker', runtime: 'opencode', thread: 't5', senderName: 'Writer' }, wednesday)!;
+      const keyed = fakeDeps([], { approved: [], refused: [], recorded: [] });
+      const failing: StepRunDeps = {
+        ...keyed,
+        keys: async () => ({ byokEnv: { GOOGLE_GENERATIVE_AI_API_KEY: 'test-value' } }),
+        createRuntime: (id) => {
+          const rt = keyed.createRuntime(id);
+          return { ...rt, createSession: async (runId: string, config: RuntimeSessionConfig) => {
+            const session = await rt.createSession(runId, config);
+            return { ...session, prompt: async () => {
+              lastConfig = config;
+              config.onCodexComplete?.({ status: 'error', error: 'Invalid params: model not found: google/example-model' });
+            } } as never;
+          } } as never;
+        },
+      };
+      const failed = await runStep(pm, wake5, { late: false }, failing);
+      assert.deepEqual(lastConfig?.byokEnv, { GOOGLE_GENERATIVE_AI_API_KEY: 'test-value' });
+      assert.equal(failed.result.errorMessage, 'Invalid params: model not found: google/example-model');
+      assert.equal(readInbox(pm, 'checker').find((m) => m.thread === 't5')?.status, 'new', 'left for the chat');
     }
 
     console.log('daemon/stepWake: all assertions passed');

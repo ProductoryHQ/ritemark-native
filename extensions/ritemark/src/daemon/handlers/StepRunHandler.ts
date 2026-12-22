@@ -45,6 +45,11 @@ export interface StepRunDeps {
   /** Ritemark's board and roles groups, when this window offers them. */
   groups(): RitemarkToolGroup[];
   injector: Pick<RitemarkToolsInjector, 'claudeMcpServers' | 'claudeAllowedTools' | 'codexDynamicTools' | 'codexToolCall'>;
+  /**
+   * The provider keys the person saved, as the chat hands them over: OpenCode's environment, and Claude's API key when
+   * Claude runs on one. Without them a woken OpenCode run can't open a key's model ("model not found").
+   */
+  keys?(): Promise<{ byokEnv: Record<string, string>; anthropicApiKey?: string }>;
   /** After a draft landed: list it on the card and record the result line, by the role's AI. */
   recordDraft(cardId: string, draftRelPath: string, runtime: AgentId, line: string): Promise<void>;
   now?(): Date;
@@ -154,7 +159,8 @@ export async function runStep(
     return finish({ kind: 'cannot-run', reason: 'agent-runtime-unavailable' }, turn.kind === 'cannot-run' ? { errorMessage: turn.error } : {});
   }
   refused.push(...turn.refused);
-  if (messages?.count) markRoleMessagesRead(workspace, messages.paths);
+  // A turn that ended in an error leaves its messages for the chat, as a run that couldn't start does.
+  if (messages?.count && !turn.turnResult?.error) markRoleMessagesRead(workspace, messages.paths);
   const { hashBefore, hashAfter, turnResult } = turn;
 
   if (page.stepRun!.dropped) {
@@ -248,6 +254,7 @@ export async function runUnattendedTurn(input: UnattendedTurnInput): Promise<Una
         .map((group) => countingGroup(group, spend, page.phoneRun ? 'phone turn' : 'step'));
       const selection = deps.select(runtimeId, role.runsOn);
       runtime = deps.createRuntime(runtimeId);
+      const keys = await deps.keys?.();
       if (page.phoneRun && !(await runtime.readiness()).usable) {
         return { kind: 'cannot-run', error: 'The AI is not ready.' };
       }
@@ -259,6 +266,7 @@ export async function runUnattendedTurn(input: UnattendedTurnInput): Promise<Una
         extraSystemPrompt,
         ...(selection.modelId ? { model: selection.modelId } : {}),
         browserPage: page,
+        ...(keys ? { byokEnv: keys.byokEnv, ...(keys.anthropicApiKey ? { anthropicApiKey: keys.anthropicApiKey } : {}) } : {}),
         ...(runtimeId === 'claude-code' ? {
           // None of the person's own settings, MCP servers or allow rules, and only these built-in tools: every
           // write still comes to the approval below, and nothing can fetch or send (review of #1340, finding 1).
@@ -317,6 +325,12 @@ export async function runUnattendedTurn(input: UnattendedTurnInput): Promise<Una
           session?.respondToApproval(req.requestId, false, false);
         },
         onComplete: (result: RuntimeTurnResult) => { turnResult = result; complete(); },
+        // An OpenCode turn ends through onCodexComplete; keep its error, or the run reads as completed (prompt awaits the turn).
+        ...(!page.phoneRun ? {
+          onCodexComplete: (result: { status: string; error?: string }) => {
+            if (result.error || result.status === 'error') turnResult = { error: result.error ?? 'The AI could not finish.' };
+          },
+        } : {}),
         ...(page.phoneRun ? {
           onCodexComplete: (result: { status: string; error?: string; lastAgentMessage?: string }) => {
             turnResult = { text: result.lastAgentMessage, error: result.error ?? (result.status !== 'completed' ? 'The AI could not finish.' : undefined) };

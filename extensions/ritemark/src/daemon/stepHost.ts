@@ -18,6 +18,9 @@ import { runStep, stepRuntime, type StepRunReport, type StepRunDeps, type PhoneR
 import { pendingItems, rolesWithPending, roleMessagePoster, setPendingItems, settleWritesFirst, writesFirstRuntime, type WritesFirstItem } from '../roles/writesFirst';
 import { StepScheduler } from './StepScheduler';
 import { recordPhoneRun } from './stepRun';
+import { buildByokEnv } from '../acp/acpKeyEnv';
+import { claudeApiKey, readByokKeys, type SecretReader } from '../ai/providerKeys';
+import { getSetupStatus } from '../agent/setup';
 
 /** workspaceState: the local day each role last wrote first (Sprint 194 R7). */
 const WRITES_FIRST_KEY = 'ritemark.writesFirst.lastPosted';
@@ -31,6 +34,8 @@ const CATALOG: Record<AgentId, 'anthropic' | 'codex' | 'opencode' | null> = {
 
 interface StepHostOptions {
   workspace: string;
+  /** Where the person's provider keys are kept (the extension's SecretStorage). */
+  secrets?: SecretReader;
   store: DaemonResultStore;
   /** Where writes first remembers the day each role last wrote (workspace state). */
   memory: { get<T>(key: string): T | undefined; update(key: string, value: unknown): Thenable<void> | Promise<void> };
@@ -46,7 +51,7 @@ export function createStepScheduler(options: StepHostOptions): StepScheduler {
     const entry = readRole(options.workspace, roleId);
     return entry.ok ? entry.role.runsOn : undefined;
   };
-  const deps = createStepRunDeps();
+  const deps = createStepRunDeps(options.secrets);
   return new StepScheduler({
     workspace: options.workspace,
     consentGranted: options.consentGranted,
@@ -107,10 +112,17 @@ export function createStepScheduler(options: StepHostOptions): StepScheduler {
 }
 
 /** The runtime, role context and tools shared with phone turns. */
-export function createStepRunDeps(): StepRunDeps {
+export function createStepRunDeps(secrets?: SecretReader): StepRunDeps {
   const injector = new RitemarkToolsInjector();
   return {
     createRuntime,
+    ...(secrets ? {
+      keys: async () => {
+        const byok = await readByokKeys(secrets);
+        const anthropicApiKey = claudeApiKey((await getSetupStatus()).authMethod, byok.anthropic);
+        return { byokEnv: buildByokEnv(byok), ...(anthropicApiKey ? { anthropicApiKey } : {}) };
+      },
+    } : {}),
     role: (workspace, roleId) => {
       const turn = roleTurnFor(workspace, roleId);
       if (!turn.ok) return { ok: false, reason: turn.reason };
@@ -146,11 +158,11 @@ export function createStepRunDeps(): StepRunDeps {
 
 /** PR 3b supplies the owner's delivery callback. Phone runs stay outside scheduled history and afterPass. */
 export function createPhoneRunDeps(
-  options: Pick<StepHostOptions, 'store' | 'memory' | 'onRunsChanged'>,
+  options: Pick<StepHostOptions, 'store' | 'memory' | 'onRunsChanged' | 'secrets'>,
   onQueuedResult: PhoneRunDeps['onQueuedResult'],
 ): PhoneRunDeps {
   return {
-    ...createStepRunDeps(),
+    ...createStepRunDeps(options.secrets),
     memory: options.memory,
     onQueuedResult,
     recordRun: (result) => recordPhoneRun(options.memory, result),
