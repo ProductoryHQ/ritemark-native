@@ -856,6 +856,40 @@ async function main(): Promise<void> {
       assert.deepEqual(lastConfig?.byokEnv, { GOOGLE_GENERATIVE_AI_API_KEY: 'test-value' });
       assert.equal(failed.result.errorMessage, 'Invalid params: model not found: google/example-model');
       assert.equal(readInbox(pm, 'checker').find((m) => m.thread === 't5')?.status, 'new', 'left for the chat');
+
+      // Codex's prompt returns once the turn is accepted; the run waits for the turn's end before the runtime goes (review
+      // of #1429). A failed or interrupted turn leaves its messages new; a completed one reads them.
+      const codexLike = (status: 'failed' | 'interrupted' | 'completed', events: string[]): StepRunDeps => {
+        const base = fakeDeps([], { approved: [], refused: [], recorded: [] });
+        return {
+          ...base,
+          createRuntime: () => ({
+            readiness: async () => ({ usable: true, state: 'ready', detail: null, how: 'plan' }),
+            createSession: async (_id: string, config: RuntimeSessionConfig) => ({
+              prompt: async () => {
+                config.onDispatchAccepted?.();
+                setTimeout(() => {
+                  events.push('completed');
+                  config.onCodexComplete?.({ status, ...(status === 'completed' ? { lastAgentMessage: 'Answered.' } : {}) });
+                }, 20);
+              },
+              respondToApproval: () => undefined,
+              cancel: async () => undefined,
+              dispose: () => undefined,
+            }) as never,
+            dispose: () => { events.push('disposed'); },
+          }) as unknown as AgentRuntime,
+        };
+      };
+      for (const [n, status] of [[6, 'failed'], [7, 'interrupted'], [8, 'completed']] as const) {
+        writeInboxMessage(pm, { from: 'writer', to: 'checker', thread: `t${n}`, hop: 1, status: 'new', text: 'Check it.' });
+        const wake = bookMessageWake(pm, { roleId: 'checker', runtime: 'codex', thread: `t${n}`, senderName: 'Writer' }, wednesday)!;
+        const events: string[] = [];
+        const report = await runStep(pm, wake, { late: false }, codexLike(status, events));
+        assert.deepEqual(events, ['completed', 'disposed'], `${status}: the turn ends before the runtime is disposed`);
+        assert.equal(readInbox(pm, 'checker').find((m) => m.thread === `t${n}`)?.status, status === 'completed' ? 'read' : 'new');
+        assert.equal(Boolean(report.result.errorMessage), status !== 'completed', `${status}: its result is kept`);
+      }
     }
 
     console.log('daemon/stepWake: all assertions passed');

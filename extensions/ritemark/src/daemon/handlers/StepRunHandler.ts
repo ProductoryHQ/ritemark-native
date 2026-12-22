@@ -325,25 +325,20 @@ export async function runUnattendedTurn(input: UnattendedTurnInput): Promise<Una
           session?.respondToApproval(req.requestId, false, false);
         },
         onComplete: (result: RuntimeTurnResult) => { turnResult = result; complete(); },
-        // An OpenCode turn ends through onCodexComplete; keep its error, or the run reads as completed (prompt awaits the turn).
-        ...(!page.phoneRun ? {
-          onCodexComplete: (result: { status: string; error?: string }) => {
-            if (result.error || result.status === 'error') turnResult = { error: result.error ?? 'The AI could not finish.' };
-          },
-        } : {}),
-        ...(page.phoneRun ? {
-          onCodexComplete: (result: { status: string; error?: string; lastAgentMessage?: string }) => {
-            turnResult = { text: result.lastAgentMessage, error: result.error ?? (result.status !== 'completed' ? 'The AI could not finish.' : undefined) };
-            complete();
-          },
-          onExit: () => { turnResult = { error: 'The AI stopped.' }; complete(); },
-        } : {}),
+        // Codex and OpenCode end a turn through onCodexComplete. Every status but `completed` (failed, interrupted, error)
+        // is a failure, for steps, message wakes and phone turns alike.
+        onCodexComplete: (result: { status: string; error?: string; lastAgentMessage?: string }) => {
+          turnResult = { text: result.lastAgentMessage, error: result.error ?? (result.status !== 'completed' ? 'The AI could not finish.' : undefined) };
+          complete();
+        },
+        onExit: () => { turnResult = { error: 'The AI stopped.' }; complete(); },
       });
       input.signal?.throwIfAborted();
       promptStarted = true;
       await session.prompt({ prompt, timeoutMinutes: 10, thinkingEffort: selection.thinkingEffort });
-      // Codex prompt returns once dispatched; its completion comes from the app-server later.
-      if (page.phoneRun && runtimeId === 'codex' && !input.signal?.aborted) {
+      // Codex prompt returns once dispatched; its completion comes from the app-server later. Every Codex run waits for
+      // it before the runtime is disposed (a booked step or message wake too, not only a phone turn).
+      if (runtimeId === 'codex' && !input.signal?.aborted) {
         let timeout: ReturnType<typeof setTimeout> | undefined;
         const stopped = () => { turnResult = { error: 'The AI stopped.' }; complete(); };
         input.signal?.addEventListener('abort', stopped, { once: true });
