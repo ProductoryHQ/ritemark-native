@@ -22,7 +22,8 @@ open_file() { local r; r=$($AB snapshot -i 2>&1 | grep -oE "treeitem \"$1\"[^]]*
 caret_after() { node "$CE" "$1" "(function(){const af=document.getElementById('active-frame'); const d=af.contentDocument,w=af.contentWindow; const pm=d.querySelector('.ProseMirror'); const li=[...pm.querySelectorAll('li')].find(l=>l.textContent==='$2'); const t=li.querySelector('p').firstChild; pm.focus(); const r=d.createRange(); r.setStart(t,$3); r.collapse(true); const s=w.getSelection(); s.removeAllRanges(); s.addRange(r); return 'ok';})()" >/dev/null 2>&1; }
 
 lsof -t -i :9224 >/dev/null 2>&1 && { echo "port 9224 busy"; exit 1; }
-"$APP/Contents/MacOS/Ritemark" --remote-debugging-port=9224 --user-data-dir="$UD" "$WS" > "$UD/launch.log" 2>&1 &
+# RITEMARK_BUILD_CHANNEL=test: the run's events say build_channel "test", so usage counts leave them out.
+RITEMARK_BUILD_CHANNEL=test "$APP/Contents/MacOS/Ritemark" --remote-debugging-port=9224 --user-data-dir="$UD" "$WS" > "$UD/launch.log" 2>&1 &
 for i in $(seq 1 15); do $AB connect 9224 >/dev/null 2>&1 && break; sleep 3; done; sleep 5
 T=$($AB snapshot -i 2>&1 | grep -c "trust the authors"); [ "$T" -eq 0 ] && report ok "no workspace-trust dialog" || report fail "trust dialog" "shown"
 r=$($AB snapshot -i 2>&1 | grep -oE 'tab "File Browser[^]]*ref=e[0-9]+' | grep -oE 'e[0-9]+$' | head -1); $AB click "@$r" >/dev/null 2>&1; sleep 2
