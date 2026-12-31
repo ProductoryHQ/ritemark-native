@@ -995,7 +995,7 @@ export function createRolesToolGroup(
           status: takes === 'wait' ? 'held' : 'new',
           ...(check.waitsUntil ? { waitsUntil: check.waitsUntil } : {}),
           text: String(args.text),
-        });
+        }, at);
         const name = target.role.name;
         // "Answer on its own": wake the role through a booked step. It runs only once the folder allows runs while the
         // person is away; a folder that hasn't answered is asked in this chat, as book_step asks (Sprint 194 R2).

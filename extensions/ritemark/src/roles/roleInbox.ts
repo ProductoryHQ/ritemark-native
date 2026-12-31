@@ -108,13 +108,14 @@ export function localDay(at: Date): string {
 let lastTime = '';
 let lastSequence = -1;
 
-export function writeInboxMessage(projectRoot: string, msg: InboxMessage): string {
+/** `at` names the file: the moment the day's cap counted it for (the sending tool's clock). */
+export function writeInboxMessage(projectRoot: string, msg: InboxMessage, at: Date = new Date()): string {
   if (!valid(msg)) throw new Error('Invalid inbox message');
   const dir = roleSubDir(projectRoot, msg.to, 'inbox');
   if (!dir) throw new Error('Inbox folder is unavailable');
   fs.mkdirSync(dir, { recursive: true });
   const body = serializeInboxMessage(msg);
-  const time = new Date().toISOString().replace(/:/g, '-');
+  const time = at.toISOString().replace(/:/g, '-');
   const from = msg.from === '@phone' ? 'phone' : msg.from;
   for (let attempt = lastTime === time ? lastSequence + 1 : 0; ; attempt++) {
     const file = path.join(dir, `${time}-${String(attempt).padStart(6, '0')}-${from}.md`);

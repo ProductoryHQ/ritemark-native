@@ -29,7 +29,7 @@ export function startPhoneService(context: vscode.ExtensionContext, workspace: s
     },
     runPhoneTurn: (roleId, message, onQueuedResult, signal) => runPhoneTurn({
       workspace, roleId, messages: [message], signal,
-      deps: createPhoneRunDeps({ store, memory: context.workspaceState, onRunsChanged }, onQueuedResult),
+      deps: createPhoneRunDeps({ store, memory: context.workspaceState, onRunsChanged, secrets: context.secrets }, onQueuedResult),
     }),
     postConversation: async (roleId, text, answer) => {
       const role = readRole(workspace, roleId);
