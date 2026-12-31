@@ -55,9 +55,9 @@
 
 ## The base window against the baseline (every shell release)
 
-31. [ ] Installed candidate, isolated launch: own `--user-data-dir`, `--extensions-dir` and `--shared-data-dir`, and `RITEMARK_BUILD_CHANNEL=test`. Run `frame-screenshots.mjs --compare docs/development/frame-baseline --release docs/development/frame-baseline/release` and `frame-geometry.mjs`. Every JOINS line must be ok. The More menu and the new tab scenes changed by design in 2.7 (#1390): retake the baseline from this RC.
-32. [ ] First-frame check (`project-check.mjs --first-frame`) for new-profile, new-project, switch, relaunch and relaunch --ai-closed.
+31. [x] Installed candidate, isolated launch: own `--user-data-dir`, `--extensions-dir` and `--shared-data-dir`, and `RITEMARK_BUILD_CHANNEL=test`. Run `frame-screenshots.mjs --compare docs/development/frame-baseline --release docs/development/frame-baseline/release` and `frame-geometry.mjs`. Every JOINS line must be ok. The More menu and the new tab scenes changed by design in 2.7 (#1390): retake the baseline from this RC. <sub>RC2 (31 Dec): 32 scenes vs RC1 at most 0.2%, JOINS 34/34, geometry 34 pass 0 fail; More's release images retaken from RC2.</sub>
+32. [x] First-frame check (`project-check.mjs --first-frame`) for new-profile, new-project, switch, relaunch and relaunch --ai-closed. <sub>RC2 (31 Dec): all six runs PASS (new-project twice), no box moved.</sub>
 
 ## Every control's states (every shell release)
 
-33. [ ] `control-states.mjs --compare docs/development/control-baseline` with `RITEMARK_CONTROL_CATALOGUE=1`, on the Mac mini. At 1× it compares with `control-baseline/1x/` (#1421). The Switch's Dark off states changed by design (#1344).
+33. [x] `control-states.mjs --compare docs/development/control-baseline` with `RITEMARK_CONTROL_CATALOGUE=1`, on the Mac mini. At 1× it compares with `control-baseline/1x/` (#1421). The Switch's Dark off states changed by design (#1344). <sub>RC2 (31 Dec), 1×: 2 of 532 differ at 0.03% (the icon-only narrow button, anti-aliasing at two corners, looked at); 42 states have no approved image yet; Switch off states match.</sub>
