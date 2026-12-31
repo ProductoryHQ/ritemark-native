@@ -102,4 +102,6 @@ if (-not $RealAiHomes) {
   New-Item -ItemType Directory -Path $env:CLAUDE_CONFIG_DIR, $env:CODEX_HOME, $env:XDG_CONFIG_HOME, $env:XDG_DATA_HOME, $env:XDG_STATE_HOME, $env:XDG_CACHE_HOME -Force | Out-Null
   Write-Host "AI homes: $ai (throwaway; pass -RealAiHomes to use this PC's sign-ins)."
 }
+# The run's events say build_channel "test", so usage counts leave them out.
+$env:RITEMARK_BUILD_CHANNEL = 'test'
 & $RitemarkExe --extensions-dir $ext --user-data-dir $userData --shared-data-dir $sharedData $workspace
