@@ -10,7 +10,7 @@ Your roles start working on their own. A role answers you on Telegram while your
 - **Talk instead of typing.** Send a role a voice note from your phone. It becomes a note in your folder, written out by your computer.
 - **Say yes from your phone.** When a role asks you something, answer "yes" and it goes on. It never sends anything else out and never deletes.
 - **Sign a role's draft.** Approve a role's draft on your phone or at the computer, and it shows **Signed by you**. If the text changes later, it says so.
-- **Let roles write to each other, on any AI.** A Writer on Claude can ask a Checker on ChatGPT or OpenCode to check a draft, and the answer comes back in the Writer's chat. Roles only draft in your folder. They never send anything out of it or delete anything.
+- **Let roles write to each other.** A Writer can ask a Checker to check a draft, and the answer comes back in the Writer's chat. Roles only draft in your folder. They never send anything out of it or delete anything.
 - **See every conversation between roles.** Project home's **Between roles** lists each one. Open it to read every message, or press **Stop** to end it. A conversation also stops by itself after 6 messages and waits for you.
 - **Choose how a role takes messages.** On a role's card, **Messages from other roles** has **Answer on its own**, **Wait for me** or **Off**. A role on Gemini waits for you.
 - **A role comes back to your work by itself.** Ask a role to follow up tomorrow, and it books the time. When it comes back, it reads the card again and writes a draft in your folder.
