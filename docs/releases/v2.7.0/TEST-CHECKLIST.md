@@ -7,7 +7,7 @@
 
 ## Write to a role from your phone (Sprint 195)
 
-1. [x] **The build carries Telegram's app identity.** `scripts/check-telegram-app-build.mjs` passes on the candidate, and the role card offers the phone setup. Without the identity, the setup would be hidden. <sub>#1379</sub> <sub>RC2: the identity check passes on the Apple Silicon build (31 Dec); the role card offers **On your phone · Set up** on Windows (2 Jan).</sub>
+1. [ ] **The build carries Telegram's app identity.** `scripts/check-telegram-app-build.mjs` passes on the candidate, and the role card offers the phone setup. Without the identity, the setup would be hidden. <sub>#1379</sub> <sub>RC2: the identity check passes on the Apple Silicon build (31 Dec); the role card offers **On your phone · Set up** on Windows (2 Jan, looked at only). Open: the card on the Mac.</sub>
 2. [ ] **Set up from the QR code.** On a role's card, turn on the phone for this project. The screen says plainly that messages pass through Telegram. Scan the QR code with Telegram on the phone, and the role becomes a contact. **Jarmo**
 3. [ ] **Write and get an answer.** Message the role from the phone while the computer is open. It answers from its notes and the folder, and both messages show "from your phone" in its chat on the computer. **Jarmo, Live**
 4. [ ] **A voice note becomes a note.** Send a voice note. It's saved as a note in the folder, written out by the computer, and the audio isn't kept. **Jarmo**
@@ -16,8 +16,8 @@
 
 ## Roles work together (Sprints 193 and 194)
 
-7. [ ] **A role writes to a role on another AI.** A Writer on Claude asks a Checker on ChatGPT (and then on OpenCode) to check a draft. The answer comes back in the Writer's chat. If this fails, the release notes drop the AI names (pencil line). **Live** <sub>Sprint 193</sub> <sub>Windows RC2 (2 Jan): a draft went from Writer to Checker and the answer came back in Writer's chat in about 45 s. Open: the report doesn't say which AI Checker ran on, so ChatGPT and OpenCode aren't shown yet.</sub>
-8. [ ] **Between roles.** Project home's **Between roles** lists the thread. **Stop** ends it, and a thread stops by itself after 6 messages and waits.
+7. [ ] **A role writes to a role on another AI.** A Writer on Claude asks a Checker on ChatGPT (and then on OpenCode) to check a draft. The answer comes back in the Writer's chat. If this fails, the release notes drop the AI names (pencil line). **Live** <sub>Sprint 193</sub> <sub>Windows RC2 (2 Jan): Claude to Claude passes with a real AI. Writer (Opus 5.5) asked Checker (Sonnet 5.5); after **Allow**, Checker woke by itself and its answer came into Writer's chat in about 45 s. Open: ChatGPT and OpenCode.</sub>
+8. [ ] **Between roles.** Project home's **Between roles** lists the thread. **Stop** ends it, and a thread stops by itself after 6 messages and waits. <sub>Windows RC2 (2 Jan): looked at only. Open: **Stop** and the 6-message limit.</sub>
 9. [ ] **Messages from other roles.** On the card: **Answer on its own**, **Wait for me**, **Off**. With **Off**, the tool refuses. With **Wait for me**, nothing wakes. A Gemini role waits. <sub>Windows RC2 (2 Jan): the three choices show in Edit role. Open: what each one does.</sub>
 10. [ ] **A role comes back by itself.** Ask a role to follow up in a few minutes. It books the step, the Toolbox lists it under Scheduled, and when it comes back it writes only into the card's draft. **Live** <sub>Sprint 194</sub>
 11. [ ] **A role writes first, once a day.** Home shows "Writer wrote to you" with its face, and the switch on the card stops it. **Live**
